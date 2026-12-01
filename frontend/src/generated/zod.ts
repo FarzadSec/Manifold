@@ -2252,6 +2252,19 @@ export const TunnelGroupViewSchema = z.object({
 });
 export type TunnelGroupView = z.infer<typeof TunnelGroupViewSchema>;
 
+export const TunnelHistorySchema = z.object({
+  changes: z.array(z.lazy(() => TunnelStateChangeSchema)),
+  samples: z.array(z.lazy(() => TunnelHistorySampleSchema)),
+  step: z.number().int(),
+});
+export type TunnelHistory = z.infer<typeof TunnelHistorySchema>;
+
+export const TunnelHistorySampleSchema = z.object({
+  statuses: z.array(z.lazy(() => TunnelStatusSchema)),
+  t: z.number().int(),
+});
+export type TunnelHistorySample = z.infer<typeof TunnelHistorySampleSchema>;
+
 export const TunnelInboundPortsSchema = z.object({
   forwards: z.array(z.lazy(() => PortForwardSchema)),
   id: z.number().int(),
@@ -2307,6 +2320,14 @@ export const TunnelSettingsSchema = z.object({
   ttl: z.number().int().optional(),
 });
 export type TunnelSettings = z.infer<typeof TunnelSettingsSchema>;
+
+export const TunnelStateChangeSchema = z.object({
+  from: z.string(),
+  id: z.number().int(),
+  t: z.number().int(),
+  to: z.string(),
+});
+export type TunnelStateChange = z.infer<typeof TunnelStateChangeSchema>;
 
 export const TunnelStatusSchema = z.object({
   error: z.string().optional(),

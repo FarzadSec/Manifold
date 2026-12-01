@@ -2088,6 +2088,17 @@ export interface TunnelGroupView {
   sticky: boolean;
 }
 
+export interface TunnelHistory {
+  changes: TunnelStateChange[];
+  samples: TunnelHistorySample[];
+  step: number;
+}
+
+export interface TunnelHistorySample {
+  statuses: TunnelStatus[];
+  t: number;
+}
+
 export interface TunnelInboundPorts {
   forwards: PortForward[];
   id: number;
@@ -2137,6 +2148,13 @@ export interface TunnelSettings {
   token?: string;
   transport?: string;
   ttl?: number;
+}
+
+export interface TunnelStateChange {
+  from: string;
+  id: number;
+  t: number;
+  to: string;
 }
 
 export interface TunnelStatus {

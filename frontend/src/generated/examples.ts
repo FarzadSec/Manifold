@@ -2557,6 +2557,79 @@ export const EXAMPLES: Record<string, unknown> = {
     "relayId": 0,
     "sticky": false
   },
+  "TunnelHistory": {
+    "changes": [
+      {
+        "from": "up",
+        "id": 1,
+        "t": 1763300000000,
+        "to": "down"
+      }
+    ],
+    "samples": [
+      {
+        "statuses": [
+          {
+            "error": "",
+            "id": 1,
+            "latencyMs": 42.5,
+            "loss": 0,
+            "paths": [
+              {
+                "latencyMs": 42.5,
+                "loss": 0,
+                "proto": "udp",
+                "samples": [
+                  41.8,
+                  42.5,
+                  -1,
+                  43.1
+                ],
+                "state": "up"
+              }
+            ],
+            "peer": "198.51.100.7:52011",
+            "rxBytes": 1048576,
+            "since": 1763300000000,
+            "state": "up",
+            "txBytes": 2097152
+          }
+        ],
+        "t": 1763300000000
+      }
+    ],
+    "step": 3
+  },
+  "TunnelHistorySample": {
+    "statuses": [
+      {
+        "error": "",
+        "id": 1,
+        "latencyMs": 42.5,
+        "loss": 0,
+        "paths": [
+          {
+            "latencyMs": 42.5,
+            "loss": 0,
+            "proto": "udp",
+            "samples": [
+              41.8,
+              42.5,
+              -1,
+              43.1
+            ],
+            "state": "up"
+          }
+        ],
+        "peer": "198.51.100.7:52011",
+        "rxBytes": 1048576,
+        "since": 1763300000000,
+        "state": "up",
+        "txBytes": 2097152
+      }
+    ],
+    "t": 1763300000000
+  },
   "TunnelInboundPorts": {
     "forwards": [
       {
@@ -2650,6 +2723,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "token": "3f9c...",
     "transport": "tcpmux",
     "ttl": 255
+  },
+  "TunnelStateChange": {
+    "from": "up",
+    "id": 1,
+    "t": 1763300000000,
+    "to": "down"
   },
   "TunnelStatus": {
     "error": "",

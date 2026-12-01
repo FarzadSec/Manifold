@@ -9461,6 +9461,54 @@
         ],
         "type": "object"
       },
+      "TunnelHistory": {
+        "description": "TunnelHistory is the samples of one span, Step seconds apart, and the latest state changes.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TunnelStateChange"
+            },
+            "type": "array"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/TunnelHistorySample"
+            },
+            "type": "array"
+          },
+          "step": {
+            "example": 3,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changes",
+          "samples",
+          "step"
+        ],
+        "type": "object"
+      },
+      "TunnelHistorySample": {
+        "description": "TunnelHistorySample is every tunnel end's status at one moment, whole, so a field added to\nthe status reaches the charts with no change here.",
+        "properties": {
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/TunnelStatus"
+            },
+            "type": "array"
+          },
+          "t": {
+            "example": 1763300000000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "statuses",
+          "t"
+        ],
+        "type": "object"
+      },
       "TunnelInboundPorts": {
         "description": "TunnelInboundPorts is one inbound of this server with the ports a tunnel forwards for it.",
         "properties": {
@@ -9673,6 +9721,35 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "TunnelStateChange": {
+        "description": "TunnelStateChange is one tunnel end going from one state to another.",
+        "properties": {
+          "from": {
+            "example": "up",
+            "type": "string"
+          },
+          "id": {
+            "example": 1,
+            "type": "integer"
+          },
+          "t": {
+            "example": 1763300000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "example": "down",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "id",
+          "t",
+          "to"
+        ],
         "type": "object"
       },
       "TunnelStatus": {
@@ -21264,6 +21341,100 @@
                       "txBytes": 2097152
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/history": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Every tunnel end's status sampled over the last five minutes (every 3 s) or the last hour (every 30 s), and the latest state changes. Kept in memory; a restart starts it afresh.",
+        "operationId": "get_panel_api_tunnels_history",
+        "parameters": [
+          {
+            "name": "span",
+            "in": "query",
+            "required": false,
+            "description": "How far back to read.",
+            "schema": {
+              "type": "string",
+              "default": "5m",
+              "enum": [
+                "5m",
+                "1h"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TunnelHistory"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "changes": [
+                      {
+                        "from": "up",
+                        "id": 1,
+                        "t": 1763300000000,
+                        "to": "down"
+                      }
+                    ],
+                    "samples": [
+                      {
+                        "statuses": [
+                          {
+                            "error": "",
+                            "id": 1,
+                            "latencyMs": 42.5,
+                            "loss": 0,
+                            "paths": [
+                              {
+                                "latencyMs": 42.5,
+                                "loss": 0,
+                                "proto": "udp",
+                                "samples": [
+                                  41.8,
+                                  42.5,
+                                  -1,
+                                  43.1
+                                ],
+                                "state": "up"
+                              }
+                            ],
+                            "peer": "198.51.100.7:52011",
+                            "rxBytes": 1048576,
+                            "since": 1763300000000,
+                            "state": "up",
+                            "txBytes": 2097152
+                          }
+                        ],
+                        "t": 1763300000000
+                      }
+                    ],
+                    "step": 3
+                  }
                 }
               }
             }

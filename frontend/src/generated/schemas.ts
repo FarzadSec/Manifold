@@ -9435,6 +9435,54 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "TunnelHistory": {
+    "description": "TunnelHistory is the samples of one span, Step seconds apart, and the latest state changes.",
+    "properties": {
+      "changes": {
+        "items": {
+          "$ref": "#/components/schemas/TunnelStateChange"
+        },
+        "type": "array"
+      },
+      "samples": {
+        "items": {
+          "$ref": "#/components/schemas/TunnelHistorySample"
+        },
+        "type": "array"
+      },
+      "step": {
+        "example": 3,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "changes",
+      "samples",
+      "step"
+    ],
+    "type": "object"
+  },
+  "TunnelHistorySample": {
+    "description": "TunnelHistorySample is every tunnel end's status at one moment, whole, so a field added to\nthe status reaches the charts with no change here.",
+    "properties": {
+      "statuses": {
+        "items": {
+          "$ref": "#/components/schemas/TunnelStatus"
+        },
+        "type": "array"
+      },
+      "t": {
+        "example": 1763300000000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "statuses",
+      "t"
+    ],
+    "type": "object"
+  },
   "TunnelInboundPorts": {
     "description": "TunnelInboundPorts is one inbound of this server with the ports a tunnel forwards for it.",
     "properties": {
@@ -9647,6 +9695,35 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "integer"
       }
     },
+    "type": "object"
+  },
+  "TunnelStateChange": {
+    "description": "TunnelStateChange is one tunnel end going from one state to another.",
+    "properties": {
+      "from": {
+        "example": "up",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "t": {
+        "example": 1763300000000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "example": "down",
+        "type": "string"
+      }
+    },
+    "required": [
+      "from",
+      "id",
+      "t",
+      "to"
+    ],
     "type": "object"
   },
   "TunnelStatus": {

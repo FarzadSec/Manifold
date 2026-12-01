@@ -28,6 +28,7 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.Use(func(c *gin.Context) { c.Header(service.VersionHeader, config.GetProductVersion()) })
 	g.GET("/list", a.list)
 	g.GET("/status", a.status)
+	g.GET("/history", a.history)
 	g.GET("/suggest", a.suggest)
 	g.GET("/inboundPorts", a.inboundPorts)
 	g.POST("/check", a.check)
@@ -189,6 +190,12 @@ func (a *TunnelController) list(c *gin.Context) {
 
 func (a *TunnelController) status(c *gin.Context) {
 	jsonObj(c, a.tunnelService.Statuses(), nil)
+}
+
+// history serves the relay overview's charts: span 5m (the default) or 1h.
+func (a *TunnelController) history(c *gin.Context) {
+	h, err := a.tunnelService.History(c.Query("span"))
+	jsonObj(c, h, err)
 }
 
 func (a *TunnelController) suggest(c *gin.Context) {

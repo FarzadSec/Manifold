@@ -506,6 +506,7 @@ func (s *Server) startTunnelJob() {
 	_, _ = s.cron.AddJob(cadenceTunnels, tunnelJob)
 	go tunnelJob.Run()
 	s.tunnelRequests.Go(func() { tunnelJob.ServeRequests(s.ctx) })
+	s.tunnelRequests.Go(func() { service.SampleTunnelHistory(s.ctx, service.TunnelHistoryInterval) })
 }
 
 // startTunnelEditionTasks schedules what a relay needs: its tunnels and the

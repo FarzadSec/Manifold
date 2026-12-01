@@ -2516,6 +2516,24 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/tunnels/history',
+        summary:
+          "Every tunnel end's status sampled over the last five minutes (every 3 s) or the last hour (every 30 s), and the latest state changes. Kept in memory; a restart starts it afresh.",
+        params: [
+          {
+            name: 'span',
+            in: 'query',
+            type: 'string',
+            desc: 'How far back to read.',
+            optional: true,
+            defaultValue: '5m',
+            enum: ['5m', '1h'],
+          },
+        ],
+        responseSchema: 'TunnelHistory',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/tunnels/suggest',
         summary:
           "A tunnel subnet no tunnel of this server uses, a random port, a new secret and this server's public address, for a new tunnel.",
