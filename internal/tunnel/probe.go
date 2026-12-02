@@ -165,15 +165,6 @@ func (p *prober) stop() {
 	p.wg.Wait()
 }
 
-func (p *prober) path(proto string) *pathProbe {
-	for _, path := range p.paths {
-		if path.proto == proto {
-			return path
-		}
-	}
-	return nil
-}
-
 // probePayload is one echo's question; the answer must carry it back unchanged.
 func probePayload(seq int) []byte { return []byte("manifold-health " + strconv.Itoa(seq) + "\n") }
 
