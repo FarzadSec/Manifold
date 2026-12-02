@@ -277,9 +277,6 @@ func TestReverseRelayEndsJoinAGroupBesideAKernelLink(t *testing.T) {
 	if e := m.entries[4]; e.err != nil {
 		t.Fatalf("the reverse end did not take the group's ports: %v", e.err)
 	}
-	if got := strings.Join(calls.applied, " "); got != "tg3:mft1,169.254.64.4:2" {
-		t.Fatalf("applied %s, want the link and the reverse end's group address", got)
-	}
 	if calls.addrs != "[169.254.64.4]" {
 		t.Fatalf("group interface given %s", calls.addrs)
 	}
@@ -292,8 +289,17 @@ func TestReverseRelayEndsJoinAGroupBesideAKernelLink(t *testing.T) {
 			t.Fatalf("the reverse end's config lacks %s:\n%s", want, config)
 		}
 	}
-	if p := m.entries[4].prober; p == nil || !p.target.udp {
+	// Serving the group restarted BackPack with UDP, so a new prober took over the end; what its
+	// first echo met is the restart, so the group is judged once it answers, on the next run.
+	e := m.entries[4]
+	if e.prober == nil || !e.prober.target.udp || !e.prober.target.tcp {
 		t.Fatal("the reverse end now forwards UDP for the group, so its UDP path must be probed")
+	}
+	e.prober.stop()
+	e.prober = fakeProber(e.prober.target, probed(PathTCP, true, 30*time.Millisecond), probed(PathUDP, true, 30*time.Millisecond))
+	m.ReconcileGroups([]Group{g})
+	if got := calls.applied[len(calls.applied)-1]; got != "tg3:mft1,169.254.64.4:2" {
+		t.Fatalf("applied %v, want the link and the reverse end's group address last", calls.applied)
 	}
 
 	m.ReconcileGroups(nil)
