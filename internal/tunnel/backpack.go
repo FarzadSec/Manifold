@@ -3,6 +3,8 @@ package tunnel
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,19 +46,19 @@ func tomlList(items []string) string {
 	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
-// mappings renders forwards in BackPack's port syntax; a reverse tunnel names the
+// mappings renders forwards in BackPack's port syntax; reverse and direct tunnels name the
 // loopback of the far end, a layer-3 one leaves the host to mean the peer.
-func mappings(t Tunnel) []string {
-	out := make([]string, 0, len(t.Exposed()))
-	for _, f := range t.Exposed() {
+func mappings(forwards []PortForward, loopback bool) []string {
+	out := make([]string, 0, len(forwards))
+	for _, f := range forwards {
 		target := f.Listen
 		if f.Target != "" {
 			target = f.Target
 		}
 		switch {
-		case t.Kind == KindReverse && strings.Contains(target, "-"):
+		case loopback && strings.Contains(target, "-"):
 			out = append(out, f.Listen+"="+target)
-		case t.Kind == KindReverse:
+		case loopback:
 			out = append(out, f.Listen+"=127.0.0.1:"+target)
 		case f.Target != "":
 			out = append(out, f.Listen+"="+target)
@@ -67,13 +69,53 @@ func mappings(t Tunnel) []string {
 	return out
 }
 
-func acceptsUDP(t Tunnel) bool {
-	for _, f := range t.Exposed() {
+func acceptsUDP(forwards []PortForward) bool {
+	for _, f := range forwards {
 		if f.Proto == ProtoBoth || f.Proto == ProtoUDP {
 			return true
 		}
 	}
 	return false
+}
+
+// hasReturn reports whether a reverse tunnel carries client end ports, which BackPack
+// exposes on one side of a tunnel only: they travel through a second one, the return tunnel.
+func hasReturn(t Tunnel) bool {
+	return t.Kind == KindReverse && len(t.Settings.ReverseForwards) > 0
+}
+
+// ReturnPort is where the return tunnel listens, beside the tunnel's own port.
+func ReturnPort(port int) int {
+	if port < 65535 {
+		return port + 1
+	}
+	return port - 1
+}
+
+// returnToken gives the return tunnel a secret of its own, which both ends derive alike.
+func returnToken(token string) string {
+	sum := sha256.Sum256([]byte("manifold-return-tunnel:" + token))
+	return hex.EncodeToString(sum[:24])
+}
+
+// returnTransport is the return tunnel's transport: the tunnel's own when the relay dials;
+// when the client end dials, the nearest one of BackPack's direct tunnel, which is muxed already.
+func returnTransport(t Tunnel) (string, bool) {
+	tr := t.Settings.Transport
+	if dialerOf(t) == RoleServer {
+		return tr, true
+	}
+	switch tr {
+	case "tcp", "tcpmux":
+		return "tcp", true
+	case "ws", "wsmux":
+		return "ws", true
+	case "wss", "wssmux":
+		return "wss", true
+	case "stealth":
+		return "stealth", true
+	}
+	return "", false
 }
 
 // extraPorts are mappings a relay end serves beside its own forwards, and whether they need UDP.
@@ -88,7 +130,12 @@ func reverseCarries(t Tunnel, extra extraPorts) (tcp, udp bool) {
 	if t.Settings.Transport == "udp" {
 		return false, true
 	}
-	return true, acceptsUDP(t) || extra.udp
+	return true, acceptsUDP(t.Exposed()) || extra.udp
+}
+
+// served is what an end exposing forwards serves: their mappings, then the panel's own.
+func served(forwards []PortForward, extra extraPorts) ([]string, bool) {
+	return append(mappings(forwards, true), extra.mappings...), acceptsUDP(forwards) || extra.udp
 }
 
 // renderBackPack writes the configuration of one end, as `backpack -c` reads it.
@@ -96,53 +143,117 @@ func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}
 
 func renderBackPackWith(t Tunnel, extra extraPorts) string {
 	s := t.Settings
-	var b strings.Builder
-	line := func(key, value string) { fmt.Fprintf(&b, "%s = %s\n", key, value) }
-	fmt.Fprintf(&b, "# Written by Manifold for tunnel %d. Changes made here are overwritten.\n", t.ID)
-	listenAll := "0.0.0.0:" + strconv.Itoa(s.Port)
-	dial := net.JoinHostPort(s.RemoteAddr, strconv.Itoa(s.Port))
+	ports, udp := served(s.Forwards, extra)
 	switch {
-	case t.Kind == KindReverse && t.Role == RoleServer:
+	case t.Kind == KindL3:
+		return renderL3(t)
+	case dialerOf(t) == RoleServer:
+		return renderDirect(t, t.Role == RoleServer, s.Port, s.Token, s.Transport, ports, udp)
+	}
+	return renderReverse(t, t.Role == RoleServer, s.Port, s.Token, s.Transport, ports, udp, s.ProxyProtocol)
+}
+
+// renderReturn writes the return tunnel's configuration, "" when the end has none. The side
+// that dials the tunnel dials this one too; the client end exposes the ports.
+func renderReturn(t Tunnel) string {
+	if !hasReturn(t) {
+		return ""
+	}
+	s := t.Settings
+	transport, _ := returnTransport(t)
+	port, token, exposes := ReturnPort(s.Port), returnToken(s.Token), t.Role == RoleClient
+	ports, udp := served(s.ReverseForwards, extraPorts{})
+	if dialerOf(t) == RoleClient {
+		return renderDirect(t, exposes, port, token, transport, ports, udp)
+	}
+	return renderReverse(t, exposes, port, token, transport, ports, udp, false)
+}
+
+type tomlWriter struct{ strings.Builder }
+
+func (b *tomlWriter) line(key, value string) { fmt.Fprintf(b, "%s = %s\n", key, value) }
+
+// header starts a configuration; a changed one restarts the tunnel, so the main one keeps its text.
+func header(t Tunnel, port int) *tomlWriter {
+	b := &tomlWriter{}
+	what := ""
+	if port != t.Settings.Port {
+		what = ", the client end's ports"
+	}
+	fmt.Fprintf(b, "# Written by Manifold for tunnel %d%s. Changes made here are overwritten.\n", t.ID, what)
+	return b
+}
+
+// renderReverse is BackPack's reverse tunnel: the side with the ports listens and the other dials.
+func renderReverse(t Tunnel, exposes bool, port int, token, transport string, ports []string, udp, proxy bool) string {
+	b := header(t, port)
+	if exposes {
 		b.WriteString("[server]\n")
-		line("bind_addr", tomlString(listenAll))
-		line("transport", tomlString(s.Transport))
-		line("token", tomlString(s.Token))
-		line("ports", tomlList(append(mappings(t), extra.mappings...)))
-		line("accept_udp", strconv.FormatBool(acceptsUDP(t) || extra.udp))
-		line("proxy_protocol", strconv.FormatBool(s.ProxyProtocol))
-	case t.Kind == KindReverse:
+		b.line("bind_addr", tomlString("0.0.0.0:"+strconv.Itoa(port)))
+		b.line("transport", tomlString(transport))
+		b.line("token", tomlString(token))
+		b.line("ports", tomlList(ports))
+		b.line("accept_udp", strconv.FormatBool(udp))
+		b.line("proxy_protocol", strconv.FormatBool(proxy))
+	} else {
 		b.WriteString("[client]\n")
-		line("remote_addr", tomlString(dial))
-		line("transport", tomlString(s.Transport))
-		line("token", tomlString(s.Token))
-	default:
-		b.WriteString("[l3]\n")
-		if s.Dialer == t.Role {
-			line("mode", tomlString("dial"))
-			line("addr", tomlString(dial))
-		} else {
-			line("mode", tomlString("listen"))
-			line("addr", tomlString(listenAll))
-		}
-		line("token", tomlString(s.Token))
-		line("carrier", tomlString(s.Carrier))
-		line("iface", tomlString(t.Device()))
-		line("local_ip", tomlString(s.LocalIP))
-		line("peer_ip", tomlString(s.PeerIP))
-		if s.MTU > 0 {
-			line("mtu", strconv.Itoa(s.MTU))
-		}
-		if len(t.Exposed()) > 0 {
-			line("ports", tomlList(mappings(t)))
-			line("accept_udp", strconv.FormatBool(acceptsUDP(t)))
-		}
-		return b.String()
+		b.line("remote_addr", tomlString(net.JoinHostPort(t.Settings.RemoteAddr, strconv.Itoa(port))))
+		b.line("transport", tomlString(transport))
+		b.line("token", tomlString(token))
 	}
 	// The panel owns the host's tuning, and the unit forbids most of it anyway.
-	line("skip_optz", "true")
-	line("nodelay", "true")
-	line("web_port", "0")
-	line("log_level", tomlString("info"))
+	b.line("skip_optz", "true")
+	b.line("nodelay", "true")
+	b.line("web_port", "0")
+	b.line("log_level", tomlString("info"))
+	return b.String()
+}
+
+// renderDirect is BackPack's direct tunnel: the side with the ports (its "iran") dials the other.
+func renderDirect(t Tunnel, exposes bool, port int, token, transport string, ports []string, udp bool) string {
+	b := header(t, port)
+	b.WriteString("[direct]\n")
+	if exposes {
+		b.line("role", tomlString("iran"))
+		b.line("addr", tomlString(net.JoinHostPort(t.Settings.RemoteAddr, strconv.Itoa(port))))
+	} else {
+		b.line("role", tomlString("kharej"))
+		b.line("addr", tomlString("0.0.0.0:"+strconv.Itoa(port)))
+	}
+	b.line("token", tomlString(token))
+	b.line("transport", tomlString(transport))
+	if exposes {
+		b.line("ports", tomlList(ports))
+		b.line("accept_udp", strconv.FormatBool(udp))
+	}
+	// Off by default in the direct tunnel, on in the reverse one the panel writes.
+	b.line("nodelay", "true")
+	return b.String()
+}
+
+func renderL3(t Tunnel) string {
+	s := t.Settings
+	b := header(t, s.Port)
+	b.WriteString("[l3]\n")
+	if s.Dialer == t.Role {
+		b.line("mode", tomlString("dial"))
+		b.line("addr", tomlString(net.JoinHostPort(s.RemoteAddr, strconv.Itoa(s.Port))))
+	} else {
+		b.line("mode", tomlString("listen"))
+		b.line("addr", tomlString("0.0.0.0:"+strconv.Itoa(s.Port)))
+	}
+	b.line("token", tomlString(s.Token))
+	b.line("carrier", tomlString(s.Carrier))
+	b.line("iface", tomlString(t.Device()))
+	b.line("local_ip", tomlString(s.LocalIP))
+	b.line("peer_ip", tomlString(s.PeerIP))
+	if s.MTU > 0 {
+		b.line("mtu", strconv.Itoa(s.MTU))
+	}
+	if exposed := t.Exposed(); len(exposed) > 0 {
+		b.line("ports", tomlList(mappings(exposed, false)))
+		b.line("accept_udp", strconv.FormatBool(acceptsUDP(exposed)))
+	}
 	return b.String()
 }
 
@@ -287,4 +398,72 @@ func reapOrphans(binary, dir string) {
 		logger.Info("tunnel: stopping backpack process ", pid, " left by a previous run")
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
+}
+
+// linkedNow says whether a BackPack process holds its tunnel: what its snapshot says, and when
+// it says nothing, as BackPack's direct tunnel does, whether it has a connection on the port.
+func linkedNow(snap snapshot, pid, port int) bool {
+	if snap.Connected != nil {
+		return *snap.Connected
+	}
+	return pid > 0 && holdsConnection(pid, port)
+}
+
+func (c *child) pid() int {
+	if c == nil || c.cmd.Process == nil {
+		return 0
+	}
+	return c.cmd.Process.Pid
+}
+
+// holdsConnection reports whether process pid has an established TCP connection to or from port.
+func holdsConnection(pid int, port int) bool {
+	proc := filepath.Join("/proc", strconv.Itoa(pid))
+	fds, err := os.ReadDir(filepath.Join(proc, "fd"))
+	if err != nil {
+		return false
+	}
+	sockets := map[string]bool{}
+	for _, fd := range fds {
+		link, err := os.Readlink(filepath.Join(proc, "fd", fd.Name()))
+		if inode, ok := strings.CutPrefix(link, "socket:["); err == nil && ok {
+			sockets[strings.TrimSuffix(inode, "]")] = true
+		}
+	}
+	want := fmt.Sprintf("%04X", port)
+	for _, table := range []string{"tcp", "tcp6"} {
+		raw, err := os.ReadFile(filepath.Join(proc, "net", table))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(raw), "\n")[1:] {
+			// sl local_address rem_address st tx:rx tr:when retrnsmt uid timeout inode
+			f := strings.Fields(line)
+			if len(f) < 10 || f[3] != "01" || !sockets[f[9]] {
+				continue
+			}
+			if strings.HasSuffix(f[1], ":"+want) || strings.HasSuffix(f[2], ":"+want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// withReturn marks an end degraded when the return tunnel carrying its client end ports is not up;
+// a reverse tunnel's snapshot says so within thirty seconds of its start.
+func (m *Manager) withReturn(e *entry, st TunnelStatus) TunnelStatus {
+	r := e.returnPath.child
+	if r == nil || st.State != StateUp {
+		return st
+	}
+	if !r.running() {
+		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports stopped: "+r.log.lastLine()
+		return st
+	}
+	snap, _ := readSnapshot(m.returnMetricsPath(e.t.ID))
+	if !linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)) && time.Since(r.started) > 45*time.Second {
+		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports is not connected"
+	}
+	return st
 }

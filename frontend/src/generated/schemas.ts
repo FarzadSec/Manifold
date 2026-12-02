@@ -9162,6 +9162,66 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "TunnelCheck": {
+    "description": "TunnelCheck is what saving the form would do: the ports each list reads as, and why the\nsave would be refused, empty when it would not.",
+    "properties": {
+      "error": {
+        "example": "port 443 is used by an inbound on this server",
+        "type": "string"
+      },
+      "forwards": {
+        "items": {
+          "$ref": "#/components/schemas/PortForward"
+        },
+        "type": "array"
+      },
+      "returnPort": {
+        "description": "ReturnPort is the second tunnel's port that carries a reverse tunnel's client end ports; 0 for none.",
+        "example": 8444,
+        "type": "integer"
+      },
+      "reverseForwards": {
+        "items": {
+          "$ref": "#/components/schemas/PortForward"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "forwards",
+      "returnPort",
+      "reverseForwards"
+    ],
+    "type": "object"
+  },
+  "TunnelCheckRequest": {
+    "description": "TunnelCheckRequest is the tunnel form as it stands, with its port lists as typed.",
+    "properties": {
+      "forwardsText": {
+        "example": "443, 2053-2096/both, 51820/udp",
+        "type": "string"
+      },
+      "id": {
+        "description": "Id is the tunnel being edited, 0 for a new one.",
+        "example": 0,
+        "type": "integer"
+      },
+      "reverseForwardsText": {
+        "example": "9090:19090",
+        "type": "string"
+      },
+      "tunnel": {
+        "$ref": "#/components/schemas/TunnelRequest"
+      }
+    },
+    "required": [
+      "forwardsText",
+      "id",
+      "reverseForwardsText",
+      "tunnel"
+    ],
+    "type": "object"
+  },
   "TunnelGroup": {
     "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover or balance; Settings holds the forwards as tunnel settings do.",
     "properties": {
@@ -9375,6 +9435,46 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "TunnelInboundPorts": {
+    "description": "TunnelInboundPorts is one inbound of this server with the ports a tunnel forwards for it.",
+    "properties": {
+      "forwards": {
+        "items": {
+          "$ref": "#/components/schemas/PortForward"
+        },
+        "type": "array"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "port": {
+        "example": 1194,
+        "type": "integer"
+      },
+      "protocol": {
+        "example": "openvpn",
+        "type": "string"
+      },
+      "remark": {
+        "example": "OpenVPN",
+        "type": "string"
+      },
+      "tag": {
+        "example": "inbound-1194",
+        "type": "string"
+      }
+    },
+    "required": [
+      "forwards",
+      "id",
+      "port",
+      "protocol",
+      "remark",
+      "tag"
+    ],
+    "type": "object"
+  },
   "TunnelPairing": {
     "description": "TunnelPairing is the code the other end of a tunnel imports.",
     "properties": {
@@ -9473,7 +9573,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "dialer": {
-        "description": "Dialer says which role opens a layer-3 tunnel; the other one listens on Port.",
+        "description": "Dialer says which role opens a BackPack tunnel; the other one listens on Port.",
         "example": "server",
         "type": "string"
       },

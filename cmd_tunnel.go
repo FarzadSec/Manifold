@@ -63,7 +63,7 @@ func runTunnelCLI(args []string, out io.Writer) int {
 			loss = fmt.Sprintf("%.0f%%", st.Loss)
 		}
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\n", v.Id, v.Name, kindName(v.Kind), v.Role, st.State,
-			latency, loss, common.FormatTraffic(int64(st.RxBytes)), common.FormatTraffic(int64(st.TxBytes)), forwardsText(v.Settings.Forwards), st.Error)
+			latency, loss, common.FormatTraffic(int64(st.RxBytes)), common.FormatTraffic(int64(st.TxBytes)), forwardsText(v.Settings), st.Error)
 	}
 	_ = w.Flush()
 	return 0
@@ -79,12 +79,24 @@ func kindName(kind string) string {
 	return strings.ToUpper(kind)
 }
 
-func forwardsText(forwards []tunnel.PortForward) string {
+// forwardsText lists the relay's ports, then after "back" the client end's.
+func forwardsText(s tunnel.TunnelSettings) string {
+	text := portsText(s.Forwards)
+	if len(s.ReverseForwards) > 0 {
+		text += "; back " + portsText(s.ReverseForwards)
+	}
+	return text
+}
+
+func portsText(forwards []tunnel.PortForward) string {
 	parts := make([]string, 0, len(forwards))
 	for _, f := range forwards {
-		if f.Target != "" && f.Target != f.Listen {
+		switch {
+		case f.Proto == tunnel.ProtoESP:
+			parts = append(parts, "esp")
+		case f.Target != "" && f.Target != f.Listen:
 			parts = append(parts, f.Listen+"→"+f.Target)
-		} else {
+		default:
 			parts = append(parts, f.Listen)
 		}
 	}

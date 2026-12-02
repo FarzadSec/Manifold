@@ -306,7 +306,7 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 			return common.NewErrorf("port %d belongs to %s and cannot be forwarded or listened on", port, what)
 		}
 		var count int64
-		if err := database.GetDB().Model(&model.Inbound{}).Where("port = ? AND enable = ?", port, true).Count(&count).Error; err == nil && count > 0 {
+		if err := database.GetDB().Model(&model.Inbound{}).Where("port = ? AND enable = ? AND node_id IS NULL", port, true).Count(&count).Error; err == nil && count > 0 {
 			return common.NewErrorf("port %d is used by an inbound on this server", port)
 		}
 	}

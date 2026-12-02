@@ -29,6 +29,8 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.GET("/list", a.list)
 	g.GET("/status", a.status)
 	g.GET("/suggest", a.suggest)
+	g.GET("/inboundPorts", a.inboundPorts)
+	g.POST("/check", a.check)
 	g.POST("/add", a.add)
 	g.POST("/update/:id", a.update)
 	g.POST("/del/:id", a.del)
@@ -192,6 +194,21 @@ func (a *TunnelController) status(c *gin.Context) {
 func (a *TunnelController) suggest(c *gin.Context) {
 	s, err := a.tunnelService.Suggest()
 	jsonObj(c, s, err)
+}
+
+func (a *TunnelController) inboundPorts(c *gin.Context) {
+	ports, err := a.tunnelService.InboundPorts()
+	jsonObj(c, ports, err)
+}
+
+// check answers what saving the form would do, before the admin saves it.
+func (a *TunnelController) check(c *gin.Context) {
+	var req service.TunnelCheckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	jsonObj(c, a.tunnelService.Check(req), nil)
 }
 
 func (a *TunnelController) add(c *gin.Context) {

@@ -2195,6 +2195,22 @@ export const TunnelBenchStateSchema = z.object({
 });
 export type TunnelBenchState = z.infer<typeof TunnelBenchStateSchema>;
 
+export const TunnelCheckSchema = z.object({
+  error: z.string().optional(),
+  forwards: z.array(z.lazy(() => PortForwardSchema)),
+  returnPort: z.number().int(),
+  reverseForwards: z.array(z.lazy(() => PortForwardSchema)),
+});
+export type TunnelCheck = z.infer<typeof TunnelCheckSchema>;
+
+export const TunnelCheckRequestSchema = z.object({
+  forwardsText: z.string(),
+  id: z.number().int(),
+  reverseForwardsText: z.string(),
+  tunnel: z.lazy(() => TunnelRequestSchema),
+});
+export type TunnelCheckRequest = z.infer<typeof TunnelCheckRequestSchema>;
+
 export const TunnelGroupSchema = z.object({
   backups: z.array(z.number().int()),
   createdAt: z.number().int(),
@@ -2235,6 +2251,16 @@ export const TunnelGroupViewSchema = z.object({
   sticky: z.boolean(),
 });
 export type TunnelGroupView = z.infer<typeof TunnelGroupViewSchema>;
+
+export const TunnelInboundPortsSchema = z.object({
+  forwards: z.array(z.lazy(() => PortForwardSchema)),
+  id: z.number().int(),
+  port: z.number().int(),
+  protocol: z.string(),
+  remark: z.string(),
+  tag: z.string(),
+});
+export type TunnelInboundPorts = z.infer<typeof TunnelInboundPortsSchema>;
 
 export const TunnelPairingSchema = z.object({
   address: z.string(),

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -25,8 +26,11 @@ func (m *Manager) Check(t Tunnel, echoes int) TunnelStatus {
 		snap, err := readSnapshot(m.metricsPath(t.ID))
 		st.RxBytes, st.TxBytes, st.Peer = snap.BytesIn, snap.BytesOut, snap.Peer
 		st.State = StateConnecting
-		if err == nil && snap.Connected != nil && *snap.Connected {
+		if err == nil && linkedNow(snap, childPIDFor(m.configPath(t.ID)), t.Settings.Port) {
 			st.State = StateUp
+		}
+		if hasReturn(t) && !childRunningFor(m.returnConfigPath(t.ID)) {
+			st.State, st.Error = StateDegraded, "BackPack does not run the tunnel for the client end's ports"
 		}
 		return st
 	}
@@ -109,16 +113,22 @@ func silentHint(silent []string) string {
 }
 
 // childRunningFor reports whether a process runs on this BackPack config.
-func childRunningFor(config string) bool {
+func childRunningFor(config string) bool { return childPIDFor(config) > 0 }
+
+// childPIDFor finds the process that runs on this BackPack config, 0 when none does.
+func childPIDFor(config string) int {
 	if abs, err := filepath.Abs(config); err == nil {
 		config = abs
 	}
+	// The NUL ends the argument, so a config's path does not match a longer one it begins.
+	arg := append([]byte(config), 0)
 	procs, _ := filepath.Glob("/proc/[0-9]*/cmdline")
 	for _, p := range procs {
 		raw, err := os.ReadFile(p)
-		if err == nil && bytes.Contains(raw, []byte(config)) {
-			return true
+		if err == nil && bytes.Contains(raw, arg) {
+			pid, _ := strconv.Atoi(filepath.Base(filepath.Dir(p)))
+			return pid
 		}
 	}
-	return false
+	return 0
 }

@@ -2036,6 +2036,20 @@ export interface TunnelBenchState {
   profiles: TunnelBenchProfile[];
 }
 
+export interface TunnelCheck {
+  error?: string;
+  forwards: PortForward[];
+  returnPort: number;
+  reverseForwards: PortForward[];
+}
+
+export interface TunnelCheckRequest {
+  forwardsText: string;
+  id: number;
+  reverseForwardsText: string;
+  tunnel: TunnelRequest;
+}
+
 export interface TunnelGroup {
   backups: number[];
   createdAt: number;
@@ -2072,6 +2086,15 @@ export interface TunnelGroupView {
   pairId: string;
   relayId: number;
   sticky: boolean;
+}
+
+export interface TunnelInboundPorts {
+  forwards: PortForward[];
+  id: number;
+  port: number;
+  protocol: string;
+  remark: string;
+  tag: string;
 }
 
 export interface TunnelPairing {

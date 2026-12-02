@@ -1,0 +1,191 @@
+[
+  {
+    "name": "a list of single ports, commas or spaces",
+    "text": "443, 8443 2053",
+    "forwards": [
+      { "listen": "443", "proto": "tcp" },
+      { "listen": "8443", "proto": "tcp" },
+      { "listen": "2053", "proto": "tcp" }
+    ],
+    "canonical": "443, 8443, 2053"
+  },
+  {
+    "name": "one item per line, as pasted",
+    "text": "443\n2053-2096/both\n\n51820/udp\n",
+    "forwards": [
+      { "listen": "443", "proto": "tcp" },
+      { "listen": "2053-2096", "proto": "both" },
+      { "listen": "51820", "proto": "udp" }
+    ],
+    "canonical": "443, 2053-2096/both, 51820/udp"
+  },
+  {
+    "name": "mappings to another port and range",
+    "text": "443:2096, 10000-10009:20000-20009/both, 8080=80",
+    "forwards": [
+      { "listen": "443", "target": "2096", "proto": "tcp" },
+      { "listen": "10000-10009", "target": "20000-20009", "proto": "both" },
+      { "listen": "8080", "target": "80", "proto": "tcp" }
+    ],
+    "canonical": "443:2096, 10000-10009:20000-20009/both, 8080:80"
+  },
+  {
+    "name": "a mapping to the same port is no mapping",
+    "text": "443:443",
+    "forwards": [{ "listen": "443", "proto": "tcp" }],
+    "canonical": "443"
+  },
+  {
+    "name": "protocols in any case, and ESP alone",
+    "text": "1194/BOTH, 500/udp 4500/Udp ESP",
+    "forwards": [
+      { "listen": "1194", "proto": "both" },
+      { "listen": "500", "proto": "udp" },
+      { "listen": "4500", "proto": "udp" },
+      { "proto": "esp" }
+    ],
+    "canonical": "1194/both, 500/udp, 4500/udp, esp"
+  },
+  {
+    "name": "TCP and UDP on one port are two protocols, not a clash",
+    "text": "53, 53/udp",
+    "forwards": [
+      { "listen": "53", "proto": "tcp" },
+      { "listen": "53", "proto": "udp" }
+    ],
+    "canonical": "53, 53/udp"
+  },
+  {
+    "name": "nothing is no ports",
+    "text": " , \n",
+    "forwards": [],
+    "canonical": ""
+  },
+  {
+    "name": "a word",
+    "text": "443, https",
+    "error": "tunnel: \"https\" is not a port or range of ports",
+    "errorKey": "notPort",
+    "errorParams": { "text": "https" }
+  },
+  {
+    "name": "a port past 65535",
+    "text": "70000",
+    "error": "tunnel: \"70000\" is not a port or range of ports",
+    "errorKey": "notPort",
+    "errorParams": { "text": "70000" }
+  },
+  {
+    "name": "a range that runs backwards",
+    "text": "9000-8000",
+    "error": "tunnel: \"9000-8000\" is not a port or range of ports",
+    "errorKey": "notPort",
+    "errorParams": { "text": "9000-8000" }
+  },
+  {
+    "name": "a mapping without its target",
+    "text": "443:",
+    "error": "tunnel: \"\" is not a port or range of ports",
+    "errorKey": "notPort",
+    "errorParams": { "text": "" }
+  },
+  {
+    "name": "an unknown protocol",
+    "text": "443/sctp",
+    "error": "tunnel: protocol \"sctp\" must be tcp, udp or both",
+    "errorKey": "badProto",
+    "errorParams": { "proto": "sctp" }
+  },
+  {
+    "name": "ESP with a port",
+    "text": "50/esp",
+    "error": "tunnel: \"50/esp\": ESP has no port; write esp on its own",
+    "errorKey": "espPort",
+    "errorParams": { "text": "50/esp" }
+  },
+  {
+    "name": "ranges of different sizes",
+    "text": "1000-1009:2000-2004",
+    "error": "tunnel: 1000-1009 and 2000-2004 are ranges of different sizes",
+    "errorKey": "rangeSizes",
+    "errorParams": { "listen": "1000-1009", "target": "2000-2004" }
+  },
+  {
+    "name": "a range to one port",
+    "text": "1000-1009:2000",
+    "error": "tunnel: 1000-1009 and 2000 are ranges of different sizes",
+    "errorKey": "rangeSizes",
+    "errorParams": { "listen": "1000-1009", "target": "2000" }
+  },
+  {
+    "name": "a port inside a range listed before it",
+    "text": "440-450, 443/both",
+    "error": "tunnel: port 443 is forwarded twice",
+    "errorKey": "twice",
+    "errorParams": { "port": "443" }
+  },
+  {
+    "name": "two overlapping UDP ranges",
+    "text": "5000-5010/udp 5010-5020/udp",
+    "error": "tunnel: port 5010-5020 is forwarded twice",
+    "errorKey": "twice",
+    "errorParams": { "port": "5010-5020" }
+  },
+  {
+    "name": "ESP twice",
+    "text": "esp, esp",
+    "error": "tunnel: ESP is forwarded twice",
+    "errorKey": "espTwice",
+    "errorParams": {}
+  },
+  {
+    "name": "UDP alone over BackPack",
+    "kind": "reverse",
+    "text": "443, 53/udp",
+    "error": "tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone",
+    "errorKey": "udpAlone",
+    "errorParams": {}
+  },
+  {
+    "name": "ESP over BackPack",
+    "kind": "l3",
+    "text": "500/both, esp",
+    "error": "tunnel: ESP needs a kernel link (GRE, IPIP, SIT…); BackPack carries TCP and UDP only",
+    "errorKey": "espKernel",
+    "errorParams": {}
+  },
+  {
+    "name": "a range moved to other ports on a kernel link",
+    "kind": "gre",
+    "text": "1000-1009:2000-2009",
+    "error": "tunnel: a kernel link forwards a range 1000-1009 to the same ports only",
+    "errorKey": "kernelRemap",
+    "errorParams": { "range": "1000-1009" }
+  },
+  {
+    "name": "a kernel link takes a range to the same ports, of any size",
+    "kind": "gre",
+    "text": "10000-60000/udp, esp",
+    "forwards": [
+      { "listen": "10000-60000", "proto": "udp" },
+      { "proto": "esp" }
+    ],
+    "canonical": "10000-60000/udp, esp"
+  },
+  {
+    "name": "BackPack forwards at most 1024 ports in one range",
+    "kind": "reverse",
+    "text": "10000-11024/both",
+    "error": "tunnel: BackPack forwards at most 1024 ports in one range, not 1025 (10000-11024)",
+    "errorKey": "rangeTooLong",
+    "errorParams": { "count": "1025", "range": "10000-11024" }
+  },
+  {
+    "name": "BackPack forwards at most 4096 ports in all",
+    "kind": "l3",
+    "text": "10000-11023 20000-21023 30000-31023 40000-41023 50000",
+    "error": "tunnel: BackPack forwards at most 4096 ports in all, not 4097",
+    "errorKey": "tooMany",
+    "errorParams": { "count": "4097" }
+  }
+]

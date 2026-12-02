@@ -54,18 +54,25 @@ type PathStatus struct {
 	Samples []float64 `json:"samples" example:"[41.8,42.5,-1,43.1]"`
 }
 
+// process is one BackPack program kept running on a configuration.
+type process struct {
+	config  string
+	child   *child
+	exits   int
+	retryAt time.Time
+}
+
 type entry struct {
-	t        Tunnel
-	routeFP  string
-	config   string
-	child    *child
-	prober   *prober
-	err      error
-	exits    int
-	retryAt  time.Time
-	state    string
-	since    time.Time
-	disabled bool
+	t       Tunnel
+	routeFP string
+	process
+	// returnPath carries a reverse tunnel's client end ports, see hasReturn.
+	returnPath process
+	prober     *prober
+	err        error
+	state      string
+	since      time.Time
+	disabled   bool
 	// grouped is what a reverse relay end serves for the groups it is in.
 	grouped extraPorts
 }
@@ -105,6 +112,14 @@ func (m *Manager) configPath(id int) string { return filepath.Join(m.dir, fmt.Sp
 
 func (m *Manager) metricsPath(id int) string {
 	return filepath.Join(m.dir, fmt.Sprintf("t%d.metrics.json", id))
+}
+
+func (m *Manager) returnConfigPath(id int) string {
+	return filepath.Join(m.dir, fmt.Sprintf("t%dr.toml", id))
+}
+
+func (m *Manager) returnMetricsPath(id int) string {
+	return filepath.Join(m.dir, fmt.Sprintf("t%dr.metrics.json", id))
 }
 
 // Reconcile makes the running tunnels match desired, the panel's whole list.
@@ -255,15 +270,40 @@ func routeFingerprint(t Tunnel) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// ensureChild keeps a backpack process running on the current configuration,
-// waiting longer after each exit so a refused configuration does not spin.
+// ensureChild keeps the end's backpack processes running on their current configurations.
 func (m *Manager) ensureChild(e *entry) error {
 	binary := m.binary()
 	if info, err := os.Stat(binary); err != nil || info.IsDir() {
 		return ErrNoBackPack
 	}
-	rendered := m.configFor(e)
-	path := m.configPath(e.t.ID)
+	id := e.t.ID
+	if err := m.keepRunning(&e.process, binary, m.configPath(id), m.configFor(e), "t"+strconv.Itoa(id)); err != nil {
+		return err
+	}
+	back := renderReturn(e.t)
+	if back == "" {
+		m.stopReturn(e)
+		return nil
+	}
+	if err := m.keepRunning(&e.returnPath, binary, m.returnConfigPath(id), back, "t"+strconv.Itoa(id)+"r"); err != nil {
+		return fmt.Errorf("tunnel: the client end's ports: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) stopReturn(e *entry) {
+	if e.returnPath.child != nil {
+		e.returnPath.child.stop()
+	}
+	e.returnPath = process{}
+	if e.t.ID != 0 {
+		_ = os.Remove(m.returnConfigPath(e.t.ID))
+	}
+}
+
+// keepRunning keeps one backpack process running on rendered, waiting longer after
+// each exit so a refused configuration does not spin.
+func (m *Manager) keepRunning(e *process, binary, path, rendered, label string) error {
 	if e.child != nil && e.child.running() && rendered == e.config {
 		return nil
 	}
@@ -285,7 +325,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if err := os.WriteFile(path, []byte(rendered), 0o600); err != nil {
 		return err
 	}
-	c, err := startChild(binary, path, "t"+strconv.Itoa(e.t.ID))
+	c, err := startChild(binary, path, label)
 	if err != nil {
 		return err
 	}
@@ -314,6 +354,7 @@ func (m *Manager) teardownLocked(e *entry) {
 		e.child.stop()
 		e.child = nil
 	}
+	m.stopReturn(e)
 	e.config, e.routeFP, e.err = "", "", nil
 	if e.t.ID == 0 {
 		return
@@ -357,6 +398,10 @@ func (m *Manager) StopAll() {
 		if e.child != nil {
 			e.child.stop()
 			e.child = nil
+		}
+		if e.returnPath.child != nil {
+			e.returnPath.child.stop()
+			e.returnPath.child = nil
 		}
 	}
 	m.health.close()
@@ -423,8 +468,8 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 			if t.Kind == KindReverse {
 				st.RxBytes, st.TxBytes = snap.BytesIn, snap.BytesOut
 				switch {
-				case snap.Connected != nil && *snap.Connected:
-					return reverseHealth(st, e.prober)
+				case linkedNow(snap, e.child.pid(), t.Settings.Port):
+					return m.withReturn(e, reverseHealth(st, e.prober))
 				case time.Since(e.child.started) < 30*time.Second:
 					st.State = StateConnecting
 				default:

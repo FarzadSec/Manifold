@@ -54,6 +54,8 @@ var (
 	// Reverse transports and layer-3 carriers of BackPack v1.8; spoof needs forged-source settings it does not take here.
 	reverseTransports = []string{"tcp", "tcpmux", "stealth", "ws", "wsmux", "wss", "wssmux", "kcp", "quic", "udp", "pck", "xdi"}
 	l3Carriers        = []string{"udp", "quic", "pck", "sni", "xdi"}
+	// directTransports are those of BackPack's direct tunnel, where the side with the ports dials.
+	directTransports = []string{"tcp", "stealth", "ws", "wss"}
 )
 
 // TunnelSettings is the JSON a tunnel row keeps; each kind reads the fields it needs.
@@ -75,7 +77,7 @@ type TunnelSettings struct {
 	// Port is where the listening side of a BackPack tunnel waits for the other.
 	Port  int    `json:"port,omitempty" example:"8443"`
 	Token string `json:"token,omitempty" example:"3f9c..."`
-	// Dialer says which role opens a layer-3 tunnel; the other one listens on Port.
+	// Dialer says which role opens a BackPack tunnel; the other one listens on Port.
 	Dialer        string `json:"dialer,omitempty" example:"server"`
 	ProxyProtocol bool   `json:"proxyProtocol,omitempty" example:"false"`
 
@@ -112,6 +114,23 @@ func (t Tunnel) Exposed() []PortForward {
 		return t.Settings.Forwards
 	}
 	return t.Settings.ReverseForwards
+}
+
+// dialerOf is the role that opens a BackPack tunnel; reverse ends saved before either side
+// could dial name none, and their client end dialled.
+func dialerOf(t Tunnel) string {
+	switch {
+	case t.Settings.Dialer != "":
+		return t.Settings.Dialer
+	case t.Kind == KindL3:
+		return RoleServer
+	}
+	return RoleClient
+}
+
+// ReachedByOther reports whether the other end needs this server's address to reach it.
+func (t Tunnel) ReachedByOther() bool {
+	return IsKernel(t.Kind) || (isBackPack(t.Kind) && dialerOf(t) != t.Role)
 }
 
 // IsKernel reports whether the kind is a kernel link.
@@ -201,16 +220,45 @@ func Normalize(t Tunnel) (Tunnel, error) {
 	if s.Forwards, err = normalizeForwards(t.Kind, s.Forwards); err != nil {
 		return t, err
 	}
-	if t.Kind == KindReverse && len(s.ReverseForwards) > 0 {
-		return t, errors.New("tunnel: a BackPack reverse tunnel carries ports from the relay only; forward from the client end through a kernel or layer-3 tunnel")
-	}
 	if s.ReverseForwards, err = normalizeForwards(t.Kind, s.ReverseForwards); err != nil {
 		return t, err
 	}
 	if len(s.ReverseForwards) == 0 {
 		s.ReverseForwards = nil
 	}
-	return t, nil
+	if hasReturn(t) && s.Dialer == RoleClient {
+		if _, ok := returnTransport(t); !ok {
+			return t, fmt.Errorf("tunnel: the client end's ports travel through a second tunnel it dials, which BackPack builds over tcp, stealth, ws or wss; with %q let the relay dial, or choose tcp, tcpmux, stealth, ws, wsmux, wss or wssmux", s.Transport)
+		}
+	}
+	return t, checkTunnelPortsFree(t)
+}
+
+// checkTunnelPortsFree refuses a forward on a port BackPack itself listens on, at either end.
+func checkTunnelPortsFree(t Tunnel) error {
+	for _, role := range []string{RoleServer, RoleClient} {
+		end := t
+		end.Role = role
+		for _, f := range end.Exposed() {
+			r, err := parsePorts(f.Listen)
+			if err != nil {
+				continue
+			}
+			for _, p := range end.tunnelPorts() {
+				if r.low <= p.port && p.port <= r.high {
+					return fmt.Errorf("tunnel: port %d carries the tunnel itself on %s and cannot be forwarded there", p.port, endName(role))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func endName(role string) string {
+	if role == RoleServer {
+		return "the relay"
+	}
+	return "the client end"
 }
 
 func validHost(host string) bool {
@@ -301,17 +349,42 @@ func normalizeBackPack(s *TunnelSettings) error {
 }
 
 func normalizeReverse(role string, s *TunnelSettings) error {
-	if !slices.Contains(reverseTransports, s.Transport) {
+	if err := normalizeDialer(s, RoleClient); err != nil {
+		return err
+	}
+	switch {
+	case s.Dialer == RoleServer && !slices.Contains(directTransports, s.Transport):
+		return fmt.Errorf("tunnel: when the relay dials, BackPack carries the tunnel over tcp, stealth, ws or wss, not %q", s.Transport)
+	case !slices.Contains(reverseTransports, s.Transport):
 		return fmt.Errorf("tunnel: transport %q must be one of %s", s.Transport, strings.Join(reverseTransports, ", "))
 	}
 	if err := normalizeBackPack(s); err != nil {
 		return err
 	}
 	s.RemoteAddr = strings.TrimSpace(s.RemoteAddr)
-	if role == RoleClient && !validHost(s.RemoteAddr) {
+	switch {
+	case s.Dialer == role && role == RoleClient && !validHost(s.RemoteAddr):
 		return fmt.Errorf("tunnel: the relay's address %q must be an IP address or a host name", s.RemoteAddr)
+	case s.Dialer == role && !validHost(s.RemoteAddr):
+		return fmt.Errorf("tunnel: the side that dials needs the other server's address, not %q", s.RemoteAddr)
+	case s.ProxyProtocol && s.Dialer == RoleServer:
+		return errors.New("tunnel: BackPack sends the PROXY protocol only when the client end dials")
 	}
-	s.LocalAddr, s.LocalIP, s.PeerIP, s.MTU, s.TTL, s.Key, s.Carrier, s.Dialer, s.NAT = "", "", "", 0, 0, 0, "", "", ""
+	// BackPack v1.8.5 ignores proxy_protocol on these transports and says so in its log.
+	if slices.Contains([]string{"ws", "wss", "udp"}, s.Transport) {
+		s.ProxyProtocol = false
+	}
+	s.LocalAddr, s.LocalIP, s.PeerIP, s.MTU, s.TTL, s.Key, s.Carrier, s.NAT = "", "", "", 0, 0, 0, "", ""
+	return nil
+}
+
+func normalizeDialer(s *TunnelSettings, fallback string) error {
+	if s.Dialer == "" {
+		s.Dialer = fallback
+	}
+	if s.Dialer != RoleClient && s.Dialer != RoleServer {
+		return fmt.Errorf("tunnel: the dialling side %q must be %s or %s", s.Dialer, RoleClient, RoleServer)
+	}
 	return nil
 }
 
@@ -322,11 +395,8 @@ func normalizeL3(role string, s *TunnelSettings) error {
 	if err := normalizeBackPack(s); err != nil {
 		return err
 	}
-	if s.Dialer == "" {
-		s.Dialer = RoleServer
-	}
-	if s.Dialer != RoleClient && s.Dialer != RoleServer {
-		return fmt.Errorf("tunnel: the dialling side %q must be %s or %s", s.Dialer, RoleClient, RoleServer)
+	if err := normalizeDialer(s, RoleServer); err != nil {
+		return err
 	}
 	s.RemoteAddr = strings.TrimSpace(s.RemoteAddr)
 	if s.Dialer == role && !validHost(s.RemoteAddr) {
@@ -376,9 +446,10 @@ func normalizeForwards(kind string, in []PortForward) ([]PortForward, error) {
 	}
 	var seen []taken
 	esp := false
+	total := 0
 	for _, f := range in {
 		if strings.EqualFold(strings.TrimSpace(f.Proto), ProtoESP) {
-			if !IsKernel(kind) {
+			if isBackPack(kind) {
 				return nil, errors.New("tunnel: ESP needs a kernel link (GRE, IPIP, SIT…); BackPack carries TCP and UDP only")
 			}
 			if esp {
@@ -414,6 +485,12 @@ func normalizeForwards(kind string, in []PortForward) ([]PortForward, error) {
 		if isBackPack(kind) && proto == ProtoUDP {
 			return nil, errors.New("tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone")
 		}
+		if count := listen.high - listen.low + 1; isBackPack(kind) && count > backPackRangeMax {
+			return nil, fmt.Errorf("tunnel: BackPack forwards at most %d ports in one range, not %d (%s)", backPackRangeMax, count, listen)
+		}
+		if total += listen.high - listen.low + 1; isBackPack(kind) && total > backPackPortsMax {
+			return nil, fmt.Errorf("tunnel: BackPack forwards at most %d ports in all, not %d", backPackPortsMax, total)
+		}
 		for _, s := range seen {
 			if s.r.overlaps(listen) && (s.proto == proto || s.proto == ProtoBoth || proto == ProtoBoth) {
 				return nil, fmt.Errorf("tunnel: port %s is forwarded twice", listen)
@@ -429,22 +506,38 @@ func normalizeForwards(kind string, in []PortForward) ([]PortForward, error) {
 	return out, nil
 }
 
+type tunnelPort struct {
+	port  int
+	proto string
+}
+
+// tunnelPorts are the ports BackPack listens on at this end, in order: the side that does not
+// dial holds the tunnel port, and the return tunnel's port beside it.
+func (t Tunnel) tunnelPorts() []tunnelPort {
+	s := t.Settings
+	if !isBackPack(t.Kind) || dialerOf(t) == t.Role {
+		return nil
+	}
+	proto := ProtoTCP
+	switch {
+	case t.Kind == KindL3 && s.Carrier != "pck" && s.Carrier != "sni":
+		proto = ProtoUDP
+	case t.Kind == KindReverse && dialerOf(t) == RoleClient && slices.Contains([]string{"kcp", "quic", "udp"}, s.Transport):
+		proto = ProtoUDP
+	}
+	ports := []tunnelPort{{s.Port, proto}}
+	if hasReturn(t) {
+		ports = append(ports, tunnelPort{ReturnPort(s.Port), ProtoTCP})
+	}
+	return ports
+}
+
 // ListenPorts returns every port this end listens on, with its protocol, so
 // that no inbound is given one of them.
 func (t Tunnel) ListenPorts() map[int]string {
 	ports := map[int]string{}
-	s := t.Settings
-	switch {
-	case t.Kind == KindReverse && t.Role == RoleServer:
-		ports[s.Port] = ProtoTCP
-		if slices.Contains([]string{"kcp", "quic", "udp"}, s.Transport) {
-			ports[s.Port] = ProtoUDP
-		}
-	case t.Kind == KindL3 && s.Dialer != t.Role:
-		ports[s.Port] = ProtoUDP
-		if s.Carrier == "pck" || s.Carrier == "sni" {
-			ports[s.Port] = ProtoTCP
-		}
+	for _, p := range t.tunnelPorts() {
+		ports[p.port] = p.proto
 	}
 	for _, f := range t.Exposed() {
 		r, err := parsePorts(f.Listen)
@@ -472,12 +565,7 @@ func Mirror(t Tunnel, publicAddr string) Tunnel {
 		m.LocalIP = netip.PrefixFrom(mustAddr(s.PeerIP), local.Bits()).String()
 		m.PeerIP = local.Addr().String()
 	}
-	switch {
-	case IsKernel(t.Kind):
-		m.RemoteAddr = publicAddr
-	case t.Kind == KindReverse && t.Role == RoleServer:
-		m.RemoteAddr = publicAddr
-	case t.Kind == KindL3 && s.Dialer != t.Role:
+	if t.ReachedByOther() {
 		m.RemoteAddr = publicAddr
 	}
 	return Tunnel{PairID: t.PairID, Name: t.Name, Kind: t.Kind, Role: Opposite(t.Role), Enabled: true, Settings: m}
@@ -500,13 +588,22 @@ type pairing struct {
 	Settings TunnelSettings `json:"settings"`
 }
 
+// pairingVersion is 2 for a reverse tunnel an older panel would run wrongly: one the relay
+// dials, or one with client end ports. Such a panel refuses a code of version 2.
+func pairingVersion(t Tunnel) int {
+	if t.Kind == KindReverse && (dialerOf(t) == RoleServer || len(t.Settings.ReverseForwards) > 0) {
+		return 2
+	}
+	return 1
+}
+
 // PairingCode encodes the other end of t for the server that will run it.
 func PairingCode(t Tunnel, publicAddr string) (string, error) {
 	other := Mirror(t, publicAddr)
 	if _, err := Normalize(other); err != nil {
 		return "", fmt.Errorf("tunnel: the other end would not be valid: %w", err)
 	}
-	raw, err := json.Marshal(pairing{Version: 1, PairID: other.PairID, Name: other.Name, Kind: other.Kind, Role: other.Role, Settings: other.Settings})
+	raw, err := json.Marshal(pairing{Version: pairingVersion(other), PairID: other.PairID, Name: other.Name, Kind: other.Kind, Role: other.Role, Settings: other.Settings})
 	if err != nil {
 		return "", err
 	}
@@ -524,7 +621,7 @@ func ParsePairingCode(code string) (Tunnel, error) {
 		return Tunnel{}, errors.New("tunnel: the pairing code is damaged")
 	}
 	var p pairing
-	if err := json.Unmarshal(raw, &p); err != nil || p.Version != 1 {
+	if err := json.Unmarshal(raw, &p); err != nil || p.Version < 1 || p.Version > 2 {
 		return Tunnel{}, errors.New("tunnel: the pairing code is damaged or from a newer panel")
 	}
 	return Normalize(Tunnel{PairID: p.PairID, Name: p.Name, Kind: p.Kind, Role: p.Role, Enabled: true, Settings: p.Settings})

@@ -2522,6 +2522,22 @@ export const sections: readonly Section[] = [
         responseSchema: 'TunnelSuggestion',
       },
       {
+        method: 'GET',
+        path: '/panel/api/tunnels/inboundPorts',
+        summary:
+          "This server's own enabled inbounds, each with the ports a tunnel forwards for it: its port over the transport it listens on, and UDP 500, UDP 4500 and ESP for L2TP/IPsec.",
+        responseSchema: 'TunnelInboundPorts',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/check',
+        summary:
+          'What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096 or esp) and the reason a save would be refused, empty when it would not. With an id the tunnel being edited is left out of the port checks.',
+        body: '{\n  "id": 0,\n  "tunnel": {\n    "name": "uk-relay",\n    "kind": "reverse",\n    "role": "client",\n    "enable": true,\n    "relayId": 0,\n    "settings": { "transport": "tcpmux", "port": 8443, "remoteAddr": "relay.example.com" }\n  },\n  "forwardsText": "443, 2053-2096/both",\n  "reverseForwardsText": "9090:19090"\n}',
+        responseSchema: 'TunnelCheck',
+      },
+      {
         method: 'POST',
         path: '/panel/api/tunnels/add',
         summary:

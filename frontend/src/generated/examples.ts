@@ -2434,6 +2434,67 @@ export const EXAMPLES: Record<string, unknown> = {
       }
     ]
   },
+  "TunnelCheck": {
+    "error": "port 443 is used by an inbound on this server",
+    "forwards": [
+      {
+        "listen": "443",
+        "proto": "tcp",
+        "target": "2096"
+      }
+    ],
+    "returnPort": 8444,
+    "reverseForwards": [
+      {
+        "listen": "443",
+        "proto": "tcp",
+        "target": "2096"
+      }
+    ]
+  },
+  "TunnelCheckRequest": {
+    "forwardsText": "443, 2053-2096/both, 51820/udp",
+    "id": 0,
+    "reverseForwardsText": "9090:19090",
+    "tunnel": {
+      "enable": true,
+      "kind": "gre",
+      "name": "uk-relay",
+      "relayId": 0,
+      "role": "client",
+      "settings": {
+        "carrier": "udp",
+        "dialer": "server",
+        "forwards": [
+          {
+            "listen": "443",
+            "proto": "tcp",
+            "target": "2096"
+          }
+        ],
+        "key": 0,
+        "localAddr": "203.0.113.10",
+        "localIp": "10.80.0.2/30",
+        "mtu": 1476,
+        "nat": "masquerade",
+        "peerIp": "10.80.0.1",
+        "port": 8443,
+        "proxyProtocol": false,
+        "publicAddr": "203.0.113.10",
+        "remoteAddr": "198.51.100.7",
+        "reverseForwards": [
+          {
+            "listen": "443",
+            "proto": "tcp",
+            "target": "2096"
+          }
+        ],
+        "token": "3f9c...",
+        "transport": "tcpmux",
+        "ttl": 255
+      }
+    }
+  },
   "TunnelGroup": {
     "backups": [
       3
@@ -2495,6 +2556,20 @@ export const EXAMPLES: Record<string, unknown> = {
     "pairId": "9f3c2a7b1d4e5f6071829304",
     "relayId": 0,
     "sticky": false
+  },
+  "TunnelInboundPorts": {
+    "forwards": [
+      {
+        "listen": "443",
+        "proto": "tcp",
+        "target": "2096"
+      }
+    ],
+    "id": 3,
+    "port": 1194,
+    "protocol": "openvpn",
+    "remark": "OpenVPN",
+    "tag": "inbound-1194"
   },
   "TunnelPairing": {
     "address": "203.0.113.10",

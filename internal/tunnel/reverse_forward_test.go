@@ -32,13 +32,7 @@ func TestEachEndListensOnThePortsItForwards(t *testing.T) {
 	}
 }
 
-func TestReverseForwardsNeedATunnelWithAnInterface(t *testing.T) {
-	_, err := Normalize(Tunnel{Name: "r", Kind: KindReverse, Role: RoleClient, Settings: TunnelSettings{
-		Transport: "tcpmux", Port: 8443, RemoteAddr: "relay.example.com", ReverseForwards: []PortForward{{Listen: "9090"}},
-	}})
-	if err == nil || !strings.Contains(err.Error(), "BackPack reverse tunnel carries ports from the relay only") {
-		t.Fatalf("a reverse tunnel took client-side forwards: %v", err)
-	}
+func TestClientEndPortsAreCheckedLikeTheRelays(t *testing.T) {
 	tun := greClientForwardingBack()
 	tun.Settings.ReverseForwards = append(tun.Settings.ReverseForwards, PortForward{Listen: "9090"})
 	if _, err := Normalize(tun); err == nil || !strings.Contains(err.Error(), "port 9090 is forwarded twice") {

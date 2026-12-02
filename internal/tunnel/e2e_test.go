@@ -52,33 +52,14 @@ func echoServer(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// TestRealReverseTunnelCarriesAForwardedPort runs the unmodified BackPack
-// binary at both ends, as the panel does, and sends a line through the relay.
-func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
-	binary := os.Getenv("XUI_BACKPACK_BIN")
-	if binary == "" {
-		t.Skip("set XUI_BACKPACK_BIN to a BackPack release binary to run both ends of a reverse tunnel")
-	}
-	target, listen, tunnelPort := echoServer(t), freePort(t), freePort(t)
-	relay := normalized(t, Tunnel{ID: 1, Name: "e2e", Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
-		Transport: "tcpmux", Port: tunnelPort, Forwards: []PortForward{{Listen: strconv.Itoa(listen), Target: strconv.Itoa(target), Proto: ProtoBoth}},
-	}})
-	panel := Mirror(relay, "127.0.0.1")
-	panel.ID = 2
-
-	dir := t.TempDir()
-	bin := func() string { return binary }
-	server, client := newManager(filepath.Join(dir, "relay"), bin), newManager(filepath.Join(dir, "panel"), bin)
-	t.Cleanup(server.StopAll)
-	t.Cleanup(client.StopAll)
-	server.Reconcile([]Tunnel{relay})
-	client.Reconcile([]Tunnel{panel})
-
+// echoThrough sends a line to 127.0.0.1:port until it comes back, for up to 30 seconds.
+func echoThrough(t *testing.T, port int) string {
+	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	var reply string
 	for time.Now().Before(deadline) && reply != "echo hello\n" {
 		time.Sleep(500 * time.Millisecond)
-		conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(listen)))
+		conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		if err != nil {
 			continue
 		}
@@ -87,43 +68,96 @@ func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
 		reply, _ = bufio.NewReader(conn).ReadString('\n')
 		_ = conn.Close()
 	}
-	if reply != "echo hello\n" {
-		t.Fatalf("no answer through the relay's port %d, last reply %q", listen, reply)
-	}
+	return reply
+}
 
-	// BackPack writes its snapshot every thirty seconds, starting at once.
-	deadline = time.Now().Add(45 * time.Second)
+func waitUp(t *testing.T, m *Manager, end Tunnel, within time.Duration) string {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	state := ""
 	for time.Now().Before(deadline) && state != StateUp {
-		client.Reconcile([]Tunnel{panel})
-		if st := client.Statuses(); len(st) == 1 {
-			state = st[0].State
-		}
-		time.Sleep(time.Second)
-	}
-	if state != StateUp {
-		t.Fatalf("the panel's end reports %q, want %q", state, StateUp)
-	}
-
-	// The relay's end measures TCP and UDP through its health forward to the panel's echo.
-	deadline = time.Now().Add(30 * time.Second)
-	var paths map[string]PathStatus
-	for time.Now().Before(deadline) && (paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp) {
-		time.Sleep(time.Second)
-		paths = map[string]PathStatus{}
-		if st := server.Statuses(); len(st) == 1 {
-			for _, p := range st[0].Paths {
-				paths[p.Proto] = p
+		m.Reconcile([]Tunnel{end})
+		if st := m.Statuses(); len(st) == 1 {
+			state = st[0].State + " " + st[0].Error
+			if st[0].State == StateUp {
+				state = StateUp
 			}
 		}
+		time.Sleep(time.Second)
 	}
-	if paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp || paths[PathTCP].LatencyMs <= 0 {
-		t.Fatalf("the relay's end measured %+v, want TCP and UDP up through the tunnel", paths)
-	}
+	return state
+}
 
-	server.Reconcile(nil)
-	if _, err := os.Stat(filepath.Join(dir, "relay", "t1.toml")); !os.IsNotExist(err) {
-		t.Fatalf("a removed tunnel kept its configuration: %v", err)
+// TestRealReverseTunnelCarriesAForwardedPort runs the unmodified BackPack binary at both
+// ends, as the panel does, with either side dialling, and sends a line each way: through
+// the relay's port to the client end, and through the client end's port to the relay.
+func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
+	binary := os.Getenv("XUI_BACKPACK_BIN")
+	if binary == "" {
+		t.Skip("set XUI_BACKPACK_BIN to a BackPack release binary to run both ends of a reverse tunnel")
+	}
+	for _, tc := range []struct{ dialer, transport string }{
+		{RoleClient, "tcpmux"},
+		{RoleServer, "ws"},
+	} {
+		t.Run("dialled by the "+tc.dialer+" end over "+tc.transport, func(t *testing.T) {
+			panelService, relayService := echoServer(t), echoServer(t)
+			listen, back, tunnelPort := freePort(t), freePort(t), freePort(t)
+			for tunnelPort == 65535 || ReturnPort(tunnelPort) == listen || ReturnPort(tunnelPort) == back {
+				tunnelPort = freePort(t)
+			}
+			relay := normalized(t, Tunnel{ID: 1, Name: "e2e", Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+				Transport: tc.transport, Port: tunnelPort, Dialer: tc.dialer, RemoteAddr: "127.0.0.1",
+				Forwards:        []PortForward{{Listen: strconv.Itoa(listen), Target: strconv.Itoa(panelService), Proto: ProtoBoth}},
+				ReverseForwards: []PortForward{{Listen: strconv.Itoa(back), Target: strconv.Itoa(relayService)}},
+			}})
+			panel := Mirror(relay, "127.0.0.1")
+			panel.ID = 2
+
+			dir := t.TempDir()
+			bin := func() string { return binary }
+			server, client := newManager(filepath.Join(dir, "relay"), bin), newManager(filepath.Join(dir, "panel"), bin)
+			t.Cleanup(server.StopAll)
+			t.Cleanup(client.StopAll)
+			server.Reconcile([]Tunnel{relay})
+			client.Reconcile([]Tunnel{panel})
+
+			if reply := echoThrough(t, listen); reply != "echo hello\n" {
+				t.Fatalf("no answer through the relay's port %d, last reply %q", listen, reply)
+			}
+			if reply := echoThrough(t, back); reply != "echo hello\n" {
+				t.Fatalf("no answer through the client end's port %d, last reply %q", back, reply)
+			}
+			// A reverse end's snapshot is written every thirty seconds, starting at once.
+			if state := waitUp(t, client, panel, 50*time.Second); state != StateUp {
+				t.Fatalf("the panel's end reports %q, want %q", state, StateUp)
+			}
+			if state := waitUp(t, server, relay, 50*time.Second); state != StateUp {
+				t.Fatalf("the relay's end reports %q, want %q", state, StateUp)
+			}
+			// The relay's end measures TCP and UDP through its health forward to the panel's echo.
+			deadline := time.Now().Add(30 * time.Second)
+			var paths map[string]PathStatus
+			for time.Now().Before(deadline) && (paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp) {
+				time.Sleep(time.Second)
+				paths = map[string]PathStatus{}
+				if st := server.Statuses(); len(st) == 1 {
+					for _, p := range st[0].Paths {
+						paths[p.Proto] = p
+					}
+				}
+			}
+			if paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp || paths[PathTCP].LatencyMs <= 0 {
+				t.Fatalf("the relay's end measured %+v, want TCP and UDP up through the tunnel", paths)
+			}
+
+			server.Reconcile(nil)
+			for _, name := range []string{"t1.toml", "t1r.toml"} {
+				if _, err := os.Stat(filepath.Join(dir, "relay", name)); !os.IsNotExist(err) {
+					t.Fatalf("a removed tunnel kept %s: %v", name, err)
+				}
+			}
+		})
 	}
 }
 

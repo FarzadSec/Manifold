@@ -691,8 +691,7 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 		case row.RelayId != 0:
 			mt.Action = "resync"
 		case !r.AddressChanged:
-		case tunnel.IsKernel(t.Kind), t.Kind == tunnel.KindL3 && t.Settings.Dialer != t.Role,
-			t.Kind == tunnel.KindReverse && t.Role == tunnel.RoleServer:
+		case t.ReachedByOther():
 			mt.Action = "repair"
 		}
 		r.Tunnels = append(r.Tunnels, mt)
