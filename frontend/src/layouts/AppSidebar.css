@@ -400,3 +400,8 @@ body.light .sider-avatar {
     width: 0;
   }
 }
+
+/* The fold arrows point toward the page, which is on the other side right to left. */
+[dir='rtl'] .sidebar-collapse .anticon {
+  transform: scaleX(-1);
+}

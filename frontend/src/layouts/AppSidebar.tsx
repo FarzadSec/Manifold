@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import type { ComponentType, CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Badge, Drawer, Layout, Menu, Tooltip } from 'antd';
+import { Badge, ConfigProvider, Drawer, Layout, Menu, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ApartmentOutlined,
@@ -53,6 +53,12 @@ const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 240;
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
+// The side the sidebar faces into the page: right of it left to right, left of it right to left.
+function usePageSide(): { toPage: 'left' | 'right'; sidebarEdge: 'left' | 'right' } {
+  const rtl = useContext(ConfigProvider.ConfigContext).direction === 'rtl';
+  return rtl ? { toPage: 'left', sidebarEdge: 'right' } : { toPage: 'right', sidebarEdge: 'left' };
+}
+
 function VersionBadge({ version, collapsed }: { version: string; collapsed?: boolean }) {
   const { t } = useTranslation();
   const relay = isTunnelEdition();
@@ -88,6 +94,7 @@ function AccountCard({
     ? t('pages.access.owner')
     : t(`pages.access.tier.${me?.tier ?? 'admin'}`);
   const accountLabel = t('pages.access.myAccount');
+  const { toPage } = usePageSide();
   const avatar = (
     <span className="sider-avatar" aria-hidden>
       {name ? name.slice(0, 1).toUpperCase() : <UserOutlined aria-hidden />}
@@ -95,7 +102,7 @@ function AccountCard({
   );
   return (
     <div className={`sider-account${collapsed ? ' is-rail' : ''}`}>
-      <Tooltip title={collapsed ? accountLabel : undefined} placement="right">
+      <Tooltip title={collapsed ? accountLabel : undefined} placement={toPage}>
         <button
           type="button"
           className="sider-account-main"
@@ -111,7 +118,7 @@ function AccountCard({
           )}
         </button>
       </Tooltip>
-      <Tooltip title={t('logout')} placement={collapsed ? 'right' : 'top'}>
+      <Tooltip title={t('logout')} placement={collapsed ? toPage : 'top'}>
         <button type="button" className="sider-logout" aria-label={t('logout')} onClick={onLogout}>
           <LogoutOutlined aria-hidden />
         </button>
@@ -173,6 +180,7 @@ export default function AppSidebar() {
   const productName = isTunnelEdition() ? 'Manifold Relay' : 'Manifold';
   const { isDark, isUltra, toggleTheme, toggleUltra } = useTheme();
   const { open: openCommandPalette } = useCommandPalette();
+  const { toPage, sidebarEdge } = usePageSide();
   const navigate = useNavigate();
   const { pathname, hash } = useLocation();
   const access = useAccess();
@@ -411,7 +419,7 @@ export default function AppSidebar() {
 
   const commandLabel = t('commandPalette.title') || 'Command Palette (Ctrl + K)';
   const commandKbd = (
-    <span className="sidebar-command-kbd">
+    <span className="sidebar-command-kbd" dir="ltr">
       <span className="kbd-cmd">{SHORTCUT_MODIFIER}</span>
       <span className="kbd-key">K</span>
     </span>
@@ -456,7 +464,7 @@ export default function AppSidebar() {
             </button>
           </div>
         </div>
-        <Tooltip title={railCollapsed ? commandLabel : undefined} placement="right">
+        <Tooltip title={railCollapsed ? commandLabel : undefined} placement={toPage}>
           <button
             type="button"
             className={`sidebar-command-trigger${railCollapsed ? ' collapsed' : ''}`}
@@ -493,7 +501,7 @@ export default function AppSidebar() {
       </Layout.Sider>
 
       <Drawer
-        placement="left"
+        placement={sidebarEdge}
         closable={false}
         open={drawerOpen}
         rootClassName={`${currentTheme} sider-drawer`}

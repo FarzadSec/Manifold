@@ -583,6 +583,7 @@ export default function Sparkline(props: SparklineProps) {
   return (
     <div
       className="sparkline-container"
+      dir="ltr"
       role={ariaSummary ? 'img' : undefined}
       aria-label={ariaSummary || undefined}
     >

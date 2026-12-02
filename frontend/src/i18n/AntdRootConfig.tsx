@@ -1,8 +1,12 @@
+import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import i18next from 'i18next';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { ConfigProvider } from 'antd';
 import type { ConfigProviderProps } from 'antd/es/config-provider';
 import type { Locale } from 'antd/es/locale';
+
+import { languageDirection } from './direction';
 
 const antdLocaleLoaders: Record<string, () => Promise<{ default: Locale }>> = {
   'ar-EG': () => import('antd/es/locale/ar_EG'),
@@ -33,9 +37,17 @@ const FORM_CONFIG: ConfigProviderProps['form'] = {
   tooltip: { icon: <QuestionCircleOutlined aria-hidden /> },
 };
 
+function subscribeLanguage(onChange: () => void) {
+  i18next.on('languageChanged', onChange);
+  return () => i18next.off('languageChanged', onChange);
+}
+
+const currentLanguage = () => i18next.language ?? '';
+
 export function AntdRootConfig({ children }: { children: ReactNode }) {
+  const language = useSyncExternalStore(subscribeLanguage, currentLanguage);
   return (
-    <ConfigProvider locale={antdLocale} form={FORM_CONFIG}>
+    <ConfigProvider locale={antdLocale} form={FORM_CONFIG} direction={languageDirection(language)}>
       {children}
     </ConfigProvider>
   );

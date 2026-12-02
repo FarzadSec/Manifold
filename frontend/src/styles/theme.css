@@ -136,3 +136,14 @@ main[tabindex='-1']:focus {
     scroll-behavior: auto !important;
   }
 }
+
+/* Right to left, typed values (addresses, ports, paths, lists) keep their order: a field
+   takes its direction from what is in it, and code-like text always runs left to right. */
+[dir='rtl'] :where(input, textarea) {
+  unicode-bidi: plaintext;
+}
+
+:where(code, kbd, samp) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

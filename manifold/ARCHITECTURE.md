@@ -315,6 +315,7 @@ This is the contract Mirza Bot will sync against.
 - The sidebar groups pages by section, folds to a 72px rail, marks the active page with a bar on its leading edge and ends with the account (name, tier, account dialog, sign-out) and an edition and version badge. `PanelLayout` adds a skip-to-content button.
 - The full edition's overview opens with who is online and the running services by protocol (`pages/index/protocolMix.ts` over the slim inbound list, shown as a bar and a table), the user and traffic counts beside it, then the machine's vitals in one card. A protocol keeps its colour everywhere; protocols past the eight colour slots share an "other" row that names them.
 - CSS is built for browsers with `color-mix()` and `:has()` (`build.cssTarget`); lowered for es2020, logical properties became `:lang(fa|ar)` rules that mirrored parts of the LTR page for Persian and Arabic.
+- Persian and Arabic run right to left: `i18n/direction.ts` sets `lang` and `dir` on the document from the language (live, on i18next's `languageChanged`) and `AntdRootConfig` passes the same direction to Ant Design, which every page's provider inherits. The sidebar and its drawer sit on the right, charts keep a left-to-right time axis, and figures, sizes, addresses and ports stay left to right inside Persian lines (`<bdi dir="ltr">`, inputs with `unicode-bidi: plaintext`, `code` isolated).
 
 ### 4.10 Full backup and restore (built, 0.5.0)
 
@@ -565,7 +566,7 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 
 ### 8.24 Open items after the panel look (2026-12)
 
-- The admin panel is laid out left to right in every language; Persian and Arabic get their text but not a mirrored layout. The new CSS uses logical properties, so setting `dir` from the language (with Ant Design's `direction`) is the remaining step.
+- Values are kept left to right inside right-to-left pages where the overview, the inbound, client and tunnel lists and every input show them; other pages' dialogs (stats, history, info) are not all wrapped yet.
 - Pages keep some colours of their own (traffic bars, inbound tags, the subscription page); they follow the theme's tokens only where they already read them.
 
 ### 8.23 Open items after the user limit (0.23.0)
