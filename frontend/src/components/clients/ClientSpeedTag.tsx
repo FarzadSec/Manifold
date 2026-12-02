@@ -22,8 +22,10 @@ export function ClientSpeedTag({ speed, tableCell = false }: ClientSpeedTagProps
       className={tableCell ? SPEED_TAG_CLASS_NAME : undefined}
       style={tableCell ? SPEED_TAG_STYLE : undefined}
     >
-      ↑ {SizeFormatter.speedFormat(speed.up)}
-      {' / '}↓ {SizeFormatter.speedFormat(speed.down)}
+      <bdi dir="ltr">
+        ↑ {SizeFormatter.speedFormat(speed.up)}
+        {' / '}↓ {SizeFormatter.speedFormat(speed.down)}
+      </bdi>
     </Tag>
   );
 }

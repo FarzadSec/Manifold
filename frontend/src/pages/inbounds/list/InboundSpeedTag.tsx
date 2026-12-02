@@ -28,15 +28,17 @@ export function InboundSpeedTag({
       className={tableCell ? SPEED_TAG_CLASS_NAME : undefined}
       style={tableCell ? SPEED_TAG_STYLE : undefined}
     >
-      ↑ {SizeFormatter.speedFormat(speed.up)}
-      {' / '}↓ {SizeFormatter.speedFormat(speed.down)}
+      <bdi dir="ltr">
+        ↑ {SizeFormatter.speedFormat(speed.up)}
+        {' / '}↓ {SizeFormatter.speedFormat(speed.down)}
+      </bdi>
     </Tag>
   );
   if (!withTooltip) return tag;
   return (
     <Tooltip
       title={
-        <div>
+        <div dir="ltr">
           <div>↑ {SizeFormatter.speedFormat(speed.up)}</div>
           <div>↓ {SizeFormatter.speedFormat(speed.down)}</div>
         </div>

@@ -421,13 +421,15 @@ export function useInboundColumns({
               <table cellPadding={2}>
                 <tbody>
                   <tr>
-                    <td>↑ {SizeFormatter.sizeFormat(record.up)}</td>
-                    <td>↓ {SizeFormatter.sizeFormat(record.down)}</td>
+                    <td dir="ltr">↑ {SizeFormatter.sizeFormat(record.up)}</td>
+                    <td dir="ltr">↓ {SizeFormatter.sizeFormat(record.down)}</td>
                   </tr>
                   {record.total > 0 && record.up + record.down < record.total && (
                     <tr>
                       <td>{t('remained')}</td>
-                      <td>{SizeFormatter.sizeFormat(record.total - record.up - record.down)}</td>
+                      <td dir="ltr">
+                        {SizeFormatter.sizeFormat(record.total - record.up - record.down)}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -435,8 +437,10 @@ export function useInboundColumns({
             }
           >
             <Tag color={ColorUtils.usageColor(record.up + record.down, trafficDiff, record.total)}>
-              {SizeFormatter.sizeFormat(record.up + record.down)} /{' '}
-              {record.total > 0 ? SizeFormatter.sizeFormat(record.total) : <InfinityIcon />}
+              <bdi dir="ltr">
+                {SizeFormatter.sizeFormat(record.up + record.down)} /{' '}
+                {record.total > 0 ? SizeFormatter.sizeFormat(record.total) : <InfinityIcon />}
+              </bdi>
             </Tag>
           </Popover>
         ),

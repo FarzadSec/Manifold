@@ -784,7 +784,7 @@ export default function InboundsPage() {
                             title={t('pages.inbounds.totalDownUp')}
                             value={0}
                             formatter={() => (
-                              <span>
+                              <span dir="ltr">
                                 <ArrowUpOutlined aria-hidden />{' '}
                                 {SizeFormatter.sizeFormat(totals.up)}
                                 {' / '}
@@ -798,6 +798,7 @@ export default function InboundsPage() {
                           <Statistic
                             title={t('pages.inbounds.totalUsage')}
                             value={SizeFormatter.sizeFormat(totals.up + totals.down)}
+                            formatter={(value) => <bdi dir="ltr">{value}</bdi>}
                             prefix={<PieChartOutlined aria-hidden />}
                           />
                         </Col>

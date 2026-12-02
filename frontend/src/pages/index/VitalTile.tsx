@@ -15,10 +15,19 @@ interface VitalTileProps {
   percent: number;
   statusColor: string;
   detail: string;
-  footLeft: string;
-  footRight: string;
+  footLeft: ReactNode;
+  footRight: ReactNode;
   data: number[];
   isMobile: boolean;
+}
+
+// A label and its figure; the figure keeps its left-to-right order inside a Persian line.
+export function labeledFigure(label: string, figure: string): ReactNode {
+  return (
+    <>
+      {label} <bdi dir="ltr">{figure}</bdi>
+    </>
+  );
 }
 
 export default function VitalTile({
@@ -69,7 +78,7 @@ export default function VitalTile({
         />
       </div>
 
-      <div className="ov-tile-detail">{available ? detail : '—'}</div>
+      <div className="ov-tile-detail">{available ? <bdi dir="ltr">{detail}</bdi> : '—'}</div>
 
       <div className="ov-tile-foot">
         <span>{available ? footLeft : '—'}</span>

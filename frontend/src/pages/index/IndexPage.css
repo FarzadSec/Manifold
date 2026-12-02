@@ -876,3 +876,12 @@ button.ov-ledger-hit:hover {
   display: flex;
   flex: 1 1 auto;
 }
+
+/* Addresses run left to right but still sit on the reading side of the card. */
+[dir='rtl'] .ov-ip > div {
+  text-align: right;
+}
+
+[dir='rtl'] .ov-tunnels .ant-card-extra .anticon-right {
+  transform: scaleX(-1);
+}

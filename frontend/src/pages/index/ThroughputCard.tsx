@@ -41,19 +41,24 @@ export default function ThroughputCard({
         <div>
           <div className="ov-kicker">{t('pages.index.overallSpeed')}</div>
           <div className="ov-sub">
-            {`${t('pages.index.throughputSub')} · ${t('pages.index.peak')} ${SizeFormatter.speedFormat(peak(down))}`}
+            {`${t('pages.index.throughputSub')} · ${t('pages.index.peak')} `}
+            <bdi dir="ltr">{SizeFormatter.speedFormat(peak(down))}</bdi>
           </div>
         </div>
         <div className="ov-wide-legend">
           <div className="ov-legend-label">
             <ArrowUpOutlined aria-hidden style={{ color: accent }} />
             {t('pages.index.upload')}
-            <span className="ov-legend-num">{SizeFormatter.speedFormat(status.netIO.up)}</span>
+            <bdi dir="ltr" className="ov-legend-num">
+              {SizeFormatter.speedFormat(status.netIO.up)}
+            </bdi>
           </div>
           <div className="ov-legend-label">
             <ArrowDownOutlined aria-hidden style={{ color: downColor }} />
             {t('pages.index.download')}
-            <span className="ov-legend-num">{SizeFormatter.speedFormat(status.netIO.down)}</span>
+            <bdi dir="ltr" className="ov-legend-num">
+              {SizeFormatter.speedFormat(status.netIO.down)}
+            </bdi>
           </div>
         </div>
       </div>
@@ -81,19 +86,29 @@ export default function ThroughputCard({
       <div className="ov-wide-foot">
         <div>
           <div className="ov-kicker">{t('pages.index.sent')}</div>
-          <div className="ov-foot-value">{SizeFormatter.sizeFormat(status.netTraffic.sent)}</div>
+          <div className="ov-foot-value">
+            <bdi dir="ltr">{SizeFormatter.sizeFormat(status.netTraffic.sent)}</bdi>
+          </div>
         </div>
         <span className="ov-foot-sep" />
         <div>
           <div className="ov-kicker">{t('pages.index.received')}</div>
-          <div className="ov-foot-value">{SizeFormatter.sizeFormat(status.netTraffic.recv)}</div>
+          <div className="ov-foot-value">
+            <bdi dir="ltr">{SizeFormatter.sizeFormat(status.netTraffic.recv)}</bdi>
+          </div>
         </div>
         <span className="ov-foot-sep" />
         <div>
           <div className="ov-kicker">{t('pages.index.avgWindow')}</div>
           <div className="ov-foot-value">
-            <span className="ov-foot-part">{`↑ ${SizeFormatter.speedFormat(mean(up))}`}</span>{' '}
-            <span className="ov-foot-part">{`↓ ${SizeFormatter.speedFormat(mean(down))}`}</span>
+            <bdi
+              dir="ltr"
+              className="ov-foot-part"
+            >{`↑ ${SizeFormatter.speedFormat(mean(up))}`}</bdi>{' '}
+            <bdi
+              dir="ltr"
+              className="ov-foot-part"
+            >{`↓ ${SizeFormatter.speedFormat(mean(down))}`}</bdi>
           </div>
         </div>
       </div>

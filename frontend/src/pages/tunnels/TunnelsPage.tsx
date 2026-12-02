@@ -223,9 +223,11 @@ export default function TunnelsPage() {
       key: 'traffic',
       responsive: ['lg'],
       render: (_, row) =>
-        row.status
-          ? `↓ ${SizeFormatter.sizeFormat(row.status.rxBytes)} · ↑ ${SizeFormatter.sizeFormat(row.status.txBytes)}`
-          : '-',
+        row.status ? (
+          <bdi dir="ltr">{`↓ ${SizeFormatter.sizeFormat(row.status.rxBytes)} · ↑ ${SizeFormatter.sizeFormat(row.status.txBytes)}`}</bdi>
+        ) : (
+          '-'
+        ),
     },
     {
       title: t('pages.tunnels.endpoint'),
@@ -242,12 +244,16 @@ export default function TunnelsPage() {
           (list ?? []).map((f) => (f.target ? `${f.listen}→${f.target}` : f.listen)).join(', ');
         const relay = text(row.settings.forwards);
         const client = text(row.settings.reverseForwards);
-        if (!client) return relay || '-';
+        if (!client) return relay ? <bdi dir="ltr">{relay}</bdi> : '-';
         return (
           <>
-            {relay && <div>{relay}</div>}
+            {relay && (
+              <div>
+                <bdi dir="ltr">{relay}</bdi>
+              </div>
+            )}
             <div>
-              {t('pages.tunnels.reverseForwardListen')}: {client}
+              {t('pages.tunnels.reverseForwardListen')}: <bdi dir="ltr">{client}</bdi>
             </div>
           </>
         );

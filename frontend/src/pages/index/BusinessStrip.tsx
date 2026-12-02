@@ -36,7 +36,9 @@ function LedgerRow({ icon, label, value, detail, tone, onOpen }: LedgerRowProps)
         <span className="ov-ledger-label">{label}</span>
         {detail && <span className="ov-ledger-detail">{detail}</span>}
       </span>
-      <span className="ov-ledger-value">{value}</span>
+      <span className="ov-ledger-value">
+        <bdi dir="ltr">{value}</bdi>
+      </span>
       {onOpen && <RightOutlined aria-hidden className="ov-ledger-chevron" />}
     </>
   );

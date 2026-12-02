@@ -33,7 +33,7 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
             <div>
               <div className="ov-strip-sub">Xray</div>
               <div className="ov-strip-value">
-                {TimeFormatter.formatSecond(status.appStats.uptime)}
+                <bdi dir="ltr">{TimeFormatter.formatSecond(status.appStats.uptime)}</bdi>
               </div>
             </div>
             <span className="ov-strip-split-sep" />
@@ -42,7 +42,11 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
                 {status.resourceScope === 'container' ? 'CT' : 'OS'}
               </div>
               <div className="ov-strip-value">
-                {status.metricAvailable('uptime') ? TimeFormatter.formatSecond(status.uptime) : '—'}
+                <bdi dir="ltr">
+                  {status.metricAvailable('uptime')
+                    ? TimeFormatter.formatSecond(status.uptime)
+                    : '—'}
+                </bdi>
               </div>
             </div>
           </div>
@@ -56,7 +60,9 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
           <div className="ov-strip-split">
             <div>
               <div className="ov-strip-sub">{t('pages.index.memory')}</div>
-              <div className="ov-strip-value">{SizeFormatter.sizeFormat(status.appStats.mem)}</div>
+              <div className="ov-strip-value">
+                <bdi dir="ltr">{SizeFormatter.sizeFormat(status.appStats.mem)}</bdi>
+              </div>
             </div>
             <span className="ov-strip-split-sep" />
             <div>
@@ -93,8 +99,12 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
             </Tooltip>
           </div>
           <div className={`ov-ip${showIp ? '' : ' ip-hidden'}`}>
-            <div className="ov-mono">{status.publicIP.ipv4}</div>
-            <div className="ov-mono ov-ip-v6">{status.publicIP.ipv6}</div>
+            <div className="ov-mono" dir="ltr">
+              {status.publicIP.ipv4}
+            </div>
+            <div className="ov-mono ov-ip-v6" dir="ltr">
+              {status.publicIP.ipv6}
+            </div>
           </div>
         </div>
       </div>
