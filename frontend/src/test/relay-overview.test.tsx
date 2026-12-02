@@ -108,7 +108,7 @@ describe('relay topology', () => {
     );
     const edge = document.querySelector('[data-tunnel="1"]')!;
     expect(edge.getAttribute('data-health')).toBe('degraded');
-    expect(edge.getAttribute('aria-label')).toContain('UDP 42 ms · TCP Down');
+    expect(edge.querySelector(':scope > title')?.textContent).toContain('UDP 42 ms · TCP Down');
     expect(edge.querySelector('[data-proto="udp"]')?.getAttribute('fill')).toBe(token.colorSuccess);
     expect(edge.querySelector('[data-proto="tcp"]')?.getAttribute('fill')).toBe(token.colorError);
   });

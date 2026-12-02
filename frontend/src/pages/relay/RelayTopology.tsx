@@ -241,7 +241,6 @@ export default function RelayTopology({
                 data-health={health}
                 role="button"
                 tabIndex={0}
-                aria-label={describe}
                 onClick={() => onSelectTunnel(tun.id)}
                 onKeyDown={onActivate(() => onSelectTunnel(tun.id))}
               >
@@ -359,10 +358,10 @@ export default function RelayTopology({
               data-health={peer.health}
               role="button"
               tabIndex={0}
-              aria-label={`${title} · ${healthName(peer.health)}`}
               onClick={() => onSelectPeer(peer.key)}
               onKeyDown={onActivate(() => onSelectPeer(peer.key))}
             >
+              <title>{`${peer.tunnels.length} ${short(title, compact ? 16 : 26)} ${short(subtitle, compact ? 18 : 30)} · ${healthName(peer.health)}`}</title>
               {peer.health === 'down' && (
                 <circle
                   cx={x}
