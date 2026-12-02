@@ -6,34 +6,10 @@
 .nodes-page,
 .groups-page,
 .api-docs-page {
-  --bg-page: #e6e8ec;
-  --bg-card: #ffffff;
+  --bg-page: var(--mf-bg);
+  --bg-card: var(--mf-surface);
   min-height: 100vh;
   background: var(--bg-page);
-}
-
-.index-page.is-dark,
-.clients-page.is-dark,
-.inbounds-page.is-dark,
-.xray-page.is-dark,
-.settings-page.is-dark,
-.nodes-page.is-dark,
-.groups-page.is-dark,
-.api-docs-page.is-dark {
-  --bg-page: #1a1b1f;
-  --bg-card: #23252b;
-}
-
-.index-page.is-dark.is-ultra,
-.clients-page.is-dark.is-ultra,
-.inbounds-page.is-dark.is-ultra,
-.xray-page.is-dark.is-ultra,
-.settings-page.is-dark.is-ultra,
-.nodes-page.is-dark.is-ultra,
-.groups-page.is-dark.is-ultra,
-.api-docs-page.is-dark.is-ultra {
-  --bg-page: #000;
-  --bg-card: #101013;
 }
 
 .index-page .ant-layout,
@@ -190,20 +166,10 @@ body.dark .ant-dropdown-menu-item-divider {
 /* Hosts page shares the standard panel page shell (background, transparent
    layout, content padding, summary-card padding). */
 .hosts-page {
-  --bg-page: #e6e8ec;
-  --bg-card: #ffffff;
+  --bg-page: var(--mf-bg);
+  --bg-card: var(--mf-surface);
   min-height: 100vh;
   background: var(--bg-page);
-}
-
-.hosts-page.is-dark {
-  --bg-page: #1a1b1f;
-  --bg-card: #23252b;
-}
-
-.hosts-page.is-dark.is-ultra {
-  --bg-page: #000;
-  --bg-card: #101013;
 }
 
 .hosts-page .ant-layout,
@@ -224,5 +190,33 @@ body.dark .ant-dropdown-menu-item-divider {
   .hosts-page .content-area,
   .hosts-page .summary-card {
     padding: 8px;
+  }
+}
+
+/* Every panel page is the sidebar beside a content shell; the shell carries one
+   static turquoise glow at its top edge instead of per-page backgrounds. */
+.ant-layout:has(> .ant-sidebar) {
+  min-height: 100vh;
+  background: var(--mf-bg);
+}
+
+.ant-layout:has(> .ant-sidebar) > .content-shell {
+  background:
+    radial-gradient(1200px 380px at 70% -120px, var(--mf-glow), transparent 70%), transparent;
+}
+
+.ant-layout:has(> .ant-sidebar) > .content-shell > .ant-layout-content {
+  background: transparent;
+}
+
+/* Pages without padding of their own (tunnels, access, backups, webhooks…) get the
+   common gutter; :where() keeps it below any page's own rule. */
+:where(.ant-layout:has(> .ant-sidebar) > .content-shell) > .content-area {
+  padding: 24px;
+}
+
+@media (max-width: 768px) {
+  :where(.ant-layout:has(> .ant-sidebar) > .content-shell) > .content-area {
+    padding: 64px 8px 8px;
   }
 }

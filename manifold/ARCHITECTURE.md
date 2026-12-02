@@ -309,6 +309,13 @@ This is the contract Mirza Bot will sync against.
 - The speed limit polices tunnel addresses and ppp interfaces in the input and output hooks too, since steered traffic ends at Xray's sockets instead of passing forward.
 - Open: IPv6 inside the tunnel is not steered; a native inbound on a node is steered only by that node's own template.
 
+### 4.23 Panel look (built, 2026-12)
+
+- One identity for every page: lapis surfaces with a firouzeh (turquoise) accent and saffron as its counterpart. The values live in `frontend/src/theme/brand.ts`; `buildAntdThemeConfig` (`useTheme.tsx`) turns them into Ant Design tokens for light, dark and ultra-dark, and `src/styles/theme.css` mirrors them as `--mf-*` variables for what CSS draws itself. Every panel page (a layout that holds the sidebar) gets its background, gutter and card styling from `page-shell.css` and `page-cards.css`, so a new page needs no theme rules of its own.
+- The sidebar groups pages by section, folds to a 72px rail, marks the active page with a bar on its leading edge and ends with the account (name, tier, account dialog, sign-out) and an edition and version badge. `PanelLayout` adds a skip-to-content button.
+- The full edition's overview opens with who is online and the running services by protocol (`pages/index/protocolMix.ts` over the slim inbound list, shown as a bar and a table), the user and traffic counts beside it, then the machine's vitals in one card. A protocol keeps its colour everywhere; protocols past the eight colour slots share an "other" row that names them.
+- CSS is built for browsers with `color-mix()` and `:has()` (`build.cssTarget`); lowered for es2020, logical properties became `:lang(fa|ar)` rules that mirrored parts of the LTR page for Persian and Arabic.
+
 ### 4.10 Full backup and restore (built, 0.5.0)
 
 - `GET /server/getFullBackup`: `manifest.json`, `database.db` and `files/<absolute path>` for every regular file of at most 1 MiB that the web and subscription certificate settings, the Xray template or an inbound's settings name under a certificate or key field.
@@ -555,6 +562,11 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 - SSH install downloads the installer from GitHub on the server; a server that cannot reach GitHub needs the package copied by hand (`install.sh --package`).
 - Node templates (one configuration applied to many nodes) are not built; a node's inbounds are created on it from the master as before.
 - Live connections per node are still not listed (see 8.7).
+
+### 8.24 Open items after the panel look (2026-12)
+
+- The admin panel is laid out left to right in every language; Persian and Arabic get their text but not a mirrored layout. The new CSS uses logical properties, so setting `dir` from the language (with Ant Design's `direction`) is the remaining step.
+- Pages keep some colours of their own (traffic bars, inbound tags, the subscription page); they follow the theme's tokens only where they already read them.
 
 ### 8.23 Open items after the user limit (0.23.0)
 

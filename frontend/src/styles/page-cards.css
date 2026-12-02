@@ -1,141 +1,62 @@
-.panel-page .ant-card,
-.index-page .ant-card,
-.clients-page .ant-card,
-.inbounds-page .ant-card,
-.xray-page .ant-card,
-.settings-page .ant-card,
-.nodes-page .ant-card,
-.groups-page .ant-card,
-.api-docs-page .ant-card {
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+/* Cards on every panel page (a layout that holds the sidebar). Shadows stay short:
+   long lists of cards must not pay for blur. */
+.ant-layout:has(> .ant-sidebar) .ant-card {
+  border: 1px solid var(--mf-line-soft);
+  box-shadow: var(--mf-shadow-1);
   transition:
-    transform 0.2s ease,
-    box-shadow 0.25s ease,
+    box-shadow 0.2s ease,
     border-color 0.2s ease;
 }
 
-.panel-page.is-dark .ant-card,
-.index-page.is-dark .ant-card,
-.clients-page.is-dark .ant-card,
-.inbounds-page.is-dark .ant-card,
-.xray-page.is-dark .ant-card,
-.settings-page.is-dark .ant-card,
-.nodes-page.is-dark .ant-card,
-.groups-page.is-dark .ant-card,
-.api-docs-page.is-dark .ant-card {
+body.dark .ant-layout:has(> .ant-sidebar) .ant-card {
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    var(--mf-shadow-1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
-.panel-page.is-dark.is-ultra .ant-card,
-.index-page.is-dark.is-ultra .ant-card,
-.clients-page.is-dark.is-ultra .ant-card,
-.inbounds-page.is-dark.is-ultra .ant-card,
-.xray-page.is-dark.is-ultra .ant-card,
-.settings-page.is-dark.is-ultra .ant-card,
-.nodes-page.is-dark.is-ultra .ant-card,
-.groups-page.is-dark.is-ultra .ant-card,
-.api-docs-page.is-dark.is-ultra .ant-card {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.025);
-}
-
-.panel-page .ant-card.ant-card-hoverable:hover,
-.index-page .ant-card.ant-card-hoverable:hover,
-.clients-page .ant-card.ant-card-hoverable:hover,
-.inbounds-page .ant-card.ant-card-hoverable:hover,
-.xray-page .ant-card.ant-card-hoverable:hover,
-.settings-page .ant-card.ant-card-hoverable:hover,
-.nodes-page .ant-card.ant-card-hoverable:hover,
-.groups-page .ant-card.ant-card-hoverable:hover,
-.api-docs-page .ant-card.ant-card-hoverable:hover {
+.ant-layout:has(> .ant-sidebar) .ant-card.ant-card-hoverable:hover {
   cursor: default;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  border-color: var(--mf-line);
+  box-shadow: var(--mf-shadow-2);
 }
 
-.panel-page.is-dark .ant-card.ant-card-hoverable:hover,
-.index-page.is-dark .ant-card.ant-card-hoverable:hover,
-.clients-page.is-dark .ant-card.ant-card-hoverable:hover,
-.inbounds-page.is-dark .ant-card.ant-card-hoverable:hover,
-.xray-page.is-dark .ant-card.ant-card-hoverable:hover,
-.settings-page.is-dark .ant-card.ant-card-hoverable:hover,
-.nodes-page.is-dark .ant-card.ant-card-hoverable:hover,
-.groups-page.is-dark .ant-card.ant-card-hoverable:hover,
-.api-docs-page.is-dark .ant-card.ant-card-hoverable:hover {
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+.ant-layout:has(> .ant-sidebar) .ant-card .ant-card-head {
+  border-bottom-color: var(--mf-line-soft);
 }
 
-.panel-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.index-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.clients-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.inbounds-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.xray-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.settings-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.nodes-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.groups-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover,
-.api-docs-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover {
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+.ant-layout:has(> .ant-sidebar) .ant-card .ant-card-head-title {
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
-.panel-page .ant-card .ant-card-actions,
-.index-page .ant-card .ant-card-actions,
-.clients-page .ant-card .ant-card-actions,
-.inbounds-page .ant-card .ant-card-actions,
-.xray-page .ant-card .ant-card-actions,
-.settings-page .ant-card .ant-card-actions,
-.nodes-page .ant-card .ant-card-actions,
-.groups-page .ant-card .ant-card-actions,
-.api-docs-page .ant-card .ant-card-actions {
+.ant-layout:has(> .ant-sidebar) .ant-card .ant-card-actions {
   background: transparent;
+  border-top-color: var(--mf-line-soft);
 }
 
-/* Hosts page shares the same card styling + hover shadows (without the default
-   antd hoverable pointer/blur), matching Clients/Inbounds/etc. */
-.hosts-page .ant-card {
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.25s ease,
-    border-color 0.2s ease;
+/* Summary statistics above the inbound, client, node and group lists. */
+.ant-layout:has(> .ant-sidebar) .summary-card .ant-statistic-title {
+  color: var(--mf-ink-3);
+  font-weight: 500;
+  margin-bottom: 2px;
 }
 
-.hosts-page.is-dark .ant-card {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+.ant-layout:has(> .ant-sidebar) .summary-card .ant-statistic-content {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
-.hosts-page.is-dark.is-ultra .ant-card {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.025);
+/* Tables read as part of their card: quiet header, hairline rows. */
+.ant-layout:has(> .ant-sidebar) .ant-table-thead > tr > th {
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
-.hosts-page .ant-card.ant-card-hoverable:hover {
-  cursor: default;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+.ant-layout:has(> .ant-sidebar) .ant-table-tbody > tr > td {
+  font-variant-numeric: tabular-nums;
 }
 
-.hosts-page.is-dark .ant-card.ant-card-hoverable:hover {
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-.hosts-page.is-dark.is-ultra .ant-card.ant-card-hoverable:hover {
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
-.hosts-page .ant-card .ant-card-actions {
-  background: transparent;
+.ant-layout:has(> .ant-sidebar) .ant-pagination .ant-pagination-item-active {
+  background: var(--mf-accent-soft);
 }
