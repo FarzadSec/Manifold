@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -10,20 +10,37 @@ import {
   InputNumber,
   Modal,
   Row,
+  Segmented,
   Select,
   Space,
   Switch,
   Typography,
 } from 'antd';
-import { DeleteOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { FormProvider, useFieldArray, useForm, useFormContext, useWatch } from 'react-hook-form';
+import { ReloadOutlined } from '@ant-design/icons';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { FormField } from '@/components/form/rhf';
-import type { TunnelRelay, TunnelRequest, TunnelSuggestion, TunnelView } from '@/generated/types';
+import type {
+  TunnelCheck,
+  TunnelInboundPorts,
+  TunnelRelay,
+  TunnelRequest,
+  TunnelSuggestion,
+  TunnelView,
+} from '@/generated/types';
 import { HttpUtil } from '@/utils';
 import { isTunnelEdition } from '@/utils/edition';
-import { KERNEL_KINDS, L3_CARRIERS, REVERSE_TRANSPORTS, isKernel, kindLabel } from './tunnelInfo';
-import { L2TP_FORWARDS } from './groupMembers';
+import {
+  DIRECT_TRANSPORTS,
+  KERNEL_KINDS,
+  L3_CARRIERS,
+  REVERSE_TRANSPORTS,
+  dialerOf,
+  isKernel,
+  kindLabel,
+} from './tunnelInfo';
+import { formatPortList, parsePortList, portCount, returnPort } from './portList';
+import PortListField from './PortListField';
 
 interface TunnelFormModalProps {
   open: boolean;
@@ -63,112 +80,11 @@ function fromView(t: TunnelView): TunnelRequest {
     relayId: t.relayId,
     settings: {
       ...t.settings,
+      dialer: t.kind === 'reverse' || t.kind === 'l3' ? dialerOf(t.kind, t.settings.dialer) : '',
       forwards: t.settings.forwards ?? [],
       reverseForwards: t.settings.reverseForwards ?? [],
     },
   };
-}
-
-type ForwardList = 'settings.forwards' | 'settings.reverseForwards';
-
-interface ForwardRowsProps {
-  name: ForwardList;
-  kernel: boolean;
-  listenLabel: string;
-  targetLabel: string;
-  listenPlaceholder: string;
-  targetPlaceholder: string;
-  addLabel: string;
-  // l2tpPreset offers the ports L2TP/IPsec needs through a kernel link.
-  l2tpPreset?: boolean;
-}
-
-// ForwardRows edits one direction's forwards: the relay's to this panel, or the client end's to the relay.
-function ForwardRows({
-  name,
-  kernel,
-  listenLabel,
-  targetLabel,
-  listenPlaceholder,
-  targetPlaceholder,
-  addLabel,
-  l2tpPreset = false,
-}: ForwardRowsProps) {
-  const { t } = useTranslation();
-  const { control } = useFormContext<TunnelRequest>();
-  const rows = useFieldArray({ control, name });
-  const values = useWatch({ control, name }) ?? [];
-  return (
-    <>
-      {rows.fields.map((field, i) => (
-        <Row gutter={8} key={field.id} align="middle">
-          <Col span={8}>
-            <FormField
-              name={`${name}.${i}.listen`}
-              label={i === 0 ? listenLabel : undefined}
-              rules={{ required: values[i]?.proto !== 'esp' }}
-            >
-              <Input placeholder={listenPlaceholder} disabled={values[i]?.proto === 'esp'} />
-            </FormField>
-          </Col>
-          <Col span={8}>
-            <FormField name={`${name}.${i}.target`} label={i === 0 ? targetLabel : undefined}>
-              <Input placeholder={targetPlaceholder} disabled={values[i]?.proto === 'esp'} />
-            </FormField>
-          </Col>
-          <Col span={6}>
-            <FormField
-              name={`${name}.${i}.proto`}
-              label={i === 0 ? t('pages.tunnels.forwardProto') : undefined}
-            >
-              <Select
-                options={[
-                  { label: 'TCP', value: 'tcp' },
-                  ...(kernel ? [{ label: 'UDP', value: 'udp' }] : []),
-                  { label: 'TCP + UDP', value: 'both' },
-                  ...(kernel ? [{ label: 'ESP (IPsec)', value: 'esp' }] : []),
-                ]}
-              />
-            </FormField>
-          </Col>
-          <Col span={2}>
-            <Button
-              type="text"
-              danger
-              aria-label={t('remove')}
-              icon={<DeleteOutlined aria-hidden />}
-              onClick={() => rows.remove(i)}
-            />
-          </Col>
-        </Row>
-      ))}
-      <Button
-        icon={<PlusOutlined aria-hidden />}
-        onClick={() => rows.append({ listen: '', target: '', proto: 'tcp' })}
-      >
-        {addLabel}
-      </Button>
-      {l2tpPreset && (
-        <>
-          <Button
-            style={{ marginInlineStart: 8 }}
-            onClick={() => {
-              for (const p of L2TP_FORWARDS) {
-                if (!values.some((f) => f.proto === p.proto && f.listen === p.listen)) {
-                  rows.append(p);
-                }
-              }
-            }}
-          >
-            {t('pages.tunnels.l2tpPreset')}
-          </Button>
-          <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-            {t('pages.tunnels.l2tpPresetHint')}
-          </Typography.Paragraph>
-        </>
-      )}
-    </>
-  );
 }
 
 export default function TunnelFormModal({
@@ -185,8 +101,44 @@ export default function TunnelFormModal({
   const kind = useWatch({ control, name: 'kind' });
   const role = useWatch({ control, name: 'role' });
   const dialer = useWatch({ control, name: 'settings.dialer' });
+  const transport = useWatch({ control, name: 'settings.transport' });
+  const port = useWatch({ control, name: 'settings.port' });
+  const values = useWatch({ control });
   const [saving, setSaving] = useState(false);
+  const [forwardsText, setForwardsText] = useState('');
+  const [reverseText, setReverseText] = useState('');
+  const [direction, setDirection] = useState<'forwards' | 'reverse'>('forwards');
+  const [inbounds, setInbounds] = useState<TunnelInboundPorts[]>([]);
+  const [check, setCheck] = useState<TunnelCheck | null>(null);
   const kernel = isKernel(kind);
+  const backpack = kind === 'reverse' || kind === 'l3';
+  const relayDials = backpack && dialerOf(kind, dialer) === 'server';
+  const listTransport = kind === 'reverse' ? (transport ?? '') : '';
+  const forwards = useMemo(
+    () => parsePortList(forwardsText, kind, listTransport),
+    [forwardsText, kind, listTransport],
+  );
+  const reverseForwards = useMemo(
+    () => parsePortList(reverseText, kind, listTransport),
+    [reverseText, kind, listTransport],
+  );
+
+  // The lists are loaded when the form opens on a tunnel, a draft or a blank one, during render
+  // so the first paint shows them.
+  const openedOn = open ? (tunnel ?? draft ?? 'new') : null;
+  const [loadedFor, setLoadedFor] = useState<typeof openedOn>(null);
+  if (openedOn !== loadedFor) {
+    setLoadedFor(openedOn);
+    if (openedOn !== null) {
+      const start = tunnel
+        ? fromView(tunnel).settings
+        : (draft?.settings ?? emptyRequest().settings);
+      setForwardsText(formatPortList(start.forwards ?? []));
+      setReverseText(formatPortList(start.reverseForwards ?? []));
+      setDirection('forwards');
+      setCheck(null);
+    }
+  }
 
   const suggest = useCallback(
     async (fillToken: boolean) => {
@@ -210,17 +162,80 @@ export default function TunnelFormModal({
       tunnel
         ? fromView(tunnel)
         : draft
-          ? { ...blank, ...draft, settings: { ...blank.settings, ...draft.settings } }
+          ? {
+              ...blank,
+              ...draft,
+              settings: { ...blank.settings, ...draft.settings },
+            }
           : blank,
     );
     if (!tunnel) void suggest(true);
   }, [open, tunnel, draft, reset, suggest]);
 
+  useEffect(() => {
+    if (!open || isTunnelEdition()) return;
+    void HttpUtil.get<TunnelInboundPorts[]>('/panel/api/tunnels/inboundPorts', undefined, {
+      silent: true,
+    }).then((msg) => setInbounds(msg.success && Array.isArray(msg.obj) ? msg.obj : []));
+  }, [open]);
+
+  // A new tunnel takes each kind's usual dialer: the relay for layer 3, the client end for reverse.
+  const previousKind = useRef(kind);
+  useEffect(() => {
+    if (previousKind.current === kind) return;
+    previousKind.current = kind;
+    if (!tunnel && backpack) setValue('settings.dialer', kind === 'l3' ? 'server' : 'client');
+  }, [kind, backpack, tunnel, setValue]);
+
+  // BackPack's direct tunnel, which runs when the relay dials, has four transports.
+  useEffect(() => {
+    const direct: readonly string[] = DIRECT_TRANSPORTS;
+    if (kind !== 'reverse' || !relayDials || direct.includes(transport ?? '')) return;
+    const nearest = (transport ?? '').replace(/mux$/, '');
+    setValue('settings.transport', direct.includes(nearest) ? nearest : 'tcp');
+  }, [kind, relayDials, transport, setValue]);
+
+  // The server reads the lists and makes every check a save makes, so a port that is taken shows now.
+  const checkSeq = useRef(0);
+  const checkable =
+    open && !!values.name && !('error' in forwards) && !('error' in reverseForwards);
+  useEffect(() => {
+    if (!checkable) return;
+    const seq = ++checkSeq.current;
+    const timer = setTimeout(() => {
+      void HttpUtil.post<TunnelCheck>(
+        '/panel/api/tunnels/check',
+        {
+          id: tunnel?.id ?? 0,
+          tunnel: values,
+          forwardsText,
+          reverseForwardsText: reverseText,
+        },
+        { headers: { 'Content-Type': 'application/json' }, silent: true },
+      ).then((msg) => {
+        if (seq === checkSeq.current) setCheck(msg.success && msg.obj ? msg.obj : null);
+      });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [checkable, values, forwardsText, reverseText, tunnel]);
+
   async function onSubmit(values: TunnelRequest) {
+    if ('error' in forwards || 'error' in reverseForwards) {
+      setDirection('error' in forwards ? 'forwards' : 'reverse');
+      return;
+    }
+    const body: TunnelRequest = {
+      ...values,
+      settings: {
+        ...values.settings,
+        forwards: forwards.forwards,
+        reverseForwards: reverseForwards.forwards,
+      },
+    };
     setSaving(true);
     try {
       const url = tunnel ? `/panel/api/tunnels/update/${tunnel.id}` : '/panel/api/tunnels/add';
-      const msg = await HttpUtil.post(url, values, {
+      const msg = await HttpUtil.post(url, body, {
         headers: { 'Content-Type': 'application/json' },
       });
       if (msg.success) onClose(true);
@@ -229,9 +244,13 @@ export default function TunnelFormModal({
     }
   }
 
-  const needsRemote =
-    kernel || (kind === 'reverse' && role === 'client') || (kind === 'l3' && dialer === role);
+  const needsRemote = kernel || (backpack && dialerOf(kind, dialer) === role);
   const showForwards = role === 'server' || !isTunnelEdition();
+  const clientPorts = 'forwards' in reverseForwards ? reverseForwards.forwards : [];
+  const relayPorts = 'forwards' in forwards ? forwards.forwards : [];
+  const withReturn = kind === 'reverse' && clientPorts.length > 0;
+  const proxyProtocolWorks =
+    kind === 'reverse' && !relayDials && !['ws', 'wss', 'udp'].includes(transport ?? '');
 
   return (
     <Modal
@@ -318,6 +337,28 @@ export default function TunnelFormModal({
 
           <Divider titlePlacement="start">{t('pages.tunnels.connection')}</Divider>
           <Row gutter={12}>
+            {backpack && (
+              <Col xs={24} md={12}>
+                <FormField
+                  name="settings.dialer"
+                  label={t('pages.tunnels.dialer')}
+                  tooltip={t('pages.tunnels.dialerHint')}
+                >
+                  <Select
+                    options={[
+                      {
+                        label: t('pages.tunnels.dialerClient'),
+                        value: 'client',
+                      },
+                      {
+                        label: t('pages.tunnels.dialerServer'),
+                        value: 'server',
+                      },
+                    ]}
+                  />
+                </FormField>
+              </Col>
+            )}
             {kind === 'reverse' && (
               <Col xs={24} md={12}>
                 <FormField
@@ -326,7 +367,7 @@ export default function TunnelFormModal({
                   tooltip={t('pages.tunnels.transportHint')}
                 >
                   <Select
-                    options={REVERSE_TRANSPORTS.map((v) => ({
+                    options={(relayDials ? DIRECT_TRANSPORTS : REVERSE_TRANSPORTS).map((v) => ({
                       label: v,
                       value: v,
                     }))}
@@ -335,37 +376,15 @@ export default function TunnelFormModal({
               </Col>
             )}
             {kind === 'l3' && (
-              <>
-                <Col xs={24} md={12}>
-                  <FormField
-                    name="settings.carrier"
-                    label={t('pages.tunnels.carrier')}
-                    tooltip={t('pages.tunnels.carrierHint')}
-                  >
-                    <Select options={L3_CARRIERS.map((v) => ({ label: v, value: v }))} />
-                  </FormField>
-                </Col>
-                <Col xs={24} md={12}>
-                  <FormField
-                    name="settings.dialer"
-                    label={t('pages.tunnels.dialer')}
-                    tooltip={t('pages.tunnels.dialerHint')}
-                  >
-                    <Select
-                      options={[
-                        {
-                          label: t('pages.tunnels.roleServer'),
-                          value: 'server',
-                        },
-                        {
-                          label: t('pages.tunnels.roleClient'),
-                          value: 'client',
-                        },
-                      ]}
-                    />
-                  </FormField>
-                </Col>
-              </>
+              <Col xs={24} md={12}>
+                <FormField
+                  name="settings.carrier"
+                  label={t('pages.tunnels.carrier')}
+                  tooltip={t('pages.tunnels.carrierHint')}
+                >
+                  <Select options={L3_CARRIERS.map((v) => ({ label: v, value: v }))} />
+                </FormField>
+              </Col>
             )}
             {needsRemote && (
               <Col xs={24} md={12}>
@@ -375,7 +394,9 @@ export default function TunnelFormModal({
                   tooltip={t('pages.tunnels.remoteAddrHint')}
                   rules={{ required: true }}
                 >
-                  <Input placeholder={kernel ? '198.51.100.7' : 'relay.example.com'} />
+                  <Input
+                    placeholder={kernel || relayDials ? '198.51.100.7' : 'relay.example.com'}
+                  />
                 </FormField>
               </Col>
             )}
@@ -436,6 +457,25 @@ export default function TunnelFormModal({
               </FormField>
             </Col>
           </Row>
+
+          {backpack && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              type="info"
+              showIcon
+              title={t(
+                relayDials ? 'pages.tunnels.flowRelayDials' : 'pages.tunnels.flowClientDials',
+                {
+                  port: port ?? '',
+                },
+              )}
+              description={
+                withReturn && port
+                  ? t('pages.tunnels.flowReturn', { port: returnPort(port) })
+                  : undefined
+              }
+            />
+          )}
 
           {kind !== 'reverse' && (
             <>
@@ -528,7 +568,7 @@ export default function TunnelFormModal({
             </>
           )}
 
-          {kind === 'reverse' && (
+          {proxyProtocolWorks && (
             <FormField
               name="settings.proxyProtocol"
               label={t('pages.tunnels.proxyProtocol')}
@@ -541,38 +581,55 @@ export default function TunnelFormModal({
 
           {showForwards && (
             <>
-              <Divider titlePlacement="start">{t('pages.tunnels.forwards')}</Divider>
-              <Typography.Paragraph type="secondary">
-                {t('pages.tunnels.forwardsHint')}
-              </Typography.Paragraph>
-              <ForwardRows
-                name="settings.forwards"
-                kernel={kernel}
-                listenLabel={t('pages.tunnels.forwardListen')}
-                targetLabel={t('pages.tunnels.forwardTarget')}
-                listenPlaceholder="443"
-                targetPlaceholder={t('pages.tunnels.forwardSame')}
-                addLabel={t('pages.tunnels.addForward')}
-                l2tpPreset={kernel}
+              <Divider titlePlacement="start">{t('pages.tunnels.portsTitle')}</Divider>
+              <Segmented
+                block
+                style={{ marginBottom: 12 }}
+                value={direction}
+                onChange={(v) => setDirection(v as 'forwards' | 'reverse')}
+                options={[
+                  {
+                    value: 'forwards',
+                    label: `${t('pages.tunnels.forwards')} (${portCount(relayPorts)})`,
+                  },
+                  {
+                    value: 'reverse',
+                    label: `${t('pages.tunnels.reverseForwards')} (${portCount(clientPorts)})`,
+                  },
+                ]}
               />
-            </>
-          )}
-
-          {showForwards && kind !== 'reverse' && (
-            <>
-              <Divider titlePlacement="start">{t('pages.tunnels.reverseForwards')}</Divider>
-              <Typography.Paragraph type="secondary">
-                {t('pages.tunnels.reverseForwardsHint')}
-              </Typography.Paragraph>
-              <ForwardRows
-                name="settings.reverseForwards"
-                kernel={kernel}
-                listenLabel={t('pages.tunnels.reverseForwardListen')}
-                targetLabel={t('pages.tunnels.reverseForwardTarget')}
-                listenPlaceholder="9090"
-                targetPlaceholder="19090"
-                addLabel={t('pages.tunnels.addReverseForward')}
-              />
+              {direction === 'forwards' ? (
+                <PortListField
+                  label={t('pages.tunnels.forwardListen')}
+                  hint={t('pages.tunnels.forwardsHint')}
+                  text={forwardsText}
+                  onChange={setForwardsText}
+                  parsed={forwards}
+                  kind={kind}
+                  transport={listTransport}
+                  inbounds={inbounds}
+                  placeholder="443, 2053-2096/both, 51820/udp, 8443:443"
+                />
+              ) : (
+                <PortListField
+                  label={t('pages.tunnels.reverseForwardListen')}
+                  hint={t('pages.tunnels.reverseForwardsHint')}
+                  text={reverseText}
+                  onChange={setReverseText}
+                  parsed={reverseForwards}
+                  kind={kind}
+                  transport={listTransport}
+                  placeholder="9090:19090"
+                />
+              )}
+              {kernel && relayPorts.some((f) => f.proto === 'esp') && direction === 'forwards' && (
+                <Typography.Paragraph type="secondary">
+                  {t('pages.tunnels.l2tpPresetHint')}
+                </Typography.Paragraph>
+              )}
+              {checkable && check?.error && (
+                <Alert type="error" showIcon title={check.error} style={{ marginBottom: 12 }} />
+              )}
             </>
           )}
 

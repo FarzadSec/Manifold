@@ -46,14 +46,23 @@ export function stateOf(t: TunnelView): string {
   return t.status?.state ?? 'connecting';
 }
 
+// Transports of BackPack's direct tunnel, which a reverse tunnel runs when the relay dials.
+export const DIRECT_TRANSPORTS = ['tcp', 'stealth', 'ws', 'wss'] as const;
+
+// dialerOf is the end that opens a BackPack tunnel; reverse ends saved before either side
+// could dial name none, and their client end dialled.
+export function dialerOf(kind: string, dialer: string | undefined): string {
+  if (dialer) return dialer;
+  return kind === 'l3' ? 'server' : 'client';
+}
+
 // The address the other server is reached at, as the list shows it.
 export function endpointOf(t: TunnelView): string {
   const s = t.settings;
-  if (t.kind === 'reverse') {
-    return t.role === 'server' ? `:${s.port ?? ''}` : `${s.remoteAddr ?? ''}:${s.port ?? ''}`;
-  }
-  if (t.kind === 'l3') {
-    return s.dialer === t.role ? `${s.remoteAddr ?? ''}:${s.port ?? ''}` : `:${s.port ?? ''}`;
+  if (t.kind === 'reverse' || t.kind === 'l3') {
+    return dialerOf(t.kind, s.dialer) === t.role
+      ? `${s.remoteAddr ?? ''}:${s.port ?? ''}`
+      : `:${s.port ?? ''}`;
   }
   return s.remoteAddr ?? '';
 }
