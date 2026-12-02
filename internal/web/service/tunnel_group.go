@@ -126,17 +126,23 @@ func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
 		case relayID > 0 && row.RelayId != relayID:
 			return common.NewErrorf("tunnel %q goes to another relay, or to none this panel manages", t.Name)
 		case relayID > 0 && !tunnel.CanCarryRelayGroup(t):
-			return common.NewErrorf("tunnel %q has no tunnel address on this side, so the relay cannot balance over it", t.Name)
+			return common.NewErrorf("tunnel %q has no tunnel address on this side and is not a BackPack reverse tunnel, so the relay cannot balance over it", t.Name)
 		case relayID == 0 && !tunnel.CanJoinGroup(t):
-			return common.NewErrorf("tunnel %q is not a relay end with a tunnel address, so it cannot carry a group's ports", t.Name)
+			return common.NewErrorf("tunnel %q is not a relay end with a tunnel address or a BackPack reverse relay end, so it cannot carry a group's ports", t.Name)
 		}
-		peer, err := netip.ParseAddr(t.Settings.PeerIP)
-		if err != nil {
-			return common.NewErrorf("tunnel %q has no address on the far side", t.Name)
-		}
-		v4 := 0
-		if peer.Is4() {
-			v4 = 1
+		v4 := 1
+		if t.Kind == tunnel.KindReverse {
+			if err := reverseCanCarry(t, g.Forwards); err != nil {
+				return err
+			}
+		} else {
+			peer, err := netip.ParseAddr(t.Settings.PeerIP)
+			if err != nil {
+				return common.NewErrorf("tunnel %q has no address on the far side", t.Name)
+			}
+			if !peer.Is4() {
+				v4 = 0
+			}
 		}
 		if family >= 0 && family != v4 {
 			return common.NewError("the tunnels of one group must carry the same address family")
@@ -158,6 +164,20 @@ func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
 	}
 	// A group's ports go through the same checks as one tunnel's forwards.
 	return s.checkConflicts(tunnel.Tunnel{ID: -1, Role: tunnel.RoleServer, Settings: tunnel.TunnelSettings{Forwards: g.Forwards}})
+}
+
+// reverseCanCarry refuses forwards a BackPack reverse tunnel cannot carry: ESP, and TCP over its
+// udp transport, which forwards UDP only. Its group address is IPv4, so the group must be too.
+func reverseCanCarry(t tunnel.Tunnel, forwards []tunnel.PortForward) error {
+	for _, f := range forwards {
+		switch {
+		case f.Proto == tunnel.ProtoESP:
+			return common.NewErrorf("tunnel %q is a BackPack reverse tunnel, which carries TCP and UDP but not ESP", t.Name)
+		case t.Settings.Transport == "udp" && f.Proto != tunnel.ProtoUDP:
+			return common.NewErrorf("tunnel %q uses BackPack's udp transport, which forwards UDP only, so it cannot carry TCP port %s", t.Name, f.Listen)
+		}
+	}
+	return nil
 }
 
 // SaveGroup creates (id 0) or replaces a group and applies it here, or places it on its relay.

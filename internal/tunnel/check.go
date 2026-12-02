@@ -2,9 +2,11 @@ package tunnel
 
 import (
 	"bytes"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Check looks at one end from outside the panel, for the command line: whether its link
@@ -48,9 +50,7 @@ func (m *Manager) Check(t Tunnel, echoes int) TunnelStatus {
 
 // echoOnce sends one echo through the tunnel; tests replace it, since ICMP sockets
 // need privileges a test runner may not have.
-var echoOnce = func(target netip.Addr, seq int) result {
-	return (&prober{target: target}).echo(seq)
-}
+var echoOnce = icmpEcho
 
 // judge turns a window of echoes into the loss, latency and state the panel shows.
 func judge(w *window) (loss, latencyMs float64, state string) {
@@ -67,6 +67,45 @@ func judge(w *window) (loss, latencyMs float64, state string) {
 		state = StateUp
 	}
 	return loss, latencyMs, state
+}
+
+var stateRank = map[string]int{StateUp: 3, StateDegraded: 2, StateConnecting: 1}
+
+// judgePaths measures each probed protocol and picks the best working one for the end's own
+// state, latency and loss: a tunnel that still carries one protocol is up, and says which.
+func judgePaths(paths []*pathProbe) (out []PathStatus, best PathStatus, silent []string) {
+	answered := false
+	for _, p := range paths {
+		ps := PathStatus{Proto: p.proto, Samples: p.window.samples()}
+		ps.Loss, ps.LatencyMs, ps.State = judge(&p.window)
+		out = append(out, ps)
+		answered = answered || p.window.everAnswered()
+		if len(out) == 1 || better(ps, best) {
+			best = ps
+		}
+	}
+	for _, p := range paths {
+		if answered && !p.window.everAnswered() && len(p.window.samples()) >= 3 {
+			silent = append(silent, strings.ToUpper(p.proto))
+		}
+	}
+	return out, best, silent
+}
+
+func better(a, b PathStatus) bool {
+	if stateRank[a.State] != stateRank[b.State] {
+		return stateRank[a.State] > stateRank[b.State]
+	}
+	if a.Loss != b.Loss {
+		return a.Loss < b.Loss
+	}
+	return a.LatencyMs < b.LatencyMs
+}
+
+// silentHint says why a protocol may never have answered while another did.
+func silentHint(silent []string) string {
+	return fmt.Sprintf("%s probes get no answer from the other end: it may run an older panel, or its firewall drops port %d",
+		strings.Join(silent, " and "), HealthPort)
 }
 
 // childRunningFor reports whether a process runs on this BackPack config.

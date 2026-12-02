@@ -1710,6 +1710,14 @@ export interface PanelUpdateStatus {
   state: string;
 }
 
+export interface PathStatus {
+  latencyMs: number;
+  loss: number;
+  proto: string;
+  samples: number[];
+  state: string;
+}
+
 export interface PeerActivity {
   allowedIPs: string;
   down: number;
@@ -2113,6 +2121,7 @@ export interface TunnelStatus {
   id: number;
   latencyMs: number;
   loss: number;
+  paths?: PathStatus[];
   peer?: string;
   rxBytes: number;
   since: number;

@@ -289,7 +289,7 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 			}
 		}
 	}
-	reserved := map[int]string{22: "SSH"}
+	reserved := map[int]string{22: "SSH", tunnel.HealthPort: "the tunnels' health checks"}
 	if port, err := s.settingService.GetPort(); err == nil {
 		reserved[port] = "the panel"
 	}

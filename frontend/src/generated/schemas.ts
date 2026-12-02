@@ -7701,6 +7701,48 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "PathStatus": {
+    "description": "PathStatus is how one protocol crosses a tunnel, probed from this end.",
+    "properties": {
+      "latencyMs": {
+        "example": 42.5,
+        "type": "number"
+      },
+      "loss": {
+        "example": 0,
+        "type": "number"
+      },
+      "proto": {
+        "example": "udp",
+        "type": "string"
+      },
+      "samples": {
+        "description": "Samples are the window's round trips in ms, oldest first; -1 is an echo that was lost.",
+        "example": [
+          41.8,
+          42.5,
+          -1,
+          43.1
+        ],
+        "items": {
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "state": {
+        "example": "up",
+        "type": "string"
+      }
+    },
+    "required": [
+      "latencyMs",
+      "loss",
+      "proto",
+      "samples",
+      "state"
+    ],
+    "type": "object"
+  },
   "PeerActivity": {
     "description": "PeerActivity is one peer's live embedded-Device-reported state, the\ncounterpart of an Xray access-log entry: a tunnel logs no requests, only\nhandshakes and bytes.",
     "properties": {
@@ -9524,6 +9566,13 @@ export const SCHEMAS: Record<string, unknown> = {
       "loss": {
         "example": 0,
         "type": "number"
+      },
+      "paths": {
+        "description": "Paths is each protocol the end probes on its own; LatencyMs and Loss are the best of them.",
+        "items": {
+          "$ref": "#/components/schemas/PathStatus"
+        },
+        "type": "array"
       },
       "peer": {
         "example": "198.51.100.7:52011",

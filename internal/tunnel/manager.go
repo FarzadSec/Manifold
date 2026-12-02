@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +40,18 @@ type TunnelStatus struct {
 	TxBytes   uint64  `json:"txBytes" example:"2097152"`
 	Peer      string  `json:"peer,omitempty" example:"198.51.100.7:52011"`
 	Since     int64   `json:"since" example:"1763300000000"`
+	// Paths is each protocol the end probes on its own; LatencyMs and Loss are the best of them.
+	Paths []PathStatus `json:"paths,omitempty"`
+}
+
+// PathStatus is how one protocol crosses a tunnel, probed from this end.
+type PathStatus struct {
+	Proto     string  `json:"proto" example:"udp"`
+	State     string  `json:"state" example:"up"`
+	LatencyMs float64 `json:"latencyMs" example:"42.5"`
+	Loss      float64 `json:"loss" example:"0"`
+	// Samples are the window's round trips in ms, oldest first; -1 is an echo that was lost.
+	Samples []float64 `json:"samples" example:"[41.8,42.5,-1,43.1]"`
 }
 
 type entry struct {
@@ -53,6 +66,8 @@ type entry struct {
 	state    string
 	since    time.Time
 	disabled bool
+	// grouped is what a reverse relay end serves for the groups it is in.
+	grouped extraPorts
 }
 
 // Manager runs the tunnels of this server and watches them.
@@ -64,6 +79,9 @@ type Manager struct {
 	reaped  bool
 	// groups is what each group's ports were last pointed at.
 	groups map[int]string
+	health *echoResponder
+	// healthInput and groupAddrs are what the firewall and the group interface were last given.
+	healthInput, groupAddrs string
 }
 
 var (
@@ -80,7 +98,7 @@ func GetManager() *Manager {
 }
 
 func newManager(dir string, binary func() string) *Manager {
-	return &Manager{dir: dir, binary: binary, entries: map[int]*entry{}}
+	return &Manager{dir: dir, binary: binary, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-"}
 }
 
 func (m *Manager) configPath(id int) string { return filepath.Join(m.dir, fmt.Sprintf("t%d.toml", id)) }
@@ -128,6 +146,54 @@ func (m *Manager) Reconcile(desired []Tunnel) {
 		}
 	}
 	m.sweepLocked(wanted)
+	m.answerProbesLocked()
+}
+
+// openHealthInput and closeHealthInput change the host firewall; tests replace them.
+var (
+	openHealthInput  = egress.OpenInput
+	closeHealthInput = egress.CloseInput
+)
+
+const healthInputOwner = "tunnelhealth"
+
+// answerProbesLocked has the echo answer the far ends of the running tunnels: on loopback for
+// reverse client ends, on each tunnel address, where the firewall lets in the far end's probes.
+func (m *Manager) answerProbesLocked() {
+	var addrs, peers []netip.Addr
+	var allow []netip.Prefix
+	for _, e := range m.entries {
+		t := e.t
+		if e.disabled {
+			continue
+		}
+		if t.Kind == KindReverse && t.Role == RoleClient {
+			addrs = append(addrs, netip.AddrFrom4([4]byte{127, 0, 0, 1}))
+		}
+		local, err := netip.ParsePrefix(t.Settings.LocalIP)
+		peer, perr := netip.ParseAddr(t.Settings.PeerIP)
+		if !t.HasInterface() || err != nil || perr != nil {
+			continue
+		}
+		addrs = append(addrs, local.Addr())
+		allow = append(allow, local.Masked())
+		peers = append(peers, peer)
+	}
+	slices.SortFunc(addrs, func(a, b netip.Addr) int { return a.Compare(b) })
+	m.health.serve(slices.Compact(addrs), allow)
+	slices.SortFunc(peers, func(a, b netip.Addr) int { return a.Compare(b) })
+	key := fmt.Sprint(peers)
+	if key == m.healthInput {
+		return
+	}
+	m.healthInput = key
+	if len(peers) == 0 {
+		closeHealthInput(healthInputOwner)
+		return
+	}
+	if err := openHealthInput(healthInputOwner, egress.InputOpening{From: peers, FirstPort: HealthPort, LastPort: HealthPort}); err != nil {
+		logger.Warning("tunnel: letting the far ends' health checks in: ", err)
+	}
 }
 
 func (m *Manager) applyLocked(e *entry) error {
@@ -146,18 +212,41 @@ func (m *Manager) applyLocked(e *entry) error {
 		return err
 	}
 	if t.HasInterface() {
-		peer, err := netip.ParseAddr(t.Settings.PeerIP)
-		if err != nil {
+		if _, err := netip.ParseAddr(t.Settings.PeerIP); err != nil {
 			return err
 		}
-		if e.prober == nil || e.prober.target != peer {
-			if e.prober != nil {
-				e.prober.stop()
-			}
-			e.prober = startProber(peer)
-		}
 	}
+	e.ensureProber()
 	return nil
+}
+
+// probeTargetOf is what an end can measure: everything through an interface; through a reverse
+// tunnel, from the relay end only, each protocol it carries over its health forward.
+func probeTargetOf(e *entry) (probeTarget, bool) {
+	t := e.t
+	switch {
+	case t.HasInterface():
+		peer, err := netip.ParseAddr(t.Settings.PeerIP)
+		if err != nil {
+			return probeTarget{}, false
+		}
+		return probeTarget{icmp: peer, echo: netip.AddrPortFrom(peer, HealthPort), tcp: true, udp: true}, true
+	case t.Kind == KindReverse && t.Role == RoleServer:
+		tcp, udp := reverseCarries(t, e.grouped)
+		return probeTarget{echo: netip.AddrPortFrom(healthListenAddr(t.ID), HealthPort), tcp: tcp, udp: udp}, true
+	}
+	return probeTarget{}, false
+}
+
+func (e *entry) ensureProber() {
+	target, ok := probeTargetOf(e)
+	if e.prober != nil && (!ok || e.prober.target != target) {
+		e.prober.stop()
+		e.prober = nil
+	}
+	if ok && e.prober == nil {
+		e.prober = startProber(target)
+	}
 }
 
 func routeFingerprint(t Tunnel) string {
@@ -173,7 +262,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if info, err := os.Stat(binary); err != nil || info.IsDir() {
 		return ErrNoBackPack
 	}
-	rendered := renderBackPack(e.t)
+	rendered := m.configFor(e)
 	path := m.configPath(e.t.ID)
 	if e.child != nil && e.child.running() && rendered == e.config {
 		return nil
@@ -204,6 +293,16 @@ func (m *Manager) ensureChild(e *entry) error {
 	e.exits++
 	e.retryAt = time.Now().Add(min(time.Duration(e.exits)*5*time.Second, time.Minute))
 	return nil
+}
+
+// configFor is an end's BackPack configuration with what the panel adds: a reverse relay end
+// carries the health forward and the ports of its groups.
+func (m *Manager) configFor(e *entry) string {
+	if e.t.Kind != KindReverse || e.t.Role != RoleServer {
+		return renderBackPack(e.t)
+	}
+	extra := extraPorts{mappings: append([]string{healthMapping(e.t.ID)}, e.grouped.mappings...), udp: e.grouped.udp}
+	return renderBackPackWith(e.t, extra)
 }
 
 func (m *Manager) teardownLocked(e *entry) {
@@ -260,6 +359,7 @@ func (m *Manager) StopAll() {
 			e.child = nil
 		}
 	}
+	m.health.close()
 }
 
 // RemoveAll withdraws every tunnel of this server, for an uninstall.
@@ -271,6 +371,13 @@ func (m *Manager) RemoveAll() {
 		delete(m.entries, id)
 	}
 	m.sweepLocked(map[int]bool{})
+	m.health.close()
+	closeHealthInput(healthInputOwner)
+	m.healthInput = "-"
+	if err := applyGroupAddrs(nil); err != nil {
+		logger.Warning("tunnel: removing the group interface: ", err)
+	}
+	m.groupAddrs = "-"
 	_ = os.RemoveAll(m.dir)
 }
 
@@ -317,7 +424,7 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 				st.RxBytes, st.TxBytes = snap.BytesIn, snap.BytesOut
 				switch {
 				case snap.Connected != nil && *snap.Connected:
-					st.State = StateUp
+					return reverseHealth(st, e.prober)
 				case time.Since(e.child.started) < 30*time.Second:
 					st.State = StateConnecting
 				default:
@@ -334,7 +441,39 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 		st.State = StateConnecting
 		return st
 	}
-	st.Loss, st.LatencyMs, st.State = judge(&e.prober.window)
+	paths, best, silent := judgePaths(e.prober.paths)
+	st.Paths, st.State, st.LatencyMs, st.Loss = paths, best.State, best.LatencyMs, best.Loss
+	if len(silent) > 0 {
+		st.Error = silentHint(silent)
+	}
+	return st
+}
+
+// reverseHealth judges a reverse end whose control channel is up by what crosses its health
+// forward; a client end, which has none, and a relay end not yet probed go by the channel.
+func reverseHealth(st TunnelStatus, p *prober) TunnelStatus {
+	st.State = StateUp
+	if p == nil {
+		return st
+	}
+	paths, best, silent := judgePaths(p.paths)
+	st.Paths = paths
+	answered, probed := false, false
+	for _, path := range p.paths {
+		answered = answered || path.window.everAnswered()
+		probed = probed || len(path.window.samples()) > 0
+	}
+	switch {
+	case !probed:
+	case !answered:
+		st.State = StateDegraded
+		st.Error = fmt.Sprintf("the control channel is up, but nothing crosses the tunnel to the client end's health check on port %d: it may run an older panel", HealthPort)
+	default:
+		st.State, st.LatencyMs, st.Loss = best.State, best.LatencyMs, best.Loss
+		if len(silent) > 0 {
+			st.Error = silentHint(silent)
+		}
+	}
 	return st
 }
 

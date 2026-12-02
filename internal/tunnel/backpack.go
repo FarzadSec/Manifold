@@ -76,8 +76,25 @@ func acceptsUDP(t Tunnel) bool {
 	return false
 }
 
+// extraPorts are mappings a relay end serves beside its own forwards, and whether they need UDP.
+type extraPorts struct {
+	mappings []string
+	udp      bool
+}
+
+// reverseCarries says which protocols a reverse relay end forwards: the udp transport only UDP,
+// the others TCP, and UDP as well once accept_udp is on.
+func reverseCarries(t Tunnel, extra extraPorts) (tcp, udp bool) {
+	if t.Settings.Transport == "udp" {
+		return false, true
+	}
+	return true, acceptsUDP(t) || extra.udp
+}
+
 // renderBackPack writes the configuration of one end, as `backpack -c` reads it.
-func renderBackPack(t Tunnel) string {
+func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}) }
+
+func renderBackPackWith(t Tunnel, extra extraPorts) string {
 	s := t.Settings
 	var b strings.Builder
 	line := func(key, value string) { fmt.Fprintf(&b, "%s = %s\n", key, value) }
@@ -90,8 +107,8 @@ func renderBackPack(t Tunnel) string {
 		line("bind_addr", tomlString(listenAll))
 		line("transport", tomlString(s.Transport))
 		line("token", tomlString(s.Token))
-		line("ports", tomlList(mappings(t)))
-		line("accept_udp", strconv.FormatBool(acceptsUDP(t)))
+		line("ports", tomlList(append(mappings(t), extra.mappings...)))
+		line("accept_udp", strconv.FormatBool(acceptsUDP(t) || extra.udp))
 		line("proxy_protocol", strconv.FormatBool(s.ProxyProtocol))
 	case t.Kind == KindReverse:
 		b.WriteString("[client]\n")

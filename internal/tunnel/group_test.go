@@ -2,6 +2,9 @@ package tunnel
 
 import (
 	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 type groupCalls struct {
 	applied []string
 	removed []string
+	addrs   string
 }
 
 func fakeGroupRules(t *testing.T) *groupCalls {
@@ -21,14 +25,36 @@ func fakeGroupRules(t *testing.T) *groupCalls {
 	applyGroupForwards = func(owner string, targets []egress.Target, rules []egress.PortForward, _, _ bool) error {
 		var devs []string
 		for _, tg := range targets {
+			if tg.Local {
+				devs = append(devs, tg.Addr.String())
+				continue
+			}
 			devs = append(devs, tg.Device)
 		}
 		calls.applied = append(calls.applied, fmt.Sprintf("%s:%s:%d", owner, strings.Join(devs, ","), len(rules)))
 		return nil
 	}
 	removeGroupForwards = func(owner string) { calls.removed = append(calls.removed, owner) }
-	t.Cleanup(func() { applyGroupForwards, removeGroupForwards = prevApply, prevRemove })
+	prevAddrs := applyGroupAddrs
+	applyGroupAddrs = func(addrs []netip.Addr) error {
+		calls.addrs = fmt.Sprint(addrs)
+		return nil
+	}
+	t.Cleanup(func() { applyGroupForwards, removeGroupForwards, applyGroupAddrs = prevApply, prevRemove, prevAddrs })
 	return calls
+}
+
+// fakeProber holds windows filled by the test instead of probes that run.
+func fakeProber(target probeTarget, paths ...*pathProbe) *prober {
+	return &prober{target: target, paths: paths, cancel: func() {}}
+}
+
+func probed(proto string, answering bool, rtt time.Duration) *pathProbe {
+	p := &pathProbe{proto: proto}
+	for range 5 {
+		p.window.add(result{rtt: rtt, lost: !answering})
+	}
+	return p
 }
 
 // relayEnd is a running relay end of a GRE tunnel whose probe saw the far side answer or not.
@@ -40,10 +66,8 @@ func relayEndRTT(id int, answering bool, rtt time.Duration) *entry {
 	e := &entry{t: Tunnel{
 		ID: id, Kind: KindGRE, Role: RoleServer, Enabled: true,
 		Settings: TunnelSettings{PeerIP: fmt.Sprintf("10.8%d.0.2", id), LocalIP: fmt.Sprintf("10.8%d.0.1/30", id)},
-	}, prober: &prober{}}
-	for range 5 {
-		e.prober.window.add(result{rtt: rtt, lost: !answering})
-	}
+	}}
+	e.prober = fakeProber(probeTarget{}, probed(PathICMP, answering, rtt))
 	return e
 }
 
@@ -197,5 +221,86 @@ func TestGroupForwardsAreRulesOfTheRelayItself(t *testing.T) {
 	}
 	if _, err := NormalizeGroup(Group{Name: "g", Members: []int{1, 2}, Forwards: []PortForward{{Listen: "1000-1009", Target: "2000-2009"}}}); err == nil {
 		t.Fatal("a remapped range was taken, which the group's rules would send to the same ports")
+	}
+}
+
+// A group's TCP ports went to a tunnel whose ICMP answered while its TCP did not; each group
+// now judges its tunnels by the protocols it forwards.
+func TestGroupsJudgeTunnelsByTheProtocolsTheyForward(t *testing.T) {
+	calls := fakeGroupRules(t)
+	m := newManager(t.TempDir(), func() string { return "" })
+	tcpDead := relayEnd(1, true)
+	tcpDead.prober.paths = append(tcpDead.prober.paths, probed(PathTCP, false, 0), probed(PathUDP, true, 20*time.Millisecond))
+	m.entries = map[int]*entry{1: tcpDead, 2: relayEnd(2, true)}
+	web := Group{ID: 1, Name: "web", Mode: ModeBalance, Members: []int{1, 2}, Forwards: []PortForward{{Listen: "443", Proto: ProtoTCP}}, Enabled: true}
+	dns := Group{ID: 2, Name: "dns", Mode: ModeBalance, Members: []int{1, 2}, Forwards: []PortForward{{Listen: "53", Proto: ProtoUDP}}, Enabled: true}
+	m.ReconcileGroups([]Group{web, dns})
+	if got := strings.Join(calls.applied, " "); got != "tg1:mft2:1 tg2:mft1,mft2:1" {
+		t.Fatalf("applied %s, want TCP only on mft2 and UDP on both", got)
+	}
+}
+
+// writeConnected stands in for the metrics BackPack writes once its control channel is up.
+func writeConnected(t *testing.T, m *Manager, id int) {
+	t.Helper()
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.metricsPath(id), []byte(`{"connected":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Reverse relay ends had no tunnel address and could not join a group; one now listens for the
+// group's ports on its own address of the group interface, and the group's DNAT sends it a share.
+func TestReverseRelayEndsJoinAGroupBesideAKernelLink(t *testing.T) {
+	calls := fakeGroupRules(t)
+	dir := t.TempDir()
+	script := filepath.Join(dir, "backpack")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := newManager(filepath.Join(dir, "tunnels"), func() string { return script })
+	t.Cleanup(m.StopAll)
+	reverse := normalized(t, Tunnel{ID: 4, Name: "r", Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		Transport: "tcpmux", Port: 8443, Token: "0123456789abcdef0123",
+	}})
+	if !CanJoinGroup(reverse) {
+		t.Fatal("a reverse relay end cannot join a group")
+	}
+	target := probeTarget{echo: netip.AddrPortFrom(healthListenAddr(4), HealthPort), tcp: true}
+	m.entries = map[int]*entry{1: relayEnd(1, true), 4: {t: reverse, prober: fakeProber(target, probed(PathTCP, true, 30*time.Millisecond))}}
+	writeConnected(t, m, 4)
+	g := Group{ID: 3, Name: "mixed", Mode: ModeBalance, Members: []int{1, 4}, Forwards: []PortForward{{Listen: "443", Target: "2096", Proto: ProtoBoth}}, Enabled: true}
+	m.ReconcileGroups([]Group{g})
+
+	if e := m.entries[4]; e.err != nil {
+		t.Fatalf("the reverse end did not take the group's ports: %v", e.err)
+	}
+	if got := strings.Join(calls.applied, " "); got != "tg3:mft1,169.254.64.4:2" {
+		t.Fatalf("applied %s, want the link and the reverse end's group address", got)
+	}
+	if calls.addrs != "[169.254.64.4]" {
+		t.Fatalf("group interface given %s", calls.addrs)
+	}
+	config, err := os.ReadFile(m.configPath(4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"169.254.64.4:443=127.0.0.1:2096"`, `"127.77.0.4:61990=127.0.0.1:61990"`, "accept_udp = true"} {
+		if !strings.Contains(string(config), want) {
+			t.Fatalf("the reverse end's config lacks %s:\n%s", want, config)
+		}
+	}
+	if p := m.entries[4].prober; p == nil || !p.target.udp {
+		t.Fatal("the reverse end now forwards UDP for the group, so its UDP path must be probed")
+	}
+
+	m.ReconcileGroups(nil)
+	if calls.addrs != "[]" || strings.Join(calls.removed, " ") != "tg3" {
+		t.Fatalf("the group was dropped but the interface keeps %s and removed %v", calls.addrs, calls.removed)
+	}
+	if config, _ := os.ReadFile(m.configPath(4)); strings.Contains(string(config), "169.254.64.4") {
+		t.Fatalf("the reverse end still listens for a group it left:\n%s", config)
 	}
 }

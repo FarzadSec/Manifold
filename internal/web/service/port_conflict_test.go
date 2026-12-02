@@ -15,6 +15,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	xuilogger "github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 )
 
 // the panel logger is a process-wide singleton. init it once per test
@@ -1013,5 +1014,29 @@ func TestCheckPortConflict_V6OnlyWildcardLeavesIPv4AddressFree(t *testing.T) {
 				t.Fatalf("conflict = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// The tunnels' health check holds TCP and UDP HealthPort on loopback and the tunnel addresses;
+// an inbound on every address there would fail to bind, and Xray with it.
+func TestCheckPortConflict_TunnelHealthPortIsTaken(t *testing.T) {
+	setupConflictDB(t)
+	svc := &InboundService{}
+	for _, c := range []struct {
+		listen   string
+		protocol model.Protocol
+		want     bool
+	}{
+		{"0.0.0.0", model.Hysteria, true},
+		{"", model.VLESS, true},
+		{"203.0.113.10", model.VLESS, false},
+	} {
+		got, err := svc.checkPortConflict(&model.Inbound{Tag: "x", Listen: c.listen, Port: tunnel.HealthPort, Protocol: c.protocol}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got != nil && got.Tag == "tunnel-health") != c.want {
+			t.Errorf("listen %q %s on the health port: conflict %+v, want %v", c.listen, c.protocol, got, c.want)
+		}
 	}
 }

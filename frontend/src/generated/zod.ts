@@ -1844,6 +1844,15 @@ export const PanelUpdateStatusSchema = z.object({
 });
 export type PanelUpdateStatus = z.infer<typeof PanelUpdateStatusSchema>;
 
+export const PathStatusSchema = z.object({
+  latencyMs: z.number(),
+  loss: z.number(),
+  proto: z.string(),
+  samples: z.array(z.number()),
+  state: z.string(),
+});
+export type PathStatus = z.infer<typeof PathStatusSchema>;
+
 export const PeerActivitySchema = z.object({
   allowedIPs: z.string(),
   down: z.number().int(),
@@ -2278,6 +2287,7 @@ export const TunnelStatusSchema = z.object({
   id: z.number().int(),
   latencyMs: z.number(),
   loss: z.number(),
+  paths: z.array(z.lazy(() => PathStatusSchema)).optional(),
   peer: z.string().optional(),
   rxBytes: z.number().int(),
   since: z.number().int(),

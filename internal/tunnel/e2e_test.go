@@ -61,7 +61,7 @@ func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
 	}
 	target, listen, tunnelPort := echoServer(t), freePort(t), freePort(t)
 	relay := normalized(t, Tunnel{ID: 1, Name: "e2e", Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
-		Transport: "tcpmux", Port: tunnelPort, Forwards: []PortForward{{Listen: strconv.Itoa(listen), Target: strconv.Itoa(target)}},
+		Transport: "tcpmux", Port: tunnelPort, Forwards: []PortForward{{Listen: strconv.Itoa(listen), Target: strconv.Itoa(target), Proto: ProtoBoth}},
 	}})
 	panel := Mirror(relay, "127.0.0.1")
 	panel.ID = 2
@@ -103,6 +103,22 @@ func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
 	}
 	if state != StateUp {
 		t.Fatalf("the panel's end reports %q, want %q", state, StateUp)
+	}
+
+	// The relay's end measures TCP and UDP through its health forward to the panel's echo.
+	deadline = time.Now().Add(30 * time.Second)
+	var paths map[string]PathStatus
+	for time.Now().Before(deadline) && (paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp) {
+		time.Sleep(time.Second)
+		paths = map[string]PathStatus{}
+		if st := server.Statuses(); len(st) == 1 {
+			for _, p := range st[0].Paths {
+				paths[p.Proto] = p
+			}
+		}
+	}
+	if paths[PathTCP].State != StateUp || paths[PathUDP].State != StateUp || paths[PathTCP].LatencyMs <= 0 {
+		t.Fatalf("the relay's end measured %+v, want TCP and UDP up through the tunnel", paths)
 	}
 
 	server.Reconcile(nil)

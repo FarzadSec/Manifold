@@ -2009,6 +2009,18 @@ export const EXAMPLES: Record<string, unknown> = {
     "runId": "1735689600123456789",
     "state": "success"
   },
+  "PathStatus": {
+    "latencyMs": 42.5,
+    "loss": 0,
+    "proto": "udp",
+    "samples": [
+      41.8,
+      42.5,
+      -1,
+      43.1
+    ],
+    "state": "up"
+  },
   "PeerActivity": {
     "allowedIPs": "10.8.1.2/32",
     "down": 4194304,
@@ -2569,6 +2581,20 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 1,
     "latencyMs": 42.5,
     "loss": 0,
+    "paths": [
+      {
+        "latencyMs": 42.5,
+        "loss": 0,
+        "proto": "udp",
+        "samples": [
+          41.8,
+          42.5,
+          -1,
+          43.1
+        ],
+        "state": "up"
+      }
+    ],
     "peer": "198.51.100.7:52011",
     "rxBytes": 1048576,
     "since": 1763300000000,

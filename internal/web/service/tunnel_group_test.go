@@ -81,3 +81,44 @@ func TestTunnelGroupsShareThePortsOfSeveralOrigins(t *testing.T) {
 		t.Fatalf("deleting a tunnel no group uses: %v", err)
 	}
 }
+
+// A BackPack reverse relay end was refused as a group member for having no tunnel address; it
+// joins beside a kernel link now, except for what its transport cannot carry.
+func TestReverseRelayEndsJoinGroups(t *testing.T) {
+	s := initTunnelDB(t)
+	var applied []tunnel.Group
+	tunnelManager = func() tunnelEngine { return groupEngine{groups: &applied} }
+	gre, err := s.Add(greRelay(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := relayEnd(8443)
+	rev.Name = "reverse"
+	reverse, err := s.Add(rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	udpOnly := relayEnd(8444)
+	udpOnly.Name, udpOnly.Settings.Transport = "udp-reverse", "udp"
+	udpEnd, err := s.Add(udpOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveGroup(0, TunnelGroupRequest{Name: "mixed", Mode: "balance", Members: []int{gre.Id, reverse.Id}, Forwards: []tunnel.PortForward{{Listen: "443", Proto: tunnel.ProtoBoth}}, Enable: true}); err != nil {
+		t.Fatalf("a GRE link and a reverse end in one group: %v", err)
+	}
+	for name, req := range map[string]TunnelGroupRequest{
+		"ESP": {Name: "ipsec", Members: []int{gre.Id, reverse.Id}, Forwards: []tunnel.PortForward{{Proto: tunnel.ProtoESP}}, Enable: true},
+		"TCP": {Name: "tcp", Members: []int{gre.Id, udpEnd.Id}, Forwards: []tunnel.PortForward{{Listen: "8080"}}, Enable: true},
+	} {
+		if _, err := s.SaveGroup(0, req); err == nil || !strings.Contains(err.Error(), "BackPack") {
+			t.Errorf("a reverse end was given %s it cannot carry: %v", name, err)
+		}
+	}
+	if _, err := s.SaveGroup(0, TunnelGroupRequest{Name: "dns", Members: []int{gre.Id, udpEnd.Id}, Forwards: []tunnel.PortForward{{Listen: "53", Proto: tunnel.ProtoUDP}}, Enable: true}); err != nil {
+		t.Fatalf("UDP over the udp transport: %v", err)
+	}
+	if _, err := s.Add(relayEnd(9000, tunnel.PortForward{Listen: "61990"})); err == nil || !strings.Contains(err.Error(), "health checks") {
+		t.Fatalf("a tunnel took the health check's port: %v", err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
+	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 
 	"gorm.io/gorm"
@@ -294,6 +295,16 @@ func checkPortConflictTx(db *gorm.DB, inbound *model.Inbound, ignoreId int) (*po
 			Listen:     "127.0.0.1",
 			Port:       inbound.Port,
 			Transports: transportTCP,
+		}, nil
+	}
+
+	// The tunnels' health check answers TCP and UDP on loopback and on the tunnel addresses.
+	if inbound.NodeID == nil && inbound.Port == tunnel.HealthPort && listenOverlaps(loopbackBind, inboundBindAddr(inbound)) {
+		return &portConflictDetail{
+			Tag:        "tunnel-health",
+			Listen:     "127.0.0.1",
+			Port:       inbound.Port,
+			Transports: transportTCP | transportUDP,
 		}, nil
 	}
 
