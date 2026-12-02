@@ -89,7 +89,7 @@ func TestApplyForwardsRefusesWhatNftCouldNotTake(t *testing.T) {
 func TestApplyBalancedForwardsSpreadsNewConnectionsOverTheTunnels(t *testing.T) {
 	f := &fakeSystem{commands: map[string]bool{"nft": true, "iptables": true}}
 	useFake(t, f)
-	targets := []Target{{"mft1", netip.MustParseAddr("10.80.0.2")}, {"mft2", netip.MustParseAddr("10.81.0.2")}}
+	targets := []Target{{Device: "mft1", Addr: netip.MustParseAddr("10.80.0.2")}, {Device: "mft2", Addr: netip.MustParseAddr("10.81.0.2")}}
 	rules := []PortForward{
 		{Proto: "tcp", Low: 443, High: 443, TargetLow: 443},
 		{Proto: "udp", Low: 2201, High: 2201, TargetLow: 22},
@@ -126,7 +126,7 @@ func TestApplyBalancedForwardsSpreadsNewConnectionsOverTheTunnels(t *testing.T) 
 	if !strings.Contains(f.calls[0].stdin, "iifname != \"mft2\" tcp dport 443 dnat to 10.81.0.2:443\n") {
 		t.Fatalf("one target left should be a plain forward:\n%s", f.calls[0].stdin)
 	}
-	if err := ApplyBalancedForwards("tg7", []Target{targets[0], {"mft3", netip.MustParseAddr("fd00::2")}}, rules, true, false); err == nil {
+	if err := ApplyBalancedForwards("tg7", []Target{targets[0], {Device: "mft3", Addr: netip.MustParseAddr("fd00::2")}}, rules, true, false); err == nil {
 		t.Fatal("targets of two families were taken")
 	}
 }
@@ -166,7 +166,7 @@ func TestApplyForwardsCarriesESPThroughTheTunnel(t *testing.T) {
 func TestStickyGroupKeepsEachClientOnOneTunnel(t *testing.T) {
 	f := &fakeSystem{commands: map[string]bool{"nft": true, "iptables": true}}
 	useFake(t, f)
-	targets := []Target{{"mft1", netip.MustParseAddr("10.80.0.2")}, {"mft2", netip.MustParseAddr("10.81.0.2")}}
+	targets := []Target{{Device: "mft1", Addr: netip.MustParseAddr("10.80.0.2")}, {Device: "mft2", Addr: netip.MustParseAddr("10.81.0.2")}}
 	rules := []PortForward{{Proto: "udp", Low: 500, High: 500, TargetLow: 500}, {Proto: "udp", Low: 4501, High: 4501, TargetLow: 4500}}
 	if err := ApplyBalancedForwards("tg7", targets, rules, true, true); err != nil {
 		t.Fatal(err)
@@ -181,4 +181,52 @@ func TestStickyGroupKeepsEachClientOnOneTunnel(t *testing.T) {
 		}
 	}
 	nftCheck(t, ruleset[strings.Index(ruleset, "add table ip manifold_tg7"):])
+}
+
+// A BackPack reverse end has no device: the group sends its share to an address of this host
+// where that end listens on the group's own ports, beside a kernel link's peer, and lets it in.
+func TestBalancedForwardsMixALinkAndALocalListener(t *testing.T) {
+	f := &fakeSystem{commands: map[string]bool{"nft": true, "iptables": true}}
+	useFake(t, f)
+	targets := []Target{
+		{Device: "mft1", Addr: netip.MustParseAddr("10.80.0.2")},
+		{Addr: netip.MustParseAddr("169.254.64.5"), Local: true},
+	}
+	rules := []PortForward{
+		{Proto: "tcp", Low: 443, High: 443, TargetLow: 443},
+		{Proto: "tcp", Low: 8443, High: 8443, TargetLow: 2096},
+		{Proto: "udp", Low: 10000, High: 10009, TargetLow: 10000},
+	}
+	if err := ApplyBalancedForwards("tg9", targets, rules, true, false); err != nil {
+		t.Fatal(err)
+	}
+	ruleset := f.calls[0].stdin
+	for _, want := range []string{
+		"iifname != \"mft1\" tcp dport 443 dnat to numgen inc mod 2 map { 0 : 10.80.0.2, 1 : 169.254.64.5 }\n",
+		"iifname != \"mft1\" tcp dport 8443 dnat ip to numgen inc mod 2 map { 0 : 10.80.0.2 . 2096, 1 : 169.254.64.5 . 8443 }\n",
+		"iifname != \"mft1\" udp dport 10000-10009 dnat to numgen inc mod 2 map { 0 : 10.80.0.2, 1 : 169.254.64.5 }\n",
+		"oifname \"mft1\" masquerade\n",
+	} {
+		if !strings.Contains(ruleset, want) {
+			t.Fatalf("ruleset lacks %q:\n%s", want, ruleset)
+		}
+	}
+	got := strings.Join(f.argvs(), "\n")
+	if !strings.Contains(got, "-I INPUT 1 -d 169.254.64.5 -m comment --comment manifold:tg9 -j ACCEPT") {
+		t.Fatalf("the local listener is not let in:\n%s", got)
+	}
+	nftCheck(t, ruleset[strings.Index(ruleset, "add table ip manifold_tg9"):])
+
+	f.calls = nil
+	if err := ApplyBalancedForwards("tg9", targets[1:], rules[1:2], true, false); err != nil {
+		t.Fatal(err)
+	}
+	ruleset = f.calls[0].stdin
+	if !strings.Contains(ruleset, "\t\ttcp dport 8443 dnat to 169.254.64.5:8443\n") || strings.Contains(ruleset, "masquerade") || strings.Contains(ruleset, "clamp_mss") {
+		t.Fatalf("a group of reverse ends alone is a plain DNAT to the listener, with nothing leaving by a device:\n%s", ruleset)
+	}
+	nftCheck(t, ruleset[strings.Index(ruleset, "add table ip manifold_tg9"):])
+	if err := ApplyBalancedForwards("tg9", []Target{{Device: "mft1", Addr: netip.MustParseAddr("169.254.64.6"), Local: true}}, rules, true, false); err == nil {
+		t.Fatal("a local target with a device was taken")
+	}
 }

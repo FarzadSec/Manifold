@@ -198,38 +198,61 @@ func Tables(prefix string) []string {
 	return owners
 }
 
-// Target is one far end that balanced forwards can send to: a tunnel device and the
-// address of the other side inside it.
+// Target is one far end that balanced forwards can send to: the other side's address inside a
+// tunnel device, or, when Local, an address of this host where a reverse tunnel takes the ports as sent.
 type Target struct {
 	Device string
 	Addr   netip.Addr
+	Local  bool
 }
 
+// deviceSet names the tunnel devices of targets for nft, or "" when every target is local.
 func deviceSet(targets []Target) string {
-	if len(targets) == 1 {
-		return fmt.Sprintf("%q", targets[0].Device)
-	}
-	names := make([]string, 0, len(targets))
+	var names []string
 	for _, t := range targets {
-		names = append(names, fmt.Sprintf("%q", t.Device))
+		if !t.Local {
+			names = append(names, fmt.Sprintf("%q", t.Device))
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
 	}
 	return "{ " + strings.Join(names, ", ") + " }"
+}
+
+// targetPort is the port f's connections reach on t, 0 for a range or ESP, which keep theirs;
+// a local listener serves the group's own ports.
+func targetPort(f PortForward, t Target) int {
+	switch {
+	case f.Proto == ProtoESP || f.Low != f.High:
+		return 0
+	case t.Local || f.TargetLow == 0:
+		return f.Low
+	}
+	return f.TargetLow
 }
 
 // balancedDestination spreads new connections over the targets in turn, or by the client's
 // address when sticky; nftables sees only a connection's first packet here, so the rest follows.
 func balancedDestination(f PortForward, targets []Target, sticky bool) string {
 	if len(targets) == 1 {
-		return "to " + f.destination(targets[0].Addr)
+		one := f
+		one.TargetLow = targetPort(f, targets[0])
+		return "to " + one.destination(targets[0].Addr)
 	}
-	port := 0
-	if f.Proto != ProtoESP && f.Low == f.High && f.TargetLow != 0 && f.TargetLow != f.Low {
-		port = f.TargetLow
+	translated := false
+	for _, t := range targets {
+		if p := targetPort(f, t); p != 0 && p != f.Low {
+			translated = true
+		}
 	}
 	entries := make([]string, 0, len(targets))
 	for i, t := range targets {
-		if port != 0 {
-			entries = append(entries, fmt.Sprintf("%d : %s . %d", i, t.Addr, port))
+		if translated {
+			entries = append(entries, fmt.Sprintf("%d : %s . %d", i, t.Addr, targetPort(f, t)))
 		} else {
 			entries = append(entries, fmt.Sprintf("%d : %s", i, t.Addr))
 		}
@@ -239,7 +262,7 @@ func balancedDestination(f PortForward, targets []Target, sticky bool) string {
 		pick = "jhash " + family(targets[0].Addr) + " saddr"
 	}
 	m := fmt.Sprintf("%s mod %d map { %s }", pick, len(targets), strings.Join(entries, ", "))
-	if port != 0 {
+	if translated {
 		return family(targets[0].Addr) + " to " + m
 	}
 	return "to " + m
@@ -249,17 +272,23 @@ func balancedTransaction(owner string, targets []Target, rules []PortForward, ma
 	table := tableName(owner)
 	fam := family(targets[0].Addr)
 	devices := deviceSet(targets)
+	notFromTunnel := ""
+	if devices != "" {
+		notFromTunnel = "iifname != " + devices + " "
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "add table %[1]s %[2]s\ndelete table %[1]s %[2]s\ntable %[1]s %[2]s {\n", fam, table)
 	b.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 	for _, f := range rules {
-		fmt.Fprintf(&b, "\t\tiifname != %s %s dnat %s\n", devices, f.match(), balancedDestination(f, targets, sticky))
+		fmt.Fprintf(&b, "\t\t%s%s dnat %s\n", notFromTunnel, f.match(), balancedDestination(f, targets, sticky))
 	}
 	b.WriteString("\t}\n")
-	if masquerade {
-		fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n\t\toifname %s masquerade\n\t}\n", devices)
+	if devices != "" {
+		if masquerade {
+			fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n\t\toifname %s masquerade\n\t}\n", devices)
+		}
+		b.WriteString(mssChain(bothWays(devices)))
 	}
-	b.WriteString(mssChain(bothWays(devices)))
 	b.WriteString("}\n")
 	return b.String()
 }
@@ -275,7 +304,7 @@ func ApplyBalancedForwards(owner string, targets []Target, rules []PortForward, 
 		return fmt.Errorf("egress: no tunnel to forward to")
 	}
 	for _, t := range targets {
-		if !devicePattern.MatchString(t.Device) || !t.Addr.IsValid() {
+		if t.Local != (t.Device == "") || (!t.Local && !devicePattern.MatchString(t.Device)) || !t.Addr.IsValid() {
 			return fmt.Errorf("egress: invalid target %q %s", t.Device, t.Addr)
 		}
 		if t.Addr.Is4() != targets[0].Addr.Is4() {
@@ -304,12 +333,18 @@ func ApplyBalancedForwards(owner string, targets []Target, rules []PortForward, 
 		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
 	}
 	removeForwardRules(owner)
+	removeTagged("iptables", "INPUT", owner)
 	if targets[0].Addr.Is4() {
-		var matches [][]string
+		var forward, input [][]string
 		for _, t := range targets {
-			matches = append(matches, []string{"-o", t.Device}, []string{"-i", t.Device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"})
+			if t.Local {
+				input = append(input, []string{"-d", t.Addr.String()})
+				continue
+			}
+			forward = append(forward, []string{"-o", t.Device}, []string{"-i", t.Device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"})
 		}
-		addForwardRules(owner, matches)
+		addForwardRules(owner, forward)
+		addTaggedRules(owner, "INPUT", input)
 	}
 	return nil
 }

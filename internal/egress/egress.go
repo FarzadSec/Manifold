@@ -178,15 +178,17 @@ func natTransaction(owner, rule string, mss []string) string {
 
 // addForwardRules is best effort: with a FORWARD policy of ACCEPT the rules
 // are redundant, so a host without iptables still forwards.
-func addForwardRules(owner string, matches [][]string) {
+func addForwardRules(owner string, matches [][]string) { addTaggedRules(owner, "FORWARD", matches) }
+
+func addTaggedRules(owner, chain string, matches [][]string) {
 	if !host.has("iptables") {
 		return
 	}
 	for _, match := range matches {
-		args := append([]string{"-w", "5", "-I", "FORWARD", "1"}, match...)
+		args := append([]string{"-w", "5", "-I", chain, "1"}, match...)
 		args = append(args, "-m", "comment", "--comment", forwardTag(owner), "-j", "ACCEPT")
 		if out, err := host.run("", "iptables", args...); err != nil {
-			logger.Warning("egress: adding FORWARD accept for ", owner, ": ", err, " ", out)
+			logger.Warning("egress: adding ", chain, " accept for ", owner, ": ", err, " ", out)
 		}
 	}
 }
