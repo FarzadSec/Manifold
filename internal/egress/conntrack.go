@@ -6,9 +6,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 )
 
-// forgetUnforwarded drops the conntrack entries of forwarded UDP ports and ESP made before the
-// forward: a client that keeps sending keeps its entry, and the DNAT never applies to it.
-// TCP is left alone; its attempts were refused and end by themselves.
+// forgetUnforwarded drops conntrack entries of forwarded UDP ports and ESP made before the forward,
+// which a client that keeps sending keeps alive past the DNAT; refused TCP ends by itself.
 func forgetUnforwarded(target netip.Addr, rules []PortForward) {
 	var stale []PortForward
 	for _, f := range rules {

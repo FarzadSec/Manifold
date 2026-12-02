@@ -88,9 +88,8 @@ func waitUp(t *testing.T, m *Manager, end Tunnel, within time.Duration) string {
 	return state
 }
 
-// TestRealReverseTunnelCarriesAForwardedPort runs the unmodified BackPack binary at both
-// ends, as the panel does, with either side dialling, and sends a line each way: through
-// the relay's port to the client end, and through the client end's port to the relay.
+// TestRealReverseTunnelCarriesAForwardedPort runs the unmodified BackPack binary at both ends,
+// with either side dialling, and sends a line each way: relay port to client end and back.
 func TestRealReverseTunnelCarriesAForwardedPort(t *testing.T) {
 	binary := os.Getenv("XUI_BACKPACK_BIN")
 	if binary == "" {
