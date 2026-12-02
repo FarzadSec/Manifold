@@ -3183,6 +3183,105 @@
         "udpTransport": "transport udp BackPack hanya membawa UDP, jadi {port} tidak bisa diteruskan sebagai TCP; tulis {port}/udp atau pilih transport lain"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Uji tunnel",
+        "token": "Token relay"
+      },
+      "alerts": {
+        "title": "Peringatan",
+        "allGood": "Semua tunnel aktif dan server masih longgar.",
+        "down": "{name} mati",
+        "degraded": "{name} menurun: {latency} ms, {loss}% hilang",
+        "connecting": "{name} sedang tersambung",
+        "system": "{name} pada {value}%",
+        "changes": "Perubahan status terbaru",
+        "noChanges": "Tidak ada perubahan sejak panel berjalan",
+        "changed": "{name}: {from} → {to}",
+        "ago": "{time} lalu"
+      },
+      "charts": {
+        "title": "Lalu lintas dan kualitas",
+        "tunnel": "Tunnel",
+        "allTunnels": "Semua tunnel",
+        "span5m": "5 menit",
+        "span1h": "1 jam",
+        "throughput": "Throughput",
+        "latency": "Latensi",
+        "loss": "Kehilangan",
+        "in": "Masuk",
+        "out": "Keluar",
+        "collecting": "Mengumpulkan sampel…"
+      },
+      "detail": {
+        "for": "selama {time}",
+        "peer": "Server lain",
+        "addresses": "Alamat tunnel",
+        "port": "Port tunnel",
+        "rate": "Laju sekarang",
+        "groups": "Grup",
+        "probe": "Probe",
+        "tunnelsTo": "Tunnel ke server ini"
+      },
+      "kpi": {
+        "tunnels": "Tunnel yang menjawab",
+        "tunnelsFoot": "{down} mati · {degraded} menurun",
+        "throughput": "Throughput sekarang",
+        "quality": "Latensi rata-rata",
+        "qualityFoot": "Kehilangan terburuk {loss}%",
+        "transferred": "Terkirim"
+      },
+      "onboarding": {
+        "title": "Hubungkan relay ini",
+        "intro": "Relay ini belum punya tunnel. Pengguna terhubung ke sini, lalu relay meneruskan port mereka lewat tunnel ke panel Manifold yang melayani mereka. Pasangkan dengan panel itu:",
+        "tokenTitle": "Beri panel Anda token relay",
+        "tokenText": "Buat token di sini, lalu di panel Manifold buka Tunnel → Relay dan tambahkan alamat relay ini dengan token itu.",
+        "panelTitle": "Buat tunnel di panel Anda",
+        "panelText": "Tambahkan tunnel di sana dengan memilih relay ini. Panel menyiapkan ujung ini sendiri, menjaganya tetap selaras, dan bisa mengelompokkan beberapa tunnel untuk balance atau failover.",
+        "codeTitle": "Atau pasangkan dengan kode",
+        "codeText": "Tanpa token, salin kode pemasangan tunnel di panel Anda lalu impor di sini, atau tambahkan ujung ini secara manual.",
+        "benchTitle": "Temukan jenis tunnel terbaik",
+        "benchText": "Uji tunnel antara relay ini dan panel Anda mengukur setiap jenis di jalur nyata dan merekomendasikan satu."
+      },
+      "ports": {
+        "title": "Peta port",
+        "empty": "Relay ini belum meneruskan port apa pun",
+        "port": "Port",
+        "proto": "Protokol",
+        "via": "Menuju",
+        "target": "Target",
+        "source": {
+          "forward": "forward",
+          "group": "grup",
+          "carrier": "listener tunnel"
+        }
+      },
+      "token": {
+        "title": "Token relay",
+        "hint": "Panel Manifold Anda mengelola tunnel relay ini dengan token API ber-scope tunnel. Di panel itu buka Tunnel → Relay dan tambahkan alamat ini serta token yang dibuat di sini.",
+        "url": "Alamat relay ini",
+        "make": "Buat token",
+        "once": "Salin sekarang: token tidak ditampilkan lagi. Token sebelumnya tetap berlaku sampai Anda menghapusnya di Pengaturan → Keamanan."
+      },
+      "topology": {
+        "title": "Topologi",
+        "label": "Topologi tunnel: relay ini dan {count} server",
+        "relay": "Relay",
+        "waiting": "menunggu ujung lain",
+        "widthHint": "Tebal garis mengikuti throughput",
+        "mode": {
+          "balance": "balance",
+          "failover": "failover"
+        }
+      },
+      "vitals": {
+        "title": "Server",
+        "network": "Jaringan",
+        "uptime": "Waktu aktif",
+        "load": "Beban",
+        "connections": "Koneksi"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

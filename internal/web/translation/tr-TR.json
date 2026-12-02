@@ -3183,6 +3183,105 @@
         "udpTransport": "BackPack'in udp aktarımı yalnızca UDP taşır, bu yüzden {port} TCP olarak yönlendirilemez; {port}/udp yazın veya başka bir aktarım seçin"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Tünel testi",
+        "token": "Relay jetonu"
+      },
+      "alerts": {
+        "title": "Uyarılar",
+        "allGood": "Tüm tüneller çalışıyor ve sunucunun payı var.",
+        "down": "{name} kapalı",
+        "degraded": "{name} zayıf: {latency} ms, %{loss} kayıp",
+        "connecting": "{name} bağlanıyor",
+        "system": "{name} %{value}",
+        "changes": "Son durum değişiklikleri",
+        "noChanges": "Panel başladığından beri değişiklik yok",
+        "changed": "{name}: {from} → {to}",
+        "ago": "{time} önce"
+      },
+      "charts": {
+        "title": "Trafik ve kalite",
+        "tunnel": "Tünel",
+        "allTunnels": "Tüm tüneller",
+        "span5m": "5 dk",
+        "span1h": "1 saat",
+        "throughput": "Aktarım hızı",
+        "latency": "Gecikme",
+        "loss": "Kayıp",
+        "in": "Gelen",
+        "out": "Giden",
+        "collecting": "Örnekler toplanıyor…"
+      },
+      "detail": {
+        "for": "{time} boyunca",
+        "peer": "Diğer sunucu",
+        "addresses": "Tünel adresleri",
+        "port": "Tünel portu",
+        "rate": "Anlık hız",
+        "groups": "Gruplar",
+        "probe": "Yoklama",
+        "tunnelsTo": "Bu sunucuya giden tüneller"
+      },
+      "kpi": {
+        "tunnels": "Yanıt veren tüneller",
+        "tunnelsFoot": "{down} kapalı · {degraded} zayıf",
+        "throughput": "Anlık aktarım",
+        "quality": "Ortalama gecikme",
+        "qualityFoot": "En kötü kayıp %{loss}",
+        "transferred": "Aktarılan"
+      },
+      "onboarding": {
+        "title": "Bu relay'i bağlayın",
+        "intro": "Bu relay'de henüz tünel yok. Kullanıcılar buna bağlanır, o da portlarını tüneller üzerinden onlara hizmet veren Manifold paneline iletir. Bu paneli eşleyin:",
+        "tokenTitle": "Panelinize relay jetonu verin",
+        "tokenText": "Burada bir jeton oluşturun, sonra Manifold panelinizde Tüneller → Relay'ler bölümünü açıp bu relay'in adresini bu jetonla ekleyin.",
+        "panelTitle": "Tünelleri panelinizde oluşturun",
+        "panelText": "Orada bu relay'i seçerek bir tünel ekleyin. Panel bu ucu kendisi kurar, güncel tutar ve birden çok tüneli dengeleme veya yedekleme için gruplayabilir.",
+        "codeTitle": "Ya da kodla eşleyin",
+        "codeText": "Jeton olmadan, panelinizde bir tünelin eşleme kodunu kopyalayıp buraya aktarın ya da bu ucu elle ekleyin.",
+        "benchTitle": "En iyi tünel türünü bulun",
+        "benchText": "Bu relay ile paneliniz arasındaki tünel testi her türü gerçek yolda ölçer ve birini önerir."
+      },
+      "ports": {
+        "title": "Port haritası",
+        "empty": "Bu relay henüz port iletmiyor",
+        "port": "Port",
+        "proto": "Protokol",
+        "via": "Gittiği yer",
+        "target": "Hedef",
+        "source": {
+          "forward": "iletim",
+          "group": "grup",
+          "carrier": "tünel dinleyicisi"
+        }
+      },
+      "token": {
+        "title": "Relay jetonu",
+        "hint": "Manifold paneliniz bu relay'in tünellerini tünel kapsamlı bir API jetonuyla yönetir. O panelde Tüneller → Relay'ler bölümünü açın ve bu adresle burada oluşturulan jetonu ekleyin.",
+        "url": "Bu relay'in adresi",
+        "make": "Jeton oluştur",
+        "once": "Şimdi kopyalayın: tekrar gösterilmez. Önceki jetonlar Ayarlar → Güvenlik'ten silinene kadar çalışır."
+      },
+      "topology": {
+        "title": "Topoloji",
+        "label": "Tünel topolojisi: bu relay ve {count} sunucu",
+        "relay": "Relay",
+        "waiting": "diğer uç bekleniyor",
+        "widthHint": "Çizgi kalınlığı aktarım hızını gösterir",
+        "mode": {
+          "balance": "dengeleme",
+          "failover": "yedekleme"
+        }
+      },
+      "vitals": {
+        "title": "Sunucu",
+        "network": "Ağ",
+        "uptime": "Çalışma süresi",
+        "load": "Yük",
+        "connections": "Bağlantılar"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

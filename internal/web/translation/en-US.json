@@ -3183,6 +3183,105 @@
         "udpTransport": "BackPack's udp transport carries UDP only, so {port} cannot be forwarded as TCP; write {port}/udp or choose another transport"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Tunnel test",
+        "token": "Relay token"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "allGood": "Every tunnel is up and the server has room to spare.",
+        "down": "{name} is down",
+        "degraded": "{name} is degraded: {latency} ms, {loss}% loss",
+        "connecting": "{name} is connecting",
+        "system": "{name} at {value}%",
+        "changes": "Recent state changes",
+        "noChanges": "No changes since the panel started",
+        "changed": "{name}: {from} → {to}",
+        "ago": "{time} ago"
+      },
+      "charts": {
+        "title": "Traffic and quality",
+        "tunnel": "Tunnel",
+        "allTunnels": "All tunnels",
+        "span5m": "5 min",
+        "span1h": "1 hour",
+        "throughput": "Throughput",
+        "latency": "Latency",
+        "loss": "Loss",
+        "in": "In",
+        "out": "Out",
+        "collecting": "Collecting samples…"
+      },
+      "detail": {
+        "for": "for {time}",
+        "peer": "Other server",
+        "addresses": "Tunnel addresses",
+        "port": "Tunnel port",
+        "rate": "Rate now",
+        "groups": "Groups",
+        "probe": "Probe",
+        "tunnelsTo": "Tunnels to this server"
+      },
+      "kpi": {
+        "tunnels": "Tunnels answering",
+        "tunnelsFoot": "{down} down · {degraded} degraded",
+        "throughput": "Throughput now",
+        "quality": "Mean latency",
+        "qualityFoot": "Worst loss {loss}%",
+        "transferred": "Carried"
+      },
+      "onboarding": {
+        "title": "Connect this relay",
+        "intro": "This relay has no tunnels yet. Users connect to it, and it forwards their ports through tunnels to the Manifold panel that serves them. Pair it with that panel:",
+        "tokenTitle": "Give your panel a relay token",
+        "tokenText": "Make a token here, then on your Manifold panel open Tunnels → Relays and add this relay's address with that token.",
+        "panelTitle": "Create the tunnels on your panel",
+        "panelText": "Add a tunnel there with this relay chosen. The panel sets up this end itself, keeps it in step and can group several tunnels to balance or fail over.",
+        "codeTitle": "Or pair by code",
+        "codeText": "Without a token, copy a tunnel's pairing code on your panel and import it here, or add this end by hand.",
+        "benchTitle": "Find the best tunnel type",
+        "benchText": "A tunnel test between this relay and your panel measures each kind over the real path and recommends one."
+      },
+      "ports": {
+        "title": "Port map",
+        "empty": "This relay forwards no ports yet",
+        "port": "Port",
+        "proto": "Protocol",
+        "via": "Goes to",
+        "target": "Target",
+        "source": {
+          "forward": "forward",
+          "group": "group",
+          "carrier": "tunnel listener"
+        }
+      },
+      "token": {
+        "title": "Relay token",
+        "hint": "Your Manifold panel manages this relay's tunnels with an API token of the tunnel scope. On that panel open Tunnels → Relays and add this address and the token made here.",
+        "url": "This relay's address",
+        "make": "Make a token",
+        "once": "Copy it now: it is not shown again. Earlier tokens keep working until you remove them under Settings → Security."
+      },
+      "topology": {
+        "title": "Topology",
+        "label": "Tunnel topology: this relay and {count} servers",
+        "relay": "Relay",
+        "waiting": "waiting for the other end",
+        "widthHint": "Line width follows throughput",
+        "mode": {
+          "balance": "balance",
+          "failover": "failover"
+        }
+      },
+      "vitals": {
+        "title": "Server",
+        "network": "Network",
+        "uptime": "Uptime",
+        "load": "Load",
+        "connections": "Connections"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

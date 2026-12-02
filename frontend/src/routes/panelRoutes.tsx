@@ -26,7 +26,10 @@ import {
 import { isTunnelEdition } from '@/utils/edition';
 import type { Access } from '@/api/queries/useAccess';
 
-const IndexPage = lazy(() => import('@/pages/index/IndexPage'));
+// A relay's overview is its tunnels; the edition is fixed for the page's life.
+const IndexPage = lazy(() =>
+  isTunnelEdition() ? import('@/pages/relay/RelayOverviewPage') : import('@/pages/index/IndexPage'),
+);
 const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));

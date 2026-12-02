@@ -21,11 +21,11 @@ async function fetchRelays(): Promise<TunnelRelay[]> {
 }
 
 // A tunnel's state changes on its own, so the list is read again while it is shown.
-export function useTunnelsQuery() {
+export function useTunnelsQuery(refetchInterval = 5000) {
   return useQuery({
     queryKey: keys.tunnels.list(),
     queryFn: fetchTunnels,
-    refetchInterval: 5000,
+    refetchInterval,
   });
 }
 

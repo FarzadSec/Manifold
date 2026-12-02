@@ -3183,6 +3183,105 @@
         "udpTransport": "transport udp của BackPack chỉ mang UDP, nên {port} không thể chuyển tiếp dạng TCP; hãy ghi {port}/udp hoặc chọn transport khác"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Kiểm tra tunnel",
+        "token": "Token relay"
+      },
+      "alerts": {
+        "title": "Cảnh báo",
+        "allGood": "Mọi tunnel đều hoạt động và máy chủ còn dư tải.",
+        "down": "{name} đang ngắt",
+        "degraded": "{name} suy giảm: {latency} ms, mất {loss}%",
+        "connecting": "{name} đang kết nối",
+        "system": "{name} ở mức {value}%",
+        "changes": "Thay đổi trạng thái gần đây",
+        "noChanges": "Không có thay đổi từ khi panel khởi động",
+        "changed": "{name}: {from} → {to}",
+        "ago": "{time} trước"
+      },
+      "charts": {
+        "title": "Lưu lượng và chất lượng",
+        "tunnel": "Tunnel",
+        "allTunnels": "Tất cả tunnel",
+        "span5m": "5 phút",
+        "span1h": "1 giờ",
+        "throughput": "Thông lượng",
+        "latency": "Độ trễ",
+        "loss": "Mất gói",
+        "in": "Vào",
+        "out": "Ra",
+        "collecting": "Đang thu thập mẫu…"
+      },
+      "detail": {
+        "for": "đã {time}",
+        "peer": "Máy chủ bên kia",
+        "addresses": "Địa chỉ tunnel",
+        "port": "Cổng tunnel",
+        "rate": "Tốc độ hiện tại",
+        "groups": "Nhóm",
+        "probe": "Thăm dò",
+        "tunnelsTo": "Các tunnel tới máy chủ này"
+      },
+      "kpi": {
+        "tunnels": "Tunnel đang phản hồi",
+        "tunnelsFoot": "{down} ngắt · {degraded} suy giảm",
+        "throughput": "Thông lượng hiện tại",
+        "quality": "Độ trễ trung bình",
+        "qualityFoot": "Mất gói tệ nhất {loss}%",
+        "transferred": "Đã truyền"
+      },
+      "onboarding": {
+        "title": "Kết nối relay này",
+        "intro": "Relay này chưa có tunnel. Người dùng kết nối vào đây và relay chuyển tiếp cổng của họ qua tunnel tới panel Manifold phục vụ họ. Hãy ghép với panel đó:",
+        "tokenTitle": "Cấp token relay cho panel",
+        "tokenText": "Tạo token tại đây, rồi trên panel Manifold mở Tunnel → Relay và thêm địa chỉ relay này cùng token đó.",
+        "panelTitle": "Tạo tunnel trên panel của bạn",
+        "panelText": "Thêm tunnel ở đó và chọn relay này. Panel tự thiết lập đầu này, giữ đồng bộ và có thể gom nhiều tunnel để cân bằng hoặc dự phòng.",
+        "codeTitle": "Hoặc ghép bằng mã",
+        "codeText": "Không có token thì sao chép mã ghép của tunnel trên panel và nhập vào đây, hoặc tự thêm đầu này.",
+        "benchTitle": "Tìm loại tunnel tốt nhất",
+        "benchText": "Kiểm tra tunnel giữa relay này và panel của bạn đo từng loại trên đường đi thực và đề xuất một loại."
+      },
+      "ports": {
+        "title": "Bản đồ cổng",
+        "empty": "Relay này chưa chuyển tiếp cổng nào",
+        "port": "Cổng",
+        "proto": "Giao thức",
+        "via": "Đi tới",
+        "target": "Đích",
+        "source": {
+          "forward": "chuyển tiếp",
+          "group": "nhóm",
+          "carrier": "cổng nghe tunnel"
+        }
+      },
+      "token": {
+        "title": "Token relay",
+        "hint": "Panel Manifold quản lý tunnel của relay này bằng token API phạm vi tunnel. Trên panel đó mở Tunnel → Relay và thêm địa chỉ này cùng token tạo tại đây.",
+        "url": "Địa chỉ relay này",
+        "make": "Tạo token",
+        "once": "Hãy sao chép ngay: token sẽ không hiện lại. Các token trước vẫn dùng được cho tới khi bạn xóa trong Cài đặt → Bảo mật."
+      },
+      "topology": {
+        "title": "Sơ đồ",
+        "label": "Sơ đồ tunnel: relay này và {count} máy chủ",
+        "relay": "Relay",
+        "waiting": "đang chờ đầu bên kia",
+        "widthHint": "Độ dày đường theo thông lượng",
+        "mode": {
+          "balance": "cân bằng",
+          "failover": "dự phòng"
+        }
+      },
+      "vitals": {
+        "title": "Máy chủ",
+        "network": "Mạng",
+        "uptime": "Thời gian chạy",
+        "load": "Tải",
+        "connections": "Kết nối"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

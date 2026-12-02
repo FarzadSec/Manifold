@@ -287,9 +287,11 @@ This is the contract Mirza Bot will sync against.
 
 ### 4.9 Manifold Relay, the tunnel edition (built, 0.5.0; its own product in 0.14.0)
 
-- Since 0.14.0 the installer asks Manifold or Manifold Relay on a first install from a terminal (`--edition full|relay` otherwise), and a relay downloads `manifold-relay-linux-<arch>`: the program, BackPack and the scripts. A relay's pages say Manifold Relay and list each tunnel end in full on the overview; its `manifold` menu is its own table; `manifold tunnel list|import` and `manifold relay-token` serve a relay run over SSH alone. `tunnel.Manager.Check` measures an end from outside the panel's process (link, BackPack process and snapshot, three echoes).
-- `MANIFOLD_EDITION=tunnel` in `/etc/default/manifold`, set by `install.sh --edition relay` (or the old `tunnel`) and kept on update. `config.IsTunnelEdition` makes the panel start only the tunnel job and housekeeping, keeps the subscription server off, and tells the page through `window.X_UI_EDITION`; the sidebar and command palette then list the overview, tunnels, settings and API only, and the overview hides the Xray controls.
+- Since 0.14.0 the installer asks Manifold or Manifold Relay on a first install from a terminal (`--edition full|relay` otherwise), and a relay downloads `manifold-relay-linux-<arch>`: the program, BackPack and the scripts. A relay's pages say Manifold Relay and its overview is its own (below); its `manifold` menu is its own table; `manifold tunnel list|import` and `manifold relay-token` serve a relay run over SSH alone. `tunnel.Manager.Check` measures an end from outside the panel's process (link, BackPack process and snapshot, three echoes).
+- `MANIFOLD_EDITION=tunnel` in `/etc/default/manifold`, set by `install.sh --edition relay` (or the old `tunnel`) and kept on update. `config.IsTunnelEdition` makes the panel start only the tunnel job and housekeeping, keeps the subscription server off, and tells the page through `window.X_UI_EDITION`; the sidebar and command palette then list the overview, tunnels, settings and API only.
 - The installer installs `nftables`, `iptables` and `iproute2` for it and none of the VPN engines.
+- Overview: the tunnel edition routes `/` to `pages/relay/RelayOverviewPage` (chosen in `panelRoutes.tsx`; the full panel's `IndexPage` is not loaded). It draws a live SVG graph: the relay in the middle, one node per other server (the address an end dials, else the one that dialled in), one edge per end with its kind or transport, coloured by state from the theme's status colours, as thick as its throughput (log scale), with a moving dash while it carries traffic; a group is a band around its servers naming its mode and how many members carry its ports. An edge or node opens a drawer (settings, quality, per-protocol probes when the status carries them, rate, bytes, time in state, the end's ports; enable, pairing code, edit). Beside it: key figures, the server's vitals (the status API), alerts (ends down, degraded or connecting, CPU/memory/disk over 80 %, the latest state changes), charts of throughput, latency and loss per end or for all over 5 minutes or an hour, a port map (forwards, group ports and the ports BackPack ends listen on), quick actions (add, import a code, the tunnel test in a drawer, a new tunnel-scope relay token with the relay's URL, resync when it manages relays) and, with no tunnels, the pairing steps.
+- History: `service.SampleTunnelHistory` records every end's whole `tunnel.TunnelStatus` each 3 s from the tunnel job's start, in memory: 100 samples (5 min) and one per 30 s for an hour, plus the last 100 state changes at the time the manager saw them. `GET /tunnels/history?span=5m|1h` serves it (the hour ends with the newest fine sample); the page turns byte counters into rates per interval, so an hour's point is that interval's mean.
 
 ### 4.21 Tunnel test (built, 0.22.0)
 
@@ -563,6 +565,12 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 - SSH install downloads the installer from GitHub on the server; a server that cannot reach GitHub needs the package copied by hand (`install.sh --package`).
 - Node templates (one configuration applied to many nodes) are not built; a node's inbounds are created on it from the master as before.
 - Live connections per node are still not listed (see 8.7).
+
+### 8.25 Open items after the relay overview
+
+- Tunnel history is memory only and starts empty after a restart; the hour chart fills over the next hour.
+- Per-protocol probes are read from the status as `<proto>RttMs`/`<proto>Loss` or a nested `<proto>`/`probes.<proto>` object (`relayModel.protocolProbes`); align it with the probe fields' final names.
+- `pages/index`'s relay branches (`TunnelsCard`'s full table, `BusinessStrip`'s and `OverviewActionBar`'s edition checks) are no longer reached on a relay and can go once the full overview's redesign lands.
 
 ### 8.24 Open items after the panel look (2026-12)
 

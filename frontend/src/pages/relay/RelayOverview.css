@@ -1,0 +1,380 @@
+/* Relay overview. Colours come from the AntD theme variables, so the page follows
+   light, dark and ultra-dark and whatever the global theme sets. */
+
+.relay-page .content-shell {
+  background: transparent;
+}
+
+.relay-page .content-area {
+  padding: 24px;
+}
+
+@media (max-width: 768px) {
+  .relay-page .content-area {
+    padding: 12px;
+    padding-top: 64px;
+  }
+}
+
+.relay-ov {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* — header — */
+
+.relay-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.relay-head-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.relay-head-title h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ant-color-text);
+}
+
+.relay-head-sub {
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.relay-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* — key figures — */
+
+.relay-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.relay-kpi {
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-bg-container);
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.relay-kpi-label {
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.relay-kpi-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--ant-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.relay-kpi-foot {
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 992px) {
+  .relay-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* — main grid — */
+
+.relay-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.relay-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .relay-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.relay-card .ant-card-body {
+  min-width: 0;
+}
+
+/* — topology — */
+
+.relay-topology {
+  width: 100%;
+  min-height: 340px;
+}
+
+.relay-topology svg {
+  display: block;
+  overflow: visible;
+}
+
+.relay-edge,
+.relay-peer {
+  cursor: pointer;
+  outline: none;
+}
+
+.relay-edge:focus-visible .relay-edge-line,
+.relay-edge:hover .relay-edge-line {
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.relay-peer:focus-visible circle,
+.relay-peer:hover circle {
+  filter: drop-shadow(0 0 6px var(--ant-color-primary));
+}
+
+.relay-edge-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+
+.relay-node-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.relay-node-sub {
+  font-size: 11px;
+}
+
+.relay-peer-count {
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.relay-self-text {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.relay-cluster-label {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.relay-flow {
+  pointer-events: none;
+  animation: relay-flow-out 1.6s linear infinite;
+}
+
+.relay-flow-in {
+  animation-name: relay-flow-in;
+}
+
+@keyframes relay-flow-out {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes relay-flow-in {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 24;
+  }
+}
+
+.relay-pulse {
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: relay-pulse 1.8s ease-out infinite;
+}
+
+@keyframes relay-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .relay-flow,
+  .relay-pulse {
+    animation: none;
+  }
+}
+
+.relay-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+}
+
+.relay-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.relay-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.relay-legend-note {
+  margin-inline-start: auto;
+  color: var(--ant-color-text-tertiary);
+}
+
+/* — vitals — */
+
+.relay-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.relay-vital-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+}
+
+.relay-vital-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ant-color-text);
+}
+
+/* — alerts — */
+
+.relay-alerts .ant-list-item {
+  padding: 8px 0;
+}
+
+.relay-alert-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.relay-alert-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.relay-alert-time {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.relay-alerts-ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ant-color-success);
+  padding: 4px 0 8px;
+}
+
+/* — charts — */
+
+.relay-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .relay-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.relay-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+  margin-bottom: 4px;
+}
+
+.relay-chart-now {
+  font-variant-numeric: tabular-nums;
+  color: var(--ant-color-text);
+  font-weight: 600;
+}
+
+.relay-chart-empty {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+
+/* — onboarding — */
+
+.relay-onboarding .ant-steps {
+  margin: 8px 0 16px;
+}

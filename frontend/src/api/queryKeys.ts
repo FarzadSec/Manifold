@@ -52,6 +52,7 @@ export const keys = {
     groups: () => ['tunnels', 'groups'] as const,
     bench: () => ['tunnels', 'bench'] as const,
     benchHistory: () => ['tunnels', 'bench', 'history'] as const,
+    history: (span: string) => ['tunnels', 'history', span] as const,
   },
   subBalancers: {
     root: () => ['sub-balancers'] as const,

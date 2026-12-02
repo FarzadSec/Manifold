@@ -3183,6 +3183,105 @@
         "udpTransport": "BackPack の udp トランスポートは UDP しか運ばないため、{port} を TCP として転送できません。{port}/udp と書くか、別のトランスポートを選んでください"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "トンネルテスト",
+        "token": "リレートークン"
+      },
+      "alerts": {
+        "title": "アラート",
+        "allGood": "すべてのトンネルが稼働中で、サーバーにも余裕があります。",
+        "down": "{name} がダウンしています",
+        "degraded": "{name} が低下中: {latency} ms、損失 {loss}%",
+        "connecting": "{name} は接続中です",
+        "system": "{name} が {value}%",
+        "changes": "最近の状態変化",
+        "noChanges": "パネル起動以降の変化はありません",
+        "changed": "{name}: {from} → {to}",
+        "ago": "{time}前"
+      },
+      "charts": {
+        "title": "トラフィックと品質",
+        "tunnel": "トンネル",
+        "allTunnels": "すべてのトンネル",
+        "span5m": "5分",
+        "span1h": "1時間",
+        "throughput": "スループット",
+        "latency": "レイテンシ",
+        "loss": "損失",
+        "in": "受信",
+        "out": "送信",
+        "collecting": "サンプルを収集中…"
+      },
+      "detail": {
+        "for": "{time}継続",
+        "peer": "相手サーバー",
+        "addresses": "トンネルアドレス",
+        "port": "トンネルポート",
+        "rate": "現在のレート",
+        "groups": "グループ",
+        "probe": "プローブ",
+        "tunnelsTo": "このサーバーへのトンネル"
+      },
+      "kpi": {
+        "tunnels": "応答中のトンネル",
+        "tunnelsFoot": "ダウン {down} · 低下 {degraded}",
+        "throughput": "現在のスループット",
+        "quality": "平均レイテンシ",
+        "qualityFoot": "最大損失 {loss}%",
+        "transferred": "転送量"
+      },
+      "onboarding": {
+        "title": "このリレーを接続",
+        "intro": "このリレーにはまだトンネルがありません。ユーザーはここに接続し、リレーはそのポートをトンネル経由で担当の Manifold パネルへ転送します。パネルとペアリングしてください:",
+        "tokenTitle": "パネルにリレートークンを渡す",
+        "tokenText": "ここでトークンを作成し、Manifold パネルで トンネル → リレー を開いて、このリレーのアドレスとトークンを追加します。",
+        "panelTitle": "パネルでトンネルを作成",
+        "panelText": "そこでこのリレーを選んでトンネルを追加します。パネルがこちら側を自動で設定・同期し、複数のトンネルをグループにして分散やフェイルオーバーもできます。",
+        "codeTitle": "またはコードでペアリング",
+        "codeText": "トークンなしの場合は、パネルでトンネルのペアリングコードをコピーしてここでインポートするか、この端を手動で追加します。",
+        "benchTitle": "最適なトンネル種類を探す",
+        "benchText": "このリレーとパネルの間のトンネルテストで、実際の経路上で各種類を測定し、おすすめを示します。"
+      },
+      "ports": {
+        "title": "ポートマップ",
+        "empty": "このリレーはまだポートを転送していません",
+        "port": "ポート",
+        "proto": "プロトコル",
+        "via": "転送先",
+        "target": "宛先",
+        "source": {
+          "forward": "転送",
+          "group": "グループ",
+          "carrier": "トンネル待受"
+        }
+      },
+      "token": {
+        "title": "リレートークン",
+        "hint": "Manifold パネルは、トンネルスコープの API トークンでこのリレーのトンネルを管理します。そのパネルで トンネル → リレー を開き、このアドレスとここで作成したトークンを追加してください。",
+        "url": "このリレーのアドレス",
+        "make": "トークンを作成",
+        "once": "今すぐコピーしてください。再表示されません。以前のトークンは 設定 → セキュリティ で削除するまで有効です。"
+      },
+      "topology": {
+        "title": "トポロジー",
+        "label": "トンネルトポロジー: このリレーと {count} 台のサーバー",
+        "relay": "リレー",
+        "waiting": "相手側を待機中",
+        "widthHint": "線の太さはスループットを表します",
+        "mode": {
+          "balance": "分散",
+          "failover": "フェイルオーバー"
+        }
+      },
+      "vitals": {
+        "title": "サーバー",
+        "network": "ネットワーク",
+        "uptime": "稼働時間",
+        "load": "負荷",
+        "connections": "接続数"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

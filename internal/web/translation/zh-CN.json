@@ -3183,6 +3183,105 @@
         "udpTransport": "BackPack 的 udp 传输只承载 UDP，因此 {port} 不能按 TCP 转发；请写成 {port}/udp 或换用其他传输"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "隧道测试",
+        "token": "中转令牌"
+      },
+      "alerts": {
+        "title": "告警",
+        "allGood": "所有隧道均在线，服务器资源充足。",
+        "down": "{name} 已断开",
+        "degraded": "{name} 质量下降：{latency} ms，丢包 {loss}%",
+        "connecting": "{name} 正在连接",
+        "system": "{name} 达到 {value}%",
+        "changes": "最近状态变化",
+        "noChanges": "面板启动以来没有变化",
+        "changed": "{name}：{from} → {to}",
+        "ago": "{time}前"
+      },
+      "charts": {
+        "title": "流量与质量",
+        "tunnel": "隧道",
+        "allTunnels": "全部隧道",
+        "span5m": "5 分钟",
+        "span1h": "1 小时",
+        "throughput": "吞吐量",
+        "latency": "延迟",
+        "loss": "丢包",
+        "in": "入",
+        "out": "出",
+        "collecting": "正在采集样本…"
+      },
+      "detail": {
+        "for": "已持续 {time}",
+        "peer": "对端服务器",
+        "addresses": "隧道地址",
+        "port": "隧道端口",
+        "rate": "当前速率",
+        "groups": "分组",
+        "probe": "探测",
+        "tunnelsTo": "到此服务器的隧道"
+      },
+      "kpi": {
+        "tunnels": "在线隧道",
+        "tunnelsFoot": "{down} 断开 · {degraded} 下降",
+        "throughput": "当前吞吐",
+        "quality": "平均延迟",
+        "qualityFoot": "最高丢包 {loss}%",
+        "transferred": "已传输"
+      },
+      "onboarding": {
+        "title": "连接此中转服务器",
+        "intro": "此中转服务器还没有隧道。用户连接到这里，它再通过隧道把端口转发到为他们服务的 Manifold 面板。请与该面板配对：",
+        "tokenTitle": "为面板提供中转令牌",
+        "tokenText": "在这里生成令牌，然后在 Manifold 面板中打开 隧道 → 中转服务器，添加此服务器地址和该令牌。",
+        "panelTitle": "在面板上创建隧道",
+        "panelText": "在那里选择此中转服务器添加隧道。面板会自动配置并同步这一端，还可以把多条隧道分组以负载均衡或故障切换。",
+        "codeTitle": "或使用配对码",
+        "codeText": "没有令牌时，在面板上复制隧道的配对码并在此导入，或手动添加这一端。",
+        "benchTitle": "找出最合适的隧道类型",
+        "benchText": "此中转服务器与面板之间的隧道测试会在真实路径上测量每种类型并给出推荐。"
+      },
+      "ports": {
+        "title": "端口映射",
+        "empty": "此中转服务器尚未转发任何端口",
+        "port": "端口",
+        "proto": "协议",
+        "via": "转发至",
+        "target": "目标",
+        "source": {
+          "forward": "转发",
+          "group": "分组",
+          "carrier": "隧道监听"
+        }
+      },
+      "token": {
+        "title": "中转令牌",
+        "hint": "Manifold 面板使用隧道范围的 API 令牌管理此中转服务器的隧道。在该面板中打开 隧道 → 中转服务器，添加此地址和在这里生成的令牌。",
+        "url": "此中转服务器地址",
+        "make": "生成令牌",
+        "once": "请立即复制：之后不会再显示。之前的令牌在 设置 → 安全 中删除前仍然有效。"
+      },
+      "topology": {
+        "title": "拓扑",
+        "label": "隧道拓扑：此中转服务器与 {count} 台服务器",
+        "relay": "中转",
+        "waiting": "等待对端",
+        "widthHint": "线宽表示吞吐量",
+        "mode": {
+          "balance": "负载均衡",
+          "failover": "故障切换"
+        }
+      },
+      "vitals": {
+        "title": "服务器",
+        "network": "网络",
+        "uptime": "运行时间",
+        "load": "负载",
+        "connections": "连接数"
+      }
+    },
     "access": {
       "saved": "已保存",
       "deleted": "已删除",

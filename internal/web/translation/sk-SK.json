@@ -3183,6 +3183,105 @@
         "udpTransport": "transport udp v BackPack nesie len UDP, takže {port} nemožno presmerovať ako TCP; napíšte {port}/udp alebo zvoľte iný transport"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Test tunela",
+        "token": "Token relay"
+      },
+      "alerts": {
+        "title": "Upozornenia",
+        "allGood": "Všetky tunely fungujú a server má rezervu.",
+        "down": "{name} nefunguje",
+        "degraded": "{name} je zhoršený: {latency} ms, strata {loss} %",
+        "connecting": "{name} sa pripája",
+        "system": "{name} na {value} %",
+        "changes": "Nedávne zmeny stavu",
+        "noChanges": "Od spustenia panelu žiadne zmeny",
+        "changed": "{name}: {from} → {to}",
+        "ago": "pred {time}"
+      },
+      "charts": {
+        "title": "Prenos a kvalita",
+        "tunnel": "Tunel",
+        "allTunnels": "Všetky tunely",
+        "span5m": "5 min",
+        "span1h": "1 hodina",
+        "throughput": "Priepustnosť",
+        "latency": "Latencia",
+        "loss": "Strata",
+        "in": "Prijaté",
+        "out": "Odoslané",
+        "collecting": "Zbierajú sa vzorky…"
+      },
+      "detail": {
+        "for": "už {time}",
+        "peer": "Druhý server",
+        "addresses": "Adresy tunela",
+        "port": "Port tunela",
+        "rate": "Aktuálna rýchlosť",
+        "groups": "Skupiny",
+        "probe": "Sonda",
+        "tunnelsTo": "Tunely k tomuto serveru"
+      },
+      "kpi": {
+        "tunnels": "Odpovedajúce tunely",
+        "tunnelsFoot": "{down} nefunguje · {degraded} zhoršené",
+        "throughput": "Aktuálna priepustnosť",
+        "quality": "Priemerná latencia",
+        "qualityFoot": "Najhoršia strata {loss} %",
+        "transferred": "Prenesené"
+      },
+      "onboarding": {
+        "title": "Pripojte tento relay",
+        "intro": "Tento relay zatiaľ nemá tunely. Používatelia sa pripájajú k nemu a on preposiela ich porty tunelmi na panel Manifold, ktorý ich obsluhuje. Spárujte ho s týmto panelom:",
+        "tokenTitle": "Dajte panelu token relay",
+        "tokenText": "Vytvorte tu token a potom na paneli Manifold otvorte Tunely → Relay a pridajte adresu tohto relay s týmto tokenom.",
+        "panelTitle": "Vytvorte tunely na svojom paneli",
+        "panelText": "Pridajte tam tunel s vybraným týmto relay. Panel sám nastaví túto stranu, udrží ju aktuálnu a môže zoskupiť viac tunelov na vyvažovanie alebo záložné prepnutie.",
+        "codeTitle": "Alebo spárujte kódom",
+        "codeText": "Bez tokenu skopírujte párovací kód tunela na svojom paneli a importujte ho sem, alebo pridajte túto stranu ručne.",
+        "benchTitle": "Nájdite najlepší typ tunela",
+        "benchText": "Test tunela medzi týmto relay a vaším panelom zmeria každý typ na skutočnej trase a jeden odporučí."
+      },
+      "ports": {
+        "title": "Mapa portov",
+        "empty": "Tento relay zatiaľ nepreposiela žiadne porty",
+        "port": "Port",
+        "proto": "Protokol",
+        "via": "Smeruje do",
+        "target": "Cieľ",
+        "source": {
+          "forward": "presmerovanie",
+          "group": "skupina",
+          "carrier": "počúvanie tunela"
+        }
+      },
+      "token": {
+        "title": "Token relay",
+        "hint": "Váš panel Manifold spravuje tunely tohto relay API tokenom s rozsahom tunel. Na tom paneli otvorte Tunely → Relay a pridajte túto adresu a token vytvorený tu.",
+        "url": "Adresa tohto relay",
+        "make": "Vytvoriť token",
+        "once": "Skopírujte ho teraz: znova sa nezobrazí. Staršie tokeny platia, kým ich neodstránite v Nastavenia → Zabezpečenie."
+      },
+      "topology": {
+        "title": "Topológia",
+        "label": "Topológia tunelov: tento relay a {count} serverov",
+        "relay": "Relay",
+        "waiting": "čaká sa na druhú stranu",
+        "widthHint": "Hrúbka čiary zodpovedá priepustnosti",
+        "mode": {
+          "balance": "vyvažovanie",
+          "failover": "záloha"
+        }
+      },
+      "vitals": {
+        "title": "Server",
+        "network": "Sieť",
+        "uptime": "Doba behu",
+        "load": "Záťaž",
+        "connections": "Spojenia"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

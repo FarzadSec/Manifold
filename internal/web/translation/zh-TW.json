@@ -3183,6 +3183,105 @@
         "udpTransport": "BackPack 的 udp 傳輸只承載 UDP，因此 {port} 不能以 TCP 轉發；請寫成 {port}/udp 或改用其他傳輸"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "隧道測試",
+        "token": "中繼權杖"
+      },
+      "alerts": {
+        "title": "警示",
+        "allGood": "所有隧道皆在線，伺服器資源充足。",
+        "down": "{name} 已中斷",
+        "degraded": "{name} 品質下降：{latency} ms，遺失 {loss}%",
+        "connecting": "{name} 正在連線",
+        "system": "{name} 達到 {value}%",
+        "changes": "最近狀態變化",
+        "noChanges": "面板啟動以來沒有變化",
+        "changed": "{name}：{from} → {to}",
+        "ago": "{time}前"
+      },
+      "charts": {
+        "title": "流量與品質",
+        "tunnel": "隧道",
+        "allTunnels": "全部隧道",
+        "span5m": "5 分鐘",
+        "span1h": "1 小時",
+        "throughput": "傳輸量",
+        "latency": "延遲",
+        "loss": "遺失",
+        "in": "入",
+        "out": "出",
+        "collecting": "正在收集樣本…"
+      },
+      "detail": {
+        "for": "已持續 {time}",
+        "peer": "對端伺服器",
+        "addresses": "隧道位址",
+        "port": "隧道連接埠",
+        "rate": "目前速率",
+        "groups": "群組",
+        "probe": "探測",
+        "tunnelsTo": "到此伺服器的隧道"
+      },
+      "kpi": {
+        "tunnels": "在線隧道",
+        "tunnelsFoot": "{down} 中斷 · {degraded} 下降",
+        "throughput": "目前傳輸量",
+        "quality": "平均延遲",
+        "qualityFoot": "最高遺失 {loss}%",
+        "transferred": "已傳輸"
+      },
+      "onboarding": {
+        "title": "連接此中繼伺服器",
+        "intro": "此中繼伺服器尚無隧道。使用者連線到這裡，它再透過隧道將連接埠轉送到為他們服務的 Manifold 面板。請與該面板配對：",
+        "tokenTitle": "為面板提供中繼權杖",
+        "tokenText": "在這裡產生權杖，然後在 Manifold 面板中開啟 隧道 → 中繼伺服器，加入此伺服器位址與該權杖。",
+        "panelTitle": "在面板上建立隧道",
+        "panelText": "在那裡選擇此中繼伺服器新增隧道。面板會自動設定並同步這一端，也能將多條隧道分組以負載平衡或容錯移轉。",
+        "codeTitle": "或使用配對碼",
+        "codeText": "沒有權杖時，在面板上複製隧道的配對碼並在此匯入，或手動新增這一端。",
+        "benchTitle": "找出最合適的隧道類型",
+        "benchText": "此中繼伺服器與面板之間的隧道測試會在實際路徑上量測每種類型並提出建議。"
+      },
+      "ports": {
+        "title": "連接埠對應",
+        "empty": "此中繼伺服器尚未轉送任何連接埠",
+        "port": "連接埠",
+        "proto": "協定",
+        "via": "轉送至",
+        "target": "目標",
+        "source": {
+          "forward": "轉送",
+          "group": "群組",
+          "carrier": "隧道監聽"
+        }
+      },
+      "token": {
+        "title": "中繼權杖",
+        "hint": "Manifold 面板使用隧道範圍的 API 權杖管理此中繼伺服器的隧道。在該面板中開啟 隧道 → 中繼伺服器，加入此位址與在這裡產生的權杖。",
+        "url": "此中繼伺服器位址",
+        "make": "產生權杖",
+        "once": "請立即複製：之後不會再顯示。先前的權杖在 設定 → 安全性 中刪除前仍然有效。"
+      },
+      "topology": {
+        "title": "拓撲",
+        "label": "隧道拓撲：此中繼伺服器與 {count} 台伺服器",
+        "relay": "中繼",
+        "waiting": "等待對端",
+        "widthHint": "線寬代表傳輸量",
+        "mode": {
+          "balance": "負載平衡",
+          "failover": "容錯移轉"
+        }
+      },
+      "vitals": {
+        "title": "伺服器",
+        "network": "網路",
+        "uptime": "運作時間",
+        "load": "負載",
+        "connections": "連線數"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",

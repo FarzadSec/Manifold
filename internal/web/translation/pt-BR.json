@@ -3183,6 +3183,105 @@
         "udpTransport": "o transporte udp do BackPack leva só UDP, então {port} não pode ser encaminhada como TCP; escreva {port}/udp ou escolha outro transporte"
       }
     },
+    "relay": {
+      "actions": {
+        "bench": "Teste de túnel",
+        "token": "Token do relay"
+      },
+      "alerts": {
+        "title": "Alertas",
+        "allGood": "Todos os túneis estão ativos e o servidor tem folga.",
+        "down": "{name} está fora",
+        "degraded": "{name} está degradado: {latency} ms, {loss}% de perda",
+        "connecting": "{name} está conectando",
+        "system": "{name} em {value}%",
+        "changes": "Mudanças de estado recentes",
+        "noChanges": "Nenhuma mudança desde que o painel iniciou",
+        "changed": "{name}: {from} → {to}",
+        "ago": "há {time}"
+      },
+      "charts": {
+        "title": "Tráfego e qualidade",
+        "tunnel": "Túnel",
+        "allTunnels": "Todos os túneis",
+        "span5m": "5 min",
+        "span1h": "1 hora",
+        "throughput": "Vazão",
+        "latency": "Latência",
+        "loss": "Perda",
+        "in": "Entrada",
+        "out": "Saída",
+        "collecting": "Coletando amostras…"
+      },
+      "detail": {
+        "for": "há {time}",
+        "peer": "Outro servidor",
+        "addresses": "Endereços do túnel",
+        "port": "Porta do túnel",
+        "rate": "Taxa agora",
+        "groups": "Grupos",
+        "probe": "Sonda",
+        "tunnelsTo": "Túneis para este servidor"
+      },
+      "kpi": {
+        "tunnels": "Túneis respondendo",
+        "tunnelsFoot": "{down} fora · {degraded} degradados",
+        "throughput": "Vazão agora",
+        "quality": "Latência média",
+        "qualityFoot": "Pior perda {loss}%",
+        "transferred": "Transferido"
+      },
+      "onboarding": {
+        "title": "Conecte este relay",
+        "intro": "Este relay ainda não tem túneis. Os usuários se conectam a ele, que encaminha as portas deles por túneis ao painel Manifold que os atende. Pareie com esse painel:",
+        "tokenTitle": "Dê ao seu painel um token do relay",
+        "tokenText": "Crie um token aqui e, no seu painel Manifold, abra Túneis → Relays e adicione o endereço deste relay com esse token.",
+        "panelTitle": "Crie os túneis no seu painel",
+        "panelText": "Adicione lá um túnel escolhendo este relay. O painel configura esta ponta sozinho, a mantém em dia e pode agrupar vários túneis para balancear ou fazer failover.",
+        "codeTitle": "Ou pareie por código",
+        "codeText": "Sem token, copie o código de pareamento de um túnel no seu painel e importe aqui, ou adicione esta ponta manualmente.",
+        "benchTitle": "Encontre o melhor tipo de túnel",
+        "benchText": "Um teste de túnel entre este relay e seu painel mede cada tipo no caminho real e recomenda um."
+      },
+      "ports": {
+        "title": "Mapa de portas",
+        "empty": "Este relay ainda não encaminha portas",
+        "port": "Porta",
+        "proto": "Protocolo",
+        "via": "Vai para",
+        "target": "Destino",
+        "source": {
+          "forward": "encaminhamento",
+          "group": "grupo",
+          "carrier": "escuta do túnel"
+        }
+      },
+      "token": {
+        "title": "Token do relay",
+        "hint": "Seu painel Manifold gerencia os túneis deste relay com um token de API de escopo túnel. Nesse painel abra Túneis → Relays e adicione este endereço e o token criado aqui.",
+        "url": "Endereço deste relay",
+        "make": "Criar token",
+        "once": "Copie agora: ele não é mostrado de novo. Tokens anteriores continuam valendo até você removê-los em Configurações → Segurança."
+      },
+      "topology": {
+        "title": "Topologia",
+        "label": "Topologia de túneis: este relay e {count} servidores",
+        "relay": "Relay",
+        "waiting": "aguardando a outra ponta",
+        "widthHint": "A espessura da linha segue a vazão",
+        "mode": {
+          "balance": "balanceamento",
+          "failover": "failover"
+        }
+      },
+      "vitals": {
+        "title": "Servidor",
+        "network": "Rede",
+        "uptime": "Tempo ligado",
+        "load": "Carga",
+        "connections": "Conexões"
+      }
+    },
     "access": {
       "saved": "Saved",
       "deleted": "Deleted",
