@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "dari {total} pengguna aktif",
+        "protocolMix": "Layanan per protokol",
+        "otherProtocols": "Lainnya",
+        "noServices": "Belum ada inbound yang berjalan. Tambahkan satu untuk mulai melayani pengguna."
       }
     },
     "inbounds": {

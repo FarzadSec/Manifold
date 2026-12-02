@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "з {total} активних користувачів",
+        "protocolMix": "Сервіси за протоколами",
+        "otherProtocols": "Інші",
+        "noServices": "Поки немає працюючих вхідних. Додайте одне, щоб почати обслуговувати користувачів."
       }
     },
     "inbounds": {

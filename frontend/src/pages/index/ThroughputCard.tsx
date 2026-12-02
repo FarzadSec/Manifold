@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, theme } from 'antd';
+import { Card } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 
 import { SizeFormatter } from '@/utils';
+import { useBrandPalette } from '@/hooks/useTheme';
 import { Sparkline } from '@/components/viz';
 import type { Status } from '@/models/status';
 import { mean, peak } from './useOverviewHistory';
@@ -24,9 +25,7 @@ export default function ThroughputCard({
   isMobile,
 }: ThroughputCardProps) {
   const { t } = useTranslation();
-  const { token } = theme.useToken();
-  const accent = token.colorPrimary;
-  const downColor = token.colorTextTertiary;
+  const [downColor, accent] = useBrandPalette().series;
 
   const referenceLines = useMemo(
     () => [
@@ -37,7 +36,7 @@ export default function ThroughputCard({
   );
 
   return (
-    <Card hoverable styles={{ body: { padding: 0 } }}>
+    <Card className="ov-chart-card" styles={{ body: { padding: 0 } }}>
       <div className="ov-wide-head">
         <div>
           <div className="ov-kicker">{t('pages.index.overallSpeed')}</div>

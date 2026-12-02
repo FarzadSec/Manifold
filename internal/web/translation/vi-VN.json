@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "trên {total} người dùng hoạt động",
+        "protocolMix": "Dịch vụ theo giao thức",
+        "otherProtocols": "Khác",
+        "noServices": "Chưa có inbound nào đang chạy. Thêm một inbound để bắt đầu phục vụ người dùng."
       }
     },
     "inbounds": {

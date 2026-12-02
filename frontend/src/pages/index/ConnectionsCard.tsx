@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, theme } from 'antd';
+import { Card } from 'antd';
 
 import { Sparkline } from '@/components/viz';
+import { useBrandPalette } from '@/hooks/useTheme';
 import type { Status } from '@/models/status';
 
 interface ConnectionsCardProps {
@@ -21,9 +22,7 @@ export default function ConnectionsCard({
   isMobile,
 }: ConnectionsCardProps) {
   const { t } = useTranslation();
-  const { token } = theme.useToken();
-  const accent = token.colorPrimary;
-  const udpColor = token.colorTextTertiary;
+  const [accent, udpColor] = useBrandPalette().series;
 
   const referenceLines = useMemo(
     () => [
@@ -34,7 +33,7 @@ export default function ConnectionsCard({
   );
 
   return (
-    <Card hoverable styles={{ body: { padding: 0 } }}>
+    <Card className="ov-chart-card" styles={{ body: { padding: 0 } }}>
       <div className="ov-wide-head ov-wide-head-stack">
         <div className="ov-kicker">{t('pages.index.connectionCount')}</div>
         <div className="ov-conn-total">

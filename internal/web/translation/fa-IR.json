@@ -375,7 +375,11 @@
         "nodesDown": "{count} قطع",
         "backupsFailing": "آخرین اجرای {count} مقصد بکاپ ناموفق بود",
         "webhooksFailed": "{count} ارسال وب‌هوک در ۲۴ ساعت گذشته ناموفق ماند",
-        "open": "باز کردن"
+        "open": "باز کردن",
+        "ofActive": "از {total} کاربر فعال",
+        "protocolMix": "سرویس‌ها به تفکیک پروتکل",
+        "otherProtocols": "سایر",
+        "noServices": "هنوز هیچ ورودی فعالی نیست. یکی بسازید تا سرویس‌دهی به کاربران شروع شود."
       }
     },
     "inbounds": {

@@ -8,7 +8,8 @@ import type { ClientStats, DBInboundInit } from '@/models/dbinbound';
 import { Protocols } from '@/schemas/primitives';
 import { setDatepicker } from '@/hooks/useDatepicker';
 import { keys } from '@/api/queryKeys';
-import { SlimInboundListSchema, LastOnlineMapSchema, InboundDetailSchema } from '@/schemas/inbound';
+import { LastOnlineMapSchema, InboundDetailSchema } from '@/schemas/inbound';
+import { fetchSlimInbounds } from '@/api/queries/useSlimInbounds';
 import { OnlinesSchema, OnlineByNodeSchema, ActiveInboundsByNodeSchema } from '@/schemas/client';
 import { DefaultsPayloadSchema, type DefaultsPayload } from '@/schemas/defaults';
 
@@ -69,13 +70,6 @@ const TRACKED_PROTOCOLS: readonly string[] = [
   Protocols.TUIC,
   Protocols.MASQUE,
 ];
-
-async function fetchSlimInbounds(): Promise<unknown[]> {
-  const msg = await HttpUtil.get('/panel/api/inbounds/list/slim', undefined, { silent: true });
-  if (!msg?.success) throw new Error(msg?.msg || 'Failed to fetch inbounds');
-  const validated = parseMsg(msg, SlimInboundListSchema, 'inbounds/list/slim');
-  return Array.isArray(validated.obj) ? validated.obj : [];
-}
 
 async function fetchOnlineClients(): Promise<string[]> {
   const msg = await HttpUtil.post('/panel/api/clients/onlines', undefined, { silent: true });

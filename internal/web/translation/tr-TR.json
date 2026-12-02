@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "{total} aktif kullanıcıdan",
+        "protocolMix": "Protokole göre hizmetler",
+        "otherProtocols": "Diğer",
+        "noServices": "Henüz çalışan gelen bağlantı yok. Kullanıcılara hizmet vermek için bir tane ekleyin."
       }
     },
     "inbounds": {

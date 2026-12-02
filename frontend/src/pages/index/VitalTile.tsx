@@ -1,6 +1,9 @@
 import { useId, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { Card, theme } from 'antd';
+import { theme } from 'antd';
+
+import { useBrandPalette } from '@/hooks/useTheme';
+import { USAGE_CRIT_COLOR, USAGE_WARN_COLOR } from '@/models/status';
 
 import { Sparkline } from '@/components/viz';
 import { mean, peak } from './useOverviewHistory';
@@ -31,7 +34,10 @@ export default function VitalTile({
   isMobile,
 }: VitalTileProps) {
   const { token } = theme.useToken();
+  const palette = useBrandPalette();
   const labelId = useId();
+  const strained = statusColor === USAGE_WARN_COLOR || statusColor === USAGE_CRIT_COLOR;
+  const stroke = strained ? statusColor : palette.series[0];
   const meanColor = token.colorTextTertiary;
 
   const referenceLines = useMemo(
@@ -40,10 +46,8 @@ export default function VitalTile({
   );
 
   return (
-    <Card
-      hoverable
-      className="ov-tile"
-      styles={{ body: { padding: 0 } }}
+    <div
+      className={`ov-tile${strained ? ' is-strained' : ''}`}
       role="group"
       aria-labelledby={labelId}
     >
@@ -57,6 +61,12 @@ export default function VitalTile({
       <div className="ov-tile-value">
         <span className="ov-tile-number">{available ? percent.toFixed(1) : '—'}</span>
         {available && <span className="ov-tile-unit">%</span>}
+      </div>
+
+      <div className="ov-tile-meter" aria-hidden>
+        <span
+          style={{ inlineSize: `${available ? Math.min(100, percent) : 0}%`, background: stroke }}
+        />
       </div>
 
       <div className="ov-tile-detail">{available ? detail : '—'}</div>
@@ -75,12 +85,12 @@ export default function VitalTile({
           showGrid={false}
           showMarker={false}
           valueMax={peak(data) > 0 ? null : 100}
-          stroke={statusColor}
+          stroke={stroke}
           referenceLines={referenceLines}
           yFormatter={(v) => `${v.toFixed(0)}%`}
           name1={label}
         />
       </div>
-    </Card>
+    </div>
   );
 }

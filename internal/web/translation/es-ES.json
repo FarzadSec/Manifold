@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "de {total} usuarios activos",
+        "protocolMix": "Servicios por protocolo",
+        "otherProtocols": "Otros",
+        "noServices": "Aún no hay entradas en marcha. Añade una para empezar a dar servicio."
       }
     },
     "inbounds": {

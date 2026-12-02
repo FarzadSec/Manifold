@@ -22,7 +22,7 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
   const { t } = useTranslation();
 
   return (
-    <Card hoverable styles={{ body: { padding: 0 } }}>
+    <Card className="ov-strip" styles={{ body: { padding: 0 } }}>
       <div className="ov-strip-grid">
         <div className="ov-strip-cell">
           <div className="ov-kicker ov-kicker-icon">

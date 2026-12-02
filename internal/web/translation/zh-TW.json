@@ -375,7 +375,11 @@
         "nodesDown": "{count} down",
         "backupsFailing": "{count} backup targets failed their last run",
         "webhooksFailed": "{count} webhook deliveries were given up in the last 24 hours",
-        "open": "Open"
+        "open": "Open",
+        "ofActive": "/ 共 {total} 位活躍使用者",
+        "protocolMix": "依協定劃分的服務",
+        "otherProtocols": "其他",
+        "noServices": "尚無運作中的入站。新增一個即可開始為使用者提供服務。"
       }
     },
     "inbounds": {

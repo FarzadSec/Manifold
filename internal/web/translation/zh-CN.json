@@ -375,7 +375,11 @@
         "nodesDown": "{count} 个离线",
         "backupsFailing": "{count} 个备份目标上次运行失败",
         "webhooksFailed": "过去 24 小时有 {count} 次 Webhook 投递失败",
-        "open": "打开"
+        "open": "打开",
+        "ofActive": "/ 共 {total} 名活跃用户",
+        "protocolMix": "按协议划分的服务",
+        "otherProtocols": "其他",
+        "noServices": "还没有运行中的入站。添加一个即可开始为用户提供服务。"
       }
     },
     "inbounds": {
