@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html"
 	"net"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -102,31 +101,9 @@ func (t *Tgbot) backupSummary(m service.BackupManifest) string {
 	summary := t.I18nBot("tgbot.messages.hostname", "Hostname=="+hostname)
 	summary += t.I18nBot("tgbot.messages.version", "Version=="+m.ProductVersion)
 	summary += t.I18nBot("tgbot.messages.backupTime", "Time=="+time.UnixMilli(m.CreatedAt).Format("2006-01-02 15:04:05"))
-	summary += t.I18nBot("tgbot.messages.backupInbounds", "Inbounds=="+inboundCounts(m.Inbounds))
+	summary += t.I18nBot("tgbot.messages.backupInbounds", "Inbounds=="+m.InboundSummary())
 	summary += t.I18nBot("tgbot.messages.backupClients", "Clients=="+strconv.FormatInt(m.Clients, 10))
 	return summary + "\n\n" + t.depleteReport()
-}
-
-// inboundCounts lists inbounds per protocol, the most numerous first.
-func inboundCounts(counts map[string]int) string {
-	protocols := make([]string, 0, len(counts))
-	for p := range counts {
-		protocols = append(protocols, p)
-	}
-	sort.Slice(protocols, func(i, j int) bool {
-		if counts[protocols[i]] != counts[protocols[j]] {
-			return counts[protocols[i]] > counts[protocols[j]]
-		}
-		return protocols[i] < protocols[j]
-	})
-	parts := make([]string, 0, len(protocols))
-	for _, p := range protocols {
-		parts = append(parts, p+" "+strconv.Itoa(counts[p]))
-	}
-	if len(parts) == 0 {
-		return "0"
-	}
-	return strings.Join(parts, " · ")
 }
 
 // deliverBackup sends the panel's full backup to one chat, or says why it cannot.

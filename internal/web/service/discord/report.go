@@ -2,6 +2,7 @@ package discord
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -14,14 +15,12 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
-// ServerProvider abstracts server status and database backup operations.
+// ServerProvider abstracts server status and the panel's full backup.
 type ServerProvider interface {
 	GetStatus(lastStatus *service.Status) *service.Status
-	GetDb() ([]byte, error)
-	BackupFilename(requestHost string) string
+	FullBackupForDelivery() ([]byte, string, service.BackupManifest, error)
 }
 
 // InboundProvider abstracts inbound management operations.
@@ -29,8 +28,8 @@ type InboundProvider interface {
 	GetAllInbounds() ([]*model.Inbound, error)
 }
 
-// BuildReport constructs the status report payload and backup attachments.
-func (s *DiscordService) BuildReport(ctx context.Context, server ServerProvider, inbound InboundProvider) (MessagePayload, []FileAttachment, error) {
+// BuildReport constructs the status report payload.
+func (s *DiscordService) BuildReport(ctx context.Context, server ServerProvider, inbound InboundProvider) (MessagePayload, error) {
 	hostname, _ := os.Hostname()
 	if hostname == "" {
 		hostname = "Manifold"
@@ -164,38 +163,13 @@ func (s *DiscordService) BuildReport(ctx context.Context, server ServerProvider,
 		Embeds: []Embed{embed},
 	}
 
-	var files []FileAttachment
-	backupEnabled, err := s.settingService.GetDiscordBotBackup()
-	if err == nil && backupEnabled && server != nil {
-		dbData, err := server.GetDb()
-		if err != nil {
-			logger.Warning("Discord report: failed to get DB backup: ", err)
-		} else if len(dbData) > 0 {
-			filename := server.BackupFilename("")
-			if filename == "" {
-				filename = "manifold.db"
-			}
-			files = append(files, FileAttachment{
-				Filename: filename,
-				Data:     dbData,
-			})
-		}
-
-		configPath := xray.GetConfigPath()
-		if configData, err := os.ReadFile(configPath); err == nil && len(configData) > 0 {
-			files = append(files, FileAttachment{
-				Filename: "config.json",
-				Data:     configData,
-			})
-		}
-	}
-
-	return payload, files, nil
+	return payload, nil
 }
 
-// SendReport generates and sends the periodic report to Discord.
+// SendReport generates and sends the periodic report to Discord, then the full
+// backup when enabled, as a message of its own.
 func (s *DiscordService) SendReport(ctx context.Context, server ServerProvider, inbound InboundProvider) error {
-	payload, files, err := s.BuildReport(ctx, server, inbound)
+	payload, err := s.BuildReport(ctx, server, inbound)
 	if err != nil {
 		return fmt.Errorf("build discord report: %w", err)
 	}
@@ -203,10 +177,39 @@ func (s *DiscordService) SendReport(ctx context.Context, server ServerProvider, 
 	if err := s.SendMessage(ctx, payload); err != nil {
 		return err
 	}
-	if len(files) == 0 {
+	if enabled, err := s.settingService.GetDiscordBotBackup(); err != nil || !enabled || server == nil {
 		return nil
 	}
-	return s.SendMessageWithFiles(ctx, MessagePayload{}, files...)
+	return s.SendBackup(ctx, server)
+}
+
+// SendBackup sends the panel's full backup, the archive its restore reads on
+// SQLite and PostgreSQL alike, with what it holds; one over the upload cap is explained.
+func (s *DiscordService) SendBackup(ctx context.Context, server ServerProvider) error {
+	tr := translator(s.settingService)
+	data, name, manifest, err := server.FullBackupForDelivery()
+	if err != nil || len(data) == 0 {
+		return s.SendMessage(ctx, MessagePayload{Content: tr("discord.commands.backupFailed", "Error=="+fmt.Sprint(err))})
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	payload := MessagePayload{Embeds: []Embed{{
+		Title:       tr("discord.commands.backupTitle"),
+		Description: tr("discord.commands.backupDescription", "Time=="+time.UnixMilli(manifest.CreatedAt).UTC().Format(time.RFC3339)),
+		Color:       ColorBlue,
+		Timestamp:   now,
+		Fields: []EmbedField{
+			{Name: tr("discord.fields.panelVersion"), Value: manifest.ProductVersion, Inline: true},
+			{Name: tr("clients"), Value: strconv.FormatInt(manifest.Clients, 10), Inline: true},
+			{Name: tr("tgbot.inbounds"), Value: manifest.InboundSummary(), Inline: false},
+		},
+		Footer: &EmbedFooter{Text: tr("discord.footer")},
+	}}}
+	err = s.SendMessageWithFiles(ctx, payload, FileAttachment{Filename: name, Data: data})
+	if errors.Is(err, errUploadTooLarge) {
+		payload.Embeds[0].Description = tr("discord.commands.backupTooLarge", "Size=="+common.FormatTraffic(int64(len(data))))
+		return s.SendMessage(ctx, payload)
+	}
+	return err
 }
 
 func getInterfaceIPs() (ipv4, ipv6 string) {

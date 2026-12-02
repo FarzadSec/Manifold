@@ -126,6 +126,9 @@ func discordCharLen(s string) int {
 	return len(utf16.Encode([]rune(s)))
 }
 
+// errUploadTooLarge is Discord refusing a file over the channel's upload cap.
+var errUploadTooLarge = errors.New("the file is over the channel's upload cap")
+
 // RateLimitedError is a 429, carrying the wait Discord asks for so a caller
 // sending several messages can back off instead of losing the rest of them.
 type RateLimitedError struct {
@@ -151,6 +154,8 @@ func parseDiscordResponse(resp *http.Response) error {
 		return errors.New("discord forbidden (403): bot lacks permissions for channel")
 	case http.StatusNotFound:
 		return errors.New("discord not found (404): channel not found")
+	case http.StatusRequestEntityTooLarge:
+		return fmt.Errorf("discord upload too large (413): %s: %w", bodyStr, errUploadTooLarge)
 	case http.StatusTooManyRequests:
 		var limited struct {
 			RetryAfter float64 `json:"retry_after"`

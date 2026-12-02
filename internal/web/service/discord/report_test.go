@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,24 +16,19 @@ import (
 
 type mockServerProvider struct {
 	status   *service.Status
-	dbData   []byte
-	dbErr    error
-	filename string
+	backup   []byte
+	manifest service.BackupManifest
+}
+
+func (m *mockServerProvider) FullBackupForDelivery() ([]byte, string, service.BackupManifest, error) {
+	if m.backup == nil {
+		return nil, "", m.manifest, errors.New("no backup in this test")
+	}
+	return m.backup, "manifold-backup-panel-20261202-101500.tar.gz", m.manifest, nil
 }
 
 func (m *mockServerProvider) GetStatus(lastStatus *service.Status) *service.Status {
 	return m.status
-}
-
-func (m *mockServerProvider) GetDb() ([]byte, error) {
-	return m.dbData, m.dbErr
-}
-
-func (m *mockServerProvider) BackupFilename(requestHost string) string {
-	if m.filename != "" {
-		return m.filename
-	}
-	return "x-ui_test.db"
 }
 
 type mockInboundProvider struct {
@@ -62,7 +58,6 @@ func TestBuildReport_NoBackup(t *testing.T) {
 
 	mockServer := &mockServerProvider{
 		status: mockStatus,
-		dbData: []byte("sqlite-backup-bytes"),
 	}
 
 	mockInbound := &mockInboundProvider{
@@ -81,7 +76,7 @@ func TestBuildReport_NoBackup(t *testing.T) {
 	}
 
 	svc := NewDiscordService(settingService)
-	payload, files, err := svc.BuildReport(context.Background(), mockServer, mockInbound)
+	payload, err := svc.BuildReport(context.Background(), mockServer, mockInbound)
 	if err != nil {
 		t.Fatalf("BuildReport failed: %v", err)
 	}
@@ -92,9 +87,6 @@ func TestBuildReport_NoBackup(t *testing.T) {
 	embed := payload.Embeds[0]
 	if embed.Color != ColorBlue {
 		t.Errorf("expected ColorBlue, got %X", embed.Color)
-	}
-	if len(files) != 0 {
-		t.Errorf("expected 0 files when backup is disabled, got %d", len(files))
 	}
 
 	foundHost, foundUptime, foundXray := false, false, false
@@ -111,41 +103,6 @@ func TestBuildReport_NoBackup(t *testing.T) {
 	}
 	if !foundHost || !foundUptime || !foundXray {
 		t.Errorf("expected fields not found in embed: %+v", embed.Fields)
-	}
-}
-
-func TestBuildReport_WithBackup(t *testing.T) {
-	settingService := setupTestDB(t)
-	_ = settingService.SetDiscordBotToken("test-bot-token")
-	_ = settingService.SetDiscordChannelId("12345")
-	_ = settingService.SetDiscordBotBackup(true)
-
-	mockStatus := &service.Status{
-		Uptime: 3600,
-	}
-	mockStatus.Xray.State = service.Running
-	mockStatus.Xray.Version = "25.1.0"
-
-	mockServer := &mockServerProvider{
-		status:   mockStatus,
-		dbData:   []byte("test-db-content"),
-		filename: "x-ui_backup.db",
-	}
-
-	svc := NewDiscordService(settingService)
-	_, files, err := svc.BuildReport(context.Background(), mockServer, nil)
-	if err != nil {
-		t.Fatalf("BuildReport failed: %v", err)
-	}
-
-	if len(files) == 0 {
-		t.Fatal("expected at least 1 backup file, got 0")
-	}
-	if files[0].Filename != "x-ui_backup.db" {
-		t.Errorf("expected filename 'x-ui_backup.db', got %q", files[0].Filename)
-	}
-	if string(files[0].Data) != "test-db-content" {
-		t.Errorf("expected db content 'test-db-content', got %q", string(files[0].Data))
 	}
 }
 
@@ -175,7 +132,7 @@ func TestSendReport_Integration(t *testing.T) {
 
 	mockServer := &mockServerProvider{
 		status: mockStatus,
-		dbData: []byte("sqlite-data"),
+		backup: []byte("full-backup"),
 	}
 
 	err := svc.SendReport(context.Background(), mockServer, nil)
@@ -213,12 +170,11 @@ func TestSendReport_DeliversEmbedWhenBackupUploadIsRejected(t *testing.T) {
 
 	mockServer := &mockServerProvider{
 		status: &service.Status{Uptime: 86400},
-		dbData: []byte("sqlite-data-over-the-upload-cap"),
+		backup: []byte("full-backup-over-the-upload-cap"),
 	}
 
-	err := svc.SendReport(context.Background(), mockServer, nil)
-	if err == nil || !strings.Contains(err.Error(), "(413)") {
-		t.Fatalf("SendReport error = %v, want the rejected backup upload (413)", err)
+	if err := svc.SendReport(context.Background(), mockServer, nil); err != nil {
+		t.Fatalf("SendReport error = %v, want the rejected upload explained instead", err)
 	}
 	select {
 	case n := <-embeds:
@@ -242,7 +198,7 @@ func TestBuildReportShowsUnavailableUptime(t *testing.T) {
 			}
 			server := &mockServerProvider{status: status}
 			svc := NewDiscordService(settings)
-			report, _, err := svc.BuildReport(context.Background(), server, nil)
+			report, err := svc.BuildReport(context.Background(), server, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

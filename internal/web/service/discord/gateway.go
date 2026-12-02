@@ -20,7 +20,6 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
 const (
@@ -526,48 +525,14 @@ func (g *GatewayClient) sendStatus(ctx context.Context) {
 }
 
 func (g *GatewayClient) sendBackup(ctx context.Context) {
-	tr := translator(g.settingService)
 	if g.serverService == nil {
+		tr := translator(g.settingService)
 		_ = g.discordService.SendMessage(ctx, MessagePayload{Content: tr("discord.commands.backupUnavailable")})
 		return
 	}
-
-	dbData, err := g.serverService.GetDb()
-	if err != nil || len(dbData) == 0 {
-		_ = g.discordService.SendMessage(ctx, MessagePayload{Content: tr("discord.commands.backupFailed", "Error=="+fmt.Sprint(err))})
-		return
+	if err := g.discordService.SendBackup(ctx, g.serverService); err != nil {
+		logger.Warning("discord: sending the backup failed: ", err)
 	}
-
-	filename := g.serverService.BackupFilename("")
-	if filename == "" {
-		filename = "manifold.db"
-	}
-
-	files := []FileAttachment{
-		{Filename: filename, Data: dbData},
-	}
-
-	configPath := xray.GetConfigPath()
-	if configData, err := os.ReadFile(configPath); err == nil && len(configData) > 0 {
-		files = append(files, FileAttachment{
-			Filename: "config.json",
-			Data:     configData,
-		})
-	}
-
-	payload := MessagePayload{
-		Embeds: []Embed{
-			{
-				Title:       tr("discord.commands.backupTitle"),
-				Description: tr("discord.commands.backupDescription", "Time=="+time.Now().UTC().Format(time.RFC3339)),
-				Color:       ColorBlue,
-				Timestamp:   time.Now().UTC().Format(time.RFC3339),
-				Footer:      &EmbedFooter{Text: tr("discord.footer")},
-			},
-		},
-	}
-
-	_ = g.discordService.SendMessageWithFiles(ctx, payload, files...)
 }
 
 func (g *GatewayClient) sendUsage(ctx context.Context, email string) {

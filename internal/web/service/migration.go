@@ -217,6 +217,28 @@ func (s *ServerService) FullBackupForDelivery() ([]byte, string, BackupManifest,
 	return data, backupstore.Name(s.backupHost(""), time.UnixMilli(manifest.CreatedAt), false), manifest, nil
 }
 
+// InboundSummary lists the backup's inbounds per protocol, the most numerous first.
+func (m BackupManifest) InboundSummary() string {
+	protocols := make([]string, 0, len(m.Inbounds))
+	for p := range m.Inbounds {
+		protocols = append(protocols, p)
+	}
+	sort.Slice(protocols, func(i, j int) bool {
+		if m.Inbounds[protocols[i]] != m.Inbounds[protocols[j]] {
+			return m.Inbounds[protocols[i]] > m.Inbounds[protocols[j]]
+		}
+		return protocols[i] < protocols[j]
+	})
+	parts := make([]string, 0, len(protocols))
+	for _, p := range protocols {
+		parts = append(parts, p+" "+strconv.Itoa(m.Inbounds[p]))
+	}
+	if len(parts) == 0 {
+		return "0"
+	}
+	return strings.Join(parts, " · ")
+}
+
 // backupCounts counts the inbounds by protocol and the clients a backup holds.
 func backupCounts() (map[string]int, int64, error) {
 	db := database.GetDB()

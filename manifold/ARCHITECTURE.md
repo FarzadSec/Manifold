@@ -383,7 +383,7 @@ This is the contract Mirza Bot will sync against.
 - `backup_targets` rows: kind, interval, retention, connection fields, write-only secrets. `BackupJob` (every 10 minutes) runs the due ones one at a time.
 - Retention deletes only names the panel writes (`manifold-backup-<host>-<UTC stamp>.tar.gz[.enc]`), oldest first.
 - Restore and inspect accept a `passphrase` form field; `manifold backup decrypt|restore` does the same on the command line.
-- A target stores the full backup of 4.10, and so does the Telegram bot (its button and its schedule): one `manifold-backup-<host>-<UTC stamp>.tar.gz` whose caption names the host, version, time, inbounds per protocol and clients (counted into the manifest). A backup over the Bot API's 50 MB upload limit is not sent; each admin is told its size and where to get it. The bot used to send the database alone and Xray's `config.json`, which lists no OpenVPN, WireGuard or L2TP inbound, and on PostgreSQL a `pg_dump` archive a SQLite panel cannot import. The overview's "Back up database" is still the database alone.
+- A target stores the full backup of 4.10, and so does the Telegram bot (its button and its schedule): one `manifold-backup-<host>-<UTC stamp>.tar.gz` whose caption names the host, version, time, inbounds per protocol and clients (counted into the manifest). A backup over the Bot API's 50 MB upload limit is not sent; each admin is told its size and where to get it. The bot used to send the database alone and Xray's `config.json`, which lists no OpenVPN, WireGuard or L2TP inbound, and on PostgreSQL a `pg_dump` archive a SQLite panel cannot import. The Discord report (when its backup is on) and its backup command send the same archive in a message of its own, whose embed carries the version, clients and inbounds per protocol; Discord refusing it as too large (413) is answered with a message giving its size. The overview's "Back up database" is still the database alone.
 - With node-token encryption on (`NODE_TOKEN_ENCRYPTION` migration or required), node, relay and PIA tokens are stored sealed with a key outside the database. The full backup then carries the keyring as a file (the key file, or one made from `XUI_NODE_TOKEN_KEY`) and the mode in the manifest; a restore writes it to this panel's key file path, switches the running panel's codec to it and sets `NODE_TOKEN_ENCRYPTION` in the service's environment file.
 
 ## 5. Gap analysis
@@ -537,8 +537,7 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 - The full backup holds certificate files of at most 1 MiB found under certificate and key fields; a path written elsewhere (an Xray template outside those keys, a script) is not carried.
 - A failed import now puts back the files the restore wrote. A database that went in is kept even when what follows fails (starting Xray, resending tunnels); the error is reported and the panel restarts on it.
 - Scripts a WireGuard inbound's `PreUp`/`PostUp`/`PreDown`/`PostDown` lines run are not carried; only the lines are, in the database.
-- The Discord report and its backup command still send the database alone and Xray's `config.json`, as the Telegram bot did before.
-- A full backup over 50 MB never reaches Telegram; only the panel's download and the backup targets carry it.
+- A full backup over 50 MB never reaches Telegram, nor one over a Discord channel's upload cap; only the panel's download and the backup targets carry it.
 - Since 0.14.0 Manifold Relay's package leaves Xray, mtg and the geo files out; the program itself still holds their code (see 8.16).
 
 ### 8.7 Open items after limits and usage (0.7.0)
