@@ -435,11 +435,14 @@ func (a *ServerController) restoreBackup(c *gin.Context) {
 		KeepPanelAccess: c.Request.FormValue("keepPanelAccess") != "false",
 		RewriteAddress:  c.Request.FormValue("rewriteAddress") == "true",
 	})
+	// Once the backup's database is in, everything has to start again from it, even after an error.
+	if report != nil && report.Restored {
+		_ = a.panelService.RestartPanel(3 * time.Second)
+	}
 	if err != nil {
 		jsonMsgObj(c, I18nWeb(c, "pages.index.importDatabaseError"), report, err)
 		return
 	}
-	_ = a.panelService.RestartPanel(3 * time.Second)
 	jsonMsgObj(c, I18nWeb(c, "pages.index.importDatabaseSuccess"), report, nil)
 }
 

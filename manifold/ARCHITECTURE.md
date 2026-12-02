@@ -311,6 +311,10 @@ This is the contract Mirza Bot will sync against.
 - `GET /server/getFullBackup`: `manifest.json`, `database.db` and `files/<absolute path>` for every regular file of at most 1 MiB that the web and subscription certificate settings, the Xray template or an inbound's settings name under a certificate or key field.
 - `POST /server/inspectBackup` unpacks it beside the database, refusing entries it did not write and files whose checksum differs, reads the backup's database read-only and reports: each address users' configs carry (host rows, external proxies, a custom share address, a listen address, else the subscription or web domain, else the old public IP) as same server, through a relay, breaks, or a domain that already leads here, still leads to the old server, or leads elsewhere; each tunnel's action (resync for a managed relay, a new pairing code where the other end names this server's old address, none otherwise); listen addresses and tunnel bind addresses this machine lacks; ports another program holds; missing engine programs; a newer panel version or another edition.
 - `POST /server/restoreBackup` writes the files (a different file already there is kept as `.before-restore`), imports the database keeping this machine's panel port, path and certificate unless told otherwise, clears listen and tunnel bind addresses this machine lacks, optionally replaces the old IP with this one's in hosts, share addresses, external proxies and subscription URLs, resends relayed tunnels, and restarts the panel.
+- OpenVPN, WireGuard and L2TP keep everything in the database: an OpenVPN inbound's CA, server certificate and key and tls-crypt key, a WireGuard inbound's private key and its peers' keys, pre-shared keys and addresses (`clients.wg_*`), the L2TP pre-shared key and every login are in `inbounds.settings` and `clients`. `server.conf` and its keys under `bin/openvpn/<id>/`, `/etc/wireguard/<iface>.conf` and the xl2tpd and swanctl files are written again from it by each engine's job, so a backup carries no engine file and a restored server serves the same keys. A PostgreSQL panel puts its data in the backup as a SQLite file copied table by table (`migrationModels`); a restore onto PostgreSQL copies it back in one transaction.
+- A node's inbound runs on the node: the check asks this server for none of its programs, ports or addresses, and the restore leaves its listen address alone. A port is probed on each transport the inbound uses (an OpenVPN inbound on UDP unless set to TCP).
+- The adaptation to this machine runs on the imported database before Xray starts from it. When the import fails, the files the restore wrote are put back as they were; once the database is in, the panel restarts even when something after it failed, and the report says `restored`.
+- `manifold backup restore` runs with the panel stopped and starts nothing (no Xray, no tunnel); it resends relayed tunnels itself and leaves the rest to the panel's start.
 
 ### 4.11 Speed limit (built, 0.7.0)
 
@@ -379,6 +383,7 @@ This is the contract Mirza Bot will sync against.
 - `backup_targets` rows: kind, interval, retention, connection fields, write-only secrets. `BackupJob` (every 10 minutes) runs the due ones one at a time.
 - Retention deletes only names the panel writes (`manifold-backup-<host>-<UTC stamp>.tar.gz[.enc]`), oldest first.
 - Restore and inspect accept a `passphrase` form field; `manifold backup decrypt|restore` does the same on the command line.
+- A target stores the full backup of 4.10. The overview's "Back up database" and the Telegram bot's backup are the database alone (the SQLite file, or a `pg_dump` custom archive on PostgreSQL), which holds every OpenVPN, WireGuard and L2TP inbound and user as well; the `config.json` the bot sends beside it is Xray's generated config and lists only Xray's inbounds.
 
 ## 5. Gap analysis
 
@@ -528,7 +533,10 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 - BackPack's `pck` and `sni` carriers need `AF_PACKET`, which the unit now allows; they are not exercised by a test.
 - A relay that is itself behind NAT with a mapped address must have its public address entered in the tunnel; the panel detects only its own public address.
 - The full backup holds certificate files of at most 1 MiB found under certificate and key fields; a path written elsewhere (an Xray template outside those keys, a script) is not carried.
-- A restore stops at the first error of the import itself; the files it wrote before stay written.
+- A failed import now puts back the files the restore wrote. A database that went in is kept even when what follows fails (starting Xray, resending tunnels); the error is reported and the panel restarts on it.
+- The full backup does not carry the node-token key file (`/etc/manifold/node_token_key.json`) or the `NODE_TOKEN_ENCRYPTION` setting of `/etc/default/manifold`: a panel that encrypts node tokens needs both copied by hand, or its nodes' tokens cannot be read after a move.
+- Scripts a WireGuard inbound's `PreUp`/`PostUp`/`PreDown`/`PostDown` lines run are not carried; only the lines are, in the database.
+- The Telegram bot sends the database alone (on PostgreSQL a `pg_dump` archive that only a PostgreSQL panel with a new enough `pg_restore` reads), not the full backup with its certificates and source address.
 - Since 0.14.0 Manifold Relay's package leaves Xray, mtg and the geo files out; the program itself still holds their code (see 8.16).
 
 ### 8.7 Open items after limits and usage (0.7.0)

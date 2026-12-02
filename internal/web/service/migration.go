@@ -111,6 +111,8 @@ type RestoreOptions struct {
 	KeepPanelAccess bool
 	// RewriteAddress replaces the old server's IP with this one's wherever the panel stores it.
 	RewriteAddress bool
+	// Offline restores with the panel stopped: nothing is started, the panel starts it all.
+	Offline bool
 }
 
 // certificatePathKeys are the JSON keys under which settings name a file to back up.
@@ -512,7 +514,7 @@ func classify(addr, sourceIP, thisIP string, relays map[string]bool) (string, []
 	}
 }
 
-// listening reports whether a port of proto cannot be bound here now.
+// portTaken reports whether a port of proto cannot be bound here now.
 func portTaken(proto string, port int) bool {
 	addr := net.JoinHostPort("", strconv.Itoa(port))
 	var lc net.ListenConfig
@@ -614,7 +616,7 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 	}
 
 	var current []model.Inbound
-	_ = database.GetDB().Select("port").Find(&current).Error
+	_ = database.GetDB().Select("port").Where("node_id IS NULL").Find(&current).Error
 	ownPorts := map[int]bool{}
 	for _, ib := range current {
 		ownPorts[ib.Port] = true
@@ -622,18 +624,16 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 	local := localAddresses()
 	missing := map[string][]string{}
 	for _, ib := range c.inbounds {
-		if !ib.Enable {
+		// A node's inbound runs there: this server needs none of its programs, ports or addresses.
+		if !ib.Enable || ib.NodeID != nil {
 			continue
 		}
 		if a, err := netip.ParseAddr(ib.Listen); err == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
 			r.Issues = append(r.Issues, issue("info", "listenMissing", "inbound", ib.Remark, "address", ib.Listen))
 		}
 		if !ownPorts[ib.Port] && ib.Port > 0 {
-			proto := "tcp"
-			if ib.Protocol == model.WireGuard || ib.Protocol == model.L2TP || ib.Protocol == model.Hysteria || ib.Protocol == model.TUIC {
-				proto = "udp"
-			}
-			if portTaken(proto, ib.Port) {
+			transports := inboundTransports(ib.Protocol, ib.StreamSettings, ib.Settings)
+			if (transports&transportTCP != 0 && portTaken("tcp", ib.Port)) || (transports&transportUDP != 0 && portTaken("udp", ib.Port)) {
 				r.Issues = append(r.Issues, issue("error", "portBusy", "port", strconv.Itoa(ib.Port), "inbound", ib.Remark))
 			}
 		}
@@ -713,13 +713,14 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 			return report, common.NewErrorf("this backup was made by Manifold %s, newer than this panel; update first", report.SourceVersion)
 		}
 	}
-	for _, f := range u.manifest.Files {
-		if err := restoreFile(u.filePath(f.Path), f); err != nil {
-			return report, common.NewErrorf("restoring %s: %v", f.Path, err)
-		}
+	undo, err := restoreFiles(u)
+	if err != nil {
+		undo()
+		return report, err
 	}
 	db, err := os.Open(u.dbPath())
 	if err != nil {
+		undo()
 		return report, err
 	}
 	defer db.Close()
@@ -727,13 +728,25 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 	if opts.KeepPanelAccess {
 		keep = panelAccessSettingKeys
 	}
-	if err := s.importDBKeeping(db, keep); err != nil {
-		return report, err
-	}
-	if err := adaptToThisMachine(report, opts); err != nil {
+	imported, err := s.importDB(db, dbImport{
+		keep: keep, offline: opts.Offline,
+		prepare: func() error { return adaptToThisMachine(report, opts) },
+	})
+	if !imported {
+		undo()
 		return report, err
 	}
 	report.Restored = true
+	if err != nil {
+		return report, err
+	}
+	if opts.Offline {
+		// The panel starts the tunnels itself; only their relays have to hear of the move.
+		for _, err := range (&TunnelService{}).Resync() {
+			logger.Warning("restore: resending a tunnel to its relay failed: ", err)
+		}
+		return report, nil
+	}
 	go func() {
 		ts := TunnelService{}
 		ts.Reconcile()
@@ -744,24 +757,84 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 	return report, nil
 }
 
-// restoreFile writes one backed-up file, keeping a different file already there aside.
-func restoreFile(from string, f BackupFile) error {
+// restoreFiles writes the backup's files; undo puts back what each replaced.
+func restoreFiles(u *unpackedBackup) (undo func(), err error) {
+	var undos []func()
+	undo = func() {
+		for i := len(undos) - 1; i >= 0; i-- {
+			undos[i]()
+		}
+	}
+	for _, f := range u.manifest.Files {
+		fileUndo, err := restoreFile(u.filePath(f.Path), f)
+		if err != nil {
+			return undo, common.NewErrorf("restoring %s: %v", f.Path, err)
+		}
+		undos = append(undos, fileUndo)
+	}
+	return undo, nil
+}
+
+// restoreFile writes one backed-up file, keeping a different file already there
+// aside; undo puts that file back, or removes what the restore created.
+func restoreFile(from string, f BackupFile) (undo func(), err error) {
+	undo = func() {}
 	data, err := os.ReadFile(from)
 	if err != nil {
-		return err
+		return undo, err
 	}
-	if existing, err := os.ReadFile(f.Path); err == nil {
+	aside := f.Path + ".before-restore"
+	existing, readErr := os.ReadFile(f.Path)
+	if readErr == nil {
 		if bytes.Equal(existing, data) {
-			return nil
+			return undo, nil
 		}
-		if err := os.WriteFile(f.Path+".before-restore", existing, 0o600); err != nil {
-			return err
+		info, err := os.Stat(f.Path)
+		if err != nil {
+			return undo, err
+		}
+		if err := os.WriteFile(aside, existing, 0o600); err != nil {
+			return undo, err
+		}
+		undo = func() {
+			if err := os.WriteFile(f.Path, existing, info.Mode().Perm()); err != nil {
+				logger.Warning("restore: putting back ", f.Path, ": ", err)
+				return
+			}
+			_ = os.Remove(aside)
+		}
+	} else {
+		created := missingDirs(filepath.Dir(f.Path))
+		undo = func() {
+			_ = os.Remove(f.Path)
+			for _, dir := range created {
+				_ = os.Remove(dir)
+			}
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
-		return err
+		return undo, err
 	}
-	return os.WriteFile(f.Path, data, os.FileMode(f.Mode&0o777)|0o400)
+	if err := os.WriteFile(f.Path, data, os.FileMode(f.Mode&0o777)|0o400); err != nil {
+		return undo, err
+	}
+	return undo, nil
+}
+
+// missingDirs lists dir and those of its parents that do not exist yet, deepest first.
+func missingDirs(dir string) []string {
+	var out []string
+	for {
+		if _, err := os.Stat(dir); err == nil {
+			return out
+		}
+		out = append(out, dir)
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return out
+		}
+		dir = parent
+	}
 }
 
 // adaptToThisMachine makes the restored data start here: inbounds and tunnels
@@ -778,7 +851,7 @@ func adaptToThisMachine(report *MigrationReport, opts RestoreOptions) error {
 	for i := range inbounds {
 		ib := &inbounds[i]
 		changed := false
-		if a, err := netip.ParseAddr(ib.Listen); err == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
+		if a, err := netip.ParseAddr(ib.Listen); err == nil && ib.NodeID == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
 			ib.Listen, changed = "", true
 		}
 		if rewrite {

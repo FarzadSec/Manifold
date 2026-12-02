@@ -1864,32 +1864,53 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 	if keepHostSettings {
 		keep = hostBoundSettingKeys
 	}
-	return s.importDBKeeping(file, keep)
+	_, err := s.importDB(file, dbImport{keep: keep})
+	return err
 }
 
-// importDBKeeping replaces the database with the uploaded one, keeping this
-// machine's values of the settings named in keep.
-func (s *ServerService) importDBKeeping(file multipart.File, keep []string) error {
+// dbImport is how an upload replaces the database.
+type dbImport struct {
+	// keep names the settings whose values on this machine survive the import.
+	keep []string
+	// prepare runs on the imported database before Xray starts from it.
+	prepare func() error
+	// offline leaves Xray alone: the panel is stopped and starts it itself.
+	offline bool
+}
+
+// finishImport runs what follows a successful import: host settings, data upgrades, prepare.
+func (s *ServerService) finishImport(snap hostBoundSnapshot, in dbImport) error {
+	restoreHostBoundSettings(snap)
+	s.inboundService.MigrateDB()
+	if in.prepare != nil {
+		return in.prepare()
+	}
+	return nil
+}
+
+// importDB replaces the database with the uploaded one and reports whether it
+// did: an error with true means the upload is in and something after it failed.
+func (s *ServerService) importDB(file multipart.File, in dbImport) (bool, error) {
 	if database.IsPostgres() {
-		return s.importPostgresDB(file, keep)
+		return s.importPostgresDB(file, in)
 	}
 	kind, err := sniffUploadKind(file)
 	if err != nil {
-		return common.NewErrorf("Error reading uploaded file: %v", err)
+		return false, common.NewErrorf("Error reading uploaded file: %v", err)
 	}
 	switch kind {
 	case importKindSQLiteDB, importKindSQLiteDump:
 	case importKindPgDump:
-		return common.NewError("This file is a PostgreSQL backup and this panel runs on SQLite; switch the panel to PostgreSQL first (on the server: manifold db postgres), then import it again")
+		return false, common.NewError("This file is a PostgreSQL backup and this panel runs on SQLite; switch the panel to PostgreSQL first (on the server: manifold db postgres), then import it again")
 	default:
-		return common.NewError("Invalid file: expected a SQLite database (.db) from Back Up or a SQLite migration dump (.dump)")
+		return false, common.NewError("Invalid file: expected a SQLite database (.db) from Back Up or a SQLite migration dump (.dump)")
 	}
 
 	tempPath := fmt.Sprintf("%s.temp", config.GetDBPath())
 
 	if _, err := os.Stat(tempPath); err == nil {
 		if errRemove := os.Remove(tempPath); errRemove != nil {
-			return common.NewErrorf("Error removing existing temporary db file: %v", errRemove)
+			return false, common.NewErrorf("Error removing existing temporary db file: %v", errRemove)
 		}
 	}
 	defer func() {
@@ -1901,17 +1922,17 @@ func (s *ServerService) importDBKeeping(file multipart.File, keep []string) erro
 	}()
 
 	if err := stageSQLiteUpload(file, kind, tempPath); err != nil {
-		return err
+		return false, err
 	}
 
 	if err = database.ValidateSQLiteDB(tempPath); err != nil {
-		return common.NewErrorf("Invalid or corrupt db file: %v", err)
+		return false, common.NewErrorf("Invalid or corrupt db file: %v", err)
 	}
 	if err = database.PrepareSQLiteForMigration(tempPath); err != nil {
-		return common.NewErrorf("This file cannot be imported: %v", err)
+		return false, common.NewErrorf("This file cannot be imported: %v", err)
 	}
 
-	xrayStopped := true
+	xrayStopped := !in.offline
 	defer func() {
 		if xrayStopped {
 			if errR := s.RestartXrayService(); errR != nil {
@@ -1919,11 +1940,13 @@ func (s *ServerService) importDBKeeping(file multipart.File, keep []string) erro
 			}
 		}
 	}()
-	if errStop := s.StopXrayService(); errStop != nil {
-		logger.Warningf("Failed to stop Xray before DB import: %v", errStop)
+	if !in.offline {
+		if errStop := s.StopXrayService(); errStop != nil {
+			logger.Warningf("Failed to stop Xray before DB import: %v", errStop)
+		}
 	}
 
-	keptSettings := captureHostBoundSettings(keep)
+	keptSettings := captureHostBoundSettings(in.keep)
 
 	if errClose := database.CloseDB(); errClose != nil {
 		logger.Warningf("Failed to close existing DB before replacement: %v", errClose)
@@ -1948,22 +1971,22 @@ func (s *ServerService) importDBKeeping(file multipart.File, keep []string) erro
 	// Remove the existing fallback file (if any)
 	if _, err := os.Stat(fallbackPath); err == nil {
 		if errRemove := os.Remove(fallbackPath); errRemove != nil {
-			return common.NewErrorf("Error removing existing fallback db file: %v", errRemove)
+			return false, common.NewErrorf("Error removing existing fallback db file: %v", errRemove)
 		}
 	}
 
 	// Move the current database to the fallback location
 	if err = os.Rename(config.GetDBPath(), fallbackPath); err != nil {
-		return common.NewErrorf("Error backing up current db file: %v", err)
+		return false, common.NewErrorf("Error backing up current db file: %v", err)
 	}
 
 	// Move temp to DB path
 	if err = os.Rename(tempPath, config.GetDBPath()); err != nil {
 		// Restore from fallback
 		if errRename := os.Rename(fallbackPath, config.GetDBPath()); errRename != nil {
-			return common.NewErrorf("Error moving db file and restoring fallback: %v", errRename)
+			return false, common.NewErrorf("Error moving db file and restoring fallback: %v", errRename)
 		}
-		return common.NewErrorf("Error moving db file: %v", err)
+		return false, common.NewErrorf("Error moving db file: %v", err)
 	}
 
 	// Open & migrate new DB
@@ -1974,19 +1997,21 @@ func (s *ServerService) importDBKeeping(file multipart.File, keep []string) erro
 			logger.Warningf("Failed to close the imported DB before restoring fallback: %v", errClose)
 		}
 		if errRename := os.Rename(fallbackPath, config.GetDBPath()); errRename != nil {
-			return common.NewErrorf("Error migrating db and restoring fallback: %v", errRename)
+			return false, common.NewErrorf("Error migrating db and restoring fallback: %v", errRename)
 		}
-		return common.NewErrorf("Error migrating db: %v", err)
+		return false, common.NewErrorf("Error migrating db: %v", err)
 	}
 	dbReopened = true
 
-	restoreHostBoundSettings(keptSettings)
+	if err := s.finishImport(keptSettings, in); err != nil {
+		return true, common.NewErrorf("Imported DB but could not finish it: %v; the previous database was kept at %s", err, fallbackPath)
+	}
 
-	s.inboundService.MigrateDB()
-
-	xrayStopped = false
-	if err = s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Imported DB but failed to start Xray: %v; the previous database was kept at %s", err, fallbackPath)
+	if !in.offline {
+		xrayStopped = false
+		if err = s.RestartXrayService(); err != nil {
+			return true, common.NewErrorf("Imported DB but failed to start Xray: %v; the previous database was kept at %s", err, fallbackPath)
+		}
 	}
 
 	if _, err := os.Stat(fallbackPath); err == nil {
@@ -1994,7 +2019,7 @@ func (s *ServerService) importDBKeeping(file multipart.File, keep []string) erro
 			logger.Warningf("Warning: failed to remove fallback file: %v", rerr)
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // pgConnEnv turns the configured PostgreSQL DSN into the PG* environment used by
@@ -2136,60 +2161,60 @@ func sniffUploadKind(file multipart.File) (int, error) {
 	return sniffImportKind(header[:n]), nil
 }
 
-func (s *ServerService) importPostgresDB(file multipart.File, keep []string) error {
+func (s *ServerService) importPostgresDB(file multipart.File, in dbImport) (bool, error) {
 	kind, err := sniffUploadKind(file)
 	if err != nil {
-		return common.NewErrorf("Error reading uploaded file: %v", err)
+		return false, common.NewErrorf("Error reading uploaded file: %v", err)
 	}
 	switch kind {
 	case importKindPgDump:
-		return s.restorePostgresDump(file, keep)
+		return s.restorePostgresDump(file, in)
 	case importKindSQLiteDB:
-		return s.migrateSQLiteIntoPostgres(file, false, keep)
+		return s.migrateSQLiteIntoPostgres(file, false, in)
 	case importKindSQLiteDump:
-		return s.migrateSQLiteIntoPostgres(file, true, keep)
+		return s.migrateSQLiteIntoPostgres(file, true, in)
 	default:
-		return common.NewError("Invalid file: expected a PostgreSQL custom-format dump (.dump) from this panel's Back Up, a SQLite database (.db), or a SQLite migration dump")
+		return false, common.NewError("Invalid file: expected a PostgreSQL custom-format dump (.dump) from this panel's Back Up, a SQLite database (.db), or a SQLite migration dump")
 	}
 }
 
-func (s *ServerService) restorePostgresDump(file multipart.File, keep []string) error {
+func (s *ServerService) restorePostgresDump(file multipart.File, in dbImport) (bool, error) {
 	bin, err := pgClientTool("pg_restore")
 	if err != nil {
-		return common.NewError("pg_restore not found on the server; install the postgresql-client package to restore a PostgreSQL database")
+		return false, common.NewError("pg_restore not found on the server; install the postgresql-client package to restore a PostgreSQL database")
 	}
 	psql, err := pgClientTool("psql")
 	if err != nil {
-		return common.NewError("psql not found on the server; install the postgresql-client package to restore a PostgreSQL database")
+		return false, common.NewError("psql not found on the server; install the postgresql-client package to restore a PostgreSQL database")
 	}
 	env, dbname, err := pgConnEnv(config.GetDBDSN())
 	if err != nil {
-		return common.NewErrorf("invalid PostgreSQL DSN: %v", err)
+		return false, common.NewErrorf("invalid PostgreSQL DSN: %v", err)
 	}
 
 	workDir, err := os.MkdirTemp("", "manifold-pg-restore-*")
 	if err != nil {
-		return common.NewErrorf("Error creating temporary folder: %v", err)
+		return false, common.NewErrorf("Error creating temporary folder: %v", err)
 	}
 	defer os.RemoveAll(workDir)
 	tempPath := filepath.Join(workDir, "upload.dump")
 	if err := saveUploadedFile(file, tempPath); err != nil {
-		return common.NewErrorf("Error saving dump: %v", err)
+		return false, common.NewErrorf("Error saving dump: %v", err)
 	}
 
 	if err := checkPgRestoreCanRead(bin, tempPath); err != nil {
-		return err
+		return false, err
 	}
 	known, err := serverSettings(psql, env, dbname)
 	if err != nil {
-		return err
+		return false, err
 	}
 	scriptPath, err := writeRestoreScript(bin, tempPath, workDir, known)
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	xrayStopped := true
+	xrayStopped := !in.offline
 	defer func() {
 		if xrayStopped {
 			if errR := s.RestartXrayService(); errR != nil {
@@ -2197,11 +2222,13 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keep []string) 
 			}
 		}
 	}()
-	if errStop := s.StopXrayService(); errStop != nil {
-		logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
+	if !in.offline {
+		if errStop := s.StopXrayService(); errStop != nil {
+			logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
+		}
 	}
 
-	keptSettings := captureHostBoundSettings(keep)
+	keptSettings := captureHostBoundSettings(in.keep)
 
 	if errClose := database.CloseDB(); errClose != nil {
 		logger.Warningf("Failed to close existing DB before restore: %v", errClose)
@@ -2220,27 +2247,30 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keep []string) 
 	}
 
 	if errInit := database.InitDB(config.GetDBPath()); errInit != nil {
-		return common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
+		return runErr == nil, common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
 	}
-	restoreHostBoundSettings(keptSettings)
-
-	s.inboundService.MigrateDB()
-
 	if runErr != nil {
-		return common.NewErrorf("Restore failed (database left unchanged): %v: %s", runErr, strings.TrimSpace(stderr.String()))
+		restoreHostBoundSettings(keptSettings)
+		s.inboundService.MigrateDB()
+		return false, common.NewErrorf("Restore failed (database left unchanged): %v: %s", runErr, strings.TrimSpace(stderr.String()))
+	}
+	if err := s.finishImport(keptSettings, in); err != nil {
+		return true, common.NewErrorf("Restored DB but could not finish it: %v", err)
 	}
 
-	xrayStopped = false
-	if err := s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+	if !in.offline {
+		xrayStopped = false
+		if err := s.RestartXrayService(); err != nil {
+			return true, common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+		}
 	}
-	return nil
+	return true, nil
 }
 
-func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump bool, keep []string) error {
+func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump bool, in dbImport) (bool, error) {
 	tempDir, err := os.MkdirTemp("", "x-ui-pg-migrate-*")
 	if err != nil {
-		return common.NewErrorf("Error creating temporary folder: %v", err)
+		return false, common.NewErrorf("Error creating temporary folder: %v", err)
 	}
 	defer os.RemoveAll(tempDir)
 
@@ -2249,24 +2279,24 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 		uploadPath = filepath.Join(tempDir, "upload.dump")
 	}
 	if err := saveUploadedFile(file, uploadPath); err != nil {
-		return common.NewErrorf("Error saving uploaded file: %v", err)
+		return false, common.NewErrorf("Error saving uploaded file: %v", err)
 	}
 
 	dbPath := uploadPath
 	if isSQLDump {
 		dbPath = filepath.Join(tempDir, "restored.db")
 		if err := database.RestoreSQLite(uploadPath, dbPath); err != nil {
-			return common.NewErrorf("Error rebuilding a SQLite database from the migration dump: %v", err)
+			return false, common.NewErrorf("Error rebuilding a SQLite database from the migration dump: %v", err)
 		}
 	}
 	if err := database.ValidateSQLiteDB(dbPath); err != nil {
-		return common.NewErrorf("Invalid or corrupt db file: %v", err)
+		return false, common.NewErrorf("Invalid or corrupt db file: %v", err)
 	}
 	if err := database.PrepareSQLiteForMigration(dbPath); err != nil {
-		return common.NewErrorf("This file cannot be imported: %v", err)
+		return false, common.NewErrorf("This file cannot be imported: %v", err)
 	}
 
-	xrayStopped := true
+	xrayStopped := !in.offline
 	defer func() {
 		if xrayStopped {
 			if errR := s.RestartXrayService(); errR != nil {
@@ -2274,11 +2304,13 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 			}
 		}
 	}()
-	if errStop := s.StopXrayService(); errStop != nil {
-		logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
+	if !in.offline {
+		if errStop := s.StopXrayService(); errStop != nil {
+			logger.Warningf("Failed to stop Xray before DB restore: %v", errStop)
+		}
 	}
 
-	keptSettings := captureHostBoundSettings(keep)
+	keptSettings := captureHostBoundSettings(in.keep)
 
 	if errClose := database.CloseDB(); errClose != nil {
 		logger.Warningf("Failed to close existing DB before restore: %v", errClose)
@@ -2287,22 +2319,23 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 	migrateErr := database.MigrateData(dbPath, config.GetDBDSN())
 
 	if errInit := database.InitDB(config.GetDBPath()); errInit != nil {
-		return common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
+		return migrateErr == nil, common.NewErrorf("Restore finished but reopening the database failed: %v", errInit)
 	}
-	if migrateErr == nil {
-		restoreHostBoundSettings(keptSettings)
-	}
-	s.inboundService.MigrateDB()
-
 	if migrateErr != nil {
-		return common.NewErrorf("Importing the SQLite data into PostgreSQL failed: %v; the import runs in a single transaction, so the database was left unchanged", migrateErr)
+		s.inboundService.MigrateDB()
+		return false, common.NewErrorf("Importing the SQLite data into PostgreSQL failed: %v; the import runs in a single transaction, so the database was left unchanged", migrateErr)
+	}
+	if err := s.finishImport(keptSettings, in); err != nil {
+		return true, common.NewErrorf("Restored DB but could not finish it: %v", err)
 	}
 
-	xrayStopped = false
-	if err := s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+	if !in.offline {
+		xrayStopped = false
+		if err := s.RestartXrayService(); err != nil {
+			return true, common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+		}
 	}
-	return nil
+	return true, nil
 }
 
 func saveUploadedFile(file multipart.File, dstPath string) error {

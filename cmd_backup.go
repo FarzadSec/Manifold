@@ -114,7 +114,7 @@ func runBackupCLI(args []string) int {
 			return 1
 		}
 		report, err := (&service.ServerService{}).RestoreBackup(bytes.NewReader(archive), service.RestoreOptions{
-			KeepPanelAccess: *keepAccess, RewriteAddress: *rewrite,
+			KeepPanelAccess: *keepAccess, RewriteAddress: *rewrite, Offline: true,
 		})
 		if report != nil {
 			for _, issue := range report.Issues {
