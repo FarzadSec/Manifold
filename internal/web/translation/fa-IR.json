@@ -143,7 +143,10 @@
       "operations": "عملیات",
       "system": "سیستم"
     },
-    "addons": "افزونه‌ها"
+    "addons": "افزونه‌ها",
+    "editionFull": "نسخهٔ کامل",
+    "editionRelay": "نسخهٔ رله",
+    "skipToContent": "رفتن به محتوا"
   },
   "pages": {
     "login": {

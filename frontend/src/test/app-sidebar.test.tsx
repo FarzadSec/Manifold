@@ -55,7 +55,7 @@ test('folds and unfolds only from its button, never under the pointer', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
   expect(restored?.classList.contains('ant-layout-sider-collapsed')).toBe(false);
   expect(second.container.querySelector('.ant-sidebar')?.getAttribute('style')).toContain(
-    '--sider-rail: 220px',
+    '--sider-rail: 240px',
   );
   expect(localStorage.getItem('sidebar-collapsed')).toBe('false');
 });

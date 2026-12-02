@@ -143,7 +143,10 @@
       "operations": "运维",
       "system": "系统"
     },
-    "addons": "扩展"
+    "addons": "扩展",
+    "editionFull": "完整版",
+    "editionRelay": "中继版",
+    "skipToContent": "跳到正文"
   },
   "pages": {
     "login": {

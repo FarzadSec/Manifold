@@ -73,7 +73,7 @@ body.light .command-palette-modal {
 
 .command-palette-modal.dark,
 body.dark .command-palette-modal {
-  background: rgba(35, 37, 43, 0.95);
+  background: color-mix(in srgb, var(--mf-surface) 96%, transparent);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
@@ -83,7 +83,7 @@ body.dark .command-palette-modal {
 
 .command-palette-modal.ultra,
 html[data-theme='ultra-dark'] .command-palette-modal {
-  background: rgba(16, 16, 19, 0.98);
+  background: color-mix(in srgb, var(--mf-surface) 98%, transparent);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.9);
@@ -117,7 +117,7 @@ html[data-theme='ultra-dark'] .command-palette-modal {
   font-size: 24px;
   width: 28px;
   height: 28px;
-  color: #1677ff;
+  color: var(--mf-accent);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -126,7 +126,7 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-search-icon.spinning {
-  color: #1677ff;
+  color: var(--mf-accent);
   animation: cp-spin 0.8s linear infinite;
 }
 
@@ -262,18 +262,18 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-modal.light .command-palette-item.active {
-  background: #e6f4ff;
-  color: #0958d9;
+  background: var(--mf-accent-soft);
+  color: var(--mf-accent);
 }
 
 .command-palette-modal.dark .command-palette-item.active {
-  background: rgba(22, 119, 255, 0.2);
-  color: #4096ff;
+  background: var(--mf-accent-soft);
+  color: var(--mf-accent);
 }
 
 .command-palette-modal.ultra .command-palette-item.active {
-  background: rgba(22, 119, 255, 0.28);
-  color: #69b1ff;
+  background: var(--mf-accent-soft);
+  color: var(--mf-accent);
 }
 
 .command-palette-item-main {
@@ -353,7 +353,7 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-modal.light .command-palette-action-btn:hover {
-  color: #0958d9;
+  color: var(--mf-accent);
   background: rgba(0, 0, 0, 0.06);
 }
 
@@ -362,7 +362,7 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-modal.dark .command-palette-action-btn:hover {
-  color: #4096ff;
+  color: var(--mf-accent);
   background: rgba(255, 255, 255, 0.1);
 }
 
@@ -371,7 +371,7 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-modal.ultra .command-palette-action-btn:hover {
-  color: #69b1ff;
+  color: var(--mf-accent);
   background: rgba(255, 255, 255, 0.15);
 }
 
@@ -423,13 +423,13 @@ html[data-theme='ultra-dark'] .command-palette-modal {
 }
 
 .command-palette-modal.dark .command-palette-footer {
-  background: rgba(21, 22, 26, 0.95);
+  background: var(--mf-surface-2);
   border-top-color: rgba(255, 255, 255, 0.08);
   color: #8c8c8c;
 }
 
 .command-palette-modal.ultra .command-palette-footer {
-  background: #050507;
+  background: var(--mf-surface-2);
   border-top-color: rgba(255, 255, 255, 0.12);
   color: #8c8c8c;
 }
@@ -550,28 +550,15 @@ html[data-theme='ultra-dark'] .command-palette-modal {
   display: none;
 }
 
-body.light .sidebar-command-trigger {
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  color: #595959;
+.sidebar-command-trigger {
+  background: var(--mf-surface-2);
+  border: 1px solid var(--mf-line-soft);
+  color: var(--mf-ink-3);
 }
 
-body.light .sidebar-command-trigger:hover {
-  background: rgba(0, 0, 0, 0.08);
-  border-color: rgba(0, 0, 0, 0.15);
-  color: #1f1f1f;
-}
-
-body.dark .sidebar-command-trigger {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #8c8c8c;
-}
-
-body.dark .sidebar-command-trigger:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+.sidebar-command-trigger:hover {
+  border-color: var(--mf-line);
+  color: var(--mf-ink);
 }
 
 .sidebar-command-trigger .sidebar-command-icon {
@@ -607,19 +594,8 @@ body.dark .sidebar-command-trigger:hover {
   display: inline-block;
 }
 
-body.light .sidebar-command-trigger .sidebar-command-kbd {
-  background: rgba(0, 0, 0, 0.06);
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  color: #595959;
-}
-
-body.dark .sidebar-command-trigger .sidebar-command-kbd {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #d9d9d9;
-}
-
-body.dark .sidebar-command-trigger:hover .sidebar-command-kbd {
-  border-color: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+.sidebar-command-trigger .sidebar-command-kbd {
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-line);
+  color: var(--mf-ink-3);
 }

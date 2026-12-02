@@ -40,6 +40,7 @@ import { useCommandPalette } from '@/components/command-palette/useCommandPalett
 import { ROUTE_SECTIONS, navigableRoutes, type RouteSection } from '@/routes/panelRoutes';
 import { useAccess } from '@/api/queries/useAccess';
 import { useUnseenAppReports } from '@/api/queries/useAppReports';
+import BrandMark from '@/components/ui/BrandMark';
 import AccountModal from './AccountModal';
 import './AppSidebar.css';
 
@@ -49,17 +50,73 @@ const SHORTCUT_MODIFIER = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '‚å
 const LOGOUT_KEY = '__logout__';
 const ACCOUNT_KEY = '__account__';
 const RAIL_WIDTH = 72;
-const SIDER_WIDTH = 220;
+const SIDER_WIDTH = 240;
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
 function VersionBadge({ version, collapsed }: { version: string; collapsed?: boolean }) {
-  if (!version) return null;
-  const label = formatPanelVersion(version);
+  const { t } = useTranslation();
+  const relay = isTunnelEdition();
+  const edition = t(relay ? 'menu.editionRelay' : 'menu.editionFull');
+  const label = version ? formatPanelVersion(version) : '';
   return (
-    <span className="sider-version" title={label}>
-      <TagOutlined aria-hidden />
-      {!collapsed && <span className="sider-version-text">{label}</span>}
+    <span className="sider-version" title={label ? `${edition} ${label}` : edition}>
+      {collapsed ? (
+        <TagOutlined aria-label={label ? `${edition} ${label}` : edition} />
+      ) : (
+        <>
+          <span className={`sider-edition${relay ? ' is-relay' : ''}`}>{edition}</span>
+          {label && <span className="sider-version-text">{label}</span>}
+        </>
+      )}
     </span>
+  );
+}
+
+function AccountCard({
+  collapsed,
+  onOpenAccount,
+  onLogout,
+}: {
+  collapsed?: boolean;
+  onOpenAccount: () => void;
+  onLogout: () => void;
+}) {
+  const { t } = useTranslation();
+  const { me } = useAccess();
+  const name = me?.username ?? '';
+  const role = me?.isOwner
+    ? t('pages.access.owner')
+    : t(`pages.access.tier.${me?.tier ?? 'admin'}`);
+  const accountLabel = t('pages.access.myAccount');
+  const avatar = (
+    <span className="sider-avatar" aria-hidden>
+      {name ? name.slice(0, 1).toUpperCase() : <UserOutlined aria-hidden />}
+    </span>
+  );
+  return (
+    <div className={`sider-account${collapsed ? ' is-rail' : ''}`}>
+      <Tooltip title={collapsed ? accountLabel : undefined} placement="right">
+        <button
+          type="button"
+          className="sider-account-main"
+          aria-label={accountLabel}
+          onClick={onOpenAccount}
+        >
+          {avatar}
+          {!collapsed && (
+            <span className="sider-account-text">
+              <span className="sider-account-name">{name || accountLabel}</span>
+              <span className="sider-account-role">{role}</span>
+            </span>
+          )}
+        </button>
+      </Tooltip>
+      <Tooltip title={t('logout')} placement={collapsed ? 'right' : 'top'}>
+        <button type="button" className="sider-logout" aria-label={t('logout')} onClick={onLogout}>
+          <LogoutOutlined aria-hidden />
+        </button>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -140,29 +197,17 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
 
-  const tabs = useMemo<
+  const navItems = useMemo<
     { key: string; icon: ComponentType; title: string; section?: RouteSection }[]
   >(
-    () => [
-      ...navigableRoutes(access).map((route) => ({
+    () =>
+      navigableRoutes(access).map((route) => ({
         key: route.path,
         icon: route.icon,
         title: t(route.titleKey),
         section: route.section,
       })),
-      { key: ACCOUNT_KEY, icon: UserOutlined, title: t('pages.access.myAccount') },
-      { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
-    ],
     [t, access],
-  );
-
-  const navItems = useMemo(
-    () => tabs.filter((tab) => tab.key !== LOGOUT_KEY && tab.key !== ACCOUNT_KEY),
-    [tabs],
-  );
-  const utilItems = useMemo(
-    () => tabs.filter((tab) => tab.key === LOGOUT_KEY || tab.key === ACCOUNT_KEY),
-    [tabs],
   );
   const [accountOpen, setAccountOpen] = useState(false);
 
@@ -275,7 +320,7 @@ export default function AppSidebar() {
   }
 
   const toMenuItems = useCallback(
-    (items: typeof tabs): MenuProps['items'] =>
+    (items: typeof navItems): MenuProps['items'] =>
       items.map((tab) => {
         const Icon = tab.icon;
         if (tab.key === '/settings') {
@@ -301,7 +346,7 @@ export default function AppSidebar() {
 
   // In the full sidebar each section gets a heading; the narrow rail separates them with a line.
   const sectionedItems = useCallback(
-    (items: typeof tabs, rail: boolean): MenuProps['items'] => {
+    (items: typeof navItems, rail: boolean): MenuProps['items'] => {
       const out: NonNullable<MenuProps['items']> = [];
       for (const section of ROUTE_SECTIONS) {
         const inSection = items.filter((tab) => (tab.section ?? 'home') === section);
@@ -364,8 +409,16 @@ export default function AppSidebar() {
     [isDark, isUltra, toggleTheme, toggleUltra],
   );
 
+  const commandLabel = t('commandPalette.title') || 'Command Palette (Ctrl + K)';
+  const commandKbd = (
+    <span className="sidebar-command-kbd">
+      <span className="kbd-cmd">{SHORTCUT_MODIFIER}</span>
+      <span className="kbd-key">K</span>
+    </span>
+  );
+
   return (
-    <div className="ant-sidebar" style={railStyle}>
+    <div className={`ant-sidebar${railCollapsed ? ' is-rail' : ''}`} style={railStyle}>
       <Layout.Sider
         theme={currentTheme}
         width={SIDER_WIDTH}
@@ -373,12 +426,20 @@ export default function AppSidebar() {
         collapsed={railCollapsed}
       >
         <div className="sider-brand">
-          {!railCollapsed && (
-            <div className="brand-block">
-              <span className="brand-text">{productName}</span>
-            </div>
-          )}
+          <div className="brand-block">
+            <BrandMark size={30} />
+            {!railCollapsed && <span className="brand-text">{productName}</span>}
+          </div>
           <div className="brand-actions">
+            {!railCollapsed && (
+              <ThemeCycleButton
+                id="theme-cycle"
+                isDark={isDark}
+                isUltra={isUltra}
+                onCycle={() => cycleTheme('theme-cycle')}
+                ariaLabel={t('menu.theme')}
+              />
+            )}
             <button
               type="button"
               className="sidebar-collapse"
@@ -393,28 +454,14 @@ export default function AppSidebar() {
                 <MenuFoldOutlined aria-hidden />
               )}
             </button>
-            {!railCollapsed && (
-              <ThemeCycleButton
-                id="theme-cycle"
-                isDark={isDark}
-                isUltra={isUltra}
-                onCycle={() => cycleTheme('theme-cycle')}
-                ariaLabel={t('menu.theme')}
-              />
-            )}
           </div>
         </div>
-        <Tooltip
-          title={
-            railCollapsed ? t('commandPalette.title') || 'Command Palette (Ctrl + K)' : undefined
-          }
-          placement="right"
-        >
+        <Tooltip title={railCollapsed ? commandLabel : undefined} placement="right">
           <button
             type="button"
             className={`sidebar-command-trigger${railCollapsed ? ' collapsed' : ''}`}
             onClick={openCommandPalette}
-            aria-label={t('commandPalette.title') || 'Command Palette (Ctrl + K)'}
+            aria-label={commandLabel}
           >
             <span className="sidebar-command-left">
               <SearchOutlined aria-hidden className="sidebar-command-icon" />
@@ -422,10 +469,7 @@ export default function AppSidebar() {
                 {t('commandPalette.search') || 'Search...'}
               </span>
             </span>
-            <span className="sidebar-command-kbd">
-              <span className="kbd-cmd">{SHORTCUT_MODIFIER}</span>
-              <span className="kbd-key">K</span>
-            </span>
+            {commandKbd}
           </button>
         </Tooltip>
         <Menu
@@ -438,15 +482,12 @@ export default function AppSidebar() {
           items={sectionedItems(navItems, railCollapsed)}
           onClick={onMenuClick}
         />
-        <Menu
-          theme={currentTheme}
-          mode="inline"
-          selectedKeys={[selectedKey]}
-          className="sider-utility"
-          items={toMenuItems(utilItems)}
-          onClick={onMenuClick}
-        />
         <div className="sider-footer">
+          <AccountCard
+            collapsed={railCollapsed}
+            onOpenAccount={() => void openLink(ACCOUNT_KEY)}
+            onLogout={() => void openLink(LOGOUT_KEY)}
+          />
           <VersionBadge version={panelVersion} collapsed={railCollapsed} />
         </div>
       </Layout.Sider>
@@ -455,7 +496,7 @@ export default function AppSidebar() {
         placement="left"
         closable={false}
         open={drawerOpen}
-        rootClassName={currentTheme}
+        rootClassName={`${currentTheme} sider-drawer`}
         size="min(82vw, 320px)"
         styles={{
           wrapper: { padding: 0 },
@@ -466,6 +507,7 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
+            <BrandMark size={30} />
             <span className="drawer-brand">{productName}</span>
           </div>
           <div className="drawer-header-actions">
@@ -493,17 +535,15 @@ export default function AppSidebar() {
             setDrawerOpen(false);
             openCommandPalette();
           }}
-          aria-label={t('commandPalette.title') || 'Command Palette (Ctrl + K)'}
-          style={{ margin: '8px 12px 4px', width: 'calc(100% - 24px)' }}
+          aria-label={commandLabel}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="sidebar-command-left">
             <SearchOutlined aria-hidden className="sidebar-command-icon" />
-            <span>{t('commandPalette.search') || 'Search...'}</span>
+            <span className="sidebar-command-text">
+              {t('commandPalette.search') || 'Search...'}
+            </span>
           </span>
-          <span className="sidebar-command-kbd">
-            <span className="kbd-cmd">{SHORTCUT_MODIFIER}</span>
-            <span className="kbd-key">K</span>
-          </span>
+          {commandKbd}
         </button>
         <Menu
           theme={currentTheme}
@@ -518,18 +558,14 @@ export default function AppSidebar() {
             setDrawerOpen(false);
           }}
         />
-        <Menu
-          theme={currentTheme}
-          mode="inline"
-          selectedKeys={[selectedKey]}
-          className="drawer-menu drawer-utility"
-          items={toMenuItems(utilItems)}
-          onClick={(info) => {
-            onMenuClick(info);
-            setDrawerOpen(false);
-          }}
-        />
         <div className="drawer-footer">
+          <AccountCard
+            onOpenAccount={() => {
+              setDrawerOpen(false);
+              void openLink(ACCOUNT_KEY);
+            }}
+            onLogout={() => void openLink(LOGOUT_KEY)}
+          />
           <VersionBadge version={panelVersion} />
         </div>
       </Drawer>

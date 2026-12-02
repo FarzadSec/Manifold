@@ -143,7 +143,10 @@
       "operations": "Operations",
       "system": "System"
     },
-    "addons": "Addons"
+    "addons": "Addons",
+    "editionFull": "完整版",
+    "editionRelay": "中繼版",
+    "skipToContent": "跳至內容"
   },
   "pages": {
     "login": {

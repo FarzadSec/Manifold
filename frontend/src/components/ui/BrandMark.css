@@ -1,0 +1,28 @@
+.mf-brand-mark {
+  flex: none;
+  display: block;
+}
+
+.mf-brand-mark-tile {
+  fill: var(--mf-accent-soft, rgba(11, 122, 115, 0.1));
+  stroke: var(--mf-line, #d3dbe6);
+  stroke-width: 1;
+}
+
+.mf-brand-mark-strand {
+  fill: none;
+  stroke: var(--mf-accent, #0b7a73);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+}
+
+.mf-brand-mark-trunk {
+  fill: none;
+  stroke: var(--mf-accent, #0b7a73);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.mf-brand-mark-knot {
+  fill: var(--mf-saffron, #b8650a);
+}

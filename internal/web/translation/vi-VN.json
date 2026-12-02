@@ -143,7 +143,10 @@
       "operations": "Operations",
       "system": "System"
     },
-    "addons": "Addons"
+    "addons": "Addons",
+    "editionFull": "Bản đầy đủ",
+    "editionRelay": "Bản relay",
+    "skipToContent": "Bỏ qua đến nội dung"
   },
   "pages": {
     "login": {

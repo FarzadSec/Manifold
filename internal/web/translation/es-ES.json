@@ -143,7 +143,10 @@
       "operations": "Operations",
       "system": "System"
     },
-    "addons": "Addons"
+    "addons": "Addons",
+    "editionFull": "Edición completa",
+    "editionRelay": "Edición relay",
+    "skipToContent": "Saltar al contenido"
   },
   "pages": {
     "login": {

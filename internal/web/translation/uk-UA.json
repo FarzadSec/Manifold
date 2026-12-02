@@ -143,7 +143,10 @@
       "operations": "Operations",
       "system": "System"
     },
-    "addons": "Addons"
+    "addons": "Addons",
+    "editionFull": "Повна версія",
+    "editionRelay": "Версія-ретранслятор",
+    "skipToContent": "Перейти до вмісту"
   },
   "pages": {
     "login": {
