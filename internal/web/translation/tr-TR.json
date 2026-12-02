@@ -3193,6 +3193,7 @@
         "allGood": "Tüm tüneller çalışıyor ve sunucunun payı var.",
         "down": "{name} kapalı",
         "degraded": "{name} zayıf: {latency} ms, %{loss} kayıp",
+        "paths": "{name}: {paths}",
         "connecting": "{name} bağlanıyor",
         "system": "{name} %{value}",
         "changes": "Son durum değişiklikleri",
@@ -3220,7 +3221,6 @@
         "port": "Tünel portu",
         "rate": "Anlık hız",
         "groups": "Gruplar",
-        "probe": "Yoklama",
         "tunnelsTo": "Bu sunucuya giden tüneller"
       },
       "kpi": {

@@ -9463,7 +9463,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "TunnelHistorySample": {
-    "description": "TunnelHistorySample is every tunnel end's status at one moment, whole, so a field added to\nthe status reaches the charts with no change here.",
+    "description": "TunnelHistorySample is every tunnel end's status at one moment, whole but for the paths' echo\nwindows, so a field added to the status reaches the charts with no change here.",
     "properties": {
       "statuses": {
         "items": {

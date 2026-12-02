@@ -22,8 +22,8 @@ const (
 	TunnelHistorySpanHour   = "1h"
 )
 
-// TunnelHistorySample is every tunnel end's status at one moment, whole, so a field added to
-// the status reaches the charts with no change here.
+// TunnelHistorySample is every tunnel end's status at one moment, whole but for the paths' echo
+// windows, so a field added to the status reaches the charts with no change here.
 type TunnelHistorySample struct {
 	T        int64                 `json:"t" example:"1763300000000"`
 	Statuses []tunnel.TunnelStatus `json:"statuses"`
@@ -89,6 +89,9 @@ var tunnelStatusHistory = newTunnelHistory()
 
 func (h *tunnelHistory) record(now time.Time, statuses []tunnel.TunnelStatus) {
 	statuses = slices.Clone(statuses)
+	for i := range statuses {
+		statuses[i].Paths = pathReadings(statuses[i].Paths)
+	}
 	slices.SortFunc(statuses, func(a, b tunnel.TunnelStatus) int { return a.ID - b.ID })
 	sample := TunnelHistorySample{T: now.UnixMilli(), Statuses: statuses}
 
@@ -113,6 +116,20 @@ func (h *tunnelHistory) record(now time.Time, statuses []tunnel.TunnelStatus) {
 		h.changes.push(TunnelStateChange{T: at, ID: st.ID, From: prev, To: st.State})
 	}
 	h.lastState = seen
+}
+
+// pathReadings keeps each path's state, latency and loss but not its echo window, which every
+// sample would otherwise repeat; Samples stays an empty list so the JSON matches its schema.
+func pathReadings(paths []tunnel.PathStatus) []tunnel.PathStatus {
+	if paths == nil {
+		return nil
+	}
+	out := make([]tunnel.PathStatus, len(paths))
+	for i, p := range paths {
+		p.Samples = []float64{}
+		out[i] = p
+	}
+	return out
 }
 
 func (h *tunnelHistory) read(span string) (TunnelHistory, error) {

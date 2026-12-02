@@ -1,4 +1,5 @@
 import type {
+  PathStatus,
   PortForward,
   TunnelGroupView,
   TunnelHistorySample,
@@ -50,7 +51,35 @@ export function healthOfState(enable: boolean, state?: string): Health {
   }
 }
 
-export const healthOf = (t: TunnelView): Health => healthOfState(t.enable, t.status?.state);
+const pathAnswers = (p: PathStatus) => p.state === 'up' || p.state === 'degraded';
+
+// An end stays up while any of its protocols answers, so the ones that stopped are named here:
+// every path not fully up, on an end that still carries something.
+export function failingPaths(status?: TunnelStatus | null): PathStatus[] {
+  const paths = status?.paths ?? [];
+  if (!paths.some(pathAnswers)) return [];
+  return paths.filter((p) => p.state !== 'up');
+}
+
+// An up end with a protocol down or degraded shows as degraded: users of that protocol see it.
+export function healthOf(t: TunnelView): Health {
+  const h = healthOfState(t.enable, t.status?.state);
+  return h === 'up' && failingPaths(t.status).length > 0 ? 'degraded' : h;
+}
+
+// pathSummary reads like "UDP 42 ms · TCP down"; stateName translates a state.
+export function pathSummary(
+  status: TunnelStatus | null | undefined,
+  stateName: (state: string) => string,
+): string {
+  return (status?.paths ?? [])
+    .map((p) =>
+      pathAnswers(p)
+        ? `${p.proto.toUpperCase()} ${p.latencyMs.toFixed(0)} ms`
+        : `${p.proto.toUpperCase()} ${stateName(p.state)}`,
+    )
+    .join(' · ');
+}
 
 const HEALTH_RANK: Record<Health, number> = {
   disabled: 0,
@@ -335,38 +364,6 @@ export function lastValue(values: (number | null)[]): number {
   return 0;
 }
 
-export interface ProtocolProbe {
-  proto: 'icmp' | 'tcp' | 'udp';
-  rttMs: number | null;
-  loss: number | null;
-}
-
-const PROBE_PROTOS = ['icmp', 'tcp', 'udp'] as const;
-
-function num(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
-}
-
-// Per-protocol health is optional on a status: read <proto>RttMs/<proto>Loss, or a nested
-// <proto> (or probes.<proto>) object with rttMs/latencyMs and loss, and skip what is absent.
-export function protocolProbes(status?: TunnelStatus | null): ProtocolProbe[] {
-  if (!status) return [];
-  const raw = status as unknown as Record<string, unknown>;
-  const probes = (raw.probes ?? {}) as Record<string, unknown>;
-  const out: ProtocolProbe[] = [];
-  for (const proto of PROBE_PROTOS) {
-    const nested = (raw[proto] ?? probes[proto]) as Record<string, unknown> | undefined;
-    const rttMs =
-      num(raw[`${proto}RttMs`]) ??
-      num(raw[`${proto}LatencyMs`]) ??
-      num(nested?.rttMs) ??
-      num(nested?.latencyMs);
-    const loss = num(raw[`${proto}Loss`]) ?? num(nested?.loss);
-    if (rttMs != null || loss != null) out.push({ proto, rttMs, loss });
-  }
-  return out;
-}
-
 export type AlertLevel = 'error' | 'warning' | 'info';
 
 export interface RelayAlert {
@@ -398,18 +395,17 @@ export function recentChanges(changes: TunnelStateChange[], limit: number): Tunn
   return [...changes].sort((a, b) => b.t - a.t).slice(0, limit);
 }
 
-// probeHistory is the per-protocol round trip of one tunnel at each of deriveHistory's moments,
-// for the protocols its statuses carry at all.
+// probeHistory is each protocol's round trip at deriveHistory's moments, null while that path
+// does not answer, for the protocols the end's statuses carry at all.
 export function probeHistory(
   samples: TunnelHistorySample[],
   id: number,
-): Partial<Record<ProtocolProbe['proto'], (number | null)[]>> {
-  const out: Partial<Record<ProtocolProbe['proto'], (number | null)[]>> = {};
+): Record<string, (number | null)[]> {
+  const out: Record<string, (number | null)[]> = {};
   samples.slice(1).forEach((s, i) => {
-    const probes = protocolProbes(s.statuses.find((st) => st.id === id));
-    for (const p of probes) {
+    for (const p of s.statuses.find((st) => st.id === id)?.paths ?? []) {
       const series = (out[p.proto] ??= Array<number | null>(samples.length - 1).fill(null));
-      series[i] = p.rttMs;
+      series[i] = pathAnswers(p) ? p.latencyMs : null;
     }
   });
   return out;

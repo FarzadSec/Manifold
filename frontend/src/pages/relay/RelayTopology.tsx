@@ -9,6 +9,8 @@ import {
   buildTopology,
   edgeLabel,
   healthOf,
+  healthOfState,
+  pathSummary,
   healthPalette,
   type Health,
   type PeerNode,
@@ -188,7 +190,15 @@ export default function RelayTopology({
             const w = edgeWidth(total, maxRate);
             const flowing = total > 0 && (health === 'up' || health === 'degraded');
             const text = edgeLabel(tun);
+            const paths = tun.status?.paths ?? [];
+            const breakdown = pathSummary(tun.status, (state) =>
+              t(`pages.tunnels.states.${state}`),
+            );
+            const textW = text.length * 6.8;
+            const pillW = textW + 16 + paths.length * 9;
             const describe = `${tun.name} · ${text} · ${healthName(health)}${
+              breakdown ? ` · ${breakdown}` : ''
+            }${
               rate
                 ? ` · ↓ ${SizeFormatter.speedFormat(rate.rx)} ↑ ${SizeFormatter.speedFormat(rate.tx)}`
                 : ''
@@ -241,9 +251,9 @@ export default function RelayTopology({
                 {showEdgeLabels && (
                   <g transform={`translate(${label.x.toFixed(1)},${label.y.toFixed(1)})`}>
                     <rect
-                      x={-(text.length * 3.4 + 8)}
+                      x={-pillW / 2}
                       y={-9}
-                      width={text.length * 6.8 + 16}
+                      width={pillW}
                       height={18}
                       rx={9}
                       fill={token.colorBgElevated}
@@ -253,11 +263,23 @@ export default function RelayTopology({
                     <text
                       className="relay-edge-label"
                       textAnchor="middle"
+                      x={-(paths.length * 9) / 2}
                       y={4}
                       fill={token.colorText}
                     >
                       {text}
                     </text>
+                    {paths.map((p, k) => (
+                      <circle
+                        key={p.proto}
+                        className="relay-path-dot"
+                        data-proto={p.proto}
+                        cx={-pillW / 2 + 8 + textW + 4 + k * 9}
+                        cy={0}
+                        r={3}
+                        fill={palette[healthOfState(true, p.state)]}
+                      />
+                    ))}
                   </g>
                 )}
               </g>

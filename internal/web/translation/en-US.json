@@ -3193,6 +3193,7 @@
         "allGood": "Every tunnel is up and the server has room to spare.",
         "down": "{name} is down",
         "degraded": "{name} is degraded: {latency} ms, {loss}% loss",
+        "paths": "{name}: {paths}",
         "connecting": "{name} is connecting",
         "system": "{name} at {value}%",
         "changes": "Recent state changes",
@@ -3220,7 +3221,6 @@
         "port": "Tunnel port",
         "rate": "Rate now",
         "groups": "Groups",
-        "probe": "Probe",
         "tunnelsTo": "Tunnels to this server"
       },
       "kpi": {

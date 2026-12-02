@@ -3193,6 +3193,7 @@
         "allGood": "すべてのトンネルが稼働中で、サーバーにも余裕があります。",
         "down": "{name} がダウンしています",
         "degraded": "{name} が低下中: {latency} ms、損失 {loss}%",
+        "paths": "{name}: {paths}",
         "connecting": "{name} は接続中です",
         "system": "{name} が {value}%",
         "changes": "最近の状態変化",
@@ -3220,7 +3221,6 @@
         "port": "トンネルポート",
         "rate": "現在のレート",
         "groups": "グループ",
-        "probe": "プローブ",
         "tunnelsTo": "このサーバーへのトンネル"
       },
       "kpi": {

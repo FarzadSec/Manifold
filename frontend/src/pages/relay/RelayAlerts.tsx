@@ -7,7 +7,9 @@ import type { Status } from '@/models/status';
 import { USAGE_WARN_PERCENT } from '@/models/status';
 import { TimeFormatter } from '@/utils';
 import {
+  failingPaths,
   healthOfState,
+  pathSummary,
   healthPalette,
   recentChanges,
   tunnelAlerts,
@@ -54,6 +56,11 @@ export default function RelayAlerts({
 
   const alertText = (a: (typeof alerts)[number]) => {
     const st = a.tunnel.status;
+    if (a.health === 'degraded' && failingPaths(st).length > 0)
+      return t('pages.relay.alerts.paths', {
+        name: a.tunnel.name,
+        paths: pathSummary(st, (state) => t(`pages.tunnels.states.${state}`)),
+      });
     if (a.health === 'degraded')
       return t('pages.relay.alerts.degraded', {
         name: a.tunnel.name,

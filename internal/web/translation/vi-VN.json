@@ -3193,6 +3193,7 @@
         "allGood": "Mọi tunnel đều hoạt động và máy chủ còn dư tải.",
         "down": "{name} đang ngắt",
         "degraded": "{name} suy giảm: {latency} ms, mất {loss}%",
+        "paths": "{name}: {paths}",
         "connecting": "{name} đang kết nối",
         "system": "{name} ở mức {value}%",
         "changes": "Thay đổi trạng thái gần đây",
@@ -3220,7 +3221,6 @@
         "port": "Cổng tunnel",
         "rate": "Tốc độ hiện tại",
         "groups": "Nhóm",
-        "probe": "Thăm dò",
         "tunnelsTo": "Các tunnel tới máy chủ này"
       },
       "kpi": {

@@ -9,7 +9,6 @@ import {
   List,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
   theme,
@@ -20,6 +19,7 @@ import { Sparkline } from '@/components/viz';
 import type { TunnelGroupView, TunnelHistorySample, TunnelView } from '@/generated/types';
 import { SizeFormatter, TimeFormatter } from '@/utils';
 import { kindLabel } from '@/pages/tunnels/tunnelInfo';
+import { TunnelQuality } from '@/pages/tunnels/TunnelPaths';
 import type { Rate } from './RelayTopology';
 import {
   buildTopology,
@@ -29,7 +29,6 @@ import {
   healthPalette,
   localGroups,
   portMap,
-  protocolProbes,
   zeroGaps,
 } from './relayModel';
 
@@ -93,7 +92,6 @@ export default function RelayDetailDrawer({
     const st = tunnel.status;
     const s = tunnel.settings;
     const series = derived.tunnels.get(tunnel.id);
-    const probes = protocolProbes(st);
     const ports = portMap([tunnel], []);
     const inGroups = localGroups(groups).filter(
       (g) => g.members.includes(tunnel.id) || (g.backups ?? []).includes(tunnel.id),
@@ -137,9 +135,7 @@ export default function RelayDetailDrawer({
           )}
           {!!s.mtu && <Descriptions.Item label="MTU">{s.mtu}</Descriptions.Item>}
           <Descriptions.Item label={t('pages.tunnels.quality')}>
-            {st && st.latencyMs > 0
-              ? `${st.latencyMs.toFixed(1)} ms · ${st.loss.toFixed(1)}%`
-              : '-'}
+            <TunnelQuality tunnel={tunnel} />
           </Descriptions.Item>
           <Descriptions.Item label={t('pages.relay.detail.rate')}>
             {rateText(tunnel.id)}
@@ -157,32 +153,6 @@ export default function RelayDetailDrawer({
             </Descriptions.Item>
           )}
         </Descriptions>
-
-        {probes.length > 0 && (
-          <Table
-            size="small"
-            pagination={false}
-            rowKey="proto"
-            dataSource={probes}
-            columns={[
-              {
-                title: t('pages.relay.detail.probe'),
-                key: 'proto',
-                render: (_, p) => p.proto.toUpperCase(),
-              },
-              {
-                title: 'RTT',
-                key: 'rtt',
-                render: (_, p) => (p.rttMs == null ? '-' : `${p.rttMs.toFixed(1)} ms`),
-              },
-              {
-                title: t('pages.relay.charts.loss'),
-                key: 'loss',
-                render: (_, p) => (p.loss == null ? '-' : `${p.loss.toFixed(1)}%`),
-              },
-            ]}
-          />
-        )}
 
         {series && derived.times.length >= 2 && (
           <div>

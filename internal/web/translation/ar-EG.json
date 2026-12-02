@@ -3193,6 +3193,7 @@
         "allGood": "كل الأنفاق تعمل وللخادم سعة كافية.",
         "down": "{name} متوقف",
         "degraded": "{name} ضعيف: {latency} مللي ثانية، فقد {loss}%",
+        "paths": "{name}: {paths}",
         "connecting": "{name} قيد الاتصال",
         "system": "{name} عند {value}%",
         "changes": "آخر تغيّرات الحالة",
@@ -3220,7 +3221,6 @@
         "port": "منفذ النفق",
         "rate": "المعدل الآن",
         "groups": "المجموعات",
-        "probe": "الفحص",
         "tunnelsTo": "الأنفاق إلى هذا الخادم"
       },
       "kpi": {

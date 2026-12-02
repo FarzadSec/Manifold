@@ -3193,6 +3193,7 @@
         "allGood": "همه تانل‌ها وصل‌اند و سرور ظرفیت کافی دارد.",
         "down": "{name} قطع است",
         "degraded": "{name} ضعیف است: {latency} میلی‌ثانیه، {loss}٪ اتلاف",
+        "paths": "{name}: {paths}",
         "connecting": "{name} در حال اتصال است",
         "system": "{name} روی {value}٪",
         "changes": "تغییرات اخیر وضعیت",
@@ -3220,7 +3221,6 @@
         "port": "پورت تانل",
         "rate": "سرعت فعلی",
         "groups": "گروه‌ها",
-        "probe": "پروب",
         "tunnelsTo": "تانل‌های این سرور"
       },
       "kpi": {

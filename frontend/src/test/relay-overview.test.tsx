@@ -77,6 +77,42 @@ describe('relay topology', () => {
     );
   });
 
+  it('shows an end that still answers on UDP but lost TCP as degraded, path by path', () => {
+    const partial = end(1, 'up', {
+      status: {
+        id: 1,
+        state: 'up',
+        latencyMs: 42,
+        loss: 0,
+        rxBytes: 0,
+        txBytes: 0,
+        since: 0,
+        paths: [
+          { proto: 'udp', state: 'up', latencyMs: 42, loss: 0, samples: [] },
+          { proto: 'tcp', state: 'down', latencyMs: 0, loss: 100, samples: [] },
+        ],
+      },
+    });
+    renderWithProviders(
+      <>
+        <TokenProbe />
+        <RelayTopology
+          tunnels={[partial]}
+          groups={[]}
+          rates={new Map()}
+          relayLabel="relay"
+          onSelectTunnel={vi.fn()}
+          onSelectPeer={vi.fn()}
+        />
+      </>,
+    );
+    const edge = document.querySelector('[data-tunnel="1"]')!;
+    expect(edge.getAttribute('data-health')).toBe('degraded');
+    expect(edge.getAttribute('aria-label')).toContain('UDP 42 ms · TCP Down');
+    expect(edge.querySelector('[data-proto="udp"]')?.getAttribute('fill')).toBe(token.colorSuccess);
+    expect(edge.querySelector('[data-proto="tcp"]')?.getAttribute('fill')).toBe(token.colorError);
+  });
+
   it('draws a busier tunnel thicker and animates only the ones that carry traffic', () => {
     renderWithProviders(
       <RelayTopology

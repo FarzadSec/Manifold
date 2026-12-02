@@ -194,3 +194,25 @@ func equalInt64(a, b []int64) bool {
 	}
 	return true
 }
+
+// Each status already carries its probe window; a sample keeps the path's reading, not the window,
+// or five minutes of history would repeat thirty echoes per protocol a hundred times over.
+func TestTunnelHistoryKeepsPathReadingsWithoutTheirEchoWindow(t *testing.T) {
+	h := newTunnelHistory()
+	live := []tunnel.TunnelStatus{{ID: 1, State: tunnel.StateUp, Paths: []tunnel.PathStatus{
+		{Proto: "udp", State: tunnel.StateUp, LatencyMs: 42, Samples: []float64{41, 42, -1}},
+		{Proto: "tcp", State: tunnel.StateDown, Loss: 100, Samples: []float64{-1, -1, -1}},
+	}}}
+	h.record(time.UnixMilli(1), live)
+	got, _ := h.read(TunnelHistorySpanRecent)
+	paths := got.Samples[0].Statuses[0].Paths
+	if len(paths) != 2 || paths[0].Proto != "udp" || paths[0].LatencyMs != 42 || paths[1].State != tunnel.StateDown || paths[1].Loss != 100 {
+		t.Fatalf("paths %+v", paths)
+	}
+	if paths[0].Samples == nil || len(paths[0].Samples) != 0 || len(paths[1].Samples) != 0 {
+		t.Fatalf("echo window kept: %+v", paths)
+	}
+	if len(live[0].Paths[0].Samples) != 3 {
+		t.Fatal("the manager's status was changed")
+	}
+}

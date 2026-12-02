@@ -3193,6 +3193,7 @@
         "allGood": "Todos los túneles están activos y el servidor tiene margen.",
         "down": "{name} está caído",
         "degraded": "{name} está degradado: {latency} ms, {loss}% de pérdida",
+        "paths": "{name}: {paths}",
         "connecting": "{name} se está conectando",
         "system": "{name} al {value}%",
         "changes": "Cambios de estado recientes",
@@ -3220,7 +3221,6 @@
         "port": "Puerto del túnel",
         "rate": "Tasa actual",
         "groups": "Grupos",
-        "probe": "Sonda",
         "tunnelsTo": "Túneles hacia este servidor"
       },
       "kpi": {

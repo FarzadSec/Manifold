@@ -3193,6 +3193,7 @@
         "allGood": "Všetky tunely fungujú a server má rezervu.",
         "down": "{name} nefunguje",
         "degraded": "{name} je zhoršený: {latency} ms, strata {loss} %",
+        "paths": "{name}: {paths}",
         "connecting": "{name} sa pripája",
         "system": "{name} na {value} %",
         "changes": "Nedávne zmeny stavu",
@@ -3220,7 +3221,6 @@
         "port": "Port tunela",
         "rate": "Aktuálna rýchlosť",
         "groups": "Skupiny",
-        "probe": "Sonda",
         "tunnelsTo": "Tunely k tomuto serveru"
       },
       "kpi": {

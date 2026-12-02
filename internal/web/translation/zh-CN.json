@@ -3193,6 +3193,7 @@
         "allGood": "所有隧道均在线，服务器资源充足。",
         "down": "{name} 已断开",
         "degraded": "{name} 质量下降：{latency} ms，丢包 {loss}%",
+        "paths": "{name}：{paths}",
         "connecting": "{name} 正在连接",
         "system": "{name} 达到 {value}%",
         "changes": "最近状态变化",
@@ -3220,7 +3221,6 @@
         "port": "隧道端口",
         "rate": "当前速率",
         "groups": "分组",
-        "probe": "探测",
         "tunnelsTo": "到此服务器的隧道"
       },
       "kpi": {

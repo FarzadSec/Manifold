@@ -2518,7 +2518,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/tunnels/history',
         summary:
-          "Every tunnel end's status sampled over the last five minutes (every 3 s) or the last hour (every 30 s), and the latest state changes. Kept in memory; a restart starts it afresh.",
+          "Every tunnel end's status sampled over the last five minutes (every 3 s) or the last hour (every 30 s), each path with its state, latency and loss but an empty echo window, and the latest state changes. Kept in memory; a restart starts it afresh.",
         params: [
           {
             name: 'span',

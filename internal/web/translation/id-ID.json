@@ -3193,6 +3193,7 @@
         "allGood": "Semua tunnel aktif dan server masih longgar.",
         "down": "{name} mati",
         "degraded": "{name} menurun: {latency} ms, {loss}% hilang",
+        "paths": "{name}: {paths}",
         "connecting": "{name} sedang tersambung",
         "system": "{name} pada {value}%",
         "changes": "Perubahan status terbaru",
@@ -3220,7 +3221,6 @@
         "port": "Port tunnel",
         "rate": "Laju sekarang",
         "groups": "Grup",
-        "probe": "Probe",
         "tunnelsTo": "Tunnel ke server ini"
       },
       "kpi": {

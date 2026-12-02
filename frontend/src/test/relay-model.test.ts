@@ -15,7 +15,9 @@ import {
   hostOf,
   portMap,
   probeHistory,
-  protocolProbes,
+  failingPaths,
+  healthOf,
+  pathSummary,
 } from '@/pages/relay/relayModel';
 
 function end(over: Partial<TunnelView>): TunnelView {
@@ -244,6 +246,30 @@ describe('relay topology', () => {
   });
 });
 
+describe('relay topology with reverse members', () => {
+  it('clusters reverse ends by the address that dialled in, and one still waiting on its own', () => {
+    const reverse = (id: number, peer?: string, state = 'up') =>
+      end({
+        id,
+        kind: 'reverse',
+        settings: { transport: 'wssmux', port: 8440 + id },
+        status: st(id, 0, 0, { state, peer }),
+      });
+    const tunnels = [
+      reverse(1, '203.0.113.5:40001'),
+      reverse(2, '203.0.113.5:40002'),
+      reverse(3, undefined, 'connecting'),
+      end({ id: 4, settings: { remoteAddr: '192.0.2.9' } }),
+    ];
+    const { peers, clusters } = buildTopology(tunnels, [
+      group({ id: 1, members: [1, 3], backups: [2] }),
+    ]);
+    expect(peers.map((p) => p.key)).toEqual(['host:203.0.113.5', 'tunnel:3', 'host:192.0.2.9']);
+    expect(clusters[0].peerKeys).toEqual(['host:203.0.113.5', 'tunnel:3']);
+    expect(clusters[0].active).toEqual([1]);
+  });
+});
+
 describe('relay helpers', () => {
   it('reads a host out of host:port and [v6]:port, and keeps a bare v6 address', () => {
     expect(hostOf('198.51.100.7:52011')).toBe('198.51.100.7');
@@ -251,15 +277,20 @@ describe('relay helpers', () => {
     expect(hostOf('2001:db8::1')).toBe('2001:db8::1');
   });
 
-  it('shows per-protocol health only for the protocols a status carries', () => {
-    const flat = { ...st(1, 0, 0), tcpRttMs: 12.5, tcpLoss: 0, udpLoss: 4 } as TunnelStatus;
-    expect(protocolProbes(flat)).toEqual([
-      { proto: 'tcp', rttMs: 12.5, loss: 0 },
-      { proto: 'udp', rttMs: null, loss: 4 },
-    ]);
-    const nested = { ...st(1, 0, 0), probes: { icmp: { latencyMs: 30, loss: 1 } } } as TunnelStatus;
-    expect(protocolProbes(nested)).toEqual([{ proto: 'icmp', rttMs: 30, loss: 1 }]);
-    expect(protocolProbes(st(1, 0, 0))).toEqual([]);
+  it('shows an up end that lost a protocol as degraded, and names each path', () => {
+    const paths = (udp: string, tcp: string) => [
+      { proto: 'udp', state: udp, latencyMs: 42, loss: 0, samples: [] },
+      { proto: 'tcp', state: tcp, latencyMs: 0, loss: 100, samples: [] },
+    ];
+    const partial = end({ status: st(1, 0, 0, { paths: paths('up', 'down') }) });
+    expect(healthOf(partial)).toBe('degraded');
+    expect(failingPaths(partial.status).map((p) => p.proto)).toEqual(['tcp']);
+    expect(pathSummary(partial.status, (s) => s)).toBe('UDP 42 ms · TCP down');
+    // Nothing answers: the end's own state already says down, no path is singled out.
+    const dead = end({ status: st(1, 0, 0, { state: 'down', paths: paths('down', 'down') }) });
+    expect(healthOf(dead)).toBe('down');
+    expect(failingPaths(dead.status)).toEqual([]);
+    expect(healthOf(end({ status: st(1, 0, 0, { paths: paths('up', 'up') }) }))).toBe('up');
   });
 });
 
@@ -292,21 +323,24 @@ describe('relay quality lines', () => {
     expect(holdGaps([null, 30, null, 60])).toEqual([0, 30, 30, 60]);
   });
 
-  it('lines up each protocol round trip with the rate intervals', () => {
-    const probed = (id: number, extra: Record<string, number>) =>
-      ({ ...st(id, 0, 0), ...extra }) as TunnelStatus;
+  it('lines up each protocol round trip with the rate intervals, empty while it does not answer', () => {
+    const probed = (id: number, udp: number, tcp?: string) =>
+      st(id, 0, 0, {
+        paths: [
+          { proto: 'udp', state: 'up', latencyMs: udp, loss: 0, samples: [] },
+          ...(tcp ? [{ proto: 'tcp', state: tcp, latencyMs: 30, loss: 0, samples: [] }] : []),
+        ],
+      });
     const series = probeHistory(
       [
-        { t: 0, statuses: [probed(1, { tcpRttMs: 9 })] },
-        { t: 3000, statuses: [probed(1, { tcpRttMs: 10 })] },
+        { t: 0, statuses: [probed(1, 9)] },
+        { t: 3000, statuses: [probed(1, 10)] },
         { t: 6000, statuses: [st(1, 0, 0)] },
-        {
-          t: 9000,
-          statuses: [probed(1, { tcpRttMs: 12, udpRttMs: 15 }), probed(2, { icmpRttMs: 1 })],
-        },
+        { t: 9000, statuses: [probed(1, 12, 'down'), probed(2, 1, 'up')] },
+        { t: 12000, statuses: [probed(1, 13, 'up')] },
       ],
       1,
     );
-    expect(series).toEqual({ tcp: [10, null, 12], udp: [null, null, 15] });
+    expect(series).toEqual({ udp: [10, null, 12, 13], tcp: [null, null, null, 30] });
   });
 });
