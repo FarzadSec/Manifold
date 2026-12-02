@@ -31,7 +31,9 @@ export default function RelayAlerts({
   now,
   onSelectTunnel,
 }: RelayAlertsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The panel stays left to right; a sentence in Persian or Arabic still reads in its own order.
+  const dir = i18n.dir();
   const { token } = theme.useToken();
   const palette = healthPalette(token);
   const levelColor: Record<AlertLevel, string> = {
@@ -67,19 +69,20 @@ export default function RelayAlerts({
         latency: (st?.latencyMs ?? 0).toFixed(0),
         loss: (st?.loss ?? 0).toFixed(0),
       });
-    if (a.health === 'down')
-      return st?.error
-        ? `${t('pages.relay.alerts.down', { name: a.tunnel.name })}: ${st.error}`
-        : t('pages.relay.alerts.down', { name: a.tunnel.name });
+    if (a.health === 'down') return t('pages.relay.alerts.down', { name: a.tunnel.name });
     return t('pages.relay.alerts.connecting', { name: a.tunnel.name });
   };
 
   const quiet = alerts.length === 0 && system.length === 0;
 
   return (
-    <Card size="small" className="relay-card relay-alerts" title={t('pages.relay.alerts.title')}>
+    <Card
+      size="small"
+      className="relay-card relay-alerts relay-alerts-card"
+      title={t('pages.relay.alerts.title')}
+    >
       {quiet ? (
-        <div className="relay-alerts-ok" role="status">
+        <div className="relay-alerts-ok" role="status" dir={dir}>
           <CheckCircleOutlined aria-hidden />
           {t('pages.relay.alerts.allGood')}
         </div>
@@ -91,12 +94,14 @@ export default function RelayAlerts({
               key: m.name,
               level: 'warning' as AlertLevel,
               text: t('pages.relay.alerts.system', { name: m.name, value: m.value.toFixed(0) }),
+              detail: undefined,
               id: 0,
             })),
             ...alerts.map((a) => ({
               key: a.key,
               level: a.level,
               text: alertText(a),
+              detail: a.tunnel.status?.error,
               id: a.tunnel.id,
             })),
           ]}
@@ -108,7 +113,15 @@ export default function RelayAlerts({
             >
               <div className="relay-alert-row">
                 <Badge color={levelColor[item.level]} />
-                <span className="relay-alert-text">{item.text}</span>
+                <span className="relay-alert-text" dir={dir}>
+                  {item.text}
+                  {/* The error comes from the system in English: its own line keeps both readable. */}
+                  {item.detail && (
+                    <span className="relay-alert-detail" dir="ltr">
+                      {item.detail}
+                    </span>
+                  )}
+                </span>
               </div>
             </List.Item>
           )}
@@ -130,14 +143,18 @@ export default function RelayAlerts({
             <List.Item>
               <div className="relay-alert-row">
                 <Badge color={palette[healthOfState(true, c.to)]} />
-                <span className="relay-alert-text">
+                <span className="relay-alert-text" dir={dir}>
                   {t('pages.relay.alerts.changed', {
                     name: names.get(c.id) ?? `#${c.id}`,
                     from: t(`pages.tunnels.states.${c.from}`),
                     to: t(`pages.tunnels.states.${c.to}`),
                   })}
                 </span>
-                {now > 0 && <span className="relay-alert-time">{ago(c.t)}</span>}
+                {now > 0 && (
+                  <span className="relay-alert-time" dir={dir}>
+                    {ago(c.t)}
+                  </span>
+                )}
               </div>
             </List.Item>
           )}

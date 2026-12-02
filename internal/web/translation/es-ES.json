@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "esperando al otro extremo",
         "widthHint": "El grosor de la línea sigue al caudal",
+        "carrying": "{live} de {total} en uso",
         "mode": {
           "balance": "balanceo",
           "failover": "conmutación"

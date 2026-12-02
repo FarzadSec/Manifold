@@ -3269,6 +3269,7 @@
         "relay": "中繼",
         "waiting": "等待對端",
         "widthHint": "線寬代表傳輸量",
+        "carrying": "{total} 條中 {live} 條在用",
         "mode": {
           "balance": "負載平衡",
           "failover": "容錯移轉"

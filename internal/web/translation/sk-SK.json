@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "čaká sa na druhú stranu",
         "widthHint": "Hrúbka čiary zodpovedá priepustnosti",
+        "carrying": "{live} z {total} v prevádzke",
         "mode": {
           "balance": "vyvažovanie",
           "failover": "záloha"

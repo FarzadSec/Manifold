@@ -36,12 +36,25 @@ import './RelayOverview.css';
 
 const TUNNELS_POLL_MS = 2500;
 
-function Kpi({ label, value, foot }: { label: string; value: string; foot?: string }) {
+function Kpi({
+  label,
+  value,
+  foot,
+  footDir,
+}: {
+  label: string;
+  value: string;
+  foot?: string;
+  footDir?: string;
+}) {
+  const { i18n } = useTranslation();
   return (
-    <div className="relay-kpi" role="group" aria-label={label}>
+    <div className="relay-kpi" role="group" aria-label={label} dir={i18n.dir()}>
       <div className="relay-kpi-label">{label}</div>
-      <div className="relay-kpi-value">{value}</div>
-      {foot && <div className="relay-kpi-foot">{foot}</div>}
+      <div className="relay-kpi-value">
+        <bdi dir="ltr">{value}</bdi>
+      </div>
+      {foot && <div className="relay-kpi-foot">{footDir ? foot : <bdi dir="ltr">{foot}</bdi>}</div>}
     </div>
   );
 }
@@ -49,7 +62,7 @@ function Kpi({ label, value, foot }: { label: string; value: string; foot?: stri
 // The overview of Manifold Relay, the tunnel edition: its tunnels as a live graph, their traffic and
 // quality over time, what needs a look, and the ports it answers on.
 export default function RelayOverviewPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const { isMobile } = useMediaQuery();
   const queryClient = useQueryClient();
@@ -133,14 +146,12 @@ export default function RelayOverviewPage() {
   }, {});
   const enabled = tunnels.filter((x) => x.enable).length;
   const answering = (counts.up ?? 0) + (counts.degraded ?? 0);
-  const latencies = tunnels
-    .filter((x) => healthOf(x) === 'up' || healthOf(x) === 'degraded')
-    .map((x) => x.status?.latencyMs ?? 0)
-    .filter((v) => v > 0);
+  const answeringEnds = tunnels.filter((x) => healthOf(x) === 'up' || healthOf(x) === 'degraded');
+  const latencies = answeringEnds.map((x) => x.status?.latencyMs ?? 0).filter((v) => v > 0);
   const meanLatency = latencies.length
     ? latencies.reduce((a, b) => a + b, 0) / latencies.length
     : 0;
-  const worstLoss = Math.max(0, ...tunnels.filter((x) => x.enable).map((x) => x.status?.loss ?? 0));
+  const worstLoss = Math.max(0, ...answeringEnds.map((x) => x.status?.loss ?? 0));
   const totalRx = lastValue(derived.total.rx);
   const totalTx = lastValue(derived.total.tx);
   const transferred = tunnels.reduce(
@@ -207,6 +218,7 @@ export default function RelayOverviewPage() {
           <Kpi
             label={t('pages.relay.kpi.tunnels')}
             value={`${answering} / ${enabled}`}
+            footDir={i18n.dir()}
             foot={t('pages.relay.kpi.tunnelsFoot', {
               down: counts.down ?? 0,
               degraded: counts.degraded ?? 0,
@@ -220,6 +232,7 @@ export default function RelayOverviewPage() {
           <Kpi
             label={t('pages.relay.kpi.quality')}
             value={meanLatency > 0 ? `${meanLatency.toFixed(0)} ms` : '—'}
+            footDir={i18n.dir()}
             foot={t('pages.relay.kpi.qualityFoot', { loss: worstLoss.toFixed(0) })}
           />
           <Kpi
@@ -230,30 +243,37 @@ export default function RelayOverviewPage() {
         </div>
 
         <div className="relay-main">
-          {empty ? (
-            <RelayOnboarding
-              onToken={() => setTokenOpen(true)}
-              onImport={() => setImportOpen(true)}
-              onBench={() => setBenchOpen(true)}
-              onAdd={() => openForm(null)}
-            />
-          ) : (
-            <Card size="small" className="relay-card" title={t('pages.relay.topology.title')}>
-              {tunnelsQuery.isLoading ? (
-                <Skeleton active paragraph={{ rows: 8 }} />
-              ) : (
-                <RelayTopology
-                  tunnels={tunnels}
-                  groups={groups}
-                  rates={rates}
-                  relayLabel={relayHost}
-                  compact={isMobile}
-                  onSelectTunnel={(id) => setSelection({ type: 'tunnel', id })}
-                  onSelectPeer={(key) => setSelection({ type: 'peer', key })}
-                />
-              )}
-            </Card>
-          )}
+          <div className="relay-primary">
+            {empty ? (
+              <RelayOnboarding
+                onToken={() => setTokenOpen(true)}
+                onImport={() => setImportOpen(true)}
+                onBench={() => setBenchOpen(true)}
+                onAdd={() => openForm(null)}
+              />
+            ) : (
+              <Card
+                size="small"
+                className="relay-card relay-topology-card"
+                title={t('pages.relay.topology.title')}
+              >
+                {tunnelsQuery.isLoading ? (
+                  <Skeleton active paragraph={{ rows: 8 }} />
+                ) : (
+                  <RelayTopology
+                    tunnels={tunnels}
+                    groups={groups}
+                    rates={rates}
+                    relayLabel={relayHost}
+                    compact={isMobile}
+                    onSelectTunnel={(id) => setSelection({ type: 'tunnel', id })}
+                    onSelectPeer={(key) => setSelection({ type: 'peer', key })}
+                  />
+                )}
+              </Card>
+            )}
+            {!empty && <RelayCharts tunnels={tunnels} recent={recent.data} isMobile={isMobile} />}
+          </div>
           <div className="relay-side">
             <RelayVitals status={status} history={sysHistory} />
             <RelayAlerts
@@ -266,7 +286,6 @@ export default function RelayOverviewPage() {
           </div>
         </div>
 
-        {!empty && <RelayCharts tunnels={tunnels} recent={recent.data} isMobile={isMobile} />}
         {!empty && (
           <PortMapCard
             tunnels={tunnels}

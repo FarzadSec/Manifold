@@ -3269,6 +3269,7 @@
         "relay": "リレー",
         "waiting": "相手側を待機中",
         "widthHint": "線の太さはスループットを表します",
+        "carrying": "{total} 中 {live} が稼働",
         "mode": {
           "balance": "分散",
           "failover": "フェイルオーバー"

@@ -418,7 +418,7 @@ export function holdGaps(values: (number | null)[]): number[] {
   return values.map((v) => (v == null ? last : (last = v)));
 }
 
-// The links' mean latency and their worst loss at each moment, over the ends that were measured.
+// The links' mean latency and their worst loss at each moment, over the ends that answered.
 export function combinedQuality(history: DerivedHistory): {
   latency: (number | null)[];
   loss: (number | null)[];
@@ -429,7 +429,9 @@ export function combinedQuality(history: DerivedHistory): {
     const lat: number[] = [];
     const lost: number[] = [];
     for (const s of history.tunnels.values()) {
-      if (s.latency[i] != null) lat.push(s.latency[i]!);
+      // A down end loses everything; the alerts say so, and the line keeps to the ends that answer.
+      if (s.latency[i] == null) continue;
+      lat.push(s.latency[i]!);
       if (s.loss[i] != null) lost.push(s.loss[i]!);
     }
     latency.push(lat.length ? lat.reduce((a, b) => a + b, 0) / lat.length : null);

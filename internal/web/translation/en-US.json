@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "waiting for the other end",
         "widthHint": "Line width follows throughput",
+        "carrying": "{live} of {total} carrying",
         "mode": {
           "balance": "balance",
           "failover": "failover"

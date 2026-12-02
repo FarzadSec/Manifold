@@ -93,7 +93,7 @@ type Story = StoryObj<typeof meta>;
 export const Live: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('web · balance 1/2')).toBeVisible();
+    await expect(canvas.getByText('web · balance · 1 of 2 carrying')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: /^fi-ipip/ }));
     await expect(args.onSelectTunnel).toHaveBeenCalledWith(4);
   },

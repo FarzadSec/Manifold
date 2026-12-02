@@ -77,14 +77,14 @@ export default function RelayCharts({ tunnels, recent, isMobile }: RelayChartsPr
   return (
     <Card
       size="small"
-      className="relay-card"
+      className="relay-card relay-charts-card"
       title={t('pages.relay.charts.title')}
       extra={
         <Space wrap size={8}>
           <Select
             size="small"
             aria-label={t('pages.relay.charts.tunnel')}
-            style={{ minWidth: 150 }}
+            style={{ minWidth: isMobile ? 110 : 150 }}
             value={tunnelId}
             onChange={setSelected}
             options={[

@@ -38,7 +38,7 @@ export function ImportCodeModal({
   open: boolean;
   onClose: (saved: boolean) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const valid = code.trim().startsWith('manifold-tunnel://');
@@ -63,7 +63,9 @@ export function ImportCodeModal({
       }}
       destroyOnHidden
     >
-      <Typography.Paragraph type="secondary">{t('pages.tunnels.importHint')}</Typography.Paragraph>
+      <Typography.Paragraph dir={i18n.dir()} type="secondary">
+        {t('pages.tunnels.importHint')}
+      </Typography.Paragraph>
       <Input.TextArea
         aria-label={t('pages.tunnels.pairingCode')}
         autoSize={{ minRows: 4, maxRows: 10 }}
@@ -83,7 +85,7 @@ function tokenName(now: Date): string {
 
 // A new tunnel-scope token each time: the one shown cannot be read back later, only replaced.
 export function RelayTokenModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const url = relayPanelUrl();
@@ -114,7 +116,7 @@ export function RelayTokenModal({ open, onClose }: { open: boolean; onClose: () 
       destroyOnHidden
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph dir={i18n.dir()} type="secondary" style={{ marginBottom: 0 }}>
           {t('pages.relay.token.hint')}
         </Typography.Paragraph>
         <CopyRow label={t('pages.relay.token.url')} value={url} />
@@ -150,7 +152,7 @@ export function PairingModal({
   tunnel: TunnelView | null;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [address, setAddress] = useState('');
   const [pairing, setPairing] = useState<TunnelPairing | null>(null);
   const tunnelId = tunnel?.id;
@@ -173,7 +175,7 @@ export function PairingModal({
       onCancel={onClose}
       destroyOnHidden
     >
-      <Typography.Paragraph type="secondary">
+      <Typography.Paragraph dir={i18n.dir()} type="secondary">
         {tunnel?.role === 'client'
           ? t('pages.tunnels.pairingHintClient')
           : t('pages.tunnels.pairingHintServer')}

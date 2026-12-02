@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "diğer uç bekleniyor",
         "widthHint": "Çizgi kalınlığı aktarım hızını gösterir",
+        "carrying": "{total} içinden {live} etkin",
         "mode": {
           "balance": "dengeleme",
           "failover": "yedekleme"

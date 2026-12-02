@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "đang chờ đầu bên kia",
         "widthHint": "Độ dày đường theo thông lượng",
+        "carrying": "{live}/{total} đang chạy",
         "mode": {
           "balance": "cân bằng",
           "failover": "dự phòng"

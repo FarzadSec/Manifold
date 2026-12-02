@@ -23,10 +23,14 @@ export default function RelayOnboarding({
   onBench,
   onAdd,
 }: RelayOnboardingProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The panel stays left to right; a sentence in Persian or Arabic still reads in its own order.
+  const dir = i18n.dir();
   const step = (text: string, action: ReactNode) => (
     <Space orientation="vertical" size={8} style={{ width: '100%', paddingBottom: 8 }}>
-      <Typography.Text type="secondary">{text}</Typography.Text>
+      <Typography.Text type="secondary" dir={dir}>
+        {text}
+      </Typography.Text>
       {action}
     </Space>
   );
@@ -41,7 +45,7 @@ export default function RelayOnboarding({
         </Space>
       }
     >
-      <Typography.Paragraph>{t('pages.relay.onboarding.intro')}</Typography.Paragraph>
+      <Typography.Paragraph dir={dir}>{t('pages.relay.onboarding.intro')}</Typography.Paragraph>
       <Steps
         orientation="vertical"
         size="small"

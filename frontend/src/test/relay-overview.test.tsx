@@ -181,7 +181,9 @@ describe('relay topology', () => {
         onSelectPeer={vi.fn()}
       />,
     );
-    expect(document.querySelector('.relay-cluster-label')?.textContent).toBe('web · balance 1/2');
+    expect(document.querySelector('.relay-cluster-label')?.textContent).toBe(
+      'web · balance · 1 of 2 carrying',
+    );
   });
 });
 

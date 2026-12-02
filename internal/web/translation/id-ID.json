@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "menunggu ujung lain",
         "widthHint": "Tebal garis mengikuti throughput",
+        "carrying": "{live} dari {total} aktif",
         "mode": {
           "balance": "balance",
           "failover": "failover"

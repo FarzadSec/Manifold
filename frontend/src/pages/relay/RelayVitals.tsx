@@ -16,7 +16,11 @@ export default function RelayVitals({ status, history }: RelayVitalsProps) {
   const { t } = useTranslation();
   const loads = status.loads.map((l) => l.toFixed(2)).join(' · ');
   return (
-    <Card size="small" className="relay-card" title={t('pages.relay.vitals.title')}>
+    <Card
+      size="small"
+      className="relay-card relay-vitals-card"
+      title={t('pages.relay.vitals.title')}
+    >
       <div className="relay-vitals">
         <div>
           <div className="relay-vital-label">

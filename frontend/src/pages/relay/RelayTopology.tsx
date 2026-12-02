@@ -92,7 +92,9 @@ export default function RelayTopology({
   onSelectTunnel,
   onSelectPeer,
 }: RelayTopologyProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The panel stays left to right; a sentence in Persian or Arabic still reads in its own order.
+  const dir = i18n.dir();
   const { token } = theme.useToken();
   const palette = healthPalette(token);
   const { ref, width: measured } = useWidth<HTMLDivElement>();
@@ -100,7 +102,7 @@ export default function RelayTopology({
 
   const width = measured || FALLBACK_WIDTH;
   const n = topology.peers.length;
-  const height = Math.min(640, (compact ? 340 : 420) + Math.max(0, n - 8) * 16);
+  const height = Math.min(640, (compact ? 380 : 420) + Math.max(0, n - 8) * 16);
   const cx = width / 2;
   const cy = height / 2;
   const rx = Math.max(90, width / 2 - (compact ? 72 : 120));
@@ -116,11 +118,19 @@ export default function RelayTopology({
     angle: angleAt(i),
     ...point(angleAt(i)),
   }));
-  const byKey = new Map(placed.map((p) => [p.peer.key, p]));
 
+  const groupColors = [
+    token.colorPrimary,
+    token.purple,
+    token.cyan,
+    token.magenta,
+    token.gold,
+    token.lime,
+  ];
   const maxRate = Math.max(0, ...[...rates.values()].map((r) => r.rx + r.tx));
   const edgeCount = tunnels.length;
-  const showEdgeLabels = !compact || edgeCount <= 6;
+  // On a phone the labels crowd the relay; a tap on an edge names it instead.
+  const showEdgeLabels = !compact || edgeCount <= 3;
 
   const healthName = (h: Health) => t(`pages.tunnels.states.${h}`);
 
@@ -133,38 +143,58 @@ export default function RelayTopology({
         role="group"
         aria-label={t('pages.relay.topology.label', { count: n })}
       >
-        {topology.clusters.map((cluster) => {
-          const members = cluster.peerKeys.map((k) => byKey.get(k)).filter((p): p is Placed => !!p);
-          if (members.length === 0) return null;
-          const step = n > 1 ? (2 * Math.PI) / Math.max(n, 3) : Math.PI;
-          const pad = Math.min(0.3, step * 0.35);
-          const from = members[0].angle - pad;
-          const to = members[members.length - 1].angle + pad;
-          const pts = Array.from({ length: 24 }, (_, i) => point(from + ((to - from) * i) / 23));
-          const d = pts
-            .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-            .join(' ');
-          const mid = point((from + to) / 2, compact ? 34 : 44);
-          const live = cluster.active.length;
+        {topology.clusters.map((cluster, k) => {
+          const color = groupColors[k % groupColors.length];
+          const memberIdx = placed
+            .map((p, i) => (cluster.peerKeys.includes(p.peer.key) ? i : -1))
+            .filter((i) => i >= 0);
+          // Servers side by side in the ring are joined by a band, so a group reads as one shape.
+          const joined = memberIdx.filter((i) => {
+            const next = (i + 1) % n;
+            if (next === i || (n === 2 && i === 1)) return false;
+            return memberIdx.includes(next);
+          });
           return (
-            <g key={`g${cluster.group.id}`} className="relay-cluster">
-              <path
-                d={d}
-                fill="none"
-                stroke={token.colorPrimary}
-                strokeOpacity={cluster.group.enable ? 0.1 : 0.05}
-                strokeWidth={compact ? 52 : 64}
-                strokeLinecap="round"
-              />
-              <text
-                x={mid.x}
-                y={Math.min(height - 6, Math.max(14, mid.y))}
-                textAnchor="middle"
-                className="relay-cluster-label"
-                fill={token.colorPrimary}
-              >
-                {`${cluster.group.name} · ${t(`pages.relay.topology.mode.${cluster.group.mode === 'failover' ? 'failover' : 'balance'}`)} ${live}/${cluster.group.members.length}`}
-              </text>
+            <g key={`g${cluster.group.id}`} className="relay-cluster" data-group={cluster.group.id}>
+              {joined.map((i) => {
+                const from = placed[i].angle;
+                const to = from + (2 * Math.PI) / Math.max(n, 2);
+                const pts = Array.from({ length: 16 }, (_, j) =>
+                  point(from + ((to - from) * j) / 15),
+                );
+                const d = pts
+                  .map((p, j) => `${j ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+                  .join(' ');
+                return (
+                  <path
+                    key={i}
+                    d={d}
+                    fill="none"
+                    stroke={color}
+                    strokeOpacity={cluster.group.enable ? 0.12 : 0.05}
+                    strokeWidth={(compact ? 36 : 44) + k * 12}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+              {memberIdx.map((i) => {
+                const { peer, x, y } = placed[i];
+                const member = peer.tunnels.some((tun) => cluster.group.members.includes(tun.id));
+                return (
+                  <circle
+                    key={peer.key}
+                    className="relay-cluster-ring"
+                    cx={x}
+                    cy={y}
+                    r={PEER_R + 7 + k * 6}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={2.5}
+                    strokeOpacity={cluster.group.enable ? 0.8 : 0.35}
+                    strokeDasharray={member ? undefined : '3 3'}
+                  />
+                );
+              })}
             </g>
           );
         })}
@@ -194,7 +224,7 @@ export default function RelayTopology({
             const breakdown = pathSummary(tun.status, (state) =>
               t(`pages.tunnels.states.${state}`),
             );
-            const textW = text.length * 6.8;
+            const textW = text.length * 8.2;
             const pillW = textW + 16 + paths.length * 9;
             const describe = `${tun.name} · ${text} · ${healthName(health)}${
               breakdown ? ` · ${breakdown}` : ''
@@ -274,7 +304,7 @@ export default function RelayTopology({
                         key={p.proto}
                         className="relay-path-dot"
                         data-proto={p.proto}
-                        cx={-pillW / 2 + 8 + textW + 4 + k * 9}
+                        cx={-pillW / 2 + 8 + textW + 5 + k * 9}
                         cy={0}
                         r={3}
                         fill={palette[healthOfState(true, p.state)]}
@@ -314,8 +344,9 @@ export default function RelayTopology({
           const color = palette[peer.health];
           // On a narrow screen a label beside a node runs off the card, so it goes under it.
           const side = compact ? 'middle' : x > cx + 8 ? 'start' : x < cx - 8 ? 'end' : 'middle';
-          const lx = side === 'start' ? x + PEER_R + 8 : side === 'end' ? x - PEER_R - 8 : x;
-          const ly = side === 'middle' ? (y < cy ? y - PEER_R - 18 : y + PEER_R + 18) : y - 2;
+          const lx = side === 'start' ? x + PEER_R + 16 : side === 'end' ? x - PEER_R - 16 : x;
+          // Above a node the label clears its group rings; the sub-line sits 14 px under it.
+          const ly = side === 'middle' ? (y < cy ? y - PEER_R - 34 : y + PEER_R + 22) : y - 2;
           const title = peer.host || peer.tunnels[0].name;
           const subtitle = peer.host
             ? peer.tunnels.map((x) => x.name).join(', ')
@@ -381,14 +412,31 @@ export default function RelayTopology({
           );
         })}
       </svg>
+      {topology.clusters.length > 0 && (
+        <div className="relay-legend relay-legend-groups">
+          {topology.clusters.map((cluster, k) => (
+            <span
+              key={cluster.group.id}
+              className="relay-legend-item relay-cluster-label"
+              dir={dir}
+            >
+              <span
+                className="relay-legend-ring"
+                style={{ borderColor: groupColors[k % groupColors.length] }}
+              />
+              {`${cluster.group.name} · ${t(`pages.relay.topology.mode.${cluster.group.mode === 'failover' ? 'failover' : 'balance'}`)} · ${t('pages.relay.topology.carrying', { live: cluster.active.length, total: cluster.group.members.length })}`}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="relay-legend">
         {(['up', 'degraded', 'down', 'connecting', 'disabled'] as Health[]).map((h) => (
-          <span key={h} className="relay-legend-item">
+          <span key={h} className="relay-legend-item" dir={dir}>
             <span className="relay-legend-dot" style={{ background: palette[h] }} />
             {healthName(h)}
           </span>
         ))}
-        <span className="relay-legend-item relay-legend-note">
+        <span className="relay-legend-item relay-legend-note" dir={dir}>
           {t('pages.relay.topology.widthHint')}
         </span>
       </div>

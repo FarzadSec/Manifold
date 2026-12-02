@@ -295,7 +295,7 @@ describe('relay helpers', () => {
 });
 
 describe('relay quality lines', () => {
-  it('averages latency and takes the worst loss over the measured ends, holding gaps', () => {
+  it('averages latency and takes the worst loss over the ends that answer, holding gaps', () => {
     const h = deriveHistory([
       { t: 0, statuses: [st(1, 0, 0), st(2, 0, 0)] },
       {
@@ -319,7 +319,7 @@ describe('relay quality lines', () => {
     ]);
     const q = combinedQuality(h);
     expect(q.latency).toEqual([30, 60, null]);
-    expect(q.loss).toEqual([5, 100, null]);
+    expect(q.loss).toEqual([5, 0, null]);
     expect(holdGaps([null, 30, null, 60])).toEqual([0, 30, 30, 60]);
   });
 

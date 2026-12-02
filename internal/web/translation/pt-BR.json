@@ -3269,6 +3269,7 @@
         "relay": "Relay",
         "waiting": "aguardando a outra ponta",
         "widthHint": "A espessura da linha segue a vazão",
+        "carrying": "{live} de {total} em uso",
         "mode": {
           "balance": "balanceamento",
           "failover": "failover"

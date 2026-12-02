@@ -3269,6 +3269,7 @@
         "relay": "中转",
         "waiting": "等待对端",
         "widthHint": "线宽表示吞吐量",
+        "carrying": "{total} 条中 {live} 条在用",
         "mode": {
           "balance": "负载均衡",
           "failover": "故障切换"

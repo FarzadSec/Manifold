@@ -109,6 +109,16 @@
   }
 }
 
+@media (max-width: 480px) {
+  .relay-kpi {
+    padding: 10px 12px;
+  }
+
+  .relay-kpi-value {
+    font-size: 17px;
+  }
+}
+
 /* — main grid — */
 
 .relay-main {
@@ -118,6 +128,7 @@
   align-items: start;
 }
 
+.relay-primary,
 .relay-side {
   display: flex;
   flex-direction: column;
@@ -127,7 +138,32 @@
 
 @media (max-width: 1100px) {
   .relay-main {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* One column: what needs a look comes right after the graph, the machine last. */
+  .relay-primary,
+  .relay-side {
+    display: contents;
+  }
+
+  .relay-topology-card,
+  .relay-onboarding {
+    order: 1;
+  }
+
+  .relay-alerts-card {
+    order: 2;
+  }
+
+  .relay-charts-card {
+    order: 3;
+  }
+
+  .relay-vitals-card {
+    order: 4;
   }
 }
 
@@ -265,6 +301,18 @@
   gap: 6px;
 }
 
+.relay-legend-groups {
+  padding-top: 4px;
+  color: var(--ant-color-text);
+}
+
+.relay-legend-ring {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2.5px solid;
+}
+
 .relay-legend-dot {
   width: 8px;
   height: 8px;
@@ -290,6 +338,10 @@
   gap: 8px;
   font-size: 12px;
   color: var(--ant-color-text-secondary);
+}
+
+.relay-vital-label > span:last-child {
+  white-space: nowrap;
 }
 
 .relay-vital-value {
@@ -319,6 +371,16 @@
   overflow-wrap: anywhere;
 }
 
+.relay-alert-detail {
+  display: block;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+}
+
+.relay-alert-text[dir='rtl'] .relay-alert-detail {
+  text-align: right;
+}
+
 .relay-alert-time {
   color: var(--ant-color-text-tertiary);
   font-size: 12px;
@@ -338,11 +400,16 @@
 
 .relay-charts {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
-@media (max-width: 1100px) {
+/* Throughput spans the card; latency and loss share the row under it. */
+.relay-charts > :first-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
   .relay-charts {
     grid-template-columns: minmax(0, 1fr);
   }
