@@ -43,12 +43,12 @@ type TunnelInboundPorts struct {
 func (s *TunnelService) Check(req TunnelCheckRequest) TunnelCheck {
 	var out TunnelCheck
 	var err error
-	kind := strings.ToLower(strings.TrimSpace(req.Tunnel.Kind))
-	if out.Forwards, err = tunnel.ParsePortList(kind, req.ForwardsText); err != nil {
+	kind, transport := strings.ToLower(strings.TrimSpace(req.Tunnel.Kind)), req.Tunnel.Settings.Transport
+	if out.Forwards, err = tunnel.ParsePortList(kind, transport, req.ForwardsText); err != nil {
 		out.Error = err.Error()
 		return out
 	}
-	if out.ReverseForwards, err = tunnel.ParsePortList(kind, req.ReverseForwardsText); err != nil {
+	if out.ReverseForwards, err = tunnel.ParsePortList(kind, transport, req.ReverseForwardsText); err != nil {
 		out.Error = err.Error()
 		return out
 	}

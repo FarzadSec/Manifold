@@ -12,6 +12,7 @@ import (
 type portListCase struct {
 	Name      string        `json:"name"`
 	Kind      string        `json:"kind"`
+	Transport string        `json:"transport"`
 	Text      string        `json:"text"`
 	Forwards  []PortForward `json:"forwards"`
 	Canonical string        `json:"canonical"`
@@ -34,7 +35,7 @@ func portListCases(t *testing.T) []portListCase {
 func TestParsePortListReadsWhatTheFormTakes(t *testing.T) {
 	for _, tc := range portListCases(t) {
 		t.Run(tc.Name, func(t *testing.T) {
-			got, err := ParsePortList(tc.Kind, tc.Text)
+			got, err := ParsePortList(tc.Kind, tc.Transport, tc.Text)
 			if tc.Error != "" {
 				if err == nil || err.Error() != tc.Error {
 					t.Fatalf("error = %v, want %q", err, tc.Error)

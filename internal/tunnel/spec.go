@@ -217,10 +217,10 @@ func Normalize(t Tunnel) (Tunnel, error) {
 	if err != nil {
 		return t, err
 	}
-	if s.Forwards, err = normalizeForwards(t.Kind, s.Forwards); err != nil {
+	if s.Forwards, err = normalizeForwards(t.Kind, s.Transport, s.Forwards); err != nil {
 		return t, err
 	}
-	if s.ReverseForwards, err = normalizeForwards(t.Kind, s.ReverseForwards); err != nil {
+	if s.ReverseForwards, err = normalizeForwards(t.Kind, s.Transport, s.ReverseForwards); err != nil {
 		return t, err
 	}
 	if len(s.ReverseForwards) == 0 {
@@ -438,7 +438,10 @@ func (r portRange) String() string {
 
 func (r portRange) overlaps(o portRange) bool { return r.low <= o.high && o.low <= r.high }
 
-func normalizeForwards(kind string, in []PortForward) ([]PortForward, error) {
+// normalizeForwards checks one direction's forwards for a kind of tunnel; the reverse tunnel's
+// udp transport exposes its ports over UDP alone, so it takes only UDP and reads both as UDP.
+func normalizeForwards(kind, transport string, in []PortForward) ([]PortForward, error) {
+	udpTransport := kind == KindReverse && transport == "udp"
 	out := make([]PortForward, 0, len(in))
 	type taken struct {
 		r     portRange
@@ -482,7 +485,12 @@ func normalizeForwards(kind string, in []PortForward) ([]PortForward, error) {
 		if proto != ProtoTCP && proto != ProtoUDP && proto != ProtoBoth {
 			return nil, fmt.Errorf("tunnel: protocol %q must be tcp, udp or both", f.Proto)
 		}
-		if isBackPack(kind) && proto == ProtoUDP {
+		switch {
+		case udpTransport && proto == ProtoTCP:
+			return nil, fmt.Errorf("tunnel: BackPack's udp transport carries UDP only, so %s cannot be forwarded as TCP; write %s/udp or choose another transport", listen, listen)
+		case udpTransport:
+			proto = ProtoUDP
+		case isBackPack(kind) && proto == ProtoUDP:
 			return nil, errors.New("tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone")
 		}
 		if count := listen.high - listen.low + 1; isBackPack(kind) && count > backPackRangeMax {

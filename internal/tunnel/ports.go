@@ -16,7 +16,7 @@ var portListSeparators = regexp.MustCompile(`[,;\s]+`)
 
 // ParsePortList reads the ports field of the tunnel form: items such as 443, 2053-2096/both,
 // 51820/udp, 443:2096 (listen:target) or esp, apart by commas, spaces or lines.
-func ParsePortList(kind, text string) ([]PortForward, error) {
+func ParsePortList(kind, transport, text string) ([]PortForward, error) {
 	var rows []PortForward
 	for _, item := range portListSeparators.Split(text, -1) {
 		if item == "" {
@@ -45,7 +45,7 @@ func ParsePortList(kind, text string) ([]PortForward, error) {
 		}
 		rows = append(rows, PortForward{Listen: listen, Target: target, Proto: proto})
 	}
-	return normalizeForwards(kind, rows)
+	return normalizeForwards(kind, transport, rows)
 }
 
 // FormatPortList writes forwards back as ParsePortList reads them.

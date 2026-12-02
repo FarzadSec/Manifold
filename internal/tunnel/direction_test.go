@@ -270,3 +270,23 @@ func TestProxyProtocolIsOffWhereBackPackIgnoresIt(t *testing.T) {
 		t.Fatalf("ws kept the PROXY protocol:\n%s", renderBackPack(got))
 	}
 }
+
+// BackPack's udp transport exposes its ports over UDP alone: a TCP forward would never be
+// carried, and a stored TCP-and-UDP one keeps working as the UDP it always was.
+func TestUDPTransportForwardsUDPOnly(t *testing.T) {
+	tun := reverseEnd(RoleClient, "udp")
+	tun.Settings.ReverseForwards = nil
+	tun.Settings.Forwards = []PortForward{{Listen: "51820", Proto: ProtoBoth}, {Listen: "1194", Proto: ProtoUDP}}
+	got := normalized(t, tun)
+	if want := []PortForward{{Listen: "51820", Proto: ProtoUDP}, {Listen: "1194", Proto: ProtoUDP}}; !reflect.DeepEqual(got.Settings.Forwards, want) {
+		t.Fatalf("forwards = %+v, want %+v", got.Settings.Forwards, want)
+	}
+	if text := renderBackPack(got); !strings.Contains(text, "accept_udp = true") {
+		t.Fatalf("the relay does not take UDP:\n%s", text)
+	}
+	tun.Settings.Forwards = []PortForward{{Listen: "443"}}
+	_, err := Normalize(tun)
+	if want := "tunnel: BackPack's udp transport carries UDP only, so 443 cannot be forwarded as TCP; write 443/udp or choose another transport"; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}

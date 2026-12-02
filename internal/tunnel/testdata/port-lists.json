@@ -3,9 +3,18 @@
     "name": "a list of single ports, commas or spaces",
     "text": "443, 8443 2053",
     "forwards": [
-      { "listen": "443", "proto": "tcp" },
-      { "listen": "8443", "proto": "tcp" },
-      { "listen": "2053", "proto": "tcp" }
+      {
+        "listen": "443",
+        "proto": "tcp"
+      },
+      {
+        "listen": "8443",
+        "proto": "tcp"
+      },
+      {
+        "listen": "2053",
+        "proto": "tcp"
+      }
     ],
     "canonical": "443, 8443, 2053"
   },
@@ -13,9 +22,18 @@
     "name": "one item per line, as pasted",
     "text": "443\n2053-2096/both\n\n51820/udp\n",
     "forwards": [
-      { "listen": "443", "proto": "tcp" },
-      { "listen": "2053-2096", "proto": "both" },
-      { "listen": "51820", "proto": "udp" }
+      {
+        "listen": "443",
+        "proto": "tcp"
+      },
+      {
+        "listen": "2053-2096",
+        "proto": "both"
+      },
+      {
+        "listen": "51820",
+        "proto": "udp"
+      }
     ],
     "canonical": "443, 2053-2096/both, 51820/udp"
   },
@@ -23,26 +41,54 @@
     "name": "mappings to another port and range",
     "text": "443:2096, 10000-10009:20000-20009/both, 8080=80",
     "forwards": [
-      { "listen": "443", "target": "2096", "proto": "tcp" },
-      { "listen": "10000-10009", "target": "20000-20009", "proto": "both" },
-      { "listen": "8080", "target": "80", "proto": "tcp" }
+      {
+        "listen": "443",
+        "target": "2096",
+        "proto": "tcp"
+      },
+      {
+        "listen": "10000-10009",
+        "target": "20000-20009",
+        "proto": "both"
+      },
+      {
+        "listen": "8080",
+        "target": "80",
+        "proto": "tcp"
+      }
     ],
     "canonical": "443:2096, 10000-10009:20000-20009/both, 8080:80"
   },
   {
     "name": "a mapping to the same port is no mapping",
     "text": "443:443",
-    "forwards": [{ "listen": "443", "proto": "tcp" }],
+    "forwards": [
+      {
+        "listen": "443",
+        "proto": "tcp"
+      }
+    ],
     "canonical": "443"
   },
   {
     "name": "protocols in any case, and ESP alone",
     "text": "1194/BOTH, 500/udp 4500/Udp ESP",
     "forwards": [
-      { "listen": "1194", "proto": "both" },
-      { "listen": "500", "proto": "udp" },
-      { "listen": "4500", "proto": "udp" },
-      { "proto": "esp" }
+      {
+        "listen": "1194",
+        "proto": "both"
+      },
+      {
+        "listen": "500",
+        "proto": "udp"
+      },
+      {
+        "listen": "4500",
+        "proto": "udp"
+      },
+      {
+        "proto": "esp"
+      }
     ],
     "canonical": "1194/both, 500/udp, 4500/udp, esp"
   },
@@ -50,8 +96,14 @@
     "name": "TCP and UDP on one port are two protocols, not a clash",
     "text": "53, 53/udp",
     "forwards": [
-      { "listen": "53", "proto": "tcp" },
-      { "listen": "53", "proto": "udp" }
+      {
+        "listen": "53",
+        "proto": "tcp"
+      },
+      {
+        "listen": "53",
+        "proto": "udp"
+      }
     ],
     "canonical": "53, 53/udp"
   },
@@ -66,70 +118,92 @@
     "text": "443, https",
     "error": "tunnel: \"https\" is not a port or range of ports",
     "errorKey": "notPort",
-    "errorParams": { "text": "https" }
+    "errorParams": {
+      "text": "https"
+    }
   },
   {
     "name": "a port past 65535",
     "text": "70000",
     "error": "tunnel: \"70000\" is not a port or range of ports",
     "errorKey": "notPort",
-    "errorParams": { "text": "70000" }
+    "errorParams": {
+      "text": "70000"
+    }
   },
   {
     "name": "a range that runs backwards",
     "text": "9000-8000",
     "error": "tunnel: \"9000-8000\" is not a port or range of ports",
     "errorKey": "notPort",
-    "errorParams": { "text": "9000-8000" }
+    "errorParams": {
+      "text": "9000-8000"
+    }
   },
   {
     "name": "a mapping without its target",
     "text": "443:",
     "error": "tunnel: \"\" is not a port or range of ports",
     "errorKey": "notPort",
-    "errorParams": { "text": "" }
+    "errorParams": {
+      "text": ""
+    }
   },
   {
     "name": "an unknown protocol",
     "text": "443/sctp",
     "error": "tunnel: protocol \"sctp\" must be tcp, udp or both",
     "errorKey": "badProto",
-    "errorParams": { "proto": "sctp" }
+    "errorParams": {
+      "proto": "sctp"
+    }
   },
   {
     "name": "ESP with a port",
     "text": "50/esp",
     "error": "tunnel: \"50/esp\": ESP has no port; write esp on its own",
     "errorKey": "espPort",
-    "errorParams": { "text": "50/esp" }
+    "errorParams": {
+      "text": "50/esp"
+    }
   },
   {
     "name": "ranges of different sizes",
     "text": "1000-1009:2000-2004",
     "error": "tunnel: 1000-1009 and 2000-2004 are ranges of different sizes",
     "errorKey": "rangeSizes",
-    "errorParams": { "listen": "1000-1009", "target": "2000-2004" }
+    "errorParams": {
+      "listen": "1000-1009",
+      "target": "2000-2004"
+    }
   },
   {
     "name": "a range to one port",
     "text": "1000-1009:2000",
     "error": "tunnel: 1000-1009 and 2000 are ranges of different sizes",
     "errorKey": "rangeSizes",
-    "errorParams": { "listen": "1000-1009", "target": "2000" }
+    "errorParams": {
+      "listen": "1000-1009",
+      "target": "2000"
+    }
   },
   {
     "name": "a port inside a range listed before it",
     "text": "440-450, 443/both",
     "error": "tunnel: port 443 is forwarded twice",
     "errorKey": "twice",
-    "errorParams": { "port": "443" }
+    "errorParams": {
+      "port": "443"
+    }
   },
   {
     "name": "two overlapping UDP ranges",
     "text": "5000-5010/udp 5010-5020/udp",
     "error": "tunnel: port 5010-5020 is forwarded twice",
     "errorKey": "twice",
-    "errorParams": { "port": "5010-5020" }
+    "errorParams": {
+      "port": "5010-5020"
+    }
   },
   {
     "name": "ESP twice",
@@ -160,15 +234,22 @@
     "text": "1000-1009:2000-2009",
     "error": "tunnel: a kernel link forwards a range 1000-1009 to the same ports only",
     "errorKey": "kernelRemap",
-    "errorParams": { "range": "1000-1009" }
+    "errorParams": {
+      "range": "1000-1009"
+    }
   },
   {
     "name": "a kernel link takes a range to the same ports, of any size",
     "kind": "gre",
     "text": "10000-60000/udp, esp",
     "forwards": [
-      { "listen": "10000-60000", "proto": "udp" },
-      { "proto": "esp" }
+      {
+        "listen": "10000-60000",
+        "proto": "udp"
+      },
+      {
+        "proto": "esp"
+      }
     ],
     "canonical": "10000-60000/udp, esp"
   },
@@ -178,7 +259,10 @@
     "text": "10000-11024/both",
     "error": "tunnel: BackPack forwards at most 1024 ports in one range, not 1025 (10000-11024)",
     "errorKey": "rangeTooLong",
-    "errorParams": { "count": "1025", "range": "10000-11024" }
+    "errorParams": {
+      "count": "1025",
+      "range": "10000-11024"
+    }
   },
   {
     "name": "BackPack forwards at most 4096 ports in all",
@@ -186,6 +270,49 @@
     "text": "10000-11023 20000-21023 30000-31023 40000-41023 50000",
     "error": "tunnel: BackPack forwards at most 4096 ports in all, not 4097",
     "errorKey": "tooMany",
-    "errorParams": { "count": "4097" }
+    "errorParams": {
+      "count": "4097"
+    }
+  },
+  {
+    "name": "the udp transport takes UDP alone, and its both is UDP",
+    "kind": "reverse",
+    "transport": "udp",
+    "text": "51820/udp, 1194/both",
+    "forwards": [
+      {
+        "listen": "51820",
+        "proto": "udp"
+      },
+      {
+        "listen": "1194",
+        "proto": "udp"
+      }
+    ],
+    "canonical": "51820/udp, 1194/udp"
+  },
+  {
+    "name": "TCP over the udp transport",
+    "kind": "reverse",
+    "transport": "udp",
+    "text": "51820/udp 443",
+    "error": "tunnel: BackPack's udp transport carries UDP only, so 443 cannot be forwarded as TCP; write 443/udp or choose another transport",
+    "errorKey": "udpTransport",
+    "errorParams": {
+      "port": "443"
+    }
+  },
+  {
+    "name": "another transport keeps both",
+    "kind": "reverse",
+    "transport": "tcpmux",
+    "text": "1194/both",
+    "forwards": [
+      {
+        "listen": "1194",
+        "proto": "both"
+      }
+    ],
+    "canonical": "1194/both"
   }
 ]

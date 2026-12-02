@@ -61,7 +61,7 @@ func NormalizeGroup(g Group) (Group, error) {
 	}
 	g.Members, g.Backups = members, backups
 	// A group's ports are DNAT rules to its tunnels' addresses, as a kernel link's are.
-	forwards, err := normalizeForwards(KindGRE, g.Forwards)
+	forwards, err := normalizeForwards(KindGRE, "", g.Forwards)
 	if err != nil {
 		return g, err
 	}

@@ -285,8 +285,13 @@ func TestBuildBenchPairJoinsTheRelayToTheOriginsTestPort(t *testing.T) {
 					if dial != net.JoinHostPort("127.0.0.1", strconv.Itoa(slot.ForwardPort)) || echo != "" {
 						t.Fatalf("relay dials %s and pings %q", dial, echo)
 					}
-					if f := relay.Settings.Forwards[0]; f.Target != strconv.Itoa(slot.BenchPort) || f.Proto != ProtoBoth {
-						t.Fatalf("the relay forwards %s to %s, want both protocols to the test port %d", f.Proto, f.Target, slot.BenchPort)
+					// The udp transport carries UDP alone; the others both protocols.
+					want := ProtoBoth
+					if c.Transport == "udp" {
+						want = ProtoUDP
+					}
+					if f := relay.Settings.Forwards[0]; f.Target != strconv.Itoa(slot.BenchPort) || f.Proto != want {
+						t.Fatalf("the relay forwards %s to %s, want %s to the test port %d", f.Proto, f.Target, want, slot.BenchPort)
 					}
 					if origin.Settings.RemoteAddr != relaySide.Addr4 || relay.Settings.Port != slot.TunnelPort {
 						t.Fatalf("the origin dials %s:%d", origin.Settings.RemoteAddr, relay.Settings.Port)
