@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Đường hầm kernel, lớp 3 hoặc đường hầm ngược BackPack: các đầu của relay này, hoặc các đầu của bảng điều khiển này trên các đường hầm của relay đã chọn. Màu xanh cho biết cổng đang đi đâu.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Thêm cổng L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500 và ESP. Thêm cả UDP 1701 nếu inbound L2TP không bắt buộc IPsec. Giữ địa chỉ máy khách (NAT: giữ) để nhiều người dùng kết nối cùng lúc; Windows cần AssumeUDPEncapsulationContextOnSendRule = 2 cho máy chủ sau relay."
+      "l2tpPresetHint": "UDP 500, UDP 4500 và ESP. Thêm cả UDP 1701 nếu inbound L2TP không bắt buộc IPsec. Giữ địa chỉ máy khách (NAT: giữ) để nhiều người dùng kết nối cùng lúc; Windows cần AssumeUDPEncapsulationContextOnSendRule = 2 cho máy chủ sau relay.",
+      "pathLoss": "mất {loss}%",
+      "measuredOnRelay": "Đường hầm ngược được đo từ phía relay; đầu này chỉ thấy kênh điều khiển của BackPack.",
+      "relayMeasured": "Đo trên relay"
     },
     "access": {
       "saved": "Saved",

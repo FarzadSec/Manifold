@@ -48,6 +48,7 @@ export const keys = {
     root: () => ['tunnels'] as const,
     list: () => ['tunnels', 'list'] as const,
     relays: () => ['tunnels', 'relays'] as const,
+    relayEnds: (relayId: number) => ['tunnels', 'relays', relayId, 'ends'] as const,
     groups: () => ['tunnels', 'groups'] as const,
     bench: () => ['tunnels', 'bench'] as const,
     benchHistory: () => ['tunnels', 'bench', 'history'] as const,

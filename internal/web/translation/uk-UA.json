@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Тунелі ядра, рівня 3 або зворотні тунелі BackPack: кінці цього ретранслятора або кінці цієї панелі в тунелях обраного ретранслятора. Зеленим позначено, куди зараз ідуть порти.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Додати порти L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500 і ESP. Додайте й UDP 1701, якщо L2TP-інбаунд не вимагає IPsec. Зберігайте адресу клієнта (NAT: зберігати), щоб кілька користувачів підключалися одночасно; Windows потрібен AssumeUDPEncapsulationContextOnSendRule = 2 для сервера за ретранслятором."
+      "l2tpPresetHint": "UDP 500, UDP 4500 і ESP. Додайте й UDP 1701, якщо L2TP-інбаунд не вимагає IPsec. Зберігайте адресу клієнта (NAT: зберігати), щоб кілька користувачів підключалися одночасно; Windows потрібен AssumeUDPEncapsulationContextOnSendRule = 2 для сервера за ретранслятором.",
+      "pathLoss": "втрачено {loss}%",
+      "measuredOnRelay": "Зворотний тунель вимірюється з боку ретранслятора; цей кінець бачить лише канал керування BackPack.",
+      "relayMeasured": "Виміряно на ретрансляторі"
     },
     "access": {
       "saved": "Saved",

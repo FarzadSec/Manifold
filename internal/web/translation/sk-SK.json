@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Tunely jadra, vrstvy 3 alebo reverzné tunely BackPack: konce tohto relé alebo konce tohto panela v tuneloch zvoleného relé. Zelená ukazuje, kam porty smerujú teraz.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Pridať porty L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500 a ESP. Ak inbound L2TP nevyžaduje IPsec, pridajte aj UDP 1701. Zachovajte adresu klienta (NAT: zachovať), aby sa mohlo pripojiť viac používateľov naraz; Windows potrebuje AssumeUDPEncapsulationContextOnSendRule = 2 pre server za relé."
+      "l2tpPresetHint": "UDP 500, UDP 4500 a ESP. Ak inbound L2TP nevyžaduje IPsec, pridajte aj UDP 1701. Zachovajte adresu klienta (NAT: zachovať), aby sa mohlo pripojiť viac používateľov naraz; Windows potrebuje AssumeUDPEncapsulationContextOnSendRule = 2 pre server za relé.",
+      "pathLoss": "stratené {loss} %",
+      "measuredOnRelay": "Reverzný tunel sa meria z relé; tento koniec vidí len riadiaci kanál BackPacku.",
+      "relayMeasured": "Merané na relé"
     },
     "access": {
       "saved": "Saved",

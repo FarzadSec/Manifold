@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "核心、三層或 BackPack 反向隧道：本中轉的一端，或本面板在所選中轉隧道上的一端。綠色表示連接埠目前去向。",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "加入 L2TP/IPsec 連接埠",
-      "l2tpPresetHint": "UDP 500、UDP 4500 與 ESP。若 L2TP 入站不強制 IPsec，再加入 UDP 1701。保留用戶端位址（NAT：保留）以便多位使用者同時連線；中繼後的伺服器在 Windows 上需要 AssumeUDPEncapsulationContextOnSendRule = 2。"
+      "l2tpPresetHint": "UDP 500、UDP 4500 與 ESP。若 L2TP 入站不強制 IPsec，再加入 UDP 1701。保留用戶端位址（NAT：保留）以便多位使用者同時連線；中繼後的伺服器在 Windows 上需要 AssumeUDPEncapsulationContextOnSendRule = 2。",
+      "pathLoss": "遺失 {loss}%",
+      "measuredOnRelay": "反向隧道在中轉一側測量；這一端只能看到 BackPack 的控制通道。",
+      "relayMeasured": "在中轉上測量"
     },
     "access": {
       "saved": "Saved",

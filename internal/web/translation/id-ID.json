@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Tunnel kernel, layer-3, atau terbalik BackPack: ujung relay ini, atau ujung panel ini pada tunnel relay yang dipilih. Hijau menandai ke mana port diarahkan sekarang.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Tambah port L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500, dan ESP. Tambahkan juga UDP 1701 bila inbound L2TP tidak mewajibkan IPsec. Pertahankan alamat klien (NAT: pertahankan) agar beberapa pengguna bisa terhubung bersamaan; Windows memerlukan AssumeUDPEncapsulationContextOnSendRule = 2 untuk server di balik relay."
+      "l2tpPresetHint": "UDP 500, UDP 4500, dan ESP. Tambahkan juga UDP 1701 bila inbound L2TP tidak mewajibkan IPsec. Pertahankan alamat klien (NAT: pertahankan) agar beberapa pengguna bisa terhubung bersamaan; Windows memerlukan AssumeUDPEncapsulationContextOnSendRule = 2 untuk server di balik relay.",
+      "pathLoss": "{loss}% hilang",
+      "measuredOnRelay": "Tunnel terbalik diukur dari relay; ujung ini hanya melihat kanal kontrol BackPack.",
+      "relayMeasured": "Diukur di relay"
     },
     "access": {
       "saved": "Saved",

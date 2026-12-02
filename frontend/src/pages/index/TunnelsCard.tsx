@@ -8,6 +8,7 @@ import type { PortForward, TunnelView } from '@/generated/types';
 import { SizeFormatter } from '@/utils';
 import { isTunnelEdition } from '@/utils/edition';
 import { STATE_COLORS, kindLabel, stateOf } from '@/pages/tunnels/tunnelInfo';
+import { PathTags, TunnelQuality } from '@/pages/tunnels/TunnelPaths';
 
 export function forwardsText(forwards?: PortForward[] | null): string {
   if (!forwards?.length) return '-';
@@ -47,10 +48,7 @@ function RelayTunnels({ tunnels }: { tunnels: TunnelView[] }) {
         {
           title: t('pages.tunnels.quality'),
           key: 'quality',
-          render: (_, row: TunnelView) =>
-            row.status && row.status.latencyMs > 0
-              ? `${row.status.latencyMs.toFixed(0)} ms · ${row.status.loss.toFixed(0)}%`
-              : '-',
+          render: (_, row: TunnelView) => <TunnelQuality tunnel={row} />,
         },
         {
           title: t('pages.tunnels.traffic'),
@@ -123,12 +121,17 @@ export default function TunnelsCard() {
             return (
               <List.Item
                 extra={
-                  <Typography.Text type="secondary">
-                    {st && st.latencyMs > 0 ? `${st.latencyMs.toFixed(0)} ms · ` : ''}
-                    {st
-                      ? `↓ ${SizeFormatter.sizeFormat(st.rxBytes)} ↑ ${SizeFormatter.sizeFormat(st.txBytes)}`
-                      : ''}
-                  </Typography.Text>
+                  <Space size={8} wrap>
+                    {st?.paths?.length ? <PathTags status={st} spark={false} /> : null}
+                    <Typography.Text type="secondary">
+                      {!st?.paths?.length && st && st.latencyMs > 0
+                        ? `${st.latencyMs.toFixed(0)} ms · `
+                        : ''}
+                      {st
+                        ? `↓ ${SizeFormatter.sizeFormat(st.rxBytes)} ↑ ${SizeFormatter.sizeFormat(st.txBytes)}`
+                        : ''}
+                    </Typography.Text>
+                  </Space>
                 }
               >
                 <Space size={8} wrap>

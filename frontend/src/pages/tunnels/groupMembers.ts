@@ -2,11 +2,11 @@ import type { PortForward, TunnelView } from '@/generated/types';
 
 const KERNEL = ['gre', 'gretap', 'ip6gre', 'ip6gretap', 'ipip', 'sit'];
 
-// groupCandidates are the tunnels that can carry a group's ports, as the server checks too: for
-// a group of this server, relay ends with a tunnel address; for one placed on relay relayId, this
-// panel's ends of that relay's tunnels with a tunnel address.
+// groupCandidates are the tunnels that can carry a group's ports, as the server checks too: relay
+// ends, or this panel's ends of relay relayId's tunnels, with a tunnel address or BackPack reverse.
 export function groupCandidates(tunnels: TunnelView[], relayId: number): TunnelView[] {
-  const withAddress = (t: TunnelView) => KERNEL.includes(t.kind) || t.kind === 'l3';
+  const withAddress = (t: TunnelView) =>
+    KERNEL.includes(t.kind) || t.kind === 'l3' || t.kind === 'reverse';
   if (relayId > 0) {
     return tunnels.filter((t) => t.role === 'client' && t.relayId === relayId && withAddress(t));
   }

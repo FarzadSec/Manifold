@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Túneis de kernel, camada 3 ou reversos do BackPack: as pontas deste relay, ou as pontas deste painel nos túneis do relay escolhido. O verde marca para onde as portas vão agora.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Adicionar portas L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500 e ESP. Adicione também UDP 1701 se o inbound L2TP não exige IPsec. Mantenha o endereço do cliente (NAT: manter) para vários usuários conectarem ao mesmo tempo; o Windows precisa de AssumeUDPEncapsulationContextOnSendRule = 2 para um servidor atrás de um relay."
+      "l2tpPresetHint": "UDP 500, UDP 4500 e ESP. Adicione também UDP 1701 se o inbound L2TP não exige IPsec. Mantenha o endereço do cliente (NAT: manter) para vários usuários conectarem ao mesmo tempo; o Windows precisa de AssumeUDPEncapsulationContextOnSendRule = 2 para um servidor atrás de um relay.",
+      "pathLoss": "{loss}% perdido",
+      "measuredOnRelay": "Um túnel reverso é medido a partir do relay; esta ponta só vê o canal de controle do BackPack.",
+      "relayMeasured": "Medido no relay"
     },
     "access": {
       "saved": "Saved",

@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "أنفاق النواة أو الطبقة الثالثة أو أنفاق BackPack العكسية: أطراف هذا المُرحِّل، أو أطراف هذه اللوحة من أنفاق المُرحِّل المختار. الأخضر يبيّن أين تذهب المنافذ الآن.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "إضافة منافذ L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500 و UDP 4500 و ESP. أضف UDP 1701 أيضًا إذا كان وارد L2TP لا يشترط IPsec. احتفظ بعنوان العميل (NAT: الإبقاء) ليتصل عدة مستخدمين معًا؛ يحتاج Windows إلى AssumeUDPEncapsulationContextOnSendRule = 2 لخادم خلف مرحّل."
+      "l2tpPresetHint": "UDP 500 و UDP 4500 و ESP. أضف UDP 1701 أيضًا إذا كان وارد L2TP لا يشترط IPsec. احتفظ بعنوان العميل (NAT: الإبقاء) ليتصل عدة مستخدمين معًا؛ يحتاج Windows إلى AssumeUDPEncapsulationContextOnSendRule = 2 لخادم خلف مرحّل.",
+      "pathLoss": "فقد {loss}٪",
+      "measuredOnRelay": "يُقاس النفق العكسي من جهة المُرحِّل؛ هذا الطرف لا يرى إلا قناة التحكم في BackPack.",
+      "relayMeasured": "مُقاس على المُرحِّل"
     },
     "access": {
       "saved": "Saved",

@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Çekirdek, katman 3 veya BackPack ters tünelleri: bu aktarıcının uçları ya da seçilen aktarıcının tünellerinde bu panelin uçları. Yeşil, portların şu an nereye gittiğini gösterir.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "L2TP/IPsec portlarını ekle",
-      "l2tpPresetHint": "UDP 500, UDP 4500 ve ESP. L2TP inbound IPsec zorunlu tutmuyorsa UDP 1701'i de ekleyin. Birden çok kullanıcının aynı anda bağlanabilmesi için istemci adresini koruyun (NAT: koru); röle arkasındaki sunucu için Windows'ta AssumeUDPEncapsulationContextOnSendRule = 2 gerekir."
+      "l2tpPresetHint": "UDP 500, UDP 4500 ve ESP. L2TP inbound IPsec zorunlu tutmuyorsa UDP 1701'i de ekleyin. Birden çok kullanıcının aynı anda bağlanabilmesi için istemci adresini koruyun (NAT: koru); röle arkasındaki sunucu için Windows'ta AssumeUDPEncapsulationContextOnSendRule = 2 gerekir.",
+      "pathLoss": "%{loss} kayıp",
+      "measuredOnRelay": "Ters tünel aktarıcı tarafından ölçülür; bu uç yalnızca BackPack'in denetim kanalını görür.",
+      "relayMeasured": "Aktarıcıda ölçüldü"
     },
     "access": {
       "saved": "Saved",

@@ -54,6 +54,7 @@ import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
 import { pickToRequest } from './benchInfo';
+import { TunnelQuality } from './TunnelPaths';
 import { STATE_COLORS, endpointOf, kindLabel, stateOf } from './tunnelInfo';
 
 interface RelayDraft {
@@ -215,10 +216,7 @@ export default function TunnelsPage() {
       title: t('pages.tunnels.quality'),
       key: 'quality',
       responsive: ['md'],
-      render: (_, row) =>
-        row.status && row.status.latencyMs > 0
-          ? `${row.status.latencyMs.toFixed(0)} ms · ${row.status.loss.toFixed(0)}%`
-          : '-',
+      render: (_, row) => <TunnelQuality tunnel={row} />,
     },
     {
       title: t('pages.tunnels.traffic'),

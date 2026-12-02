@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "カーネル、レイヤー3、または BackPack リバーストンネル：このリレーの端、または選んだリレーのトンネルにおけるこのパネルの端。緑は現在ポートが向かう先です。",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "L2TP/IPsec のポートを追加",
-      "l2tpPresetHint": "UDP 500、UDP 4500、ESP。L2TP インバウンドが IPsec を必須にしていない場合は UDP 1701 も追加。複数ユーザーが同時に接続できるようクライアントのアドレスを保持（NAT: 保持）。リレー越しのサーバーには Windows で AssumeUDPEncapsulationContextOnSendRule = 2 が必要です。"
+      "l2tpPresetHint": "UDP 500、UDP 4500、ESP。L2TP インバウンドが IPsec を必須にしていない場合は UDP 1701 も追加。複数ユーザーが同時に接続できるようクライアントのアドレスを保持（NAT: 保持）。リレー越しのサーバーには Windows で AssumeUDPEncapsulationContextOnSendRule = 2 が必要です。",
+      "pathLoss": "{loss}% 損失",
+      "measuredOnRelay": "リバーストンネルはリレー側で計測されます。この端からは BackPack の制御チャネルしか見えません。",
+      "relayMeasured": "リレーで計測"
     },
     "access": {
       "saved": "Saved",

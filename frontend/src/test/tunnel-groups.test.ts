@@ -27,11 +27,11 @@ const tunnels = [
 ];
 
 describe('tunnel groups', () => {
-  it('offers only relay ends with a tunnel address', () => {
-    expect(groupCandidates(tunnels, 0).map((t) => t.id)).toEqual([1, 2, 3]);
+  it('offers relay ends with a tunnel address and BackPack reverse relay ends', () => {
+    expect(groupCandidates(tunnels, 0).map((t) => t.id)).toEqual([1, 2, 3, 4]);
   });
 
-  it("offers, for a relay, this panel's ends of that relay's tunnels with a tunnel address", () => {
+  it("offers, for a relay, this panel's ends of that relay's tunnels, reverse ones included", () => {
     const relayed = [
       { ...tunnel(6, 'gre', 'client', 'up'), relayId: 2 },
       { ...tunnel(7, 'l3', 'client', 'up'), relayId: 2 },
@@ -39,7 +39,7 @@ describe('tunnel groups', () => {
       { ...tunnel(9, 'gre', 'client', 'up'), relayId: 3 },
       { ...tunnel(10, 'gre', 'server', 'up'), relayId: 2 },
     ] as TunnelView[];
-    expect(groupCandidates([...tunnels, ...relayed], 2).map((t) => t.id)).toEqual([6, 7]);
+    expect(groupCandidates([...tunnels, ...relayed], 2).map((t) => t.id)).toEqual([6, 7, 8]);
   });
 
   it('marks where the relay sends the ports now', () => {

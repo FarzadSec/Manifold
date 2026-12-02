@@ -32,3 +32,26 @@ export function useTunnelsQuery() {
 export function useTunnelRelaysQuery() {
   return useQuery({ queryKey: keys.tunnels.relays(), queryFn: fetchRelays });
 }
+
+async function fetchRelayEnds(relayId: number): Promise<TunnelView[]> {
+  const msg = await HttpUtil.get<TunnelView[]>(
+    `/panel/api/tunnels/relays/${relayId}/tunnels`,
+    undefined,
+    {
+      silent: true,
+    },
+  );
+  if (!msg?.success) throw new Error(msg?.msg || 'Failed to read the relay');
+  return Array.isArray(msg.obj) ? msg.obj : [];
+}
+
+// The relay's own ends, for what only the relay can measure: a reverse tunnel's paths.
+export function useRelayEndsQuery(relayId: number) {
+  return useQuery({
+    queryKey: keys.tunnels.relayEnds(relayId),
+    queryFn: () => fetchRelayEnds(relayId),
+    enabled: relayId > 0,
+    refetchInterval: 10000,
+    retry: false,
+  });
+}

@@ -3007,7 +3007,7 @@
         "failoverHint": "The members are tried in the order listed; the first that answers its probe takes every connection.",
         "balanceHint": "Each new connection goes to the next member that answers; a connection stays on its member until it ends.",
         "members": "Tunnels",
-        "membersHint": "Kernel or layer-3 tunnels: this relay's ends, or this panel's ends of the chosen relay's tunnels. Green marks where the ports go now.",
+        "membersHint": "Túneles del kernel, de capa 3 o inversos de BackPack: los extremos de este relé, o los extremos de este panel en los túneles del relé elegido. El verde marca adónde van ahora los puertos.",
         "runsOn": "Runs on",
         "thisServer": "This server",
         "runsOnHint": "A group of a relay's tunnels is placed on that relay: the relay listens on its ports and spreads them over those tunnels to this server.",
@@ -3145,7 +3145,10 @@
         }
       },
       "l2tpPreset": "Añadir puertos L2TP/IPsec",
-      "l2tpPresetHint": "UDP 500, UDP 4500 y ESP. Añade también UDP 1701 si el inbound L2TP no exige IPsec. Conserva la dirección del cliente (NAT: conservar) para que varios usuarios conecten a la vez; Windows necesita AssumeUDPEncapsulationContextOnSendRule = 2 para un servidor tras un relé."
+      "l2tpPresetHint": "UDP 500, UDP 4500 y ESP. Añade también UDP 1701 si el inbound L2TP no exige IPsec. Conserva la dirección del cliente (NAT: conservar) para que varios usuarios conecten a la vez; Windows necesita AssumeUDPEncapsulationContextOnSendRule = 2 para un servidor tras un relé.",
+      "pathLoss": "{loss}% perdido",
+      "measuredOnRelay": "Un túnel inverso se mide desde el relé; este extremo solo ve el canal de control de BackPack.",
+      "relayMeasured": "Medido en el relé"
     },
     "access": {
       "saved": "Saved",
