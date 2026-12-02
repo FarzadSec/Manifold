@@ -230,6 +230,9 @@ export default defineConfig({
     // XUI_SOURCEMAP=true — no tracked-file edit to accidentally commit.
     sourcemap: process.env.XUI_SOURCEMAP === 'true',
     target: 'es2020',
+    // Lowered for es2020, logical properties turn into :lang(fa|ar) rules and flip an LTR page
+    // for Persian; the CSS already needs color-mix() and :has(), so emit them natively.
+    cssTarget: ['chrome111', 'edge111', 'firefox121', 'safari16.4'],
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       input: {

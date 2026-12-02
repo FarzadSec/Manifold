@@ -8,6 +8,7 @@ import { PersianDateTimePicker } from 'persian-calendar-suite';
 
 import { useDatepicker } from '@/hooks/useDatepicker';
 import { useTheme } from '@/hooks/useTheme';
+import type { ModePalette } from '@/theme/brand';
 import './DateTimePicker.css';
 
 interface DateTimePickerProps {
@@ -24,32 +25,16 @@ interface DateTimePickerProps {
   'aria-describedby'?: string;
 }
 
-const LIGHT_THEME = {
-  primaryColor: '#1677ff',
-  backgroundColor: '#ffffff',
-  borderColor: '#d9d9d9',
-  hoverColor: 'rgba(22, 119, 255, 0.10)',
-  selectedTextColor: '#ffffff',
-  textColor: 'rgba(0, 0, 0, 0.88)',
-};
-
-const DARK_THEME = {
-  primaryColor: '#1677ff',
-  backgroundColor: '#23252b',
-  borderColor: 'rgba(255, 255, 255, 0.12)',
-  hoverColor: 'rgba(22, 119, 255, 0.18)',
-  selectedTextColor: '#ffffff',
-  textColor: 'rgba(255, 255, 255, 0.88)',
-};
-
-const ULTRA_DARK_THEME = {
-  primaryColor: '#1677ff',
-  backgroundColor: '#101013',
-  borderColor: 'rgba(255, 255, 255, 0.08)',
-  hoverColor: 'rgba(22, 119, 255, 0.16)',
-  selectedTextColor: '#ffffff',
-  textColor: 'rgba(255, 255, 255, 0.88)',
-};
+function pickerTheme(p: ModePalette, isDark: boolean) {
+  return {
+    primaryColor: p.primary,
+    backgroundColor: p.bgElevated,
+    borderColor: p.border,
+    hoverColor: isDark ? 'rgba(47, 199, 184, 0.16)' : 'rgba(11, 122, 115, 0.1)',
+    selectedTextColor: p.onPrimary,
+    textColor: p.text,
+  };
+}
 
 export default function DateTimePicker({
   value,
@@ -66,7 +51,7 @@ export default function DateTimePicker({
 }: DateTimePickerProps) {
   const { t } = useTranslation();
   const { datepicker } = useDatepicker();
-  const { isDark, isUltra } = useTheme();
+  const { isDark, isUltra, palette } = useTheme();
   const jalaliRef = useRef<HTMLDivElement>(null);
   // Bumped on clear: persian-calendar-suite reads `value` only on mount, so
   // remounting via key is the only way to reflect an externally cleared value.
@@ -83,10 +68,8 @@ export default function DateTimePicker({
   }, [clearNonce]);
 
   const persianTheme = useMemo(() => {
-    if (isUltra) return ULTRA_DARK_THEME;
-    if (isDark) return DARK_THEME;
-    return LIGHT_THEME;
-  }, [isDark, isUltra]);
+    return pickerTheme(palette, isDark);
+  }, [palette, isDark]);
 
   const commitChange = (next: Dayjs | null) => {
     if (next && maxDate && next.isAfter(maxDate)) {

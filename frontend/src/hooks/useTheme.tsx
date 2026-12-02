@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { theme as antdTheme } from 'antd';
 import type { ThemeConfig } from 'antd';
 
+import { FONT_FAMILY, FONT_FAMILY_CODE, modePalette } from '@/theme/brand';
+import type { ModePalette } from '@/theme/brand';
+
 const STORAGE_DARK = 'dark-mode';
 const STORAGE_ULTRA = 'isUltraDarkThemeEnabled';
 
@@ -34,70 +37,6 @@ const initialDark = readBool(STORAGE_DARK, true);
 const initialUltra = readBool(STORAGE_ULTRA, false);
 applyDom(initialDark, initialUltra);
 
-const DARK_TOKENS = {
-  colorBgBase: '#1a1b1f',
-  colorBgLayout: '#1a1b1f',
-  colorBgContainer: '#23252b',
-  colorBgElevated: '#2d2f37',
-};
-const ULTRA_DARK_TOKENS = {
-  colorBgBase: '#000',
-  colorBgLayout: '#000',
-  colorBgContainer: '#101013',
-  colorBgElevated: '#1a1a1e',
-};
-const DARK_LAYOUT_TOKENS = {
-  bodyBg: '#1a1b1f',
-  headerBg: '#15161a',
-  headerColor: '#ffffff',
-  footerBg: '#1a1b1f',
-  siderBg: '#15161a',
-  triggerBg: '#23252b',
-  triggerColor: '#ffffff',
-};
-const ULTRA_DARK_LAYOUT_TOKENS = {
-  bodyBg: '#000',
-  headerBg: '#050507',
-  headerColor: '#ffffff',
-  footerBg: '#000',
-  siderBg: '#050507',
-  triggerBg: '#1a1a1e',
-  triggerColor: '#ffffff',
-};
-const DARK_MENU_TOKENS = {
-  darkItemBg: '#15161a',
-  darkSubMenuItemBg: '#1a1b1f',
-  darkPopupBg: '#23252b',
-};
-const ULTRA_DARK_MENU_TOKENS = {
-  darkItemBg: '#050507',
-  darkSubMenuItemBg: '#000',
-  darkPopupBg: '#101013',
-};
-const DARK_CARD_TOKENS = {
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.06)',
-};
-const ULTRA_DARK_CARD_TOKENS = {
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.04)',
-};
-const STATISTIC_TOKENS = {
-  contentFontSize: 17,
-  titleFontSize: 11,
-};
-const LIGHT_CONTRAST_TOKENS = {
-  colorTextDescription: 'rgba(0, 0, 0, 0.58)',
-  colorTextTertiary: 'rgba(0, 0, 0, 0.58)',
-  colorTextPlaceholder: '#767676',
-  colorError: '#cf1322',
-  colorErrorText: '#cf1322',
-  colorSuccessText: '#237804',
-};
-const LIGHT_BUTTON_TOKENS = {
-  colorPrimary: '#0958d9',
-  colorPrimaryHover: '#2468e5',
-  colorPrimaryActive: '#073ea8',
-};
-
 // hashed:false drops the `:where(.css-<hash>)` wrapper antd puts around every
 // rule. It costs nothing in specificity — `:where()` contributes zero, so the
 // panel's own `.ant-*` overrides still win — and it removes roughly 5,700
@@ -113,26 +52,110 @@ const SHARED_STYLE_CONFIG = {
 } as const;
 
 export function buildAntdThemeConfig(isDark: boolean, isUltra: boolean): ThemeConfig {
-  if (!isDark) {
-    return {
-      ...SHARED_STYLE_CONFIG,
-      algorithm: antdTheme.defaultAlgorithm,
-      token: LIGHT_CONTRAST_TOKENS,
-      components: {
-        Statistic: STATISTIC_TOKENS,
-        Button: LIGHT_BUTTON_TOKENS,
-      },
-    };
-  }
+  const p = modePalette(isDark, isUltra);
   return {
     ...SHARED_STYLE_CONFIG,
-    algorithm: antdTheme.darkAlgorithm,
-    token: isUltra ? ULTRA_DARK_TOKENS : DARK_TOKENS,
+    algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    token: {
+      colorPrimary: p.primary,
+      colorInfo: p.info,
+      colorSuccess: p.success,
+      colorWarning: p.warning,
+      colorError: p.error,
+      colorLink: p.primary,
+      colorLinkHover: p.primaryHover,
+      colorLinkActive: p.primaryActive,
+      colorBgBase: p.bgLayout,
+      colorBgLayout: p.bgLayout,
+      colorBgContainer: p.bgContainer,
+      colorBgElevated: p.bgElevated,
+      colorBorder: p.border,
+      colorBorderSecondary: p.borderSecondary,
+      colorText: p.text,
+      colorTextSecondary: p.textSecondary,
+      colorTextTertiary: p.textTertiary,
+      colorTextDescription: p.textTertiary,
+      colorTextPlaceholder: p.textTertiary,
+      fontFamily: FONT_FAMILY,
+      fontFamilyCode: FONT_FAMILY_CODE,
+      fontSize: 14,
+      borderRadius: 8,
+      borderRadiusSM: 6,
+      borderRadiusLG: 14,
+      borderRadiusXS: 4,
+      controlHeight: 34,
+      wireframe: false,
+      boxShadow: isDark
+        ? '0 10px 30px -12px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35)'
+        : '0 10px 30px -14px rgba(14, 27, 46, 0.28), 0 2px 6px rgba(14, 27, 46, 0.06)',
+      boxShadowSecondary: isDark
+        ? '0 16px 40px -16px rgba(0, 0, 0, 0.8), 0 3px 10px rgba(0, 0, 0, 0.4)'
+        : '0 16px 40px -18px rgba(14, 27, 46, 0.32), 0 3px 10px rgba(14, 27, 46, 0.08)',
+      motionDurationMid: '0.18s',
+      motionDurationSlow: '0.26s',
+      motionEaseInOut: 'cubic-bezier(0.32, 0.72, 0, 1)',
+      motionEaseOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    },
     components: {
-      Layout: isUltra ? ULTRA_DARK_LAYOUT_TOKENS : DARK_LAYOUT_TOKENS,
-      Menu: isUltra ? ULTRA_DARK_MENU_TOKENS : DARK_MENU_TOKENS,
-      Card: isUltra ? ULTRA_DARK_CARD_TOKENS : DARK_CARD_TOKENS,
-      Statistic: STATISTIC_TOKENS,
+      Layout: {
+        bodyBg: p.bgLayout,
+        headerBg: p.bgSider,
+        headerColor: p.text,
+        footerBg: p.bgLayout,
+        siderBg: p.bgSider,
+        lightSiderBg: p.bgSider,
+        triggerBg: p.bgContainer,
+        triggerColor: p.text,
+      },
+      Menu: {
+        itemBg: 'transparent',
+        subMenuItemBg: 'transparent',
+        darkItemBg: 'transparent',
+        darkSubMenuItemBg: 'transparent',
+        darkPopupBg: p.bgElevated,
+        popupBg: p.bgElevated,
+        itemHeight: 38,
+        itemMarginInline: 10,
+        itemBorderRadius: 10,
+        iconSize: 16,
+        collapsedIconSize: 17,
+        darkItemColor: p.textSecondary,
+        itemColor: p.textSecondary,
+        darkItemSelectedBg: 'transparent',
+        itemSelectedBg: 'transparent',
+        darkItemSelectedColor: p.primary,
+        itemSelectedColor: p.primary,
+        groupTitleColor: p.textTertiary,
+      },
+      Card: {
+        colorBorderSecondary: p.borderSecondary,
+        headerFontSize: 15,
+        headerFontSizeSM: 14,
+      },
+      Button: {
+        primaryColor: p.onPrimary,
+        fontWeight: 500,
+        primaryShadow: 'none',
+        defaultShadow: 'none',
+        dangerShadow: 'none',
+      },
+      Table: {
+        headerBg: isDark ? p.bgElevated : '#f5f7fb',
+        headerColor: p.textSecondary,
+        headerSplitColor: 'transparent',
+        rowHoverBg: isDark ? 'rgba(47, 199, 184, 0.06)' : 'rgba(11, 122, 115, 0.045)',
+        borderColor: p.borderSecondary,
+        headerBorderRadius: 10,
+      },
+      Tabs: { itemSelectedColor: p.primary, inkBarColor: p.primary },
+      Tag: { defaultBg: isDark ? p.bgElevated : '#f2f5f9' },
+      Modal: { contentBg: p.bgContainer, headerBg: p.bgContainer, titleFontSize: 17 },
+      Statistic: { contentFontSize: 22, titleFontSize: 12.5 },
+      Segmented: {
+        itemSelectedBg: p.bgContainer,
+        trackBg: isDark ? p.bgSider : '#e5eaf2',
+      },
+      Tooltip: { colorBgSpotlight: isDark ? '#24324d' : '#14233b' },
     },
   };
 }
@@ -156,6 +179,7 @@ interface ThemeContextValue {
   toggleTheme: () => void;
   toggleUltra: () => void;
   antdThemeConfig: ThemeConfig;
+  palette: ModePalette;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -176,7 +200,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const antdThemeConfig = useMemo(() => buildAntdThemeConfig(isDark, isUltra), [isDark, isUltra]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig }),
+    () => ({
+      isDark,
+      isUltra,
+      toggleTheme,
+      toggleUltra,
+      antdThemeConfig,
+      palette: modePalette(isDark, isUltra),
+    }),
     [isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig],
   );
 
@@ -187,4 +218,11 @@ export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme must be used inside <ThemeProvider>');
   return ctx;
+}
+
+// Outside a ThemeProvider (Storybook, isolated tests) the palette follows the body's mode class.
+export function useBrandPalette(): ModePalette {
+  const ctx = useContext(ThemeContext);
+  if (ctx) return ctx.palette;
+  return modePalette(document.body.classList.contains('dark'), false);
 }
