@@ -14,10 +14,12 @@ type call struct {
 }
 
 type fakeSystem struct {
-	commands   map[string]bool
-	forward    string
-	calls      []call
-	forwarding bool
+	commands    map[string]bool
+	forward     string
+	calls       []call
+	forwarding  bool
+	forwarding6 bool
+	conntrack   []PortForward
 }
 
 func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
@@ -33,6 +35,16 @@ func (f *fakeSystem) has(name string) bool { return f.commands[name] }
 
 func (f *fakeSystem) enableIPv4Forwarding() error {
 	f.forwarding = true
+	return nil
+}
+
+func (f *fakeSystem) deleteConntrack(_ bool, stale []PortForward) error {
+	f.conntrack = append(f.conntrack, stale...)
+	return nil
+}
+
+func (f *fakeSystem) enableIPv6Forwarding() error {
+	f.forwarding6 = true
 	return nil
 }
 

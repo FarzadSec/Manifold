@@ -45,6 +45,27 @@ func (f PortForward) destination(target netip.Addr) string {
 	}
 }
 
+// enableForwarding turns on forwarding for the family the ports are sent on in.
+func enableForwarding(target netip.Addr) error {
+	if target.Is6() {
+		if err := host.enableIPv6Forwarding(); err != nil {
+			return fmt.Errorf("egress: enabling IPv6 forwarding: %w", err)
+		}
+		return nil
+	}
+	if err := host.enableIPv4Forwarding(); err != nil {
+		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
+	}
+	return nil
+}
+
+func filterTool(target netip.Addr) string {
+	if target.Is6() {
+		return "ip6tables"
+	}
+	return "iptables"
+}
+
 func family(addr netip.Addr) string {
 	if addr.Is6() {
 		return "ip6"
@@ -118,16 +139,15 @@ func ApplyForwards(owner, device string, target netip.Addr, rules []PortForward,
 	if out, err := host.run(tx, "nft", "-f", "-"); err != nil {
 		return fmt.Errorf("egress: forwarding ports to %s: %w (%s)", target, err, out)
 	}
-	if err := host.enableIPv4Forwarding(); err != nil {
-		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
+	if err := enableForwarding(target); err != nil {
+		return err
 	}
 	removeForwardRules(owner)
-	if target.Is4() {
-		addForwardRules(owner, [][]string{
-			{"-o", device},
-			{"-i", device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"},
-		})
-	}
+	addForwardRules(filterTool(target), owner, [][]string{
+		{"-o", device},
+		{"-i", device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"},
+	})
+	forgetUnforwarded(target, rules)
 	return nil
 }
 
@@ -329,22 +349,23 @@ func ApplyBalancedForwards(owner string, targets []Target, rules []PortForward, 
 	if out, err := host.run(tx, "nft", "-f", "-"); err != nil {
 		return fmt.Errorf("egress: forwarding ports over %d tunnels: %w (%s)", len(targets), err, out)
 	}
-	if err := host.enableIPv4Forwarding(); err != nil {
-		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
+	if err := enableForwarding(targets[0].Addr); err != nil {
+		return err
 	}
 	removeForwardRules(owner)
 	removeTagged("iptables", "INPUT", owner)
-	if targets[0].Addr.Is4() {
-		var forward, input [][]string
-		for _, t := range targets {
-			if t.Local {
-				input = append(input, []string{"-d", t.Addr.String()})
-				continue
-			}
-			forward = append(forward, []string{"-o", t.Device}, []string{"-i", t.Device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"})
+	removeTagged("ip6tables", "INPUT", owner)
+	var forward, input [][]string
+	for _, t := range targets {
+		if t.Local {
+			input = append(input, []string{"-d", t.Addr.String()})
+			continue
 		}
-		addForwardRules(owner, forward)
-		addTaggedRules(owner, "INPUT", input)
+		forward = append(forward, []string{"-o", t.Device}, []string{"-i", t.Device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"})
 	}
+	tool := filterTool(targets[0].Addr)
+	addForwardRules(tool, owner, forward)
+	addTaggedRules(tool, owner, "INPUT", input)
+	forgetUnforwarded(targets[0].Addr, rules)
 	return nil
 }

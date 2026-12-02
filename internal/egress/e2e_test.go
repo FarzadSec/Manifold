@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vishvananda/netlink"
+	"github.com/vishvananda/netns"
 	"golang.org/x/sys/unix"
 )
 
@@ -39,6 +41,26 @@ func (nsSystem) has(name string) bool {
 
 func (s nsSystem) enableIPv4Forwarding() error {
 	_, err := s.run("", "sysctl", "-qw", "net.ipv4.ip_forward=1")
+	return err
+}
+
+func (s nsSystem) deleteConntrack(ipv6 bool, stale []PortForward) error {
+	ns, err := netns.GetFromName(s.ns)
+	if err != nil {
+		return err
+	}
+	defer ns.Close()
+	h, err := netlink.NewHandleAt(ns)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	_, err = h.ConntrackDeleteFilters(netlink.ConntrackTable, inetFamily(ipv6), unforwarded(stale))
+	return err
+}
+
+func (s nsSystem) enableIPv6Forwarding() error {
+	_, err := s.run("", "sysctl", "-qw", "net.ipv6.conf.all.forwarding=1")
 	return err
 }
 
@@ -190,4 +212,67 @@ func TestRealRelayFitsTCPToTheNarrowLink(t *testing.T) {
 		t.Errorf("the server sends segments of %d bytes, more than the 1400-byte link carries", got)
 	}
 	RemoveTables("e2e")
+}
+
+// TestRealForwardTakesOverUDPThatArrivedFirst: a client that sent to the relay's port before the
+// forward existed holds a conntrack entry without the DNAT, kept alive by its own packets.
+func TestRealForwardTakesOverUDPThatArrivedFirst(t *testing.T) {
+	if os.Getenv("XUI_EGRESS_E2E") == "" {
+		t.Skip("set XUI_EGRESS_E2E=1 and run as root to forward through real namespaces")
+	}
+	narrowPath(t)
+	// A firewall that tracks connections, as ufw's does, makes the relay track this traffic.
+	sh(t, "ip", "netns", "exec", "mferelay", "nft", "add", "table", "inet", "mfefw")
+	sh(t, "ip", "netns", "exec", "mferelay", "nft", "add", "chain", "inet", "mfefw", "input", "{ type filter hook input priority 0; }")
+	sh(t, "ip", "netns", "exec", "mferelay", "nft", "add", "rule", "inet", "mfefw", "input", "ct", "state", "established,related", "accept")
+	prev := host
+	host = nsSystem{ns: "mferelay"}
+	t.Cleanup(func() { host = prev })
+
+	var server *net.UDPConn
+	inNamespace(t, "mfesrv", func() {
+		var err error
+		if server, err = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(10, 91, 3, 2), Port: 15353}); err != nil {
+			t.Error(err)
+		}
+	})
+	if server == nil {
+		t.FailNow()
+	}
+	defer server.Close()
+	var user *net.UDPConn
+	inNamespace(t, "mfeuser", func() {
+		var err error
+		if user, err = net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(10, 91, 1, 1), Port: 5353}); err != nil {
+			t.Error(err)
+		}
+	})
+	if user == nil {
+		t.FailNow()
+	}
+	defer user.Close()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(100 * time.Millisecond):
+				_, _ = user.Write([]byte("ping"))
+			}
+		}
+	}()
+	time.Sleep(time.Second)
+
+	rules := []PortForward{{Proto: "udp", Low: 5353, High: 5353, TargetLow: 15353}}
+	if err := ApplyForwards("e2e", "mfe-narrow", netip.MustParseAddr("10.91.3.2"), rules, true); err != nil {
+		t.Fatal(err)
+	}
+	defer RemoveTables("e2e")
+	_ = server.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 16)
+	if n, _, err := server.ReadFromUDP(buf); err != nil || string(buf[:n]) != "ping" {
+		t.Fatalf("the client that was sending before the forward never reached the server: %v", err)
+	}
 }

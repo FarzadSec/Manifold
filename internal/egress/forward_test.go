@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,6 +37,9 @@ func TestApplyForwardsSendsThePortsThroughTheTunnel(t *testing.T) {
 	nftCheck(t, want[strings.Index(want, "add table ip manifold_tf3"):])
 	if !f.forwarding {
 		t.Fatal("IPv4 forwarding was not turned on")
+	}
+	if want := []PortForward{rules[1]}; !slices.Equal(f.conntrack, want) {
+		t.Fatalf("conntrack entries cleared for %+v, want the UDP port alone %+v", f.conntrack, want)
 	}
 	got := strings.Join(f.argvs(), "\n")
 	if !strings.Contains(got, `iptables -w 5 -I FORWARD 1 -o mft3 -m comment --comment manifold:tf3 -j ACCEPT`) {
@@ -228,5 +233,66 @@ func TestBalancedForwardsMixALinkAndALocalListener(t *testing.T) {
 	nftCheck(t, ruleset[strings.Index(ruleset, "add table ip manifold_tg9"):])
 	if err := ApplyBalancedForwards("tg9", []Target{{Device: "mft1", Addr: netip.MustParseAddr("169.254.64.6"), Local: true}}, rules, true, false); err == nil {
 		t.Fatal("a local target with a device was taken")
+	}
+}
+
+// A SIT link, or IPv6 addresses inside a GRE link, forward to an IPv6 peer: the kernel routes
+// that only with IPv6 forwarding on, and a FORWARD policy of DROP needs ip6tables' accept.
+func TestApplyForwardsToAnIPv6PeerForwardsIPv6(t *testing.T) {
+	f := &fakeSystem{commands: map[string]bool{"nft": true, "iptables": true, "ip6tables": true}}
+	useFake(t, f)
+	if err := ApplyForwards("tf4", "mft4", netip.MustParseAddr("fd4d::2"), []PortForward{{Proto: "tcp", Low: 443, High: 443}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if !f.forwarding6 {
+		t.Fatal("IPv6 forwarding was not turned on")
+	}
+	got := strings.Join(f.argvs(), "\n")
+	for _, want := range []string{
+		"ip6tables -w 5 -I FORWARD 1 -o mft4 -m comment --comment manifold:tf4 -j ACCEPT",
+		"ip6tables -w 5 -I FORWARD 1 -i mft4 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment manifold:tf4 -j ACCEPT",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "iptables -w 5 -I FORWARD") && !strings.Contains(got, "ip6tables -w 5 -I FORWARD") {
+		t.Fatalf("IPv4 accepts for an IPv6 peer:\n%s", got)
+	}
+}
+
+// Turning IPv6 forwarding on makes the kernel drop router advertisements where accept_ra is 1,
+// and with them a server's default IPv6 route; 2 keeps taking them.
+func TestEnablingIPv6ForwardingKeepsRouterAdvertisements(t *testing.T) {
+	conf := t.TempDir()
+	files := map[string]string{"all/forwarding": "0", "all/accept_ra": "1", "default/accept_ra": "1", "eth0/accept_ra": "1", "lo/accept_ra": "0", "eth1/accept_ra": "2"}
+	write := func(files map[string]string) {
+		for name, v := range files {
+			_ = os.MkdirAll(filepath.Join(conf, filepath.Dir(name)), 0o755)
+			if err := os.WriteFile(filepath.Join(conf, name), []byte(v+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	read := func(name string) string {
+		raw, _ := os.ReadFile(filepath.Join(conf, name))
+		return strings.TrimSpace(string(raw))
+	}
+	write(files)
+	if err := enableIPv6ForwardingIn(conf); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"all/forwarding": "1", "all/accept_ra": "2", "default/accept_ra": "2", "eth0/accept_ra": "2", "lo/accept_ra": "0", "eth1/accept_ra": "2"} {
+		if got := read(name); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+	// Where forwarding is on already, the admin chose what the interfaces take.
+	write(map[string]string{"all/forwarding": "1", "eth0/accept_ra": "1"})
+	if err := enableIPv6ForwardingIn(conf); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("eth0/accept_ra"); got != "1" {
+		t.Fatalf("accept_ra changed on a host that forwarded already: %s", got)
 	}
 }

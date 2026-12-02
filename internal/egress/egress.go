@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -28,6 +29,8 @@ type system interface {
 	run(stdin, name string, args ...string) (string, error)
 	has(name string) bool
 	enableIPv4Forwarding() error
+	enableIPv6Forwarding() error
+	deleteConntrack(ipv6 bool, stale []PortForward) error
 }
 
 var host system = osSystem{}
@@ -115,7 +118,7 @@ func apply(owner string, t traffic) error {
 		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
 	}
 	removeForwardRules(owner)
-	addForwardRules(owner, t.forward)
+	addForwardRules("iptables", owner, t.forward)
 	return nil
 }
 
@@ -178,24 +181,29 @@ func natTransaction(owner, rule string, mss []string) string {
 
 // addForwardRules is best effort: with a FORWARD policy of ACCEPT the rules
 // are redundant, so a host without iptables still forwards.
-func addForwardRules(owner string, matches [][]string) { addTaggedRules(owner, "FORWARD", matches) }
+func addForwardRules(tool, owner string, matches [][]string) {
+	addTaggedRules(tool, owner, "FORWARD", matches)
+}
 
-func addTaggedRules(owner, chain string, matches [][]string) {
-	if !host.has("iptables") {
+func addTaggedRules(tool, owner, chain string, matches [][]string) {
+	if !host.has(tool) {
 		return
 	}
 	for _, match := range matches {
 		args := append([]string{"-w", "5", "-I", chain, "1"}, match...)
 		args = append(args, "-m", "comment", "--comment", forwardTag(owner), "-j", "ACCEPT")
-		if out, err := host.run("", "iptables", args...); err != nil {
+		if out, err := host.run("", tool, args...); err != nil {
 			logger.Warning("egress: adding ", chain, " accept for ", owner, ": ", err, " ", out)
 		}
 	}
 }
 
 // removeForwardRules deletes every FORWARD rule carrying the owner's comment,
-// whatever subnet it was written for.
-func removeForwardRules(owner string) { removeTagged("iptables", "FORWARD", owner) }
+// whatever subnet or family it was written for.
+func removeForwardRules(owner string) {
+	removeTagged("iptables", "FORWARD", owner)
+	removeTagged("ip6tables", "FORWARD", owner)
+}
 
 func removeTagged(tool, chain, owner string) {
 	if !host.has(tool) {
@@ -258,4 +266,23 @@ func (osSystem) has(name string) bool {
 
 func (osSystem) enableIPv4Forwarding() error {
 	return os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1\n"), 0o644)
+}
+
+func (osSystem) enableIPv6Forwarding() error {
+	return enableIPv6ForwardingIn("/proc/sys/net/ipv6/conf")
+}
+
+// enableIPv6ForwardingIn turns IPv6 forwarding on; where it was off, interfaces taking router
+// advertisements (accept_ra 1) first get 2, since forwarding makes the kernel ignore 1.
+func enableIPv6ForwardingIn(conf string) error {
+	if raw, err := os.ReadFile(filepath.Join(conf, "all", "forwarding")); err == nil && strings.TrimSpace(string(raw)) == "1" {
+		return nil
+	}
+	paths, _ := filepath.Glob(filepath.Join(conf, "*", "accept_ra"))
+	for _, path := range paths {
+		if raw, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(raw)) == "1" {
+			_ = os.WriteFile(path, []byte("2\n"), 0o644)
+		}
+	}
+	return os.WriteFile(filepath.Join(conf, "all", "forwarding"), []byte("1\n"), 0o644)
 }
