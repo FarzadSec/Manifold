@@ -152,6 +152,11 @@ func multipartPayload(r *http.Request) map[string]any {
 	}
 	if files := r.MultipartForm.File["document"]; len(files) > 0 {
 		payload["filename"] = files[0].Filename
+		if f, err := files[0].Open(); err == nil {
+			content, _ := io.ReadAll(f)
+			_ = f.Close()
+			payload["document"] = content
+		}
 	}
 	return payload
 }

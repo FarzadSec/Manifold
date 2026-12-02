@@ -21,7 +21,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/backupstore"
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -56,6 +58,12 @@ type BackupManifest struct {
 	SourceIPv4     string       `json:"sourceIPv4" example:"203.0.113.10"`
 	SourceIPv6     string       `json:"sourceIPv6" example:""`
 	Files          []BackupFile `json:"files"`
+	// Inbounds counts the backup's inbounds by protocol.
+	Inbounds map[string]int `json:"inbounds,omitempty"`
+	Clients  int64          `json:"clients"`
+	// NodeTokenEncryption is the source's mode when it sealed node tokens; the key is then one of Files.
+	NodeTokenEncryption string `json:"nodeTokenEncryption,omitempty"`
+	NodeTokenKeyFile    string `json:"nodeTokenKeyFile,omitempty"`
 }
 
 // BackupFile is one certificate or key the panel's settings point at.
@@ -111,6 +119,8 @@ type RestoreOptions struct {
 	KeepPanelAccess bool
 	// RewriteAddress replaces the old server's IP with this one's wherever the panel stores it.
 	RewriteAddress bool
+	// Offline restores with the panel stopped: nothing is started, the panel starts it all.
+	Offline bool
 }
 
 // certificatePathKeys are the JSON keys under which settings name a file to back up.
@@ -190,6 +200,62 @@ func addTarEntry(tw *tar.Writer, name string, mode int64, data []byte) error {
 // FullBackup is everything a move to another server needs: the database, the
 // certificates its settings point at, and where it was made, in one archive.
 func (s *ServerService) FullBackup() ([]byte, string, error) {
+	data, manifest, err := s.fullBackup()
+	if err != nil {
+		return nil, "", err
+	}
+	return data, backupFilename(time.UnixMilli(manifest.CreatedAt)), nil
+}
+
+// FullBackupForDelivery is the full backup named after this panel as scheduled
+// backups are, with its manifest to describe it.
+func (s *ServerService) FullBackupForDelivery() ([]byte, string, BackupManifest, error) {
+	data, manifest, err := s.fullBackup()
+	if err != nil {
+		return nil, "", manifest, err
+	}
+	return data, backupstore.Name(s.backupHost(""), time.UnixMilli(manifest.CreatedAt), false), manifest, nil
+}
+
+// backupCounts counts the inbounds by protocol and the clients a backup holds.
+func backupCounts() (map[string]int, int64, error) {
+	db := database.GetDB()
+	var rows []struct {
+		Protocol string
+		N        int
+	}
+	if err := db.Model(&model.Inbound{}).Select("protocol, count(*) AS n").Group("protocol").Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	inbounds := make(map[string]int, len(rows))
+	for _, r := range rows {
+		inbounds[r.Protocol] = r.N
+	}
+	var clients int64
+	err := db.Model(&model.ClientRecord{}).Count(&clients).Error
+	return inbounds, clients, err
+}
+
+// nodeTokenKeyring is the key a restore needs to read the sealed node, relay
+// and PIA tokens, as a key file: none while node-token encryption is off.
+func nodeTokenKeyring() (mode string, keyFile []byte, err error) {
+	parsed, err := nodetoken.ParseMode(config.GetNodeTokenEncryptionMode())
+	if err != nil || parsed == nodetoken.ModeOff {
+		return "", nil, err
+	}
+	mode = strings.ToLower(strings.TrimSpace(config.GetNodeTokenEncryptionMode()))
+	if data, err := os.ReadFile(config.GetNodeTokenKeyFile()); err == nil {
+		return mode, data, nil
+	}
+	key := strings.TrimSpace(os.Getenv(config.GetNodeTokenKeyEnv()))
+	if key == "" {
+		return "", nil, common.NewError("node-token encryption is on but neither its key file nor its key variable is set")
+	}
+	data, err := json.Marshal(map[string]any{"active": "env", "keys": map[string]string{"env": key}})
+	return mode, data, err
+}
+
+func (s *ServerService) fullBackup() ([]byte, BackupManifest, error) {
 	var dbBytes []byte
 	var err error
 	if database.IsPostgres() {
@@ -198,11 +264,19 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 		dbBytes, err = s.GetDb()
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	files, err := referencedFiles()
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
+	}
+	inbounds, clients, err := backupCounts()
+	if err != nil {
+		return nil, BackupManifest{}, err
+	}
+	tokenMode, tokenKey, err := nodeTokenKeyring()
+	if err != nil {
+		return nil, BackupManifest{}, err
 	}
 	ipv4, ipv6 := s.publicIPs()
 	edition := "full"
@@ -211,9 +285,17 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 	}
 	manifest := BackupManifest{
 		Format: backupFormat, Version: backupVersion, ProductVersion: config.GetProductVersion(), Edition: edition,
-		CreatedAt: time.Now().UnixMilli(), SourceIPv4: ipv4, SourceIPv6: ipv6,
+		CreatedAt: time.Now().UnixMilli(), SourceIPv4: ipv4, SourceIPv6: ipv6, Inbounds: inbounds, Clients: clients,
 	}
 	contents := map[string][]byte{}
+	if tokenKey != nil {
+		path := filepath.Clean(config.GetNodeTokenKeyFile())
+		files = slices.DeleteFunc(files, func(p string) bool { return p == path })
+		sum := sha256.Sum256(tokenKey)
+		manifest.Files = append(manifest.Files, BackupFile{Path: path, Mode: 0o600, SHA256: hex.EncodeToString(sum[:])})
+		manifest.NodeTokenEncryption, manifest.NodeTokenKeyFile = tokenMode, path
+		contents[path] = tokenKey
+	}
 	for _, p := range files {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -227,29 +309,29 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 	}
 	rawManifest, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	if err := addTarEntry(tw, backupManifestName, 0o600, rawManifest); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	if err := addTarEntry(tw, backupDatabaseName, 0o600, dbBytes); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	for _, f := range manifest.Files {
 		if err := addTarEntry(tw, backupFilesDir+strings.TrimPrefix(f.Path, "/"), int64(f.Mode), contents[f.Path]); err != nil {
-			return nil, "", err
+			return nil, BackupManifest{}, err
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	if err := gz.Close(); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
-	return buf.Bytes(), backupFilename(time.Now()), nil
+	return buf.Bytes(), manifest, nil
 }
 
 // unpackedBackup is a full backup read into a directory of its own.
@@ -512,7 +594,7 @@ func classify(addr, sourceIP, thisIP string, relays map[string]bool) (string, []
 	}
 }
 
-// listening reports whether a port of proto cannot be bound here now.
+// portTaken reports whether a port of proto cannot be bound here now.
 func portTaken(proto string, port int) bool {
 	addr := net.JoinHostPort("", strconv.Itoa(port))
 	var lc net.ListenConfig
@@ -614,7 +696,7 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 	}
 
 	var current []model.Inbound
-	_ = database.GetDB().Select("port").Find(&current).Error
+	_ = database.GetDB().Select("port").Where("node_id IS NULL").Find(&current).Error
 	ownPorts := map[int]bool{}
 	for _, ib := range current {
 		ownPorts[ib.Port] = true
@@ -622,18 +704,16 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 	local := localAddresses()
 	missing := map[string][]string{}
 	for _, ib := range c.inbounds {
-		if !ib.Enable {
+		// A node's inbound runs there: this server needs none of its programs, ports or addresses.
+		if !ib.Enable || ib.NodeID != nil {
 			continue
 		}
 		if a, err := netip.ParseAddr(ib.Listen); err == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
 			r.Issues = append(r.Issues, issue("info", "listenMissing", "inbound", ib.Remark, "address", ib.Listen))
 		}
 		if !ownPorts[ib.Port] && ib.Port > 0 {
-			proto := "tcp"
-			if ib.Protocol == model.WireGuard || ib.Protocol == model.L2TP || ib.Protocol == model.Hysteria || ib.Protocol == model.TUIC {
-				proto = "udp"
-			}
-			if portTaken(proto, ib.Port) {
+			transports := inboundTransports(ib.Protocol, ib.StreamSettings, ib.Settings)
+			if (transports&transportTCP != 0 && portTaken("tcp", ib.Port)) || (transports&transportUDP != 0 && portTaken("udp", ib.Port)) {
 				r.Issues = append(r.Issues, issue("error", "portBusy", "port", strconv.Itoa(ib.Port), "inbound", ib.Remark))
 			}
 		}
@@ -713,13 +793,14 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 			return report, common.NewErrorf("this backup was made by Manifold %s, newer than this panel; update first", report.SourceVersion)
 		}
 	}
-	for _, f := range u.manifest.Files {
-		if err := restoreFile(u.filePath(f.Path), f); err != nil {
-			return report, common.NewErrorf("restoring %s: %v", f.Path, err)
-		}
+	undo, err := restoreFiles(u)
+	if err != nil {
+		undo()
+		return report, err
 	}
 	db, err := os.Open(u.dbPath())
 	if err != nil {
+		undo()
 		return report, err
 	}
 	defer db.Close()
@@ -727,13 +808,30 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 	if opts.KeepPanelAccess {
 		keep = panelAccessSettingKeys
 	}
-	if err := s.importDBKeeping(db, keep); err != nil {
-		return report, err
-	}
-	if err := adaptToThisMachine(report, opts); err != nil {
+	imported, err := s.importDB(db, dbImport{
+		keep: keep, offline: opts.Offline,
+		prepare: func() error {
+			if err := adaptToThisMachine(report, opts); err != nil {
+				return err
+			}
+			return adoptNodeTokenEncryption(u.manifest)
+		},
+	})
+	if !imported {
+		undo()
 		return report, err
 	}
 	report.Restored = true
+	if err != nil {
+		return report, err
+	}
+	if opts.Offline {
+		// The panel starts the tunnels itself; only their relays have to hear of the move.
+		for _, err := range (&TunnelService{}).Resync() {
+			logger.Warning("restore: resending a tunnel to its relay failed: ", err)
+		}
+		return report, nil
+	}
 	go func() {
 		ts := TunnelService{}
 		ts.Reconcile()
@@ -744,24 +842,148 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 	return report, nil
 }
 
-// restoreFile writes one backed-up file, keeping a different file already there aside.
-func restoreFile(from string, f BackupFile) error {
+// restoreFiles writes the backup's files; undo puts back what each replaced.
+func restoreFiles(u *unpackedBackup) (undo func(), err error) {
+	var undos []func()
+	undo = func() {
+		for i := len(undos) - 1; i >= 0; i-- {
+			undos[i]()
+		}
+	}
+	for _, f := range u.manifest.Files {
+		from := u.filePath(f.Path)
+		if f.Path == u.manifest.NodeTokenKeyFile {
+			f.Path = config.GetNodeTokenKeyFile()
+		}
+		fileUndo, err := restoreFile(from, f)
+		if err != nil {
+			return undo, common.NewErrorf("restoring %s: %v", f.Path, err)
+		}
+		undos = append(undos, fileUndo)
+	}
+	return undo, nil
+}
+
+// restoreFile writes one backed-up file, keeping a different file already there
+// aside; undo puts that file back, or removes what the restore created.
+func restoreFile(from string, f BackupFile) (undo func(), err error) {
+	undo = func() {}
 	data, err := os.ReadFile(from)
 	if err != nil {
-		return err
+		return undo, err
 	}
-	if existing, err := os.ReadFile(f.Path); err == nil {
+	aside := f.Path + ".before-restore"
+	existing, readErr := os.ReadFile(f.Path)
+	if readErr == nil {
 		if bytes.Equal(existing, data) {
-			return nil
+			return undo, nil
 		}
-		if err := os.WriteFile(f.Path+".before-restore", existing, 0o600); err != nil {
-			return err
+		info, err := os.Stat(f.Path)
+		if err != nil {
+			return undo, err
+		}
+		if err := os.WriteFile(aside, existing, 0o600); err != nil {
+			return undo, err
+		}
+		undo = func() {
+			if err := os.WriteFile(f.Path, existing, info.Mode().Perm()); err != nil {
+				logger.Warning("restore: putting back ", f.Path, ": ", err)
+				return
+			}
+			_ = os.Remove(aside)
+		}
+	} else {
+		created := missingDirs(filepath.Dir(f.Path))
+		undo = func() {
+			_ = os.Remove(f.Path)
+			for _, dir := range created {
+				_ = os.Remove(dir)
+			}
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		return undo, err
+	}
+	if err := os.WriteFile(f.Path, data, os.FileMode(f.Mode&0o777)|0o400); err != nil {
+		return undo, err
+	}
+	return undo, nil
+}
+
+// serviceEnvFile is the environment file the panel's service reads at start, or "" where there is none.
+var serviceEnvFile = func() string {
+	paths := config.GetEnvFilePaths()
+	for _, p := range paths {
+		if fileExists(p) {
+			return p
+		}
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return paths[0]
+}
+
+// adoptNodeTokenEncryption makes this panel read the node tokens the backup
+// sealed: with its key, now and after every start.
+func adoptNodeTokenEncryption(m BackupManifest) error {
+	if m.NodeTokenEncryption == "" {
+		return nil
+	}
+	mode, err := nodetoken.ParseMode(m.NodeTokenEncryption)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(f.Path, data, os.FileMode(f.Mode&0o777)|0o400)
+	ring, err := nodetoken.FileKeySource{Path: config.GetNodeTokenKeyFile()}.Load()
+	if err != nil {
+		return err
+	}
+	codec, err := nodetoken.NewCodec(mode, ring)
+	if err != nil {
+		return err
+	}
+	nodetoken.Init(codec)
+	if err := os.Setenv("NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption); err != nil {
+		return err
+	}
+	if path := serviceEnvFile(); path != "" {
+		return setEnvFileValue(path, "NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption)
+	}
+	return nil
+}
+
+// setEnvFileValue sets key in an environment file, keeping every other line.
+func setEnvFileValue(path, key, value string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	var lines []string
+	if kept := strings.TrimRight(string(raw), "\n"); kept != "" {
+		for line := range strings.SplitSeq(kept, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), key+"=") {
+				lines = append(lines, line)
+			}
+		}
+	}
+	lines = append(lines, key+"="+value)
+	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+}
+
+// missingDirs lists dir and those of its parents that do not exist yet, deepest first.
+func missingDirs(dir string) []string {
+	var out []string
+	for {
+		if _, err := os.Stat(dir); err == nil {
+			return out
+		}
+		out = append(out, dir)
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return out
+		}
+		dir = parent
+	}
 }
 
 // adaptToThisMachine makes the restored data start here: inbounds and tunnels
@@ -778,7 +1000,7 @@ func adaptToThisMachine(report *MigrationReport, opts RestoreOptions) error {
 	for i := range inbounds {
 		ib := &inbounds[i]
 		changed := false
-		if a, err := netip.ParseAddr(ib.Listen); err == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
+		if a, err := netip.ParseAddr(ib.Listen); err == nil && ib.NodeID == nil && !a.IsUnspecified() && !a.IsLoopback() && !local[a.Unmap()] {
 			ib.Listen, changed = "", true
 		}
 		if rewrite {

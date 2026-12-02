@@ -56,7 +56,8 @@ export default function MigrationModal({
     const msg = await HttpUtil.post<MigrationReport>('/panel/api/server/restoreBackup', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    if (!msg?.success) {
+    // A restore that failed after its database went in still restarts the panel.
+    if (!msg?.success && !msg?.obj?.restored) {
       onBusy({ busy: false });
       return;
     }

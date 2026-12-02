@@ -163,3 +163,6 @@ func trimCaption(text string, limit int) string {
 	}
 	return strings.TrimRight(cut, "\r\n")
 }
+
+// telegramDocumentLimit is the largest file the Bot API lets a bot upload.
+var telegramDocumentLimit = 50 << 20

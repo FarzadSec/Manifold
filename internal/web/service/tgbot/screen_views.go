@@ -248,38 +248,14 @@ func (t *Tgbot) screenCommands(chatID int64, isAdmin bool) {
 	t.renderScreen(chatID, t.newScreen("commands", t.I18nBot(key), t.backRow()))
 }
 
-// sendBackupScreen delivers the backup and summary as ONE message (file plus
-// caption); a summary too long for a caption is sent after the file.
+// sendBackupScreen delivers the full backup with its summary as ONE message
+// (file plus caption); a summary too long for a caption is sent after the file.
 func (t *Tgbot) sendBackupScreen(chatID int64) {
-	dbData, err := t.serverService.GetDb()
+	data, name, manifest, err := t.serverService.FullBackupForDelivery()
 	if err != nil {
-		logger.Error("Error in getting db backup:", err)
+		logger.Error("Error in making the full backup:", err)
 	}
-	summary := t.I18nBot("tgbot.messages.hostname", "Hostname=="+hostname)
-	summary += t.I18nBot("tgbot.messages.backupTime", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
-
-	if dbData == nil {
-		t.sendNotice(chatID, summary)
-		return
-	}
-	// The summary and the depletion list share the file's caption: one message
-	// carries the backup and what it is for.
-	body := summary + "\n\n" + t.depleteReport()
-	caption := trimCaption(body, botCaptionLimit)
-	if t.sendBackupFile(chatID, dbData, t.serverService.BackupFilename(""), caption) {
-		// The generated config travels with the DB on both backup paths: an
-		// operator restoring from the file would otherwise lose it silently.
-		if config, err := os.ReadFile(xray.GetConfigPath()); err == nil {
-			t.sendBackupFile(chatID, config, "config.json", "")
-		}
-		if rest := strings.TrimSpace(strings.TrimPrefix(body, caption)); rest != "" {
-			// Rare: the summary outgrew a caption. The file already landed.
-			t.sendNotice(chatID, rest)
-		}
-		return
-	}
-	// The upload failed: the summary is still worth sending.
-	t.sendNotice(chatID, summary)
+	t.deliverBackup(chatID, data, name, manifest, err)
 }
 
 // screenBanLogs sends the ban log file as a notice, never as a screen.

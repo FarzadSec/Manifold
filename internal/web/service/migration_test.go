@@ -203,7 +203,7 @@ func TestRestoreFileKeepsADifferentFileAside(t *testing.T) {
 	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "cert.pem")
 	_ = os.WriteFile(from, []byte("NEW"), 0o600)
 	_ = os.WriteFile(to, []byte("OLD"), 0o600)
-	if err := restoreFile(from, BackupFile{Path: to, Mode: 0o600}); err != nil {
+	if _, err := restoreFile(from, BackupFile{Path: to, Mode: 0o600}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(to)

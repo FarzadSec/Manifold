@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"html"
 	"net"
-	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,39 +96,76 @@ func (t *Tgbot) sendReport(chatID int64, body string) {
 	}
 }
 
-// backupSummary is the caption that travels with a scheduled backup.
-func (t *Tgbot) backupSummary() string {
+// backupSummary is the caption of a backup: where and when it was made, by
+// which version, what it holds, and who is running out.
+func (t *Tgbot) backupSummary(m service.BackupManifest) string {
 	summary := t.I18nBot("tgbot.messages.hostname", "Hostname=="+hostname)
-	summary += t.I18nBot("tgbot.messages.backupTime", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
-	return trimCaption(summary+"\n\n"+t.depleteReport(), botCaptionLimit)
+	summary += t.I18nBot("tgbot.messages.version", "Version=="+m.ProductVersion)
+	summary += t.I18nBot("tgbot.messages.backupTime", "Time=="+time.UnixMilli(m.CreatedAt).Format("2006-01-02 15:04:05"))
+	summary += t.I18nBot("tgbot.messages.backupInbounds", "Inbounds=="+inboundCounts(m.Inbounds))
+	summary += t.I18nBot("tgbot.messages.backupClients", "Clients=="+strconv.FormatInt(m.Clients, 10))
+	return summary + "\n\n" + t.depleteReport()
 }
 
-// SendBackupToAdmins sends the database and, when it exists, the generated Xray
-// config to admin chats. A failed DB read is reported, not sent silently.
+// inboundCounts lists inbounds per protocol, the most numerous first.
+func inboundCounts(counts map[string]int) string {
+	protocols := make([]string, 0, len(counts))
+	for p := range counts {
+		protocols = append(protocols, p)
+	}
+	sort.Slice(protocols, func(i, j int) bool {
+		if counts[protocols[i]] != counts[protocols[j]] {
+			return counts[protocols[i]] > counts[protocols[j]]
+		}
+		return protocols[i] < protocols[j]
+	})
+	parts := make([]string, 0, len(protocols))
+	for _, p := range protocols {
+		parts = append(parts, p+" "+strconv.Itoa(counts[p]))
+	}
+	if len(parts) == 0 {
+		return "0"
+	}
+	return strings.Join(parts, " · ")
+}
+
+// deliverBackup sends the panel's full backup to one chat, or says why it cannot.
+func (t *Tgbot) deliverBackup(chatID int64, data []byte, name string, manifest service.BackupManifest, err error) bool {
+	switch {
+	case err != nil:
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.backupFailed"))
+		return false
+	case len(data) > telegramDocumentLimit:
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.backupTooLarge",
+			"Size=="+common.FormatTraffic(int64(len(data))), "Limit=="+common.FormatTraffic(int64(telegramDocumentLimit))))
+		return false
+	}
+	body := t.backupSummary(manifest)
+	caption := trimCaption(body, botCaptionLimit)
+	if !t.sendBackupFile(chatID, data, name, caption) {
+		// The upload failed: the summary is still worth sending.
+		t.sendNotice(chatID, body)
+		return false
+	}
+	if rest := strings.TrimSpace(strings.TrimPrefix(body, caption)); rest != "" {
+		t.sendNotice(chatID, rest)
+	}
+	return true
+}
+
+// SendBackupToAdmins sends the panel's full backup, the archive its restore
+// reads on SQLite and PostgreSQL alike, to every admin chat.
 func (t *Tgbot) SendBackupToAdmins() {
 	if !t.IsRunning() {
 		return
 	}
-	dbData, err := t.serverService.GetDb()
+	data, name, manifest, err := t.serverService.FullBackupForDelivery()
 	if err != nil {
-		logger.Error("Error in getting db backup: ", err)
-	}
-	dbFilename := t.serverService.BackupFilename("")
-	config, configErr := os.ReadFile(xray.GetConfigPath())
-	if configErr != nil {
-		logger.Warning("Cannot read the Xray config for the backup: ", configErr)
+		logger.Error("Error in making the full backup: ", err)
 	}
 	admins := adminSnapshot()
 	for i, adminId := range admins {
-		if dbData == nil {
-			t.sendNotice(adminId, t.I18nBot("tgbot.messages.backupFailed"))
-		} else {
-			t.sendBackupFile(adminId, dbData, dbFilename, t.backupSummary())
-			time.Sleep(500 * time.Millisecond)
-			if configErr == nil {
-				t.sendBackupFile(adminId, config, "config.json", "")
-			}
-		}
+		t.deliverBackup(adminId, data, name, manifest, err)
 		// Add delay between sends to avoid Telegram rate limits
 		if i < len(admins)-1 {
 			time.Sleep(1 * time.Second)
