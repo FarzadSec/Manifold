@@ -182,6 +182,8 @@ func assertVPNPanelState(t *testing.T, got, want vpnPanelState) {
 // openBackupTestPanel gives the test a fresh, empty panel database of kind.
 func openBackupTestPanel(t *testing.T, kind string) {
 	t.Helper()
+	restoreFollowUps.Wait()
+	t.Cleanup(restoreFollowUps.Wait)
 	_ = database.CloseDB()
 	t.Setenv("XUI_DB_FOLDER", t.TempDir())
 	if kind == "sqlite" {

@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/backupstore"
@@ -853,15 +854,18 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 		}
 		return report, nil
 	}
-	go func() {
+	restoreFollowUps.Go(func() {
 		ts := TunnelService{}
 		ts.Reconcile()
 		for _, err := range ts.Resync() {
 			logger.Warning("restore: resending a tunnel to its relay failed: ", err)
 		}
-	}()
+	})
 	return report, nil
 }
+
+// restoreFollowUps lets whoever swaps the database next wait for the tunnels a restore sends on.
+var restoreFollowUps sync.WaitGroup
 
 // restoreFiles writes the backup's files; undo puts back what each replaced.
 func restoreFiles(u *unpackedBackup) (undo func(), err error) {
