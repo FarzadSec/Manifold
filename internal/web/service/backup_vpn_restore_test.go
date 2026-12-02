@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -445,5 +447,94 @@ func TestRestoreFitsTheDataToThisServerBeforeAnythingStarts(t *testing.T) {
 	}
 	if got := loadInboundByTag(t, "ovpn-bound").Listen; got != "" {
 		t.Fatalf("the restored OpenVPN inbound still listens on the old server's %q", got)
+	}
+}
+
+func useNodeTokenCodec(t *testing.T, mode nodetoken.Mode, ring *nodetoken.Keyring) {
+	t.Helper()
+	codec, err := nodetoken.NewCodec(mode, ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodetoken.Init(codec)
+	t.Cleanup(func() {
+		off, _ := nodetoken.NewCodec(nodetoken.ModeOff, nil)
+		nodetoken.Init(off)
+	})
+}
+
+// With node-token encryption on, the nodes' tokens are stored sealed with a key
+// that lives outside the database: a restore without it could reach no node.
+func TestFullBackupCarriesTheNodeTokenKey(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	for _, source := range []string{"key file", "environment"} {
+		t.Run(source, func(t *testing.T) {
+			openBackupTestPanel(t, "sqlite")
+			t.Setenv("NODE_TOKEN_ENCRYPTION", "migration")
+			keyFile := filepath.Join(t.TempDir(), "node_token_key.json")
+			t.Setenv("XUI_NODE_TOKEN_KEY_FILE", keyFile)
+			var ring *nodetoken.Keyring
+			var err error
+			if source == "key file" {
+				if err := os.WriteFile(keyFile, []byte(`{"active":"k1","keys":{"k1":"`+key+`"}}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				ring, err = nodetoken.FileKeySource{Path: keyFile}.Load()
+			} else {
+				t.Setenv("XUI_NODE_TOKEN_KEY", key)
+				ring, err = nodetoken.EnvKeySource{Var: "XUI_NODE_TOKEN_KEY"}.Load()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			useNodeTokenCodec(t, nodetoken.ModeMigration, ring)
+			node := model.Node{Name: "de", Address: "192.0.2.50", Port: 2053, ApiToken: "x", Enable: true}
+			if err := database.GetDB().Create(&node).Error; err != nil {
+				t.Fatal(err)
+			}
+			sealed, err := nodetoken.Encrypt(node.Id, "node-secret-token")
+			if err != nil || !nodetoken.IsEncrypted(sealed) {
+				t.Fatalf("sealing the token: %q, %v", sealed, err)
+			}
+			if err := database.GetDB().Model(&node).Update("api_token", sealed).Error; err != nil {
+				t.Fatal(err)
+			}
+			archive, _, err := (&ServerService{cachedIPv4: oldServerIP}).FullBackup()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			openBackupTestPanel(t, "sqlite")
+			t.Setenv("NODE_TOKEN_ENCRYPTION", "")
+			t.Setenv("XUI_NODE_TOKEN_KEY", "")
+			targetKey := filepath.Join(t.TempDir(), "keys", "node_token_key.json")
+			t.Setenv("XUI_NODE_TOKEN_KEY_FILE", targetKey)
+			envFile := filepath.Join(t.TempDir(), "manifold")
+			if err := os.WriteFile(envFile, []byte("MANIFOLD_DB_TYPE=sqlite\nNODE_TOKEN_ENCRYPTION=off\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			prevEnv := serviceEnvFile
+			serviceEnvFile = func() string { return envFile }
+			t.Cleanup(func() { serviceEnvFile = prevEnv })
+			useNodeTokenCodec(t, nodetoken.ModeOff, nil)
+
+			if _, err := (&ServerService{}).RestoreBackup(bytes.NewReader(archive), RestoreOptions{KeepPanelAccess: true, Offline: true}); err != nil {
+				t.Fatal(err)
+			}
+			var restored model.Node
+			if err := database.GetDB().First(&restored, node.Id).Error; err != nil {
+				t.Fatal(err)
+			}
+			if token, err := nodetoken.Decrypt(restored.Id, restored.ApiToken); err != nil || token != "node-secret-token" {
+				t.Fatalf("the restored node's token reads as %q, %v; want the node's own token", token, err)
+			}
+			if info, err := os.Stat(targetKey); err != nil || info.Mode().Perm() != 0o600 {
+				t.Fatalf("key file at %s: %v, %v; want it written with mode 0600", targetKey, info, err)
+			}
+			env, _ := os.ReadFile(envFile)
+			if string(env) != "MANIFOLD_DB_TYPE=sqlite\nNODE_TOKEN_ENCRYPTION=migration\n" {
+				t.Fatalf("service environment = %q, want encryption switched on and the rest kept", env)
+			}
+		})
 	}
 }

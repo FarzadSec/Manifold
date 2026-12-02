@@ -21,7 +21,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/backupstore"
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -56,6 +58,12 @@ type BackupManifest struct {
 	SourceIPv4     string       `json:"sourceIPv4" example:"203.0.113.10"`
 	SourceIPv6     string       `json:"sourceIPv6" example:""`
 	Files          []BackupFile `json:"files"`
+	// Inbounds counts the backup's inbounds by protocol.
+	Inbounds map[string]int `json:"inbounds,omitempty"`
+	Clients  int64          `json:"clients"`
+	// NodeTokenEncryption is the source's mode when it sealed node tokens; the key is then one of Files.
+	NodeTokenEncryption string `json:"nodeTokenEncryption,omitempty"`
+	NodeTokenKeyFile    string `json:"nodeTokenKeyFile,omitempty"`
 }
 
 // BackupFile is one certificate or key the panel's settings point at.
@@ -192,6 +200,62 @@ func addTarEntry(tw *tar.Writer, name string, mode int64, data []byte) error {
 // FullBackup is everything a move to another server needs: the database, the
 // certificates its settings point at, and where it was made, in one archive.
 func (s *ServerService) FullBackup() ([]byte, string, error) {
+	data, manifest, err := s.fullBackup()
+	if err != nil {
+		return nil, "", err
+	}
+	return data, backupFilename(time.UnixMilli(manifest.CreatedAt)), nil
+}
+
+// FullBackupForDelivery is the full backup named after this panel as scheduled
+// backups are, with its manifest to describe it.
+func (s *ServerService) FullBackupForDelivery() ([]byte, string, BackupManifest, error) {
+	data, manifest, err := s.fullBackup()
+	if err != nil {
+		return nil, "", manifest, err
+	}
+	return data, backupstore.Name(s.backupHost(""), time.UnixMilli(manifest.CreatedAt), false), manifest, nil
+}
+
+// backupCounts counts the inbounds by protocol and the clients a backup holds.
+func backupCounts() (map[string]int, int64, error) {
+	db := database.GetDB()
+	var rows []struct {
+		Protocol string
+		N        int
+	}
+	if err := db.Model(&model.Inbound{}).Select("protocol, count(*) AS n").Group("protocol").Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	inbounds := make(map[string]int, len(rows))
+	for _, r := range rows {
+		inbounds[r.Protocol] = r.N
+	}
+	var clients int64
+	err := db.Model(&model.ClientRecord{}).Count(&clients).Error
+	return inbounds, clients, err
+}
+
+// nodeTokenKeyring is the key a restore needs to read the sealed node, relay
+// and PIA tokens, as a key file: none while node-token encryption is off.
+func nodeTokenKeyring() (mode string, keyFile []byte, err error) {
+	parsed, err := nodetoken.ParseMode(config.GetNodeTokenEncryptionMode())
+	if err != nil || parsed == nodetoken.ModeOff {
+		return "", nil, err
+	}
+	mode = strings.ToLower(strings.TrimSpace(config.GetNodeTokenEncryptionMode()))
+	if data, err := os.ReadFile(config.GetNodeTokenKeyFile()); err == nil {
+		return mode, data, nil
+	}
+	key := strings.TrimSpace(os.Getenv(config.GetNodeTokenKeyEnv()))
+	if key == "" {
+		return "", nil, common.NewError("node-token encryption is on but neither its key file nor its key variable is set")
+	}
+	data, err := json.Marshal(map[string]any{"active": "env", "keys": map[string]string{"env": key}})
+	return mode, data, err
+}
+
+func (s *ServerService) fullBackup() ([]byte, BackupManifest, error) {
 	var dbBytes []byte
 	var err error
 	if database.IsPostgres() {
@@ -200,11 +264,19 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 		dbBytes, err = s.GetDb()
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	files, err := referencedFiles()
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
+	}
+	inbounds, clients, err := backupCounts()
+	if err != nil {
+		return nil, BackupManifest{}, err
+	}
+	tokenMode, tokenKey, err := nodeTokenKeyring()
+	if err != nil {
+		return nil, BackupManifest{}, err
 	}
 	ipv4, ipv6 := s.publicIPs()
 	edition := "full"
@@ -213,9 +285,17 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 	}
 	manifest := BackupManifest{
 		Format: backupFormat, Version: backupVersion, ProductVersion: config.GetProductVersion(), Edition: edition,
-		CreatedAt: time.Now().UnixMilli(), SourceIPv4: ipv4, SourceIPv6: ipv6,
+		CreatedAt: time.Now().UnixMilli(), SourceIPv4: ipv4, SourceIPv6: ipv6, Inbounds: inbounds, Clients: clients,
 	}
 	contents := map[string][]byte{}
+	if tokenKey != nil {
+		path := filepath.Clean(config.GetNodeTokenKeyFile())
+		files = slices.DeleteFunc(files, func(p string) bool { return p == path })
+		sum := sha256.Sum256(tokenKey)
+		manifest.Files = append(manifest.Files, BackupFile{Path: path, Mode: 0o600, SHA256: hex.EncodeToString(sum[:])})
+		manifest.NodeTokenEncryption, manifest.NodeTokenKeyFile = tokenMode, path
+		contents[path] = tokenKey
+	}
 	for _, p := range files {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -229,29 +309,29 @@ func (s *ServerService) FullBackup() ([]byte, string, error) {
 	}
 	rawManifest, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	if err := addTarEntry(tw, backupManifestName, 0o600, rawManifest); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	if err := addTarEntry(tw, backupDatabaseName, 0o600, dbBytes); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	for _, f := range manifest.Files {
 		if err := addTarEntry(tw, backupFilesDir+strings.TrimPrefix(f.Path, "/"), int64(f.Mode), contents[f.Path]); err != nil {
-			return nil, "", err
+			return nil, BackupManifest{}, err
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
 	if err := gz.Close(); err != nil {
-		return nil, "", err
+		return nil, BackupManifest{}, err
 	}
-	return buf.Bytes(), backupFilename(time.Now()), nil
+	return buf.Bytes(), manifest, nil
 }
 
 // unpackedBackup is a full backup read into a directory of its own.
@@ -730,7 +810,12 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 	}
 	imported, err := s.importDB(db, dbImport{
 		keep: keep, offline: opts.Offline,
-		prepare: func() error { return adaptToThisMachine(report, opts) },
+		prepare: func() error {
+			if err := adaptToThisMachine(report, opts); err != nil {
+				return err
+			}
+			return adoptNodeTokenEncryption(u.manifest)
+		},
 	})
 	if !imported {
 		undo()
@@ -766,7 +851,11 @@ func restoreFiles(u *unpackedBackup) (undo func(), err error) {
 		}
 	}
 	for _, f := range u.manifest.Files {
-		fileUndo, err := restoreFile(u.filePath(f.Path), f)
+		from := u.filePath(f.Path)
+		if f.Path == u.manifest.NodeTokenKeyFile {
+			f.Path = config.GetNodeTokenKeyFile()
+		}
+		fileUndo, err := restoreFile(from, f)
 		if err != nil {
 			return undo, common.NewErrorf("restoring %s: %v", f.Path, err)
 		}
@@ -819,6 +908,66 @@ func restoreFile(from string, f BackupFile) (undo func(), err error) {
 		return undo, err
 	}
 	return undo, nil
+}
+
+// serviceEnvFile is the environment file the panel's service reads at start, or "" where there is none.
+var serviceEnvFile = func() string {
+	paths := config.GetEnvFilePaths()
+	for _, p := range paths {
+		if fileExists(p) {
+			return p
+		}
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return paths[0]
+}
+
+// adoptNodeTokenEncryption makes this panel read the node tokens the backup
+// sealed: with its key, now and after every start.
+func adoptNodeTokenEncryption(m BackupManifest) error {
+	if m.NodeTokenEncryption == "" {
+		return nil
+	}
+	mode, err := nodetoken.ParseMode(m.NodeTokenEncryption)
+	if err != nil {
+		return err
+	}
+	ring, err := nodetoken.FileKeySource{Path: config.GetNodeTokenKeyFile()}.Load()
+	if err != nil {
+		return err
+	}
+	codec, err := nodetoken.NewCodec(mode, ring)
+	if err != nil {
+		return err
+	}
+	nodetoken.Init(codec)
+	if err := os.Setenv("NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption); err != nil {
+		return err
+	}
+	if path := serviceEnvFile(); path != "" {
+		return setEnvFileValue(path, "NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption)
+	}
+	return nil
+}
+
+// setEnvFileValue sets key in an environment file, keeping every other line.
+func setEnvFileValue(path, key, value string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	var lines []string
+	if kept := strings.TrimRight(string(raw), "\n"); kept != "" {
+		for line := range strings.SplitSeq(kept, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), key+"=") {
+				lines = append(lines, line)
+			}
+		}
+	}
+	lines = append(lines, key+"="+value)
+	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
 // missingDirs lists dir and those of its parents that do not exist yet, deepest first.
