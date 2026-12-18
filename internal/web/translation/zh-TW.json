@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "備用位址",
+        "mirrorsDesc": "訂閱伺服器的其他位址,每行一個,例如 https://backup.example.com:2096/sub/。主位址被封鎖時應用程式會使用它們;每個位址後會加上訂閱 ID。",
+        "renewUrl": "續訂連結",
+        "renewUrlDesc": "應用程式中「續訂」按鈕前往的位址,例如您的銷售機器人:https://t.me/your_bot?start=renew。",
+        "statsEnable": "連線統計",
+        "statsEnableDesc": "應用程式在不附帶帳號與裝置的情況下傳送連線嘗試的結果(協定、位置、網路、耗時、錯誤碼),以便查看連線在哪裡失敗。",
+        "fragment": "TLS 分片",
+        "fragmentDesc": "應用程式將此位置 V2Ray 設定的 TLS hello 拆成小片傳送,可在部分網路中繞過基於 SNI 的過濾。",
+        "stats": {
+          "menu": "應用程式連線統計",
+          "desc": "應用程式連線嘗試的結果,依位置、協定與網路彙總,最差的在前。僅在開啟連線統計時傳送,不含任何帳號或裝置。保留 14 天。",
+          "off": "應用程式設定中的連線統計已關閉,不會收到新資料。",
+          "period": "時間範圍",
+          "periods": {
+            "h1": "1 小時",
+            "h6": "6 小時",
+            "h24": "24 小時",
+            "h168": "7 天"
+          },
+          "network": "網路",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "乙太網路",
+            "cellular": "行動數據",
+            "misc": "其他"
+          },
+          "anyLocation": "最快(無位置)",
+          "attempts": "嘗試次數",
+          "successRate": "成功率",
+          "avgTime": "平均連線耗時",
+          "topError": "最常見錯誤",
+          "lastSeen": "最近一次嘗試",
+          "empty": "尚無結果",
+          "toasts": {
+            "load": "正在載入應用程式連線統計"
+          }
         }
       },
       "subCalendarExpireInclusive": "訂閱到期日期顯示為月底",

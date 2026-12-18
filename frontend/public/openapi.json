@@ -550,6 +550,16 @@
           "appEnable": {
             "type": "boolean"
           },
+          "appMirrors": {
+            "description": "Other addresses of the subscription server the app falls back to when its own is blocked.",
+            "type": "string"
+          },
+          "appRenewUrl": {
+            "type": "string"
+          },
+          "appStats": {
+            "type": "boolean"
+          },
           "datepicker": {
             "type": "string"
           },
@@ -1161,6 +1171,9 @@
         },
         "required": [
           "appEnable",
+          "appMirrors",
+          "appRenewUrl",
+          "appStats",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -1356,6 +1369,16 @@
       "AllSettingView": {
         "properties": {
           "appEnable": {
+            "type": "boolean"
+          },
+          "appMirrors": {
+            "description": "Other addresses of the subscription server the app falls back to when its own is blocked.",
+            "type": "string"
+          },
+          "appRenewUrl": {
+            "type": "string"
+          },
+          "appStats": {
             "type": "boolean"
           },
           "datepicker": {
@@ -1993,6 +2016,9 @@
         },
         "required": [
           "appEnable",
+          "appMirrors",
+          "appRenewUrl",
+          "appStats",
           "datepicker",
           "discordAdminIds",
           "discordBotBackup",
@@ -2483,6 +2509,77 @@
         ],
         "type": "object"
       },
+      "AppConnStat": {
+        "description": "AppConnStat sums the attempts of one location, protocol and network over a period.",
+        "properties": {
+          "attempts": {
+            "example": 120,
+            "format": "int64",
+            "type": "integer"
+          },
+          "avgMs": {
+            "example": 1840,
+            "type": "integer"
+          },
+          "carrier": {
+            "example": "MCI",
+            "type": "string"
+          },
+          "countryCode": {
+            "example": "DE",
+            "type": "string"
+          },
+          "lastAt": {
+            "example": 1767225600000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "example": "Germany",
+            "type": "string"
+          },
+          "locationId": {
+            "example": 1,
+            "type": "integer"
+          },
+          "network": {
+            "example": "cellular",
+            "type": "string"
+          },
+          "protocol": {
+            "example": "vless",
+            "type": "string"
+          },
+          "successRate": {
+            "example": 85.8,
+            "type": "number"
+          },
+          "successes": {
+            "example": 103,
+            "format": "int64",
+            "type": "integer"
+          },
+          "topError": {
+            "example": "no_traffic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempts",
+          "avgMs",
+          "carrier",
+          "countryCode",
+          "lastAt",
+          "location",
+          "locationId",
+          "network",
+          "protocol",
+          "successRate",
+          "successes",
+          "topError"
+        ],
+        "type": "object"
+      },
       "AppLocation": {
         "description": "AppLocation is a place the app offers, served by the inbounds linked to it on any\nprotocol or server; InboundIds is kept in AppLocationInbound.",
         "properties": {
@@ -2493,6 +2590,11 @@
           "countryCode": {
             "example": "DE",
             "type": "string"
+          },
+          "fragment": {
+            "description": "Fragment has the app split the TLS hello of this location's Xray configs, against SNI filtering.",
+            "example": false,
+            "type": "boolean"
           },
           "id": {
             "example": 1,
@@ -2524,6 +2626,7 @@
         "required": [
           "city",
           "countryCode",
+          "fragment",
           "id",
           "inboundIds",
           "name",
@@ -2572,6 +2675,11 @@
             "example": "DE",
             "type": "string"
           },
+          "fragment": {
+            "description": "Fragment asks the app to split the TLS hello of this location's Xray configs.",
+            "example": false,
+            "type": "boolean"
+          },
           "id": {
             "example": 1,
             "type": "integer"
@@ -2604,6 +2712,16 @@
             "example": "Maintenance on Friday",
             "type": "string"
           },
+          "apiMirrors": {
+            "description": "APIMirrors are this subscription's link on the panel's other addresses, tried when its own fails.",
+            "example": [
+              "https://backup.example.com:2096/sub/k3x9q2m7"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "configs": {
             "items": {
               "$ref": "#/components/schemas/AppConfig"
@@ -2621,6 +2739,15 @@
               "$ref": "#/components/schemas/AppNotice"
             },
             "type": "array"
+          },
+          "renewUrl": {
+            "example": "https://t.me/datacraft_bot?start=renew",
+            "type": "string"
+          },
+          "stats": {
+            "description": "Stats says the panel takes the results of connect attempts at .../app/v1/stats.",
+            "example": true,
+            "type": "boolean"
           },
           "supportUrl": {
             "example": "https://t.me/support",
@@ -28634,6 +28761,7 @@
                     {
                       "city": "Frankfurt",
                       "countryCode": "DE",
+                      "fragment": false,
                       "id": 1,
                       "inboundIds": [
                         3,
@@ -28702,6 +28830,7 @@
                   "obj": {
                     "city": "Frankfurt",
                     "countryCode": "DE",
+                    "fragment": false,
                     "id": 1,
                     "inboundIds": [
                       3,
@@ -29127,6 +29256,71 @@
         }
       }
     },
+    "/panel/api/app/stats": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Sum the connect attempts apps reported over the last hours, per location, protocol, network and mobile carrier: attempts, successes, success rate, the average time a successful connect took and the most frequent error. The worst success rate comes first. Apps send these only while appStats is on, and the panel stores them without any account or device; it keeps 14 days.",
+        "operationId": "get_panel_api_app_stats",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": true,
+            "description": "Hours back from now, 1 to 336. Defaults to 24.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AppConnStat"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "attempts": 120,
+                      "avgMs": 1840,
+                      "carrier": "MCI",
+                      "countryCode": "DE",
+                      "lastAt": 1767225600000,
+                      "location": "Germany",
+                      "locationId": 1,
+                      "network": "cellular",
+                      "protocol": "vless",
+                      "successRate": 85.8,
+                      "successes": 103,
+                      "topError": "no_traffic"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/{subPath}{subid}": {
       "get": {
         "tags": [
@@ -29413,6 +29607,9 @@
                     "username": "dana@example.com"
                   },
                   "announce": "Maintenance on Friday",
+                  "apiMirrors": [
+                    "https://backup.example.com:2096/sub/k3x9q2m7"
+                  ],
                   "configs": [
                     {
                       "link": "vless://11111111-2222-4333-8444-555555555555@de.example.com:8443?type=tcp#vless-de",
@@ -29426,6 +29623,7 @@
                     {
                       "city": "Frankfurt",
                       "countryCode": "DE",
+                      "fragment": false,
                       "id": 1,
                       "name": "Germany",
                       "timezone": "Europe/Berlin"
@@ -29439,6 +29637,8 @@
                       "level": "critical"
                     }
                   ],
+                  "renewUrl": "https://t.me/datacraft_bot?start=renew",
+                  "stats": true,
                   "supportUrl": "https://t.me/support",
                   "title": "DataCraft"
                 },
@@ -29577,6 +29777,57 @@
         "summary": "File a support report: the user's message and the app's log, under the session's account and its Telegram id. Answers <code>{\"id\":N}</code>, the number the user can quote. Needs <code>Authorization: Bearer token</code> and <code>X-HWID: deviceId</code>.",
         "operationId": "post_subPath_subid_app_v1_report",
         "description": "JSON body, sent gzipped with <code>Content-Encoding: gzip</code> (plain JSON is taken too): <code>message</code> (cut to 4000 characters), <code>log</code> (8 MB at most), <code>deviceName</code>, <code>os</code>, <code>osVersion</code>, <code>appVersion</code>. Errors are <code>{\"error\":code}</code>: 401 <code>bad_session</code>, 403 <code>app_disabled</code>, 400 <code>bad_request</code>, 413 <code>too_large</code> (over 3 MB on the wire or 9 MB unpacked), 429 <code>too_many_reports</code> (5 per device an hour).",
+        "parameters": [
+          {
+            "name": "subid",
+            "in": "path",
+            "required": true,
+            "description": "Client subscription ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subPath",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/{subPath}{subid}/app/v1/stats": {
+      "post": {
+        "tags": [
+          "Subscription Server"
+        ],
+        "summary": "Send the results of connect attempts, so the panel can show where connecting fails. Taken only while appStats is on; stored without the account or device. Needs <code>Authorization: Bearer token</code> and <code>X-HWID: deviceId</code>.",
+        "operationId": "post_subPath_subid_app_v1_stats",
+        "description": "JSON body <code>{\"events\":[...]}</code>, 100 events at most, each <code>at</code> (ms), <code>protocol</code>, <code>locationId</code>, <code>ok</code>, <code>ms</code> (how long a successful connect took), <code>error</code> (a failed one's code), <code>network</code> (wifi, ethernet, cellular or other), <code>carrier</code>, <code>os</code>, <code>appVersion</code>. Answers <code>{\"ok\":true,\"stored\":N}</code>. Errors are <code>{\"error\":code}</code>: 401 <code>bad_session</code>, 403 <code>stats_off</code>, 400 <code>bad_request</code>, 429 <code>too_many_stats</code> (30 batches per subscription an hour).",
         "parameters": [
           {
             "name": "subid",

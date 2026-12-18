@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Địa chỉ dự phòng",
+        "mirrorsDesc": "Các địa chỉ khác của máy chủ đăng ký, mỗi dòng một địa chỉ, ví dụ https://backup.example.com:2096/sub/. Ứng dụng dùng chúng khi địa chỉ chính bị chặn; id đăng ký được thêm vào sau mỗi địa chỉ.",
+        "renewUrl": "Liên kết gia hạn",
+        "renewUrlDesc": "Nơi nút Gia hạn của ứng dụng dẫn tới, ví dụ bot bán hàng: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Thống kê kết nối",
+        "statsEnableDesc": "Ứng dụng gửi kết quả các lần thử kết nối (giao thức, vị trí, mạng, thời gian, mã lỗi) mà không kèm tài khoản hay thiết bị, để thấy kết nối thất bại ở đâu.",
+        "fragment": "Phân mảnh TLS",
+        "fragmentDesc": "Ứng dụng chia TLS hello của cấu hình V2Ray ở vị trí này thành các mảnh nhỏ, giúp vượt lọc dựa trên SNI ở một số mạng.",
+        "stats": {
+          "menu": "Thống kê kết nối ứng dụng",
+          "desc": "Kết quả các lần thử kết nối của ứng dụng, cộng theo vị trí, giao thức và mạng, tệ nhất trước. Ứng dụng chỉ gửi khi bật Thống kê kết nối, không kèm tài khoản hay thiết bị. Lưu 14 ngày.",
+          "off": "Thống kê kết nối đang tắt trong cài đặt ứng dụng nên không có dữ liệu mới.",
+          "period": "Khoảng thời gian",
+          "periods": {
+            "h1": "1 giờ",
+            "h6": "6 giờ",
+            "h24": "24 giờ",
+            "h168": "7 ngày"
+          },
+          "network": "Mạng",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Dữ liệu di động",
+            "misc": "Khác"
+          },
+          "anyLocation": "Nhanh nhất (không vị trí)",
+          "attempts": "Lần thử",
+          "successRate": "Tỷ lệ thành công",
+          "avgTime": "Thời gian kết nối trung bình",
+          "topError": "Lỗi thường gặp nhất",
+          "lastSeen": "Lần thử cuối",
+          "empty": "Chưa có kết quả",
+          "toasts": {
+            "load": "Đang tải thống kê kết nối"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

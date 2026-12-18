@@ -1,6 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Input,
+  Popconfirm,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 
 import { useAppLocations } from '@/api/queries/useAppLocations';
@@ -26,6 +37,7 @@ const NEW_LOCATION: AppLocation = {
   city: '',
   timezone: '',
   sortOrder: 0,
+  fragment: false,
   inboundIds: [],
 };
 const NO_INBOUNDS: InboundOption[] = [];
@@ -122,6 +134,12 @@ export default function SubscriptionAppTab({ allSetting, updateSetting }: Subscr
       dataIndex: 'timezone',
     },
     {
+      title: t('pages.settings.app.fragment'),
+      key: 'fragment',
+      render: (_: unknown, loc: AppLocation) =>
+        loc.fragment ? <Tag color="cyan">{t('enabled')}</Tag> : null,
+    },
+    {
       title: '',
       key: 'actions',
       width: 96,
@@ -200,6 +218,42 @@ export default function SubscriptionAppTab({ allSetting, updateSetting }: Subscr
           aria-label={t('pages.settings.app.enable')}
           checked={allSetting.appEnable}
           onChange={(appEnable) => updateSetting({ appEnable })}
+        />
+      </SettingListItem>
+      <SettingListItem
+        paddings="small"
+        title={t('pages.settings.app.mirrors')}
+        description={t('pages.settings.app.mirrorsDesc')}
+      >
+        <Input.TextArea
+          aria-label={t('pages.settings.app.mirrors')}
+          value={allSetting.appMirrors}
+          autoSize={{ minRows: 2, maxRows: 5 }}
+          placeholder="https://backup.example.com:2096/sub/"
+          onChange={(e) => updateSetting({ appMirrors: e.target.value })}
+        />
+      </SettingListItem>
+      <SettingListItem
+        paddings="small"
+        title={t('pages.settings.app.renewUrl')}
+        description={t('pages.settings.app.renewUrlDesc')}
+      >
+        <Input
+          aria-label={t('pages.settings.app.renewUrl')}
+          value={allSetting.appRenewUrl}
+          placeholder="https://t.me/your_bot?start=renew"
+          onChange={(e) => updateSetting({ appRenewUrl: e.target.value })}
+        />
+      </SettingListItem>
+      <SettingListItem
+        paddings="small"
+        title={t('pages.settings.app.statsEnable')}
+        description={t('pages.settings.app.statsEnableDesc')}
+      >
+        <Switch
+          aria-label={t('pages.settings.app.statsEnable')}
+          checked={allSetting.appStats}
+          onChange={(appStats) => updateSetting({ appStats })}
         />
       </SettingListItem>
       <Alert

@@ -28,6 +28,7 @@ func NewAppController(g *gin.RouterGroup) *AppController {
 	g.GET("/reports/:id", a.report)
 	g.POST("/reports/seen/:id", a.markReportSeen)
 	g.POST("/reports/del/:id", a.deleteReport)
+	g.GET("/stats", a.connStats)
 	return a
 }
 
@@ -147,4 +148,18 @@ func (a *AppController) deleteReport(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.app.reports.toasts.deleted"), a.appService.DeleteReport(id))
+}
+
+func (a *AppController) connStats(c *gin.Context) {
+	hours, err := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.app.stats.toasts.load"), err)
+		return
+	}
+	stats, err := a.appService.ConnStats(hours)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.app.stats.toasts.load"), err)
+		return
+	}
+	jsonObj(c, stats, nil)
 }

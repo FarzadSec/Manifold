@@ -15,6 +15,7 @@ const LOCATIONS = [
     city: 'Tehran',
     timezone: '',
     sortOrder: 0,
+    fragment: false,
     inboundIds: [1],
   },
 ];
@@ -44,7 +45,7 @@ function renderTab(updateSetting = vi.fn()) {
 }
 
 describe('SubscriptionAppTab', () => {
-  it('gathers inbounds of any protocol and server into a new location', async () => {
+  it('gathers inbounds of any protocol and server into a new location, fragment on', async () => {
     const post = mockPanel();
     renderTab();
     fireEvent.click(await screen.findByRole('button', { name: 'Add location' }));
@@ -53,6 +54,7 @@ describe('SubscriptionAppTab', () => {
     const field = screen.getByLabelText('Inbounds').id;
     chooseSelectOption(field, 'ovpn-de · openvpn · de-fra-1');
     chooseSelectOption(field, 'l2tp-de · l2tp · de-fra-1');
+    fireEvent.click(screen.getByLabelText(/TLS fragment/));
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
     await waitFor(() => expect(post).toHaveBeenCalled());
@@ -64,6 +66,7 @@ describe('SubscriptionAppTab', () => {
       city: '',
       timezone: '',
       sortOrder: 0,
+      fragment: true,
       inboundIds: [2, 3],
     });
   });

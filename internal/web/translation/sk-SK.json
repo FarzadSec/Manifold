@@ -2130,6 +2130,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Záložné adresy",
+        "mirrorsDesc": "Ďalšie adresy servera predplatného, jedna na riadok, napríklad https://backup.example.com:2096/sub/. Aplikácia ich použije, keď je jej adresa zablokovaná; ku každej sa pridá id predplatného.",
+        "renewUrl": "Odkaz na obnovenie",
+        "renewUrlDesc": "Kam vedie tlačidlo Obnoviť v aplikácii, napríklad váš predajný bot: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Štatistiky pripojenia",
+        "statsEnableDesc": "Aplikácia posiela výsledky pokusov o pripojenie (protokol, lokalita, sieť, čas, kód chyby) bez účtu a zariadenia, aby bolo vidieť, kde pripojenie zlyháva.",
+        "fragment": "Fragmentácia TLS",
+        "fragmentDesc": "Aplikácia rozdelí TLS hello konfigurácií V2Ray tejto lokality na malé časti, čo v niektorých sieťach obíde filtrovanie podľa SNI.",
+        "stats": {
+          "menu": "Štatistiky pripojenia aplikácie",
+          "desc": "Výsledky pokusov aplikácie o pripojenie podľa lokality, protokolu a siete, najhoršie prvé. Aplikácie ich posielajú len pri zapnutých štatistikách, bez účtu a zariadenia. Uchovávajú sa 14 dní.",
+          "off": "Štatistiky pripojenia sú v nastaveniach aplikácie vypnuté, nič nové neprichádza.",
+          "period": "Obdobie",
+          "periods": {
+            "h1": "1 hodina",
+            "h6": "6 hodín",
+            "h24": "24 hodín",
+            "h168": "7 dní"
+          },
+          "network": "Sieť",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Mobilné dáta",
+            "misc": "Iná"
+          },
+          "anyLocation": "Najrýchlejšia (bez lokality)",
+          "attempts": "Pokusy",
+          "successRate": "Úspešnosť",
+          "avgTime": "Priemerný čas pripojenia",
+          "topError": "Najčastejšia chyba",
+          "lastSeen": "Posledný pokus",
+          "empty": "Zatiaľ žiadne výsledky",
+          "toasts": {
+            "load": "Načítavajú sa štatistiky pripojenia"
+          }
         }
       },
       "subCalendarExpireInclusive": "Zobrazenie konca mesačnej platnosti v odbere",

@@ -285,6 +285,7 @@ var routeRules = map[string]Rule{
 	key("GET", "/app/reports/:id"):                   staff(SettingsRead),
 	key("POST", "/app/reports/seen/:id"):             staff(SettingsRead),
 	key("POST", "/app/reports/del/:id"):              staff(SettingsWrite),
+	key("GET", "/app/stats"):                         staff(SettingsRead),
 	key("POST", "/setting/factoryDefaults"):          need(SettingsRead),
 	key("POST", "/setting/validateRegex"):            need(SettingsRead),
 	key("POST", "/setting/update"):                   need(SettingsWrite),

@@ -170,6 +170,9 @@ export type AdminView = z.infer<typeof AdminViewSchema>;
 
 export const AllSettingSchema = z.object({
   appEnable: z.boolean(),
+  appMirrors: z.string(),
+  appRenewUrl: z.string(),
+  appStats: z.boolean(),
   datepicker: z.string(),
   discordAdminIds: z.string(),
   discordBotBackup: z.boolean(),
@@ -364,6 +367,9 @@ export type AllSetting = z.infer<typeof AllSettingSchema>;
 
 export const AllSettingViewSchema = z.object({
   appEnable: z.boolean(),
+  appMirrors: z.string(),
+  appRenewUrl: z.string(),
+  appStats: z.boolean(),
   datepicker: z.string(),
   discordAdminIds: z.string(),
   discordBotBackup: z.boolean(),
@@ -631,9 +637,26 @@ export const AppConfigSchema = z.object({
 });
 export type AppConfig = z.infer<typeof AppConfigSchema>;
 
+export const AppConnStatSchema = z.object({
+  attempts: z.number().int(),
+  avgMs: z.number().int(),
+  carrier: z.string(),
+  countryCode: z.string(),
+  lastAt: z.number().int(),
+  location: z.string(),
+  locationId: z.number().int(),
+  network: z.string(),
+  protocol: z.string(),
+  successRate: z.number(),
+  successes: z.number().int(),
+  topError: z.string(),
+});
+export type AppConnStat = z.infer<typeof AppConnStatSchema>;
+
 export const AppLocationSchema = z.object({
   city: z.string(),
   countryCode: z.string(),
+  fragment: z.boolean(),
   id: z.number().int(),
   inboundIds: z.array(z.number().int()),
   name: z.string(),
@@ -653,6 +676,7 @@ export type AppNotice = z.infer<typeof AppNoticeSchema>;
 export const AppPlaceSchema = z.object({
   city: z.string(),
   countryCode: z.string(),
+  fragment: z.boolean().optional(),
   id: z.number().int(),
   name: z.string(),
   timezone: z.string(),
@@ -662,9 +686,12 @@ export type AppPlace = z.infer<typeof AppPlaceSchema>;
 export const AppProfileSchema = z.object({
   account: z.lazy(() => AppAccountSchema),
   announce: z.string().optional(),
+  apiMirrors: z.array(z.string()).optional(),
   configs: z.array(z.lazy(() => AppConfigSchema)),
   locations: z.array(z.lazy(() => AppPlaceSchema)),
   notices: z.array(z.lazy(() => AppNoticeSchema)),
+  renewUrl: z.string().optional(),
+  stats: z.boolean().optional(),
   supportUrl: z.string().optional(),
   title: z.string().optional(),
 });

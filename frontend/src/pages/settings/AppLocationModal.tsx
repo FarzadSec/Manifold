@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Form, Input, Modal, Select } from 'antd';
+import { Form, Input, Modal, Select, Switch } from 'antd';
 
 import type { AppLocation } from '@/generated/types';
 import { selectTagRender } from '@/components/form';
@@ -116,6 +116,17 @@ export default function AppLocationModal({
                   : c.label,
               disabled: !!c.takenBy && !draft.inboundIds.includes(c.value),
             }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label={t('pages.settings.app.fragment')}
+          htmlFor={`${uid}-fragment`}
+          tooltip={t('pages.settings.app.fragmentDesc')}
+        >
+          <Switch
+            id={`${uid}-fragment`}
+            checked={draft.fragment}
+            onChange={(fragment) => set({ fragment })}
           />
         </Form.Item>
       </Form>

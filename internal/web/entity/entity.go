@@ -89,10 +89,14 @@ type AllSetting struct {
 	TwoFactorEnable bool   `json:"twoFactorEnable" form:"twoFactorEnable"`
 	TwoFactorToken  string `json:"twoFactorToken" form:"twoFactorToken"`
 
-	HappLinkEnable         bool   `json:"happLinkEnable" form:"happLinkEnable"`
-	SubEnable              bool   `json:"subEnable" form:"subEnable"`
-	SubJsonEnable          bool   `json:"subJsonEnable" form:"subJsonEnable"`
-	AppEnable              bool   `json:"appEnable" form:"appEnable"`
+	HappLinkEnable bool `json:"happLinkEnable" form:"happLinkEnable"`
+	SubEnable      bool `json:"subEnable" form:"subEnable"`
+	SubJsonEnable  bool `json:"subJsonEnable" form:"subJsonEnable"`
+	AppEnable      bool `json:"appEnable" form:"appEnable"`
+	// Other addresses of the subscription server the app falls back to when its own is blocked.
+	AppMirrors             string `json:"appMirrors" form:"appMirrors"`
+	AppRenewUrl            string `json:"appRenewUrl" form:"appRenewUrl"`
+	AppStats               bool   `json:"appStats" form:"appStats"`
 	SubJsonAutoDetect      bool   `json:"subJsonAutoDetect" form:"subJsonAutoDetect"`
 	SubJsonAlwaysArray     bool   `json:"subJsonAlwaysArray" form:"subJsonAlwaysArray"`
 	SubJsonUserAgentRegex  string `json:"subJsonUserAgentRegex" form:"subJsonUserAgentRegex"`

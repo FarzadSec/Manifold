@@ -51,6 +51,8 @@ type AppPlace struct {
 	CountryCode string `json:"countryCode" example:"DE"`
 	City        string `json:"city" example:"Frankfurt"`
 	Timezone    string `json:"timezone" example:"Europe/Berlin"`
+	// Fragment asks the app to split the TLS hello of this location's Xray configs.
+	Fragment bool `json:"fragment,omitempty" example:"false"`
 }
 
 // AppProfile is what GET .../app/v1/profile answers a signed-in device. Notices
@@ -63,6 +65,11 @@ type AppProfile struct {
 	Locations  []AppPlace        `json:"locations"`
 	Configs    []AppConfig       `json:"configs"`
 	Notices    []model.AppNotice `json:"notices"`
+	// APIMirrors are this subscription's link on the panel's other addresses, tried when its own fails.
+	APIMirrors []string `json:"apiMirrors,omitempty" example:"[\"https://backup.example.com:2096/sub/k3x9q2m7\"]"`
+	RenewURL   string   `json:"renewUrl,omitempty" example:"https://t.me/datacraft_bot?start=renew"`
+	// Stats says the panel takes the results of connect attempts at .../app/v1/stats.
+	Stats bool `json:"stats,omitempty" example:"true"`
 }
 
 type appLoginRequest struct {
@@ -92,6 +99,9 @@ type appReportRequest struct {
 	AppVersion string `json:"appVersion"`
 }
 
+// A batch of connect results is a hundred small objects at most.
+const appStatsBodyLimit = 64 << 10
+
 // The newest notices only: the panel keeps every notice until an admin deletes it.
 const maxAppProfileNotices = 50
 
@@ -105,6 +115,7 @@ func (a *SUBController) registerAppRoutes(g *gin.RouterGroup) {
 	g.POST(":subid/app/v1/logout", a.appLogout)
 	g.POST(":subid/app/v1/disconnected", a.appDisconnected)
 	g.POST(":subid/app/v1/report", a.appReport)
+	g.POST(":subid/app/v1/stats", a.appStats)
 }
 
 func appError(c *gin.Context, status int, code string) {
@@ -128,6 +139,10 @@ func appServiceError(c *gin.Context, err error) {
 		appError(c, http.StatusRequestEntityTooLarge, "too_large")
 	case errors.Is(err, service.ErrAppTooManyReports):
 		appError(c, http.StatusTooManyRequests, "too_many_reports")
+	case errors.Is(err, service.ErrAppStatsOff):
+		appError(c, http.StatusForbidden, "stats_off")
+	case errors.Is(err, service.ErrAppTooManyStats):
+		appError(c, http.StatusTooManyRequests, "too_many_stats")
 	default:
 		logger.Warning("app API:", err)
 		appError(c, http.StatusInternalServerError, "server_error")
@@ -211,7 +226,7 @@ func (a *SUBController) appProfile(c *gin.Context) {
 		}
 		for _, loc := range all {
 			if slices.Contains(ids, loc.Id) {
-				locations = append(locations, AppPlace{ID: loc.Id, Name: loc.Name, CountryCode: loc.CountryCode, City: loc.City, Timezone: loc.Timezone})
+				locations = append(locations, AppPlace{ID: loc.Id, Name: loc.Name, CountryCode: loc.CountryCode, City: loc.City, Timezone: loc.Timezone, Fragment: loc.Fragment})
 			}
 		}
 	}
@@ -227,6 +242,9 @@ func (a *SUBController) appProfile(c *gin.Context) {
 	}
 	notices = notices[:min(len(notices), maxAppProfileNotices)]
 	metadata := a.metadataForSubRequest(func() *SubService { return subReq }, subID, "")
+	mirrors, _ := a.settingService.GetAppMirrors()
+	renewURL, _ := a.settingService.GetAppRenewUrl()
+	stats, _ := a.settingService.GetAppStats()
 	c.JSON(http.StatusOK, AppProfile{
 		Account: AppAccount{
 			Username:    session.Email,
@@ -244,6 +262,9 @@ func (a *SUBController) appProfile(c *gin.Context) {
 		Locations:  locations,
 		Configs:    configs,
 		Notices:    notices,
+		APIMirrors: appMirrorLinks(mirrors, subID),
+		RenewURL:   renewURL,
+		Stats:      stats,
 	})
 	if err := a.subService.RecordSubscriptionFetch(subID); err != nil {
 		logger.Warning("Failed to record subscription fetch:", err)
@@ -322,6 +343,39 @@ func (a *SUBController) appDisconnected(c *gin.Context) {
 		seats.Local().Depart(seats.Departure{Account: session.Email, Protocol: in.Protocol, Address: in.Address, Servers: servers})
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// appStats takes a batch of connect results; the panel keeps them without the session's account.
+func (a *SUBController) appStats(c *gin.Context) {
+	session, ok := a.appSession(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Events []service.AppConnEventInput `json:"events"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, appStatsBodyLimit)).Decode(&in); err != nil {
+		appError(c, http.StatusBadRequest, "bad_request")
+		return
+	}
+	stored, err := a.appService.RecordConnEvents(session, in.Events)
+	if err != nil {
+		appServiceError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true, "stored": stored})
+}
+
+// appMirrorLinks puts the subscription id after each backup prefix: the app reads them as its link.
+func appMirrorLinks(prefixes []string, subID string) []string {
+	if len(prefixes) == 0 {
+		return nil
+	}
+	links := make([]string, 0, len(prefixes))
+	for _, prefix := range prefixes {
+		links = append(links, prefix+subID)
+	}
+	return links
 }
 
 // appConfigs splits the subscription's entries into one config per line, an

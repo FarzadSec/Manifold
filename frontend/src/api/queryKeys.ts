@@ -64,6 +64,9 @@ export const keys = {
   appNotices: {
     list: () => ['app', 'notices'] as const,
   },
+  appStats: {
+    list: (hours: number) => ['app', 'stats', hours] as const,
+  },
   appReports: {
     root: () => ['app', 'reports'] as const,
     list: () => ['app', 'reports', 'list'] as const,

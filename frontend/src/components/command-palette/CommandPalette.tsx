@@ -20,6 +20,7 @@ import {
   ExportOutlined,
   FileTextOutlined,
   ImportOutlined,
+  LineChartOutlined,
   LoadingOutlined,
   MailOutlined,
   MobileOutlined,
@@ -492,6 +493,13 @@ export default function CommandPalette() {
         subtitle: t('pages.settings.app.reports.menu'),
         keywords: ['reports', 'report a problem', 'logs', 'support', 'bugs', 'dt connect'],
         icon: <BugOutlined aria-hidden />,
+      },
+      {
+        path: '/settings#app-stats',
+        title: `${t('menu.settings')} · ${t('pages.settings.app.stats.menu')}`,
+        subtitle: t('pages.settings.app.stats.menu'),
+        keywords: ['stats', 'connection', 'success rate', 'filtering', 'carrier', 'dt connect'],
+        icon: <LineChartOutlined aria-hidden />,
       },
       {
         path: '/xray#basic',

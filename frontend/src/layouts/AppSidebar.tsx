@@ -14,6 +14,7 @@ import {
   CodeOutlined,
   DatabaseOutlined,
   DiscordOutlined,
+  LineChartOutlined,
   LogoutOutlined,
   MailOutlined,
   MenuFoldOutlined,
@@ -285,6 +286,11 @@ export default function AppSidebar() {
           <Badge count={unseenReports} size="small" overflowCount={99} />
         </span>
       ),
+    });
+    children.push({
+      key: '/settings#app-stats',
+      icon: <LineChartOutlined aria-hidden />,
+      label: t('pages.settings.app.stats.menu'),
     });
     return children;
   }, [t, showSubFormats, showSubBalancers, unseenReports]);

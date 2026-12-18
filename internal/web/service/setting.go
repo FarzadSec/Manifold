@@ -105,6 +105,9 @@ var defaultValueMap = map[string]string{
 	"subEnable":                   "true",
 	"subJsonEnable":               "false",
 	"appEnable":                   "false",
+	"appMirrors":                  "",
+	"appRenewUrl":                 "",
+	"appStats":                    "false",
 	"subJsonAutoDetect":           "false",
 	"subJsonAlwaysArray":          "false",
 	"subJsonUserAgentRegex":       "",
@@ -906,6 +909,22 @@ func (s *SettingService) GetHappLinkEnable() (bool, error) {
 // GetAppEnable says whether the subscription server takes app logins.
 func (s *SettingService) GetAppEnable() (bool, error) {
 	return s.getBool("appEnable")
+}
+
+// GetAppMirrors lists the subscription link prefixes the app may use when the main one is blocked.
+func (s *SettingService) GetAppMirrors() ([]string, error) {
+	value, err := s.getString("appMirrors")
+	return ParseAppMirrors(value), err
+}
+
+func (s *SettingService) GetAppRenewUrl() (string, error) {
+	value, err := s.getString("appRenewUrl")
+	return common.EnsureURLScheme(value), err
+}
+
+// GetAppStats says whether apps may send the results of their connect attempts.
+func (s *SettingService) GetAppStats() (bool, error) {
+	return s.getBool("appStats")
 }
 
 func (s *SettingService) GetSubJsonEnable() (bool, error) {
@@ -1921,6 +1940,12 @@ func validateSettingsURLs(allSetting *entity.AllSetting) error {
 	// Non-http schemes (tg://, mailto:) are legitimate here, so only default
 	// the scheme instead of forcing SanitizeHTTPURL's http(s)-only rule.
 	allSetting.SubSupportUrl = common.EnsureURLScheme(allSetting.SubSupportUrl)
+	allSetting.AppRenewUrl = common.EnsureURLScheme(allSetting.AppRenewUrl)
+	mirrors, err := SanitizeAppMirrors(allSetting.AppMirrors)
+	if err != nil {
+		return err
+	}
+	allSetting.AppMirrors = mirrors
 	allSetting.SubProfileUrl = common.EnsureURLScheme(allSetting.SubProfileUrl)
 	for _, ptr := range []*string{
 		&allSetting.SubHappNewUrl,

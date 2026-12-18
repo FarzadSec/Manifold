@@ -1358,10 +1358,30 @@ type AppLocation struct {
 	City        string `json:"city" example:"Frankfurt"`
 	Timezone    string `json:"timezone" example:"Europe/Berlin"`
 	SortOrder   int    `json:"sortOrder" gorm:"column:sort_order;default:0" example:"0"`
-	InboundIds  []int  `json:"inboundIds" gorm:"-" example:"[3,7]"`
+	// Fragment has the app split the TLS hello of this location's Xray configs, against SNI filtering.
+	Fragment   bool  `json:"fragment" gorm:"column:fragment;not null;default:false" example:"false"`
+	InboundIds []int `json:"inboundIds" gorm:"-" example:"[3,7]"`
 }
 
 func (AppLocation) TableName() string { return "locations" }
+
+// AppConnEvent is one connect attempt an app reported, kept without the account or device it
+// came from: the panel sums them per location, protocol and network to show where connecting fails.
+type AppConnEvent struct {
+	Id         int    `json:"-" gorm:"primaryKey;autoIncrement"`
+	At         int64  `json:"at" gorm:"column:at;not null;index"`
+	LocationID int    `json:"locationId" gorm:"column:location_id;not null;default:0"`
+	Protocol   string `json:"protocol" gorm:"size:32;not null"`
+	OK         bool   `json:"ok" gorm:"column:ok;not null"`
+	Ms         int    `json:"ms" gorm:"column:ms;not null;default:0"`
+	Error      string `json:"error" gorm:"size:48"`
+	Network    string `json:"network" gorm:"size:16"`
+	Carrier    string `json:"carrier" gorm:"size:48"`
+	OS         string `json:"os" gorm:"column:os;size:16"`
+	AppVersion string `json:"appVersion" gorm:"column:app_version;size:24"`
+}
+
+func (AppConnEvent) TableName() string { return "app_conn_events" }
 
 // AppNotice is a message the panel publishes to every app; Level is how loudly the
 // app shows it: info in its notices list, warning and critical also as a banner.

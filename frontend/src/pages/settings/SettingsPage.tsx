@@ -34,6 +34,7 @@ import SubscriptionBalancersTab from './SubscriptionBalancersTab';
 import SubscriptionAppTab from './SubscriptionAppTab';
 import AppNoticesTab from './AppNoticesTab';
 import AppReportsTab from './AppReportsTab';
+import AppStatsTab from './AppStatsTab';
 import './SettingsPage.css';
 
 interface ApiMsg {
@@ -52,6 +53,7 @@ const tabSlugs = [
   'subscription-app',
   'app-notices',
   'app-reports',
+  'app-stats',
 ];
 
 function isIp(h: string): boolean {
@@ -239,6 +241,8 @@ export default function SettingsPage() {
         return <AppNoticesTab />;
       case 'app-reports':
         return <AppReportsTab />;
+      case 'app-stats':
+        return <AppStatsTab enabled={allSetting.appStats} />;
       default:
         return <GeneralTab allSetting={allSetting} updateSetting={updateSetting} />;
     }
