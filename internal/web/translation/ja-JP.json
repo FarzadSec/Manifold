@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "予備アドレス",
+        "mirrorsDesc": "サブスクリプションサーバーの別アドレス(1行に1つ、例: https://backup.example.com:2096/sub/)。本来のアドレスがブロックされたときにアプリが使います。各アドレスの後にサブスクリプションIDが付きます。",
+        "renewUrl": "更新リンク",
+        "renewUrlDesc": "アプリの「更新」ボタンの移動先(例: 販売ボット https://t.me/your_bot?start=renew)。",
+        "statsEnable": "接続統計",
+        "statsEnableDesc": "アプリが接続試行の結果(プロトコル、ロケーション、ネットワーク、時間、エラーコード)をアカウントや端末なしで送信し、どこで接続に失敗しているかを確認できます。",
+        "fragment": "TLS フラグメント",
+        "fragmentDesc": "このロケーションの V2Ray 設定の TLS hello を小さく分割して送り、一部のネットワークで SNI ベースのフィルタリングを回避します。",
+        "stats": {
+          "menu": "アプリ接続統計",
+          "desc": "アプリの接続試行の結果をロケーション・プロトコル・ネットワークごとに集計し、悪い順に表示します。接続統計がオンのときだけ、アカウントや端末なしで送信されます。14日間保存します。",
+          "off": "アプリ設定で接続統計がオフのため、新しいデータは届きません。",
+          "period": "期間",
+          "periods": {
+            "h1": "1時間",
+            "h6": "6時間",
+            "h24": "24時間",
+            "h168": "7日"
+          },
+          "network": "ネットワーク",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "イーサネット",
+            "cellular": "モバイルデータ",
+            "misc": "その他"
+          },
+          "anyLocation": "最速(ロケーションなし)",
+          "attempts": "試行",
+          "successRate": "成功率",
+          "avgTime": "平均接続時間",
+          "topError": "最も多いエラー",
+          "lastSeen": "最後の試行",
+          "empty": "まだ結果がありません",
+          "toasts": {
+            "load": "アプリ接続統計を読み込み中"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

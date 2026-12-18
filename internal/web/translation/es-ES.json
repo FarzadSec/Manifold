@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Direcciones de respaldo",
+        "mirrorsDesc": "Otras direcciones del servidor de suscripción, una por línea, como https://backup.example.com:2096/sub/. La app las usa cuando su dirección está bloqueada; se añade el id de suscripción a cada una.",
+        "renewUrl": "Enlace de renovación",
+        "renewUrlDesc": "A dónde lleva el botón Renovar de la app, por ejemplo tu bot de ventas: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Estadísticas de conexión",
+        "statsEnableDesc": "La app envía cómo fueron sus intentos de conexión (protocolo, ubicación, red, tiempo, código de error), sin la cuenta ni el dispositivo, para ver dónde falla la conexión.",
+        "fragment": "Fragmentación TLS",
+        "fragmentDesc": "La app divide el saludo TLS de las configuraciones V2Ray de esta ubicación en trozos pequeños, lo que evita el filtrado por SNI en algunas redes.",
+        "stats": {
+          "menu": "Estadísticas de conexión de la app",
+          "desc": "Cómo fueron los intentos de conexión de la app, sumados por ubicación, protocolo y red, primero los peores. Las apps solo los envían con Estadísticas de conexión activado, sin cuenta ni dispositivo. Se guardan 14 días.",
+          "off": "Estadísticas de conexión está desactivado en la configuración de la app, así que no llega nada nuevo.",
+          "period": "Periodo",
+          "periods": {
+            "h1": "1 hora",
+            "h6": "6 horas",
+            "h24": "24 horas",
+            "h168": "7 días"
+          },
+          "network": "Red",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Datos móviles",
+            "misc": "Otra"
+          },
+          "anyLocation": "La más rápida (sin ubicación)",
+          "attempts": "Intentos",
+          "successRate": "Tasa de éxito",
+          "avgTime": "Tiempo medio de conexión",
+          "topError": "Error más frecuente",
+          "lastSeen": "Último intento",
+          "empty": "Aún no hay resultados",
+          "toasts": {
+            "load": "Cargando estadísticas de conexión"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

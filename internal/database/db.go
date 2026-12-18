@@ -79,6 +79,7 @@ func allModels() []any {
 		&model.AppLocation{},
 		&model.AppNotice{},
 		&model.AppReport{},
+		&model.AppConnEvent{},
 		&model.AppLocationInbound{},
 		&model.ClientExternalLink{},
 		&model.ClientGroup{},

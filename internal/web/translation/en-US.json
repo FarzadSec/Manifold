@@ -2130,6 +2130,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Backup addresses",
+        "mirrorsDesc": "Other addresses of the subscription server, one a line, such as https://backup.example.com:2096/sub/. The app uses them when its own address is blocked; the subscription id is added after each.",
+        "renewUrl": "Renew link",
+        "renewUrlDesc": "Where the app's Renew button leads, such as your sales bot: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Connection stats",
+        "statsEnableDesc": "Let the app send how its connect attempts went (protocol, location, network, time, error code), without the account or device, so App connection stats shows where connecting fails.",
+        "fragment": "TLS fragment",
+        "fragmentDesc": "The app splits the TLS hello of this location's V2Ray configs into small pieces, which gets past SNI-based filtering on some networks.",
+        "stats": {
+          "menu": "App connection stats",
+          "desc": "How the app's connect attempts went, summed per location, protocol and network, the worst first. Apps send them only while Connection stats is on in App settings, without any account or device. The panel keeps 14 days.",
+          "off": "Connection stats is off in App settings, so apps send nothing new.",
+          "period": "Period",
+          "periods": {
+            "h1": "1 hour",
+            "h6": "6 hours",
+            "h24": "24 hours",
+            "h168": "7 days"
+          },
+          "network": "Network",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Mobile data",
+            "misc": "Other"
+          },
+          "anyLocation": "Fastest (no location)",
+          "attempts": "Attempts",
+          "successRate": "Success rate",
+          "avgTime": "Average connect time",
+          "topError": "Most frequent error",
+          "lastSeen": "Last attempt",
+          "empty": "No connection results yet",
+          "toasts": {
+            "load": "Loading app connection stats"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

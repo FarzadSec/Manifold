@@ -524,6 +524,16 @@ export const SCHEMAS: Record<string, unknown> = {
       "appEnable": {
         "type": "boolean"
       },
+      "appMirrors": {
+        "description": "Other addresses of the subscription server the app falls back to when its own is blocked.",
+        "type": "string"
+      },
+      "appRenewUrl": {
+        "type": "string"
+      },
+      "appStats": {
+        "type": "boolean"
+      },
       "datepicker": {
         "type": "string"
       },
@@ -1135,6 +1145,9 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appEnable",
+      "appMirrors",
+      "appRenewUrl",
+      "appStats",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -1330,6 +1343,16 @@ export const SCHEMAS: Record<string, unknown> = {
   "AllSettingView": {
     "properties": {
       "appEnable": {
+        "type": "boolean"
+      },
+      "appMirrors": {
+        "description": "Other addresses of the subscription server the app falls back to when its own is blocked.",
+        "type": "string"
+      },
+      "appRenewUrl": {
+        "type": "string"
+      },
+      "appStats": {
         "type": "boolean"
       },
       "datepicker": {
@@ -1967,6 +1990,9 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appEnable",
+      "appMirrors",
+      "appRenewUrl",
+      "appStats",
       "datepicker",
       "discordAdminIds",
       "discordBotBackup",
@@ -2457,6 +2483,77 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "AppConnStat": {
+    "description": "AppConnStat sums the attempts of one location, protocol and network over a period.",
+    "properties": {
+      "attempts": {
+        "example": 120,
+        "format": "int64",
+        "type": "integer"
+      },
+      "avgMs": {
+        "example": 1840,
+        "type": "integer"
+      },
+      "carrier": {
+        "example": "MCI",
+        "type": "string"
+      },
+      "countryCode": {
+        "example": "DE",
+        "type": "string"
+      },
+      "lastAt": {
+        "example": 1767225600000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "location": {
+        "example": "Germany",
+        "type": "string"
+      },
+      "locationId": {
+        "example": 1,
+        "type": "integer"
+      },
+      "network": {
+        "example": "cellular",
+        "type": "string"
+      },
+      "protocol": {
+        "example": "vless",
+        "type": "string"
+      },
+      "successRate": {
+        "example": 85.8,
+        "type": "number"
+      },
+      "successes": {
+        "example": 103,
+        "format": "int64",
+        "type": "integer"
+      },
+      "topError": {
+        "example": "no_traffic",
+        "type": "string"
+      }
+    },
+    "required": [
+      "attempts",
+      "avgMs",
+      "carrier",
+      "countryCode",
+      "lastAt",
+      "location",
+      "locationId",
+      "network",
+      "protocol",
+      "successRate",
+      "successes",
+      "topError"
+    ],
+    "type": "object"
+  },
   "AppLocation": {
     "description": "AppLocation is a place the app offers, served by the inbounds linked to it on any\nprotocol or server; InboundIds is kept in AppLocationInbound.",
     "properties": {
@@ -2467,6 +2564,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "countryCode": {
         "example": "DE",
         "type": "string"
+      },
+      "fragment": {
+        "description": "Fragment has the app split the TLS hello of this location's Xray configs, against SNI filtering.",
+        "example": false,
+        "type": "boolean"
       },
       "id": {
         "example": 1,
@@ -2498,6 +2600,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "city",
       "countryCode",
+      "fragment",
       "id",
       "inboundIds",
       "name",
@@ -2546,6 +2649,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "DE",
         "type": "string"
       },
+      "fragment": {
+        "description": "Fragment asks the app to split the TLS hello of this location's Xray configs.",
+        "example": false,
+        "type": "boolean"
+      },
       "id": {
         "example": 1,
         "type": "integer"
@@ -2578,6 +2686,16 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "Maintenance on Friday",
         "type": "string"
       },
+      "apiMirrors": {
+        "description": "APIMirrors are this subscription's link on the panel's other addresses, tried when its own fails.",
+        "example": [
+          "https://backup.example.com:2096/sub/k3x9q2m7"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "configs": {
         "items": {
           "$ref": "#/components/schemas/AppConfig"
@@ -2595,6 +2713,15 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/AppNotice"
         },
         "type": "array"
+      },
+      "renewUrl": {
+        "example": "https://t.me/datacraft_bot?start=renew",
+        "type": "string"
+      },
+      "stats": {
+        "description": "Stats says the panel takes the results of connect attempts at .../app/v1/stats.",
+        "example": true,
+        "type": "boolean"
       },
       "supportUrl": {
         "example": "https://t.me/support",

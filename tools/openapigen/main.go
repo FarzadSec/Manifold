@@ -112,6 +112,7 @@ func run(root, outDir string) error {
 			StructAllow: setOf(
 				"InboundOption",
 				"InboundDeployResult",
+				"AppConnStat",
 				"HappLinkResult",
 				"SubEntry",
 				"ClientSlim",

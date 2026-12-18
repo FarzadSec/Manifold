@@ -4026,6 +4026,22 @@ export const sections: readonly Section[] = [
         summary: 'Delete a report.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Report id.' }],
       },
+      {
+        method: 'GET',
+        path: '/panel/api/app/stats',
+        summary:
+          'Sum the connect attempts apps reported over the last hours, per location, protocol, network and mobile carrier: attempts, successes, success rate, the average time a successful connect took and the most frequent error. The worst success rate comes first. Apps send these only while appStats is on, and the panel stores them without any account or device; it keeps 14 days.',
+        params: [
+          {
+            name: 'hours',
+            in: 'query',
+            type: 'integer',
+            desc: 'Hours back from now, 1 to 336. Defaults to 24.',
+          },
+        ],
+        responseSchema: 'AppConnStat',
+        responseSchemaArray: true,
+      },
     ],
   },
 
@@ -4158,6 +4174,15 @@ export const sections: readonly Section[] = [
           "File a support report: the user's message and the app's log, under the session's account and its Telegram id. Answers <code>{\"id\":N}</code>, the number the user can quote. Needs <code>Authorization: Bearer token</code> and <code>X-HWID: deviceId</code>.",
         description:
           'JSON body, sent gzipped with <code>Content-Encoding: gzip</code> (plain JSON is taken too): <code>message</code> (cut to 4000 characters), <code>log</code> (8 MB at most), <code>deviceName</code>, <code>os</code>, <code>osVersion</code>, <code>appVersion</code>. Errors are <code>{"error":code}</code>: 401 <code>bad_session</code>, 403 <code>app_disabled</code>, 400 <code>bad_request</code>, 413 <code>too_large</code> (over 3 MB on the wire or 9 MB unpacked), 429 <code>too_many_reports</code> (5 per device an hour).',
+        params: [{ name: 'subid', in: 'path', type: 'string', desc: 'Client subscription ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/{subPath}:subid/app/v1/stats',
+        summary:
+          'Send the results of connect attempts, so the panel can show where connecting fails. Taken only while appStats is on; stored without the account or device. Needs <code>Authorization: Bearer token</code> and <code>X-HWID: deviceId</code>.',
+        description:
+          'JSON body <code>{"events":[...]}</code>, 100 events at most, each <code>at</code> (ms), <code>protocol</code>, <code>locationId</code>, <code>ok</code>, <code>ms</code> (how long a successful connect took), <code>error</code> (a failed one\'s code), <code>network</code> (wifi, ethernet, cellular or other), <code>carrier</code>, <code>os</code>, <code>appVersion</code>. Answers <code>{"ok":true,"stored":N}</code>. Errors are <code>{"error":code}</code>: 401 <code>bad_session</code>, 403 <code>stats_off</code>, 400 <code>bad_request</code>, 429 <code>too_many_stats</code> (30 batches per subscription an hour).',
         params: [{ name: 'subid', in: 'path', type: 'string', desc: 'Client subscription ID.' }],
       },
       {

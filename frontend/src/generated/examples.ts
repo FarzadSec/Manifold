@@ -167,6 +167,9 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSetting": {
     "appEnable": false,
+    "appMirrors": "",
+    "appRenewUrl": "",
+    "appStats": false,
     "datepicker": "",
     "discordAdminIds": "",
     "discordBotBackup": false,
@@ -359,6 +362,9 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSettingView": {
     "appEnable": false,
+    "appMirrors": "",
+    "appRenewUrl": "",
+    "appStats": false,
     "datepicker": "",
     "discordAdminIds": "",
     "discordBotBackup": false,
@@ -633,9 +639,24 @@ export const EXAMPLES: Record<string, unknown> = {
     "outbound": {},
     "protocol": "vless"
   },
+  "AppConnStat": {
+    "attempts": 120,
+    "avgMs": 1840,
+    "carrier": "MCI",
+    "countryCode": "DE",
+    "lastAt": 1767225600000,
+    "location": "Germany",
+    "locationId": 1,
+    "network": "cellular",
+    "protocol": "vless",
+    "successRate": 85.8,
+    "successes": 103,
+    "topError": "no_traffic"
+  },
   "AppLocation": {
     "city": "Frankfurt",
     "countryCode": "DE",
+    "fragment": false,
     "id": 1,
     "inboundIds": [
       3,
@@ -654,6 +675,7 @@ export const EXAMPLES: Record<string, unknown> = {
   "AppPlace": {
     "city": "Frankfurt",
     "countryCode": "DE",
+    "fragment": false,
     "id": 1,
     "name": "Germany",
     "timezone": "Europe/Berlin"
@@ -670,6 +692,9 @@ export const EXAMPLES: Record<string, unknown> = {
       "username": "dana@example.com"
     },
     "announce": "Maintenance on Friday",
+    "apiMirrors": [
+      "https://backup.example.com:2096/sub/k3x9q2m7"
+    ],
     "configs": [
       {
         "link": "vless://11111111-2222-4333-8444-555555555555@de.example.com:8443?type=tcp#vless-de",
@@ -683,6 +708,7 @@ export const EXAMPLES: Record<string, unknown> = {
       {
         "city": "Frankfurt",
         "countryCode": "DE",
+        "fragment": false,
         "id": 1,
         "name": "Germany",
         "timezone": "Europe/Berlin"
@@ -696,6 +722,8 @@ export const EXAMPLES: Record<string, unknown> = {
         "level": "critical"
       }
     ],
+    "renewUrl": "https://t.me/datacraft_bot?start=renew",
+    "stats": true,
     "supportUrl": "https://t.me/support",
     "title": "DataCraft"
   },

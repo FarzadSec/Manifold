@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "备用地址",
+        "mirrorsDesc": "订阅服务器的其他地址,每行一个,例如 https://backup.example.com:2096/sub/。主地址被屏蔽时应用会使用它们;每个地址后会加上订阅 ID。",
+        "renewUrl": "续费链接",
+        "renewUrlDesc": "应用中“续费”按钮跳转的地址,例如您的销售机器人:https://t.me/your_bot?start=renew。",
+        "statsEnable": "连接统计",
+        "statsEnableDesc": "应用在不附带账户和设备的情况下发送连接尝试的结果(协议、位置、网络、耗时、错误码),以便查看连接在哪里失败。",
+        "fragment": "TLS 分片",
+        "fragmentDesc": "应用将此位置 V2Ray 配置的 TLS hello 拆成小片发送,可在部分网络中绕过基于 SNI 的过滤。",
+        "stats": {
+          "menu": "应用连接统计",
+          "desc": "应用连接尝试的结果,按位置、协议和网络汇总,最差的在前。仅在开启连接统计时发送,不含任何账户或设备。保留 14 天。",
+          "off": "应用设置中的连接统计已关闭,不会收到新数据。",
+          "period": "时间段",
+          "periods": {
+            "h1": "1 小时",
+            "h6": "6 小时",
+            "h24": "24 小时",
+            "h168": "7 天"
+          },
+          "network": "网络",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "以太网",
+            "cellular": "移动数据",
+            "misc": "其他"
+          },
+          "anyLocation": "最快(无位置)",
+          "attempts": "尝试次数",
+          "successRate": "成功率",
+          "avgTime": "平均连接耗时",
+          "topError": "最常见错误",
+          "lastSeen": "最近一次尝试",
+          "empty": "暂无结果",
+          "toasts": {
+            "load": "正在加载应用连接统计"
+          }
         }
       },
       "subCalendarExpireInclusive": "订阅到期日期显示为月底",

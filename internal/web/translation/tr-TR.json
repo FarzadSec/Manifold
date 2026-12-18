@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Yedek adresler",
+        "mirrorsDesc": "Abonelik sunucusunun diğer adresleri, her satıra bir tane, örneğin https://backup.example.com:2096/sub/. Uygulama kendi adresi engellendiğinde bunları kullanır; her birinin sonuna abonelik kimliği eklenir.",
+        "renewUrl": "Yenileme bağlantısı",
+        "renewUrlDesc": "Uygulamadaki Yenile düğmesinin gittiği yer, örneğin satış botunuz: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Bağlantı istatistikleri",
+        "statsEnableDesc": "Uygulama bağlantı denemelerinin sonuçlarını (protokol, konum, ağ, süre, hata kodu) hesap ya da cihaz olmadan gönderir; böylece bağlantının nerede başarısız olduğu görülür.",
+        "fragment": "TLS parçalama",
+        "fragmentDesc": "Uygulama bu konumun V2Ray yapılandırmalarının TLS hello mesajını küçük parçalara böler; bu, bazı ağlarda SNI tabanlı filtrelemeyi aşar.",
+        "stats": {
+          "menu": "Uygulama bağlantı istatistikleri",
+          "desc": "Uygulamanın bağlantı denemelerinin sonuçları, konum, protokol ve ağa göre toplanmış, en kötüler önce. Uygulamalar yalnızca bağlantı istatistikleri açıkken, hesap ya da cihaz olmadan gönderir. 14 gün saklanır.",
+          "off": "Uygulama ayarlarında bağlantı istatistikleri kapalı, yeni veri gelmiyor.",
+          "period": "Dönem",
+          "periods": {
+            "h1": "1 saat",
+            "h6": "6 saat",
+            "h24": "24 saat",
+            "h168": "7 gün"
+          },
+          "network": "Ağ",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Mobil veri",
+            "misc": "Diğer"
+          },
+          "anyLocation": "En hızlı (konumsuz)",
+          "attempts": "Denemeler",
+          "successRate": "Başarı oranı",
+          "avgTime": "Ortalama bağlanma süresi",
+          "topError": "En sık hata",
+          "lastSeen": "Son deneme",
+          "empty": "Henüz sonuç yok",
+          "toasts": {
+            "load": "Bağlantı istatistikleri yükleniyor"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

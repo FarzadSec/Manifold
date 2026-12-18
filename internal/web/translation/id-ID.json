@@ -2009,6 +2009,43 @@
             "delete": "Deleting the report",
             "deleted": "Report deleted"
           }
+        },
+        "mirrors": "Alamat cadangan",
+        "mirrorsDesc": "Alamat lain server langganan, satu per baris, misalnya https://backup.example.com:2096/sub/. Aplikasi memakainya saat alamat utamanya diblokir; id langganan ditambahkan di belakangnya.",
+        "renewUrl": "Tautan perpanjangan",
+        "renewUrlDesc": "Tujuan tombol Perpanjang di aplikasi, misalnya bot penjualan Anda: https://t.me/your_bot?start=renew.",
+        "statsEnable": "Statistik koneksi",
+        "statsEnableDesc": "Aplikasi mengirim hasil percobaan koneksinya (protokol, lokasi, jaringan, waktu, kode galat) tanpa akun atau perangkat, agar terlihat di mana koneksi gagal.",
+        "fragment": "Fragmen TLS",
+        "fragmentDesc": "Aplikasi memecah TLS hello konfigurasi V2Ray lokasi ini menjadi potongan kecil, yang menembus penyaringan berbasis SNI di beberapa jaringan.",
+        "stats": {
+          "menu": "Statistik koneksi aplikasi",
+          "desc": "Hasil percobaan koneksi aplikasi, dijumlah per lokasi, protokol, dan jaringan, yang terburuk lebih dulu. Aplikasi hanya mengirim saat Statistik koneksi aktif, tanpa akun atau perangkat. Disimpan 14 hari.",
+          "off": "Statistik koneksi nonaktif di pengaturan aplikasi, jadi tidak ada data baru.",
+          "period": "Periode",
+          "periods": {
+            "h1": "1 jam",
+            "h6": "6 jam",
+            "h24": "24 jam",
+            "h168": "7 hari"
+          },
+          "network": "Jaringan",
+          "networks": {
+            "wifi": "Wi-Fi",
+            "ethernet": "Ethernet",
+            "cellular": "Data seluler",
+            "misc": "Lainnya"
+          },
+          "anyLocation": "Tercepat (tanpa lokasi)",
+          "attempts": "Percobaan",
+          "successRate": "Tingkat keberhasilan",
+          "avgTime": "Rata-rata waktu koneksi",
+          "topError": "Galat tersering",
+          "lastSeen": "Percobaan terakhir",
+          "empty": "Belum ada hasil",
+          "toasts": {
+            "load": "Memuat statistik koneksi aplikasi"
+          }
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

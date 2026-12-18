@@ -128,6 +128,9 @@ export interface AdminView {
 
 export interface AllSetting {
   appEnable: boolean;
+  appMirrors: string;
+  appRenewUrl: string;
+  appStats: boolean;
   datepicker: string;
   discordAdminIds: string;
   discordBotBackup: boolean;
@@ -321,6 +324,9 @@ export interface AllSetting {
 
 export interface AllSettingView {
   appEnable: boolean;
+  appMirrors: string;
+  appRenewUrl: string;
+  appStats: boolean;
   datepicker: string;
   discordAdminIds: string;
   discordBotBackup: boolean;
@@ -582,9 +588,25 @@ export interface AppConfig {
   protocol: string;
 }
 
+export interface AppConnStat {
+  attempts: number;
+  avgMs: number;
+  carrier: string;
+  countryCode: string;
+  lastAt: number;
+  location: string;
+  locationId: number;
+  network: string;
+  protocol: string;
+  successRate: number;
+  successes: number;
+  topError: string;
+}
+
 export interface AppLocation {
   city: string;
   countryCode: string;
+  fragment: boolean;
   id: number;
   inboundIds: number[];
   name: string;
@@ -602,6 +624,7 @@ export interface AppNotice {
 export interface AppPlace {
   city: string;
   countryCode: string;
+  fragment?: boolean;
   id: number;
   name: string;
   timezone: string;
@@ -610,9 +633,12 @@ export interface AppPlace {
 export interface AppProfile {
   account: AppAccount;
   announce?: string;
+  apiMirrors?: string[];
   configs: AppConfig[];
   locations: AppPlace[];
   notices: AppNotice[];
+  renewUrl?: string;
+  stats?: boolean;
   supportUrl?: string;
   title?: string;
 }
