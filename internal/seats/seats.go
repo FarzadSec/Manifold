@@ -62,6 +62,10 @@ type entry struct {
 	sure, heard time.Time
 	// When the ledger last had the counters read, and last put a question to the device.
 	looked, asked time.Time
+	// prompt is set once the device's system answered a question right away.
+	prompt, greeted bool
+	// unanswered is when the first question since its last sign of life was put.
+	unanswered time.Time
 }
 
 // Ledger is first come, first served: a connection is refused while the account's
@@ -80,7 +84,7 @@ type Ledger struct {
 	waiting  []*waiter
 	refusals refusalLog
 	// ask sends a tunnel address something its device answers; judging runs only on the panel's own ledger.
-	ask     func(address string)
+	ask     func(address string) (answered bool)
 	auto    bool
 	judging bool
 }
@@ -89,13 +93,13 @@ type Ledger struct {
 func New(now func() time.Time) *Ledger {
 	return &Ledger{
 		now: now, byID: map[string]*entry{}, byAccount: map[string]map[string]*entry{},
-		contests: map[string]*contest{}, ask: func(string) {},
+		contests: map[string]*contest{}, ask: func(string) bool { return false },
 	}
 }
 
 func newLocal() *Ledger {
 	l := New(time.Now)
-	l.ask, l.auto = askDevice, true
+	l.ask, l.auto = Ask, true
 	return l
 }
 
@@ -257,7 +261,7 @@ func (l *Ledger) Heard(id string, since time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if e := l.byID[id]; e != nil {
-		e.heard = l.now()
+		e.heard, e.unanswered = l.now(), time.Time{}
 		if since.After(e.sure) {
 			e.sure = since
 		}
@@ -269,10 +273,16 @@ func (l *Ledger) Confirm(id, address string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if e := l.byID[id]; e != nil {
+		if e.seat.Pending {
+			e.sure, e.heard = l.now(), l.now()
+		}
 		e.lapse, e.seat.Pending = time.Time{}, false
-		e.sure, e.heard = l.now(), l.now()
 		if address != "" {
 			e.seat.Address = address
+			if l.auto && !e.greeted && e.seat.Limit > 0 {
+				e.greeted = true
+				go l.greet(id, address)
+			}
 		}
 	}
 }
@@ -319,7 +329,9 @@ func (l *Ledger) ReleaseAll(prefix string) {
 	})
 	l.mu.Unlock()
 	for _, w := range left {
-		w.decide(false)
+		if w.decide != nil {
+			w.decide(false)
+		}
 	}
 }
 
@@ -390,6 +402,14 @@ func (l *Ledger) Others(account, except string) int {
 		}
 	}
 	return n
+}
+
+// Dead reports whether the seat is held by a device that is gone.
+func (l *Ledger) Dead(id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.byID[id]
+	return e != nil && l.deadLocked(e, l.now())
 }
 
 // Holds reports whether the seat is held and has not lapsed.

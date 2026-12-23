@@ -334,7 +334,7 @@ jobs:
       - name: WireGuard engine with a real interface and peer
         run: |
           go test -c -o build/wgquick.test ./internal/wgquick/
-          sudo XUI_WIREGUARD_E2E=1 ./build/wgquick.test -test.run TestRealInterfaceAndPeer -test.v > /tmp/wireguard-engine.log 2>&1 \
+          sudo XUI_WIREGUARD_E2E=1 ./build/wgquick.test -test.run 'TestRealInterface' -test.v > /tmp/wireguard-engine.log 2>&1 \
             || { tail -n 80 /tmp/wireguard-engine.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/wireguard-engine.log
           if grep -q -- '--- SKIP' /tmp/wireguard-engine.log; then echo "the engine test was skipped"; exit 1; fi

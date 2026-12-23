@@ -179,7 +179,10 @@ func TestQuietWireGuardPeerIsAskedBeforeItsSeatGoes(t *testing.T) {
 	l, c := newTestLedger()
 	k := &kicks{}
 	var asked []string
-	l.ask = func(address string) { asked = append(asked, address) }
+	l.ask = func(address string) bool {
+		asked = append(asked, address)
+		return false
+	}
 	l.Take(k.hold("wireguard/3#1/k", "alice", "wireguard"), 1, 0)
 	l.Confirm("wireguard/3#1/k", "10.0.0.2")
 
@@ -232,7 +235,7 @@ func TestTwoLoginsWaitingAreServedInTheirOrder(t *testing.T) {
 func TestContestIsForgottenOnceNobodyWantsTheSeat(t *testing.T) {
 	l, c := newTestLedger()
 	l.Take(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1, 0)
-	l.Claim("alice")
+	l.Claim(Hold{ID: "wireguard/4#1/k", Account: "alice", Protocol: "wireguard", Inbound: 4}, 1, ReasonUserLimit)
 	if !l.Judge() {
 		t.Fatal("nothing to follow right after a claim")
 	}
@@ -316,7 +319,10 @@ func TestRefusalsCountARetryOnceAndForgetOldOnes(t *testing.T) {
 func TestCountersAreReadBeforeTheDeviceIsAsked(t *testing.T) {
 	l, c := newTestLedger()
 	var order []string
-	l.ask = func(string) { order = append(order, "ask") }
+	l.ask = func(string) bool {
+		order = append(order, "ask")
+		return false
+	}
 	h := Hold{ID: "openvpn/1#1/1", Account: "alice", Protocol: "openvpn", Speaks: true, Look: func() { order = append(order, "look") }}
 	l.Take(h, 1, 0)
 	l.Confirm(h.ID, "10.8.0.6")
@@ -345,5 +351,92 @@ func TestCountersAreReadBeforeTheDeviceIsAsked(t *testing.T) {
 	}
 	if !reflect.DeepEqual(order, want) {
 		t.Fatalf("order for a later login = %v, want %v", order, want)
+	}
+}
+
+// WireGuard has no login to refuse: a device that knocks is only written down, and once.
+func TestKnockIsLoggedAsRefusedOnceTheHolderIsHeard(t *testing.T) {
+	l, c := newTestLedger()
+	l.Take(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard", Inbound: 3}, 1, 0)
+	knock := func(id, reason string, inbound int) {
+		l.Claim(Hold{ID: id, Account: "alice", Protocol: "wireguard", Inbound: inbound, Remote: "203.0.113.9:4000"}, 1, reason)
+	}
+	knock("wireguard/4#1/k", ReasonUserLimit, 4)
+	knock("wireguard/3#1/k", ReasonSharedKey, 3)
+	// Bob knocked too, and has his seat by the time his claim is looked at.
+	l.Claim(Hold{ID: "wireguard/3#1/b", Account: "bob", Protocol: "wireguard", Inbound: 3}, 1, ReasonUserLimit)
+	l.Take(Hold{ID: "wireguard/3#1/b", Account: "bob", Protocol: "wireguard", Inbound: 3}, 1, 0)
+	run(l, c, 5*time.Second, nil)
+	if got := l.Refusals("alice"); len(got) != 0 {
+		t.Fatalf("refusals = %+v before the holder was heard", got)
+	}
+	l.Heard("wireguard/3#1/k", c.now())
+	l.Judge()
+	for range 6 {
+		c.add(5 * time.Second)
+		knock("wireguard/4#1/k", ReasonUserLimit, 4)
+		l.Heard("wireguard/3#1/k", c.now())
+		l.Judge()
+	}
+	l.Heard("wireguard/3#1/b", c.now())
+	l.Judge()
+	if got := l.Refusals("bob"); len(got) != 0 {
+		t.Fatalf("refusals = %+v for a device that was let in", got)
+	}
+	got := l.Refusals("alice")
+	if len(got) != 2 || got[0].Count != 1 || got[1].Count != 1 || got[0].Reason == got[1].Reason {
+		t.Fatalf("refusals = %+v, want the two knocks, each once", got)
+	}
+	if held := ids(l.Seats("alice")); !reflect.DeepEqual(held, []string{"wireguard/3#1/k"}) {
+		t.Fatalf("seats = %v: a knock took one", held)
+	}
+}
+
+// Most systems answer a question at once. One that did and has gone silent is dead sooner,
+// and one that still does settles a login right away.
+func TestDeviceThatAnswersAtOnceIsJudgedSooner(t *testing.T) {
+	l, c := newTestLedger()
+	k := &kicks{}
+	answers := true
+	l.ask = func(string) bool { return answers }
+	l.Take(k.hold("wireguard/3#1/k", "alice", "wireguard"), 1, 0)
+	l.Confirm("wireguard/3#1/k", "10.0.0.2")
+	c.add(time.Minute)
+	verdict := login(l, speaking("openvpn/1#1/1", "alice", "openvpn", k), 1, time.Minute)
+	run(l, c, 2*time.Second, nil)
+	if *verdict != "refused" {
+		t.Fatalf("verdict %q two seconds after a device that answers was asked", *verdict)
+	}
+
+	c.add(contestTTL + time.Second)
+	l.Judge()
+	answers = false
+	verdict = login(l, speaking("openvpn/1#1/2", "alice", "openvpn", k), 1, time.Minute)
+	run(l, c, unprompt-time.Second, nil)
+	if *verdict != "" {
+		t.Fatalf("verdict %q before the device missed its last question", *verdict)
+	}
+	run(l, c, 2*time.Second, nil)
+	if *verdict != "granted" {
+		t.Fatalf("verdict %q %s after the device stopped answering", *verdict, unprompt)
+	}
+
+	// The same in a contest that outlasted many answers, as with a second device that keeps knocking.
+	answers = true
+	l.Confirm("openvpn/1#1/2", "10.8.0.6")
+	knock := func() {
+		l.Claim(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1, ReasonUserLimit)
+	}
+	run(l, c, time.Minute, knock)
+	answers = false
+	run(l, c, quietFor+unprompt+time.Second, knock)
+	if !l.Dead("openvpn/1#1/2") {
+		t.Fatal("a device that stopped answering is still taken for alive")
+	}
+}
+
+func TestQuestionIsAnsweredByASystemWhosePortIsClosed(t *testing.T) {
+	if !Ask("127.0.0.1") {
+		t.Fatal("this host did not answer a question to itself")
 	}
 }

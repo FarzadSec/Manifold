@@ -123,7 +123,10 @@ func TestClaimOnOneServerQuestionsTheSeatOnAnother(t *testing.T) {
 	// The holder's server puts the question to the device.
 	l, c := newTestLedger()
 	var asked []string
-	l.ask = func(address string) { asked = append(asked, address) }
+	l.ask = func(address string) bool {
+		asked = append(asked, address)
+		return false
+	}
 	l.Take(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1, 0)
 	l.Confirm("wireguard/3#1/k", "10.0.0.2")
 	l.SetPlan(got[""], c.now().Add(time.Minute))

@@ -1,7 +1,11 @@
 package seats
 
 import (
+	"context"
+	"errors"
 	"net"
+	"slices"
+	"syscall"
 	"time"
 )
 
@@ -12,18 +16,23 @@ const (
 	// unanswered proves it from a question: two answers of WireGuard's own, the slowest, fit in it.
 	unanswered = 22 * time.Second
 	// stoppedAnswering is for a device that was heard during the contest and then fell quiet.
-	stoppedAnswering = 30 * time.Second
+	stoppedAnswering = 36 * time.Second
+	// unprompt is for a device whose system answered a question at once before: every one of a
+	// dozen lost in a row is more than a phone changing networks.
+	unprompt = 12 * time.Second
 	// unfinished is past any login that will still become a session.
 	unfinished = 12 * time.Second
 	// inFlight is what a device that just left may still have had on its way.
 	inFlight = 500 * time.Millisecond
 	// A contest outlives its last claim by this much, so a device that dials again finds it further on.
 	contestTTL = 40 * time.Second
+	// A device that keeps knocking after it was refused is refused again no more often than this.
+	refuseAgain = time.Minute
 
 	judgeEvery = 500 * time.Millisecond
 	lookEvery  = time.Second
 	// A device not heard since the contest began is asked this often, one that was heard only when it falls quiet.
-	askAgain, askQuiet, quietFor = time.Second, 5 * time.Second, 4 * time.Second
+	askAgain, askQuiet, quietFor = time.Second, 10 * time.Second, 10 * time.Second
 )
 
 // contest is an account whose seats were full when another connection wanted one: its devices
@@ -34,13 +43,15 @@ type contest struct {
 	remote bool
 }
 
-// waiter is a login held back until the contest over its account is settled.
+// waiter is a login held back until the contest over its account is settled, or, with nothing
+// to decide, a device that only knocked and is refused in the log alone.
 type waiter struct {
 	hold    Hold
 	limit   int
 	pending time.Duration
 	since   time.Time
 	until   time.Time
+	reason  string
 	decide  func(granted bool)
 }
 
@@ -66,11 +77,22 @@ func (l *Ledger) wakeLocked() {
 	}
 }
 
-// Claim says a connection wants a seat of an account whose seats are full, for a protocol without a login.
-func (l *Ledger) Claim(account string) {
+// Claim says a device wants a seat of an account whose seats are full, for a protocol that has
+// no login to hold back. h.ID may name the very seat it is after. The refusal is logged once
+// the devices in its way are heard.
+func (l *Ledger) Claim(h Hold, limit int, reason string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.contestLocked(account)
+	now := l.now()
+	l.contestLocked(h.Account)
+	known := slices.ContainsFunc(l.waiting, func(w *waiter) bool {
+		return w.decide == nil && w.hold.ID == h.ID && w.reason == reason
+	}) || slices.ContainsFunc(l.refusals, func(r Refusal) bool {
+		return r.Account == h.Account && r.Protocol == h.Protocol && r.Inbound == h.Inbound && r.Reason == reason && now.Sub(r.Last) < refuseAgain
+	})
+	if !known {
+		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, since: now, until: now.Add(contestTTL), reason: reason})
+	}
 }
 
 // deadLocked reports whether the seat's device is gone: a login that never finished, one that
@@ -84,6 +106,8 @@ func (l *Ledger) deadLocked(e *entry, now time.Time) bool {
 	asked := c != nil && now.Sub(c.since) >= unanswered
 	switch {
 	case e.speaks && quiet >= silence:
+		return true
+	case e.prompt && !e.unanswered.IsZero() && now.Sub(e.unanswered) >= unprompt:
 		return true
 	case !asked:
 		return false
@@ -101,7 +125,7 @@ func (l *Ledger) Request(h Hold, limit int, pending, patience time.Duration, dec
 	if !ok {
 		now := l.now()
 		l.contestLocked(h.Account)
-		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), decide: decide})
+		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), reason: ReasonUserLimit, decide: decide})
 	}
 	l.mu.Unlock()
 	if ok {
@@ -119,6 +143,17 @@ func (l *Ledger) Judge() bool {
 	waiting := l.waiting
 	l.waiting = nil
 	for _, w := range waiting {
+		if w.decide == nil {
+			switch {
+			case w.reason == ReasonUserLimit && l.byID[w.hold.ID] != nil:
+				// The device that knocked has its seat by now.
+			case l.provenLocked(w, now):
+				l.refuseLocked(w.refusal())
+			case now.Before(w.until):
+				l.waiting = append(l.waiting, w)
+			}
+			continue
+		}
 		ok, cut := l.admitLocked(w.hold, w.limit, w.pending)
 		switch {
 		case ok:
@@ -127,7 +162,7 @@ func (l *Ledger) Judge() bool {
 				w.decide(true)
 			})
 		case l.provenLocked(w, now) || !now.Before(w.until):
-			l.refuseLocked(Refusal{Account: w.hold.Account, Protocol: w.hold.Protocol, Inbound: w.hold.Inbound, Remote: w.hold.Remote, Reason: ReasonUserLimit})
+			l.refuseLocked(w.refusal())
 			after = append(after, func() { w.decide(false) })
 		default:
 			l.waiting = append(l.waiting, w)
@@ -151,8 +186,15 @@ func (l *Ledger) Judge() bool {
 	return more
 }
 
+func (w *waiter) refusal() Refusal {
+	return Refusal{Account: w.hold.Account, Protocol: w.hold.Protocol, Inbound: w.hold.Inbound, Remote: w.hold.Remote, Reason: w.reason}
+}
+
 // provenLocked reports whether the seats in w's way were all heard since it asked.
 func (l *Ledger) provenLocked(w *waiter, now time.Time) bool {
+	if e := l.byID[w.hold.ID]; e != nil {
+		return e.sure.After(w.since.Add(inFlight))
+	}
 	proven := 0
 	if now.Before(l.planUntil) {
 		proven = l.plan.Proven[w.hold.Account]
@@ -192,7 +234,8 @@ func (l *Ledger) questionsLocked(now time.Time) []func() {
 				}
 			}
 			every := askAgain
-			if e.sure.After(since.Add(inFlight)) {
+			// A device that used to answer at once and just did not is asked again and again.
+			if e.sure.After(since.Add(inFlight)) && (!e.prompt || e.unanswered.IsZero()) {
 				every = askQuiet
 				if now.Sub(e.heard) < quietFor {
 					continue
@@ -200,20 +243,67 @@ func (l *Ledger) questionsLocked(now time.Time) []func() {
 			}
 			if address := e.seat.Address; address != "" && now.Sub(e.asked) >= every {
 				e.asked = now
-				out = append(out, func() { l.ask(address) })
+				if e.unanswered.IsZero() {
+					e.unanswered = now
+				}
+				id := e.seat.ID
+				out = append(out, func() { l.question(id, address) })
 			}
 		}
 	}
 	return out
 }
 
-// askDevice sends a byte to the discard port at a tunnel address. Most systems answer that the
-// port is closed; WireGuard itself answers any data within ten seconds, whatever the system does.
-func askDevice(address string) {
-	conn, err := net.DialTimeout("udp", net.JoinHostPort(address, "9"), time.Second)
+// question asks a seat's device for a sign of life and takes note of an answer.
+func (l *Ledger) question(id, address string) {
+	put := func() {
+		at := l.now()
+		if l.ask(address) {
+			l.answered(id, at)
+		}
+	}
+	if l.auto {
+		go put()
+	} else {
+		put()
+	}
+}
+
+func (l *Ledger) answered(id string, askedAt time.Time) {
+	l.mu.Lock()
+	if e := l.byID[id]; e != nil {
+		e.prompt = true
+	}
+	l.mu.Unlock()
+	l.Heard(id, askedAt)
+}
+
+// greet asks a device that just connected, to learn whether its system answers at once.
+func (l *Ledger) greet(id, address string) {
+	for range 3 {
+		time.Sleep(answerWithin)
+		if at := l.now(); l.ask(address) {
+			l.answered(id, at)
+			return
+		}
+	}
+}
+
+const answerWithin = 3 * time.Second
+
+// Ask sends a byte to the discard port at a tunnel address and reports whether the device's
+// system said that the port is closed, as most do. WireGuard itself answers any data within
+// ten seconds, whatever the system does; that shows in the peer's counters.
+func Ask(address string) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(context.Background(), "udp", net.JoinHostPort(address, "9"))
 	if err != nil {
-		return
+		return false
 	}
 	defer conn.Close()
-	_, _ = conn.Write([]byte{0})
+	_ = conn.SetDeadline(time.Now().Add(answerWithin))
+	if _, err := conn.Write([]byte{0}); err != nil {
+		return false
+	}
+	_, err = conn.Read(make([]byte, 1))
+	return err == nil || errors.Is(err, syscall.ECONNREFUSED)
 }
