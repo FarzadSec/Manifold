@@ -57,6 +57,8 @@ var MissingPrograms = func(withIPsec bool) []string {
 // daemon is a running xl2tpd.
 type daemon interface {
 	running() bool
+	// ended is closed when the program is gone, however that came about.
+	ended() <-chan struct{}
 	stop()
 	lastWords() string
 }
@@ -119,6 +121,8 @@ func startXl2tpd(f files) (daemon, error) {
 	}
 	return p, nil
 }
+
+func (p *process) ended() <-chan struct{} { return p.done }
 
 func (p *process) running() bool {
 	select {

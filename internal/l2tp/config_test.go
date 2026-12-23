@@ -46,6 +46,7 @@ func TestServerFilesTellEachDaemonItsPart(t *testing.T) {
 	wantPPP := "auth\n" +
 		"require-mschap-v2\n" +
 		"noccp\n" +
+		"novj\n" +
 		"nodefaultroute\n" +
 		"ms-dns 1.1.1.1\n" +
 		"ms-dns 8.8.8.8\n" +
@@ -91,6 +92,10 @@ func TestIPsecConfigAcceptsTheClientsPeopleHave(t *testing.T) {
 		"connections {\n" +
 		"    manifold-l2tp {\n" +
 		"        version = 1\n" +
+		"        unique = never\n" +
+		"        rekey_time = 0s\n" +
+		"        dpd_delay = 30s\n" +
+		"        dpd_timeout = 120s\n" +
 		"        proposals = aes256-sha256-modp2048,aes256-sha256-modp1024,aes256-sha1-modp2048,aes256-sha1-modp1024,aes128-sha1-modp1024,3des-sha1-modp1024\n" +
 		"        local {\n" +
 		"            auth = psk\n" +
@@ -103,6 +108,8 @@ func TestIPsecConfigAcceptsTheClientsPeopleHave(t *testing.T) {
 		"                mode = transport\n" +
 		"                local_ts = dynamic[udp/1701]\n" +
 		"                remote_ts = dynamic[udp]\n" +
+		"                rekey_time = 0s\n" +
+		"                dpd_action = clear\n" +
 		"                esp_proposals = aes256-sha256,aes256-sha1,aes128-sha1,3des-sha1\n" +
 		"            }\n" +
 		"        }\n" +

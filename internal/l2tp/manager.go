@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/upkeep"
 )
 
 // Traffic is the usage one account accumulated since the previous collection.
@@ -39,6 +40,9 @@ type Manager struct {
 	// exe is the panel's own program, which pppd starts as its helper.
 	exe     string
 	servers map[int]*running
+	// owed is what stopped servers' sessions used and the next collection hands over.
+	owed   map[account]usage
+	upkeep *upkeep.Tracker
 
 	ipsec           ipsecBackend
 	missingPrograms func(withIPsec bool) []string
@@ -76,6 +80,8 @@ func newManager(baseDir, exe string) *Manager {
 		baseDir:         baseDir,
 		exe:             exe,
 		servers:         map[int]*running{},
+		owed:            map[account]usage{},
+		upkeep:          upkeep.New(),
 		ipsec:           newStrongSwan(),
 		missingPrograms: func(withIPsec bool) []string { return MissingPrograms(withIPsec) },
 		startDaemon:     startXl2tpd,
@@ -113,7 +119,19 @@ func (m *Manager) ensureLocked(inst Instance) error {
 	return m.startLocked(inst)
 }
 
-func (m *Manager) startLocked(inst Instance) (err error) {
+// startLocked starts the server and remembers how that went.
+func (m *Manager) startLocked(inst Instance) error {
+	fp := inst.structuralFingerprint()
+	if err := m.launchLocked(inst); err != nil {
+		m.upkeep.Failed(inst.Id, fp, err)
+		return err
+	}
+	m.upkeep.Started(inst.Id, fp)
+	go m.watch(inst.Id, m.servers[inst.Id])
+	return nil
+}
+
+func (m *Manager) launchLocked(inst Instance) (err error) {
 	if missing := m.missingPrograms(inst.IPsec); len(missing) > 0 {
 		return fmt.Errorf("%w: %s", ErrNotInstalled, strings.Join(missing, ", "))
 	}
@@ -181,7 +199,11 @@ func (m *Manager) stopLocked(id int) {
 		return
 	}
 	delete(m.servers, id)
+	// Read while the links are still there; what each pppd reports at its end adds the rest.
+	m.oweLocked(r)
 	r.daemon.stop()
+	r.ctl.hangUp(hangUpTimeout)
+	m.oweLocked(r)
 	r.ctl.close()
 	m.withdrawLocked(id, r.files)
 }
@@ -190,6 +212,7 @@ func (m *Manager) stopLocked(id int) {
 func (m *Manager) Remove(id int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.upkeep.Forget(id)
 	m.stopLocked(id)
 }
 
@@ -207,7 +230,18 @@ func (m *Manager) Reconcile(desired []Instance) {
 			m.stopLocked(id)
 		}
 	}
+	for _, f := range m.upkeep.Failures() {
+		if !wanted[f.InboundID] {
+			m.upkeep.Forget(f.InboundID)
+		}
+	}
 	for _, inst := range desired {
+		if r := m.servers[inst.Id]; r != nil && !r.daemon.running() {
+			m.buryLocked(inst.Id)
+		}
+		if m.servers[inst.Id] == nil && !m.upkeep.Due(inst.Id, inst.structuralFingerprint()) {
+			continue
+		}
 		if err := m.ensureLocked(inst); err != nil {
 			logger.Warningf("l2tp: inbound %d: %v", inst.Id, err)
 		}
@@ -261,6 +295,10 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	defer m.mu.Unlock()
 	var traffic []Traffic
 	var online []string
+	for key, u := range m.owed {
+		traffic = append(traffic, Traffic{Tag: key.tag, Email: key.email, Up: u.up, Down: u.down})
+	}
+	clear(m.owed)
 	for _, r := range m.servers {
 		used, connected := r.ctl.drain()
 		for email, u := range used {
