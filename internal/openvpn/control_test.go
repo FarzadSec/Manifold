@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,25 +20,47 @@ type fakeServer struct {
 	conn  net.Conn
 	lines chan string
 	ctl   *control
-	clock time.Time
+	clock *testClock
 	// seats stands in for the ledger the panel's other engines share.
 	seats *seats.Ledger
+	// received is what the server has had from every client that lives.
+	received int
+}
+
+type testClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *testClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *testClock) add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
 }
 
 func newFakeServer(t *testing.T, users ...User) *fakeServer {
 	t.Helper()
 	panelSide, serverSide := net.Pipe()
-	f := &fakeServer{t: t, conn: serverSide, lines: make(chan string, 64), clock: time.Unix(1_800_000_000, 0)}
+	f := &fakeServer{t: t, conn: serverSide, lines: make(chan string, 64), clock: &testClock{at: time.Unix(1_800_000_000, 0)}}
 	go func() {
 		scanner := bufio.NewScanner(serverSide)
 		for scanner.Scan() {
-			f.lines <- scanner.Text()
+			// Asked for whenever a login waits; the tests that care answer with rows of their own.
+			if scanner.Text() != "status 3" {
+				f.lines <- scanner.Text()
+			}
 		}
 		close(f.lines)
 	}()
-	f.seats = seats.New(func() time.Time { return f.clock })
+	f.seats = seats.New(f.clock.now)
 	f.ctl = newControl(panelSide, 1, users)
-	f.ctl.now = func() time.Time { return f.clock }
+	f.ctl.now = f.clock.now
 	f.ctl.seats = f.seats
 	go f.ctl.serve()
 	t.Cleanup(func() {
@@ -105,6 +128,27 @@ func (f *fakeServer) disconnect(cid int, received, sent int64) {
 	)
 }
 
+// judged lets the ledger decide the logins waiting, d after now, with these sessions still
+// sending in both halves of that time.
+func (f *fakeServer) judged(d time.Duration, alive ...int) {
+	f.t.Helper()
+	f.settle()
+	for range 2 {
+		f.clock.add(d / 2)
+		f.received += 100
+		for _, cid := range alive {
+			f.emit(statusOf(cid, f.received))
+		}
+		f.settle()
+		f.seats.Judge()
+	}
+}
+
+// statusOf is a client's row in the answer of OpenVPN 2.6 to "status 3".
+func statusOf(cid, received int) string {
+	return fmt.Sprintf("CLIENT_LIST\talice\t203.0.113.9:4000\t10.8.0.2\t\t%d\t0\t2026-12-24 00:00:00\t1798070400\talice\t%d\t0\tAES-256-GCM", received, cid)
+}
+
 func denied(cid int, reason string) string {
 	return fmt.Sprintf("client-deny %d 1 %q %q", cid, "refused by the panel", reason)
 }
@@ -136,6 +180,7 @@ func TestDeviceCapCountsOnlyLiveSessions(t *testing.T) {
 	f.connect(2, "alice", "pw")
 
 	f.login(3, "alice", "pw")
+	f.judged(6*time.Second, 1, 2)
 	f.expect(denied(3, deniedDevice))
 
 	// A renegotiation of a session that already holds a slot must not be counted against itself.
@@ -152,6 +197,10 @@ func TestSeatHeldOnAnotherProtocolRefusesTheLogin(t *testing.T) {
 	l2tp := seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp", Inbound: 9}
 	f.seats.Take(l2tp, 1, 0)
 	f.login(1, "alice", "pw")
+	f.settle()
+	f.clock.add(3 * time.Second)
+	f.seats.Heard(l2tp.ID, f.clock.now())
+	f.seats.Judge()
 	f.expect(denied(1, deniedDevice))
 
 	f.seats.Release(l2tp.ID)
@@ -177,12 +226,12 @@ func TestSeatHeldOnAnotherProtocolRefusesTheLogin(t *testing.T) {
 func TestLoweredLimitCutsOpenVPNWhenAnotherProtocolWasFirst(t *testing.T) {
 	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 2})
 	f.seats.Take(seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp"}, 2, 0)
-	f.clock = f.clock.Add(time.Second)
+	f.clock.add(time.Second)
 	f.connect(1, "alice", "pw")
 	f.settle()
 
 	f.ctl.setUsers([]User{{Name: "alice", Password: "pw", MaxSessions: 1}})
-	f.expect("client-kill 1")
+	f.expect("client-kill 1 RESTART")
 	if _, online := f.ctl.drain(); len(online) != 0 {
 		t.Fatalf("online = %v after its session was cut", online)
 	}
@@ -204,12 +253,122 @@ func TestUnfinishedLoginGivesItsSlotBack(t *testing.T) {
 	f.login(1, "alice", "pw")
 	f.expect("client-auth-nt 1 1")
 
+	// The first login never becomes a session: the next one waits for it, not for its whole lifetime.
 	f.login(2, "alice", "pw")
-	f.expect(denied(2, deniedDevice))
+	f.judged(5 * time.Second)
+	f.judged(8 * time.Second)
+	f.expect("client-kill 1 RESTART")
+	f.expect("client-auth-nt 2 1")
+}
 
-	f.clock = f.clock.Add(pendingSessionTTL + time.Second)
-	f.login(3, "alice", "pw")
-	f.expect("client-auth-nt 3 1")
+func TestReconnectOfADeviceWhoseSessionDiedIsLetIn(t *testing.T) {
+	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
+	f.connect(1, "alice", "pw")
+	f.judged(4*time.Second, 1)
+
+	f.login(2, "alice", "pw")
+	f.judged(15 * time.Second)
+	f.judged(8 * time.Second)
+	f.expect("client-kill 1 RESTART")
+	f.expect("client-auth-nt 2 1")
+	f.emit(">CLIENT:ESTABLISHED,2", ">CLIENT:ENV,ifconfig_pool_remote_ip=10.8.0.7", ">CLIENT:ENV,END")
+	f.settle()
+	if held := f.seats.Seats("alice"); len(held) != 1 || held[0].Address != "10.8.0.7" {
+		t.Fatalf("seats = %+v, want the new session's alone", held)
+	}
+}
+
+func (f *fakeServer) loginFrom(cid int, username, password string, env ...string) {
+	f.t.Helper()
+	f.emit(fmt.Sprintf(">CLIENT:CONNECT,%d,1", cid), ">CLIENT:ENV,username="+username, ">CLIENT:ENV,password="+password)
+	for _, pair := range env {
+		f.emit(">CLIENT:ENV," + pair)
+	}
+	f.emit(">CLIENT:ENV,END")
+}
+
+func TestSameDeviceReconnectsAtOnce(t *testing.T) {
+	tests := []struct {
+		name          string
+		first, second string
+		same          bool
+	}{
+		{name: "same card", first: "IV_HWADDR=aa:bb:cc:00:11:22", second: "IV_HWADDR=AA:BB:CC:00:11:22", same: true},
+		{name: "same name given by the panel", first: "UV_DEVICE=5f1c", second: "UV_DEVICE=5f1c", same: true},
+		{name: "another card", first: "IV_HWADDR=aa:bb:cc:00:11:22", second: "IV_HWADDR=aa:bb:cc:00:11:23"},
+		{name: "the address every phone answers", first: "IV_HWADDR=02:00:00:00:00:00", second: "IV_HWADDR=02:00:00:00:00:00"},
+		{name: "nothing said", first: "IV_PLAT=ios", second: "IV_PLAT=ios"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
+			f.loginFrom(1, "alice", "pw", tt.first)
+			f.expect("client-auth-nt 1 1")
+			f.emit(">CLIENT:ESTABLISHED,1", ">CLIENT:ENV,END")
+			f.loginFrom(2, "alice", "pw", tt.second)
+			if tt.same {
+				f.expect("client-kill 1 HALT")
+				f.expect("client-auth-nt 2 1")
+				return
+			}
+			f.judged(6*time.Second, 1)
+			f.expect(denied(2, deniedDevice))
+		})
+	}
+}
+
+func TestLoginThatWaitedIsRefusedWhenItsAccountWentMeanwhile(t *testing.T) {
+	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
+	l2tp := seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp"}
+	f.seats.Take(l2tp, 1, 0)
+	f.login(1, "alice", "pw")
+	f.settle()
+	f.ctl.setUsers(nil)
+	f.seats.Release(l2tp.ID)
+	f.seats.Judge()
+	f.expect(denied(1, deniedLogin))
+	if held := f.seats.Seats("alice"); len(held) != 0 {
+		t.Fatalf("seats = %+v for a login that was refused", held)
+	}
+}
+
+func TestStoppedServerTurnsItsWaitingLoginsAway(t *testing.T) {
+	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
+	f.seats.Take(seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp"}, 1, 0)
+	f.login(1, "alice", "pw")
+	f.settle()
+	_ = f.conn.Close()
+	<-f.ctl.done
+	f.seats.Release("l2tp/9#1/s4101")
+	f.seats.Judge()
+	if held := f.seats.Seats("alice"); len(held) != 0 {
+		t.Fatalf("seats = %+v granted to a server that is gone", held)
+	}
+}
+
+// Only a user who knows the password learns what became of the account.
+func TestRefusedUserIsToldWhyTheAccountIsNotServed(t *testing.T) {
+	SetUnserved(func(name string) (string, string) {
+		if name == "alice" {
+			return "pw", seats.ReasonExpired
+		}
+		return "", ""
+	})
+	t.Cleanup(func() { unserved.Store(nil) })
+	f := newFakeServer(t)
+	f.login(1, "alice", "pw")
+	f.expect(denied(1, deniedText[seats.ReasonExpired]))
+	f.login(2, "alice", "guess")
+	f.expect(denied(2, deniedLogin))
+	f.login(3, "mallory", "")
+	f.expect(denied(3, deniedLogin))
+	var reasons []string
+	for _, r := range f.seats.Refusals("alice") {
+		reasons = append(reasons, r.Reason)
+	}
+	if want := []string{seats.ReasonLogin, seats.ReasonExpired}; !reflect.DeepEqual(reasons, want) {
+		t.Fatalf("refusals = %v, want %v", reasons, want)
+	}
 }
 
 func TestTrafficIsBilledOncePerByte(t *testing.T) {
@@ -265,9 +424,9 @@ func TestChangedAccountsDisconnectWhatTheyNoLongerAllow(t *testing.T) {
 		{Name: "capped", Password: "pw", MaxSessions: 1},
 		{Name: "kept", Password: "pw"},
 	})
-	f.expect("client-kill 1")
-	f.expect("client-kill 2")
-	f.expect("client-kill 4")
+	f.expect("client-kill 1 RESTART")
+	f.expect("client-kill 2 RESTART")
+	f.expect("client-kill 4 RESTART")
 
 	// A cut session reconnects at once; the panel must already refuse it.
 	f.login(6, "removed", "pw")

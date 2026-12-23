@@ -346,18 +346,22 @@ func TestMasterNodeContract(t *testing.T) {
 					ledger.Take(seats.Hold{ID: "openvpn/1#contract/1", Account: "contract-seat", Protocol: "openvpn"}, 2, 0)
 					t.Cleanup(func() {
 						ledger.Release("openvpn/1#contract/1")
-						ledger.SetElsewhere(nil, time.Time{})
+						ledger.SetPlan(seats.Plan{}, time.Time{})
 					})
-					held, err := master.SyncSeats(ctx, seats.Plan{Elsewhere: map[string]int{"contract-seat": 1}})
-					if err != nil {
-						return err
-					}
-					for _, s := range held {
-						if s.ID == "openvpn/1#contract/1" && s.Limit == 2 {
-							return nil
+					// With and without Report: a master older than reports still gets the seats alone.
+					for _, plan := range []seats.Plan{
+						{Elsewhere: map[string]int{"contract-seat": 1}},
+						{Elsewhere: map[string]int{"contract-seat": 1}, Report: true},
+					} {
+						report, err := master.SyncSeats(ctx, plan)
+						if err != nil {
+							return err
+						}
+						if !slices.ContainsFunc(report.Seats, func(s seats.Seat) bool { return s.ID == "openvpn/1#contract/1" && s.Limit == 2 && s.AgeMs > 0 }) {
+							return fmt.Errorf("node answered %+v to %+v, without its own seat", report, plan)
 						}
 					}
-					return fmt.Errorf("node answered seats %+v without its own", held)
+					return nil
 				}, func(t *testing.T) {
 					if got := seats.Local().Others("contract-seat", ""); got != 2 {
 						t.Fatalf("node counts %d seats, want its own and the one elsewhere", got)

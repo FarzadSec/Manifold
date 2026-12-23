@@ -14,20 +14,22 @@ import (
 
 // fakeSeatNodes stands in for the nodes' /seats/sync: each answers its seats and records the plans it got.
 type fakeSeatNodes struct {
-	mu    sync.Mutex
-	held  map[int][]seats.Seat
-	down  map[int]bool
-	plans map[int][]seats.Plan
+	mu   sync.Mutex
+	held map[int][]seats.Seat
+	// claims are the accounts something on the node waits for a seat of.
+	claims map[int]map[string]int64
+	down   map[int]bool
+	plans  map[int][]seats.Plan
 }
 
-func (f *fakeSeatNodes) sync(_ context.Context, n *model.Node, plan seats.Plan) ([]seats.Seat, error) {
+func (f *fakeSeatNodes) sync(_ context.Context, n *model.Node, plan seats.Plan) (seats.Report, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down[n.Id] {
-		return nil, errors.New("unreachable")
+		return seats.Report{}, errors.New("unreachable")
 	}
 	f.plans[n.Id] = append(f.plans[n.Id], plan)
-	return f.held[n.Id], nil
+	return seats.Report{Seats: f.held[n.Id], Claims: f.claims[n.Id]}, nil
 }
 
 func (f *fakeSeatNodes) lastPlan(id int) seats.Plan {
@@ -117,5 +119,26 @@ func TestDepartureReachesTheNodeHoldingTheSeat(t *testing.T) {
 	}
 	if got := nodes.lastPlan(4).Cut; len(got) != 0 {
 		t.Fatalf("node 4 was told to cut %v", got)
+	}
+}
+
+// A limit raised while the first device stays connected must not cost the second its seat:
+// the master took the first seat's old limit for the account's.
+func TestRaisedLimitLetsTheSecondServersSeatStay(t *testing.T) {
+	clock := time.Unix(1_800_000_000, 0)
+	now := func() time.Time { return clock }
+	ledger := seats.New(now)
+	ledger.Take(seats.Hold{ID: "openvpn/1#1/7", Account: "alice", Protocol: "openvpn"}, 1, 0)
+	nodes := &fakeSeatNodes{held: map[int][]seats.Seat{}, down: map[int]bool{}, plans: map[int][]seats.Plan{}}
+	j := &SeatSyncJob{
+		ledger: ledger, now: now, sync: nodes.sync,
+		nodes: func() ([]*model.Node, error) { return []*model.Node{{Id: 2, Enable: true}}, nil },
+	}
+	ledger.Limit("alice", 2)
+	nodes.held[2] = []seats.Seat{{ID: "l2tp/9#2/s1", Account: "alice", Protocol: "l2tp", Limit: 2, AgeMs: 1000}}
+	j.Run()
+	j.Run()
+	if got := nodes.lastPlan(2); len(got.Cut) != 0 || got.Elsewhere["alice"] != 1 {
+		t.Fatalf("node's plan = %+v, want its seat kept under the raised limit", got)
 	}
 }

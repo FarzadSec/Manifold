@@ -20,7 +20,7 @@ func NewSeatController(g *gin.RouterGroup) *SeatController {
 	return a
 }
 
-// sync applies the master's plan and answers the seats this server holds after it.
+// sync applies the master's plan and answers what this server holds and waits for after it.
 func (a *SeatController) sync(c *gin.Context) {
 	var plan seats.Plan
 	if err := c.ShouldBindJSON(&plan); err != nil {
@@ -28,7 +28,12 @@ func (a *SeatController) sync(c *gin.Context) {
 		return
 	}
 	ledger := seats.Local()
-	ledger.SetElsewhere(plan.Elsewhere, time.Now().Add(seatPlanTTL))
-	ledger.Cut(plan.Cut)
-	jsonObj(c, ledger.All(), nil)
+	ledger.Follow(plan, time.Now().Add(seatPlanTTL))
+	report := ledger.Report()
+	if !plan.Report {
+		// A master older than reports reads the seats alone.
+		jsonObj(c, report.Seats, nil)
+		return
+	}
+	jsonObj(c, report, nil)
 }

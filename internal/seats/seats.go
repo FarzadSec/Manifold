@@ -22,38 +22,81 @@ type Seat struct {
 	Limit    int       `json:"limit,omitempty"`
 	// Pending is a login still on its way to a session; it lapses unless confirmed.
 	Pending bool `json:"pending,omitempty"`
+	// Device tells the account's devices apart, where the protocol says which one it is.
+	Device string `json:"device,omitempty"`
+	// Remote is the public address the connection came from, a relay's behind a tunnel.
+	Remote string `json:"remote,omitempty"`
+	// AgeMs and SilentMs count from the moment of a report, so servers need no common clock.
+	AgeMs    int64 `json:"ageMs,omitempty"`
+	SilentMs int64 `json:"silentMs,omitempty"`
+	// Dead is set in a report on a connection its server takes for gone.
+	Dead bool `json:"dead,omitempty"`
 }
 
-// Hold is what an engine asks a seat for. Kick cuts the connection; nil when it cannot be cut.
+// Hold is what an engine asks a seat for.
 type Hold struct {
 	ID       string
 	Account  string
 	Protocol string
 	Inbound  int
-	Kick     func()
+	Device   string
+	Remote   string
+	// Speaks says a living device is heard every ten seconds without being asked.
+	Speaks bool
+	// Look has the engine read the connection's counters now and report to Heard; nil when it does so unasked.
+	Look func()
+	// Kick cuts the connection and lets the device try again; nil when it cannot be cut.
+	Kick func()
+	// End cuts it for good, at an admin's word; without it Kick does.
+	End func()
 }
 
 type entry struct {
-	seat  Seat
-	lapse time.Time
-	kick  func()
+	seat   Seat
+	lapse  time.Time
+	speaks bool
+	look   func()
+	kick   func()
+	end    func()
+	// The device's last sign of life came between sure and heard, two readings of its counters.
+	sure, heard time.Time
+	// When the ledger last had the counters read, and last put a question to the device.
+	looked, asked time.Time
 }
 
 // Ledger is first come, first served: a connection is refused while the account's
-// others fill its limit, and a lowered limit cuts the newest.
+// living others fill its limit, and a lowered limit cuts the newest.
 type Ledger struct {
 	mu        sync.Mutex
 	now       func() time.Time
 	byID      map[string]*entry
 	byAccount map[string]map[string]*entry
-	// elsewhere is each account's seats on the master's other servers, trusted until elsewhereUntil.
-	elsewhere      map[string]int
-	elsewhereUntil time.Time
-	departures     []Departure
+	// plan is what the master says of its other servers, trusted until planUntil.
+	plan       Plan
+	planUntil  time.Time
+	departures []Departure
+
+	contests map[string]*contest
+	waiting  []*waiter
+	refusals refusalLog
+	// ask sends a tunnel address something its device answers; judging runs only on the panel's own ledger.
+	ask     func(address string)
+	auto    bool
+	judging bool
 }
 
+// New returns a ledger for tests: contests move only when Judge is called.
 func New(now func() time.Time) *Ledger {
-	return &Ledger{now: now, byID: map[string]*entry{}, byAccount: map[string]map[string]*entry{}}
+	return &Ledger{
+		now: now, byID: map[string]*entry{}, byAccount: map[string]map[string]*entry{},
+		contests: map[string]*contest{}, ask: func(string) {},
+	}
+}
+
+func newLocal() *Ledger {
+	l := New(time.Now)
+	l.ask, l.auto = askDevice, true
+	return l
 }
 
 func (l *Ledger) putLocked(e *entry) {
@@ -81,7 +124,7 @@ func (l *Ledger) dropLocked(id string) *entry {
 
 func (e *entry) lapsed(now time.Time) bool { return !e.lapse.IsZero() && !now.Before(e.lapse) }
 
-var local = New(time.Now)
+var local = newLocal()
 
 // Local is the ledger every engine of this panel shares.
 func Local() *Ledger { return local }
@@ -118,38 +161,107 @@ func Compare(a, b Seat) int {
 	return strings.Compare(a.ID, b.ID)
 }
 
-func (l *Ledger) elsewhereLocked(account string) int {
-	if !l.now().Before(l.elsewhereUntil) {
-		return 0
-	}
-	return l.elsewhere[account]
-}
-
-// Take gives h a seat unless the account's other seats already fill limit; 0 is no limit.
-// With pending above zero the seat lapses unless Confirm or Move keeps it within that time.
+// Take gives h a seat unless the account's other living seats already fill limit; 0 is no limit.
+// It may cut the connections it replaces, so no lock their Kick takes may be held. With pending
+// above zero the seat lapses unless Confirm or Move keeps it within that time.
 func (l *Ledger) Take(h Hold, limit int, pending time.Duration) bool {
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	ok, cut := l.admitLocked(h, limit, pending)
+	if !ok {
+		l.contestLocked(h.Account)
+	}
+	l.mu.Unlock()
+	replace(cut, h)
+	return ok
+}
+
+// admitLocked seats h, returning the seats it took the place of: the same device's older
+// connection, and past the limit those whose devices are gone.
+func (l *Ledger) admitLocked(h Hold, limit int, pending time.Duration) (bool, []*entry) {
+	now := l.now()
 	if e := l.byID[h.ID]; e != nil && e.seat.Account != h.Account {
 		l.dropLocked(h.ID)
 	}
-	others := l.elsewhereLocked(h.Account)
+	var replaced, spare []*entry
+	count := l.elsewhereLocked(h.Account, h.Device)
 	for _, e := range l.liveLocked(h.Account) {
-		if e.seat.ID == h.ID {
-			return true
+		same := h.Device != "" && e.seat.Device == h.Device
+		switch {
+		case e.seat.ID == h.ID:
+			e.seat.Limit = max(limit, 0)
+			return true, nil
+		case same && limit > 0 && e.seat.Protocol == h.Protocol && e.seat.Inbound == h.Inbound:
+			replaced = append(replaced, e)
+			continue
+		case same || l.deadLocked(e, now):
+			spare = append(spare, e)
 		}
-		others++
+		count++
 	}
-	if limit > 0 && others >= limit {
-		return false
+	if limit > 0 && count >= limit {
+		over := count - limit + 1
+		if over > len(spare) {
+			return false, nil
+		}
+		slices.SortStableFunc(spare, func(a, b *entry) int { return a.heard.Compare(b.heard) })
+		replaced = append(replaced, spare[:over]...)
 	}
-	e := &entry{seat: Seat{ID: h.ID, Account: h.Account, Protocol: h.Protocol, Inbound: h.Inbound, Since: l.now(), Limit: max(limit, 0)}, kick: h.Kick}
+	for _, e := range replaced {
+		l.dropLocked(e.seat.ID)
+	}
+	e := &entry{
+		seat: Seat{
+			ID: h.ID, Account: h.Account, Protocol: h.Protocol, Inbound: h.Inbound, Device: h.Device, Remote: h.Remote,
+			Since: now, Limit: max(limit, 0),
+		},
+		speaks: h.Speaks, look: h.Look, kick: h.Kick, end: h.End, sure: now, heard: now,
+	}
 	if pending > 0 {
-		e.lapse = e.seat.Since.Add(pending)
+		e.lapse = now.Add(pending)
 		e.seat.Pending = true
 	}
 	l.putLocked(e)
-	return true
+	return true, replaced
+}
+
+// replace cuts what h took the place of. A device's older connection is ended for good: were
+// it told to dial again, the two would take the seat from each other without end.
+func replace(cut []*entry, h Hold) {
+	for _, e := range cut {
+		if h.Device != "" && e.seat.Device == h.Device {
+			e.finish()
+		} else {
+			kick([]*entry{e})
+		}
+	}
+}
+
+func (e *entry) finish() {
+	if e.end != nil {
+		e.end()
+	} else if e.kick != nil {
+		e.kick()
+	}
+}
+
+func kick(cut []*entry) {
+	for _, e := range cut {
+		if e.kick != nil {
+			e.kick()
+		}
+	}
+}
+
+// Heard records that a seat's device sent something after its counters were read at since.
+func (l *Ledger) Heard(id string, since time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.byID[id]; e != nil {
+		e.heard = l.now()
+		if since.After(e.sure) {
+			e.sure = since
+		}
+	}
 }
 
 // Confirm keeps a pending seat for good, with the tunnel address its session was given.
@@ -158,6 +270,7 @@ func (l *Ledger) Confirm(id, address string) {
 	defer l.mu.Unlock()
 	if e := l.byID[id]; e != nil {
 		e.lapse, e.seat.Pending = time.Time{}, false
+		e.sure, e.heard = l.now(), l.now()
 		if address != "" {
 			e.seat.Address = address
 		}
@@ -173,7 +286,10 @@ func (l *Ledger) Move(from string, h Hold, address string) bool {
 		return false
 	}
 	e.seat.ID, e.seat.Protocol, e.seat.Inbound, e.seat.Address = h.ID, h.Protocol, h.Inbound, address
-	e.lapse, e.seat.Pending, e.kick = time.Time{}, false, h.Kick
+	e.seat.Remote = h.Remote
+	e.lapse, e.seat.Pending = time.Time{}, false
+	e.sure, e.heard = l.now(), l.now()
+	e.speaks, e.look, e.kick, e.end = h.Speaks, h.Look, h.Kick, h.End
 	l.putLocked(e)
 	return true
 }
@@ -184,35 +300,59 @@ func (l *Ledger) Release(id string) {
 	l.dropLocked(id)
 }
 
-// ReleaseAll frees every seat under prefix, for a server whose connections all ended with it.
+// ReleaseAll frees every seat under prefix and turns its waiting logins away, for a server
+// whose connections all ended with it.
 func (l *Ledger) ReleaseAll(prefix string) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	for id := range l.byID {
 		if strings.HasPrefix(id, prefix) {
 			l.dropLocked(id)
 		}
 	}
+	var left []*waiter
+	l.waiting = slices.DeleteFunc(l.waiting, func(w *waiter) bool {
+		gone := strings.HasPrefix(w.hold.ID, prefix)
+		if gone {
+			left = append(left, w)
+		}
+		return gone
+	})
+	l.mu.Unlock()
+	for _, w := range left {
+		w.decide(false)
+	}
 }
 
-// Limit applies an account's limit to the seats it holds now: the newest beyond it are cut.
+// Limit applies an account's limit to the seats it holds now: beyond it those whose
+// devices are gone are cut first, then the newest.
 func (l *Ledger) Limit(account string, limit int) {
-	if limit <= 0 {
-		return
-	}
 	l.mu.Lock()
+	now := l.now()
 	live := l.liveLocked(account)
-	var cut []func()
-	for i := len(live) - 1; i >= limit; i-- {
-		l.dropLocked(live[i].seat.ID)
-		if live[i].kick != nil {
-			cut = append(cut, live[i].kick)
+	for _, e := range live {
+		e.seat.Limit = max(limit, 0)
+	}
+	var cut []*entry
+	if limit > 0 && len(live) > limit {
+		slices.SortStableFunc(live, func(a, b *entry) int {
+			return compareBool(l.deadLocked(a, now), l.deadLocked(b, now))
+		})
+		for i := len(live) - 1; i >= limit; i-- {
+			cut = append(cut, l.dropLocked(live[i].seat.ID))
 		}
 	}
 	l.mu.Unlock()
-	for _, kick := range cut {
-		kick()
+	kick(cut)
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
 	}
+	return 1
 }
 
 // Seats returns the account's seats, oldest first.
@@ -227,13 +367,25 @@ func (l *Ledger) Seats(account string) []Seat {
 	return out
 }
 
-// Others counts the account's live seats other than except.
+// Held is Seats as an admin reads them, with their ages and which of them look dead.
+func (l *Ledger) Held(account string) []Seat {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := []Seat{}
+	for _, e := range l.liveLocked(account) {
+		out = append(out, l.reportLocked(e, l.now()))
+	}
+	return out
+}
+
+// Others counts the account's seats other than except whose devices are not gone.
 func (l *Ledger) Others(account, except string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	n := l.elsewhereLocked(account)
+	now := l.now()
+	n := l.elsewhereLocked(account, "")
 	for _, e := range l.liveLocked(account) {
-		if e.seat.ID != except {
+		if e.seat.ID != except && !l.deadLocked(e, now) {
 			n++
 		}
 	}
@@ -248,99 +400,29 @@ func (l *Ledger) Holds(id string) bool {
 	return e != nil && !e.lapsed(l.now())
 }
 
-// All returns every live seat on this server, oldest first.
-func (l *Ledger) All() []Seat {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var out []Seat
-	for account := range l.byAccount {
-		for _, e := range l.liveLocked(account) {
-			out = append(out, e.seat)
-		}
-	}
-	slices.SortFunc(out, Compare)
-	return out
-}
-
-// SetElsewhere replaces what the master says each account holds on its other servers.
-// Past until it no longer counts, so a server cut off from its master counts its own seats.
-func (l *Ledger) SetElsewhere(counts map[string]int, until time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.elsewhere, l.elsewhereUntil = counts, until
-}
-
 // Cut drops seats the master found over their account's limit and cuts their connections.
 func (l *Ledger) Cut(ids []string) {
 	l.mu.Lock()
-	var kicks []func()
+	var cut []*entry
 	for _, id := range ids {
-		if e := l.dropLocked(id); e != nil && e.kick != nil {
-			kicks = append(kicks, e.kick)
+		if e := l.dropLocked(id); e != nil {
+			cut = append(cut, e)
 		}
 	}
 	l.mu.Unlock()
-	for _, kick := range kicks {
-		kick()
-	}
+	kick(cut)
 }
 
-// Plan is what the master tells one server: its accounts' seats on the other servers, and its own seats to cut.
-type Plan struct {
-	Elsewhere map[string]int `json:"elsewhere"`
-	Cut       []string       `json:"cut,omitempty"`
-}
-
-// Coordinate works out every server's plan from the seats each holds, keyed by server.
-// An account over its lowest limit keeps its oldest seats wherever they are; the newer are cut.
-func Coordinate(servers map[string][]Seat) map[string]Plan {
-	type held struct {
-		server string
-		seat   Seat
+// End cuts one connection at an admin's word; false when the seat is already gone.
+func (l *Ledger) End(id string) bool {
+	l.mu.Lock()
+	e := l.dropLocked(id)
+	l.mu.Unlock()
+	if e == nil {
+		return false
 	}
-	byAccount := map[string][]held{}
-	for server, list := range servers {
-		for _, s := range list {
-			byAccount[s.Account] = append(byAccount[s.Account], held{server, s})
-		}
-	}
-	plans := make(map[string]Plan, len(servers))
-	for server := range servers {
-		plans[server] = Plan{Elsewhere: map[string]int{}}
-	}
-	for account, all := range byAccount {
-		limit := 0
-		for _, h := range all {
-			if h.seat.Limit > 0 && (limit == 0 || h.seat.Limit < limit) {
-				limit = h.seat.Limit
-			}
-		}
-		if limit == 0 {
-			continue
-		}
-		slices.SortFunc(all, func(a, b held) int { return Compare(a.seat, b.seat) })
-		kept := map[string]int{}
-		for i, h := range all {
-			if i < limit {
-				kept[h.server]++
-				continue
-			}
-			p := plans[h.server]
-			p.Cut = append(p.Cut, h.seat.ID)
-			plans[h.server] = p
-		}
-		total := min(len(all), limit)
-		for server := range servers {
-			if n := total - kept[server]; n > 0 {
-				plans[server].Elsewhere[account] = n
-			}
-		}
-	}
-	for server, p := range plans {
-		slices.Sort(p.Cut)
-		plans[server] = p
-	}
-	return plans
+	e.finish()
+	return true
 }
 
 // Departure is a device's word that it left a connection: the app says so, since WireGuard cannot.

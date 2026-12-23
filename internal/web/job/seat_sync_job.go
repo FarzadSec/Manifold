@@ -21,8 +21,8 @@ const (
 )
 
 type heldAt struct {
-	held []seats.Seat
-	at   time.Time
+	report seats.Report
+	at     time.Time
 }
 
 // SeatSyncJob holds each account to its user limit across this panel and its nodes: it gathers
@@ -32,7 +32,7 @@ type SeatSyncJob struct {
 	ledger  *seats.Ledger
 	now     func() time.Time
 	nodes   func() ([]*model.Node, error)
-	sync    func(ctx context.Context, n *model.Node, plan seats.Plan) ([]seats.Seat, error)
+	sync    func(ctx context.Context, n *model.Node, plan seats.Plan) (seats.Report, error)
 	// plans go to each node on the next run; last is what each node held when it last answered.
 	plans map[int]seats.Plan
 	last  map[int]heldAt
@@ -43,10 +43,10 @@ func NewSeatSyncJob() *SeatSyncJob {
 		ledger: seats.Local(),
 		now:    time.Now,
 		nodes:  (&service.NodeService{}).GetAll,
-		sync: func(ctx context.Context, n *model.Node, plan seats.Plan) ([]seats.Seat, error) {
+		sync: func(ctx context.Context, n *model.Node, plan seats.Plan) (seats.Report, error) {
 			remote, err := runtime.GetManager().RemoteFor(n)
 			if err != nil {
-				return nil, err
+				return seats.Report{}, err
 			}
 			return remote.SyncSeats(ctx, plan)
 		},
@@ -84,32 +84,33 @@ func (j *SeatSyncJob) Run() {
 			defer wg.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), seatSyncTimeout)
 			defer cancel()
-			held, err := j.sync(ctx, n, plan)
+			report, err := j.sync(ctx, n, plan)
 			if err != nil {
 				logger.Debugf("seat sync: node %d: %v", n.Id, err)
 				return
 			}
 			mu.Lock()
-			j.last[n.Id] = heldAt{held: held, at: j.now()}
+			now := j.now()
+			report.Seats = seats.OnClockOf(now, report.Seats)
+			j.last[n.Id] = heldAt{report: report, at: now}
 			mu.Unlock()
 		}(n, j.plans[n.Id])
 	}
 	wg.Wait()
 
 	now := j.now()
-	servers := map[string][]seats.Seat{"": j.ledger.All()}
+	servers := map[string]seats.Report{"": j.ledger.Report()}
 	for _, n := range enabled {
 		// A node whose seats are not known still hears what the other servers hold.
-		servers[nodeServer(n.Id)] = nil
+		servers[nodeServer(n.Id)] = seats.Report{}
 		if seen, ok := j.last[n.Id]; ok && now.Sub(seen.at) <= seatTrust {
-			servers[nodeServer(n.Id)] = seen.held
+			servers[nodeServer(n.Id)] = seen.report
 		}
 	}
 	departed := j.applyDepartures(servers)
 	plans := seats.Coordinate(servers)
 	own := plans[""]
-	j.ledger.SetElsewhere(own.Elsewhere, now.Add(seatTrust))
-	j.ledger.Cut(own.Cut)
+	j.ledger.Follow(own, now.Add(seatTrust))
 	next := make(map[int]seats.Plan, len(enabled))
 	for _, n := range enabled {
 		p := plans[nodeServer(n.Id)]
@@ -123,20 +124,21 @@ func (j *SeatSyncJob) Run() {
 
 // applyDepartures takes the seats devices said they left out of the count at once, and returns
 // them by server, to be cut there with the next plan.
-func (j *SeatSyncJob) applyDepartures(servers map[string][]seats.Seat) map[string][]string {
+func (j *SeatSyncJob) applyDepartures(servers map[string]seats.Report) map[string][]string {
 	departed := map[string][]string{}
 	for _, d := range j.ledger.TakeDepartures() {
 		for _, server := range d.Servers {
-			held, known := servers[server]
+			report, known := servers[server]
 			if server == "" || !known {
 				continue
 			}
-			ids := seats.Matching(held, d)
+			ids := seats.Matching(report.Seats, d)
 			if len(ids) == 0 {
 				continue
 			}
 			departed[server] = append(departed[server], ids...)
-			servers[server] = slices.DeleteFunc(slices.Clone(held), func(s seats.Seat) bool { return slices.Contains(ids, s.ID) })
+			report.Seats = slices.DeleteFunc(slices.Clone(report.Seats), func(s seats.Seat) bool { return slices.Contains(ids, s.ID) })
+			servers[server] = report
 		}
 	}
 	return departed

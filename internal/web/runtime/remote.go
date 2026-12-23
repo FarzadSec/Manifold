@@ -799,17 +799,23 @@ func (r *Remote) PutCertificate(ctx context.Context, name string, certPEM, keyPE
 	return err
 }
 
-// SyncSeats gives the node the master's plan for its user-limit seats and returns the seats it then holds.
-func (r *Remote) SyncSeats(ctx context.Context, plan seats.Plan) ([]seats.Seat, error) {
+// SyncSeats gives the node the master's plan for its user-limit seats and returns what it then holds.
+func (r *Remote) SyncSeats(ctx context.Context, plan seats.Plan) (seats.Report, error) {
 	env, err := r.do(ctx, http.MethodPost, "panel/api/seats/sync", plan)
+	var report seats.Report
 	if err != nil {
-		return nil, err
+		return report, err
 	}
-	var held []seats.Seat
-	if err := json.Unmarshal(env.Obj, &held); err != nil {
-		return nil, fmt.Errorf("decode node seats: %w", err)
+	// A node older than reports answers its seats alone.
+	if bytes.HasPrefix(bytes.TrimSpace(env.Obj), []byte("[")) || string(env.Obj) == "null" {
+		err = json.Unmarshal(env.Obj, &report.Seats)
+	} else {
+		err = json.Unmarshal(env.Obj, &report)
 	}
-	return held, nil
+	if err != nil {
+		return report, fmt.Errorf("decode node seats: %w", err)
+	}
+	return report, nil
 }
 
 // WebCertFiles holds a node's own web TLS certificate and key file paths.
