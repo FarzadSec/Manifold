@@ -31,6 +31,11 @@ type fakeSystem struct {
 	missing  map[string]bool
 	dumps    map[string]string
 	commands []command
+	// refused are peers the interface does not take; batches counts the calls that changed peers.
+	refused map[string]bool
+	batches int
+	// failUp is what wg-quick prints when it cannot bring an interface up.
+	failUp string
 }
 
 func newFakeSystem() *fakeSystem {
@@ -41,6 +46,8 @@ func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
 	argv := strings.Join(append([]string{name}, args...), " ")
 	f.commands = append(f.commands, command{stdin: stdin, argv: argv})
 	switch {
+	case name == "wg-quick" && args[0] == "up" && f.failUp != "":
+		return f.failUp, errors.New("exit status 2")
 	case name == "wg-quick" && args[0] == "up":
 		f.links[strings.TrimSuffix(filepath.Base(args[1]), ".conf")] = true
 	case name == "wg-quick" && args[0] == "down":
@@ -49,6 +56,42 @@ func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
 		return f.dumps[args[1]], nil
 	}
 	return "", nil
+}
+
+// The host applies the changes one by one here, named as the commands that would make them.
+func (f *fakeSystem) setPeers(iface string, changes []change) error {
+	f.batches++
+	for _, c := range changes {
+		if f.refused[c.key] {
+			return errors.New("refused")
+		}
+	}
+	for _, c := range changes {
+		argv := "wg set " + iface + " peer " + c.key
+		switch {
+		case c.remove:
+			argv += " remove"
+		case c.presharedKey != "":
+			argv += " preshared-key /dev/stdin allowed-ips " + joinPrefixes(c.allowed)
+		default:
+			argv += " allowed-ips " + joinPrefixes(c.allowed)
+		}
+		f.commands = append(f.commands, command{argv: argv})
+	}
+	return nil
+}
+
+func (f *fakeSystem) setRoutes(iface string, remove, add []netip.Prefix) {
+	for _, p := range remove {
+		f.commands = append(f.commands, command{argv: "ip route del " + p.String() + " dev " + iface})
+	}
+	for _, p := range add {
+		f.commands = append(f.commands, command{argv: "ip route replace " + p.String() + " dev " + iface})
+	}
+}
+
+func (f *fakeSystem) dump(iface string) (string, error) {
+	return f.run("", "wg", "show", iface, "dump")
 }
 
 func (f *fakeSystem) has(name string) bool        { return !f.missing[name] }
@@ -193,38 +236,71 @@ func TestEnsureAppliesPeerChangesToTheLiveInterface(t *testing.T) {
 	equalCommands(t, sys.taken(), []string{
 		"wg show mfwg3 dump",
 		"wg set mfwg3 peer " + aliceKey + " remove",
-		"ip route del 10.0.0.2/32 dev mfwg3",
-		"wg set mfwg3 peer " + bobKey + " remove",
-		"ip route del 10.0.0.3/32 dev mfwg3",
 		"wg set mfwg3 peer " + bobKey + " preshared-key /dev/stdin allowed-ips 10.0.0.9/32",
-		"ip route replace 10.0.0.9/32 dev mfwg3",
 		"wg set mfwg3 peer " + carolKey + " allowed-ips 10.0.0.4/32",
+		"ip route del 10.0.0.2/32 dev mfwg3",
+		"ip route del 10.0.0.3/32 dev mfwg3",
+		"ip route replace 10.0.0.9/32 dev mfwg3",
 		"ip route replace 10.0.0.4/32 dev mfwg3",
 	})
+	if sys.batches != 1 {
+		t.Fatalf("three changed peers took %d calls, want one", sys.batches)
+	}
 	config := sys.files["/etc/wireguard/mfwg3.conf"]
 	if strings.Contains(config, aliceKey) || !strings.Contains(config, carolKey) || !strings.Contains(config, "PresharedKey = "+sharedKey) {
 		t.Fatalf("the config was not rewritten for the new peers:\n%s", config)
 	}
 }
 
-func TestEnsurePassesThePresharedKeyOnStdinOnly(t *testing.T) {
+// One peer the interface refuses must not keep the accounts saved with it out.
+func TestARefusedPeerDoesNotHoldBackTheOthers(t *testing.T) {
 	m, sys, _ := testManager()
-	if err := m.Ensure(testInstance()); err != nil {
+	if err := m.Ensure(testInstance(peer("alice", aliceKey, "10.0.0.2/32"))); err != nil {
 		t.Fatal(err)
 	}
+	sys.taken()
+	sys.refused = map[string]bool{bobKey: true}
+	inst := testInstance(peer("bob", bobKey, "10.0.0.3/32"), peer("carol", carolKey, "10.0.0.4/32"))
+	if err := m.Ensure(inst); err == nil || !strings.Contains(err.Error(), "adding bob") {
+		t.Fatalf("Ensure error = %v, want bob's", err)
+	}
+	equalCommands(t, sys.taken(), []string{
+		"wg show mfwg3 dump",
+		added("mfwg3", carolKey, "10.0.0.4/32"),
+		removed("mfwg3", aliceKey),
+		"ip route del 10.0.0.2/32 dev mfwg3",
+		"ip route replace 10.0.0.4/32 dev mfwg3",
+	})
+	sys.refused = nil
+	if err := m.Ensure(inst); err != nil {
+		t.Fatalf("Ensure once bob is acceptable: %v", err)
+	}
+	equalCommands(t, sys.taken(), []string{added("mfwg3", bobKey, "10.0.0.3/32"), "ip route replace 10.0.0.3/32 dev mfwg3"})
+}
+
+// On a host without the kernel's WireGuard every process costs milliseconds, and the process
+// list is open to every user: one call for all, and no preshared key among its arguments.
+func TestToolsAreCalledOncePerDirectionAndGetKeysOnStdin(t *testing.T) {
+	sys := newFakeSystem()
 	bob := peer("bob", bobKey, "10.0.0.3/32")
 	bob.PresharedKey = sharedKey
-	sys.commands = nil
-	if err := m.Ensure(testInstance(bob)); err != nil {
+	err := setPeersWithTools(sys.run, "mfwg3", []change{
+		{key: aliceKey, remove: true}, setting(bob), setting(peer("carol", carolKey, "10.0.0.4/32")), {key: serverKey, remove: true},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range sys.commands {
-		if strings.Contains(c.argv, sharedKey) {
-			t.Fatalf("the preshared key is visible in the process list: %q", c.argv)
-		}
-		if strings.Contains(c.argv, "preshared-key") && c.stdin != sharedKey+"\n" {
-			t.Fatalf("stdin = %q, want the preshared key", c.stdin)
-		}
+	want := []command{
+		{argv: "wg set mfwg3 peer " + aliceKey + " remove peer " + serverKey + " remove"},
+		{
+			argv: "wg addconf mfwg3 /dev/stdin",
+			// A peer that lost its preshared key keeps the old one unless it is overwritten.
+			stdin: "[Peer]\nPublicKey = " + bobKey + "\nPresharedKey = " + sharedKey + "\nAllowedIPs = 10.0.0.3/32\n" +
+				"[Peer]\nPublicKey = " + carolKey + "\nPresharedKey = " + unsetKey + "\nAllowedIPs = 10.0.0.4/32\n",
+		},
+	}
+	if !slices.Equal(sys.commands, want) {
+		t.Fatalf("commands:\n  got  %q\n  want %q", sys.commands, want)
 	}
 }
 
@@ -450,4 +526,33 @@ func TestEnsureReplacesItsOwnInterfaceLeftByACrash(t *testing.T) {
 		"wg-quick up /etc/wireguard/mfwg3.conf",
 		"ip route replace 10.0.0.2/32 dev mfwg3",
 	})
+}
+
+// Catches the admin being told "[#] ip link delete dev mfwg3", wg-quick's cleaning up, as the reason.
+func TestAFailedStartNamesItsReason(t *testing.T) {
+	m, sys, _ := testManager()
+	sys.failUp = "[#] ip link add mfwg3 type wireguard\n[#] ip link set mtu 1420 up dev mfwg3\n" +
+		"RTNETLINK answers: Address already in use\n[#] ip link delete dev mfwg3"
+	err := m.Ensure(testInstance())
+	if err == nil || !strings.HasSuffix(err.Error(), ": RTNETLINK answers: Address already in use") {
+		t.Fatalf("Ensure error = %v, want the port that is in use", err)
+	}
+	if f := m.Failures(); len(f) != 1 || f[0].InboundID != 3 || f[0].Reason != err.Error() {
+		t.Fatalf("failures = %+v, want inbound 3 with that reason", f)
+	}
+
+	// Trying it on every tick would run a dozen processes each time, for as long as the port is taken.
+	sys.taken()
+	for range 5 {
+		m.Reconcile([]Instance{testInstance()})
+	}
+	equalCommands(t, sys.taken(), []string{"wg-quick up /etc/wireguard/mfwg3.conf"})
+
+	sys.failUp = ""
+	if err := m.Ensure(testInstance()); err != nil {
+		t.Fatalf("Ensure once the port is free: %v", err)
+	}
+	if f := m.Failures(); len(f) != 0 {
+		t.Fatalf("failures = %+v with the interface up", f)
+	}
 }

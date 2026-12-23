@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
+	"github.com/mhsanaei/3x-ui/v3/internal/upkeep"
 )
 
 var (
@@ -54,6 +56,10 @@ type system interface {
 	removeFile(path string)
 	rename(from, to string) error
 	configs(dir string) []string
+	// dump is what "wg show <iface> dump" prints; the keys and allowed addresses may be left out.
+	dump(iface string) (string, error)
+	setPeers(iface string, changes []change) error
+	setRoutes(iface string, remove, add []netip.Prefix)
 }
 
 type counters struct{ rx, tx int64 }
@@ -85,6 +91,7 @@ type Manager struct {
 	applyEgress  func(owner, device string) error
 	removeEgress func(owner string)
 	seats        *seats.Ledger
+	upkeep       *upkeep.Tracker
 
 	// departed holds seats cut by the ledger; their peers' past traffic no longer counts.
 	departedMu sync.Mutex
@@ -111,6 +118,7 @@ func newManager(dir string, sys system) *Manager {
 		applyEgress:  egress.ApplyDevice,
 		removeEgress: egress.Remove,
 		seats:        seats.Local(),
+		upkeep:       upkeep.New(),
 	}
 }
 
@@ -127,7 +135,21 @@ func (m *Manager) Ensure(inst Instance) error {
 	return m.ensureLocked(inst)
 }
 
+// Failures lists the inbounds whose interface is not up, and why.
+func (m *Manager) Failures() []upkeep.Failure { return m.upkeep.Failures() }
+
+// ensureLocked brings the interface in line and remembers how that went.
 func (m *Manager) ensureLocked(inst Instance) error {
+	fp := inst.structuralFingerprint()
+	if err := m.applyLocked(inst, fp); err != nil {
+		m.upkeep.Failed(inst.Id, fp, err)
+		return err
+	}
+	m.upkeep.Forget(inst.Id)
+	return nil
+}
+
+func (m *Manager) applyLocked(inst Instance, structuralFP string) error {
 	if !m.Available() {
 		return ErrNotInstalled
 	}
@@ -142,12 +164,17 @@ func (m *Manager) ensureLocked(inst Instance) error {
 		m.stopLocked(inst.Id)
 		cur = nil
 	}
-	structuralFP := inst.structuralFingerprint()
-	if cur != nil && cur.structuralFP == structuralFP && m.sys.linkExists(inst.Interface) {
+	if m.upLocked(inst, structuralFP) {
 		cur.inst.Tag = inst.Tag
 		return m.applyPeersLocked(cur, inst)
 	}
 	return m.startLocked(cur, inst, structuralFP)
+}
+
+// upLocked reports whether the inbound's interface is up with these settings.
+func (m *Manager) upLocked(inst Instance, structuralFP string) bool {
+	cur := m.ifaces[inst.Id]
+	return cur != nil && cur.structuralFP == structuralFP && cur.inst.Interface == inst.Interface && m.sys.linkExists(inst.Interface)
 }
 
 func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) error {
@@ -165,7 +192,7 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 	// wg-quick reads the config it is given, so the old one must still be there to go down.
 	if m.sys.linkExists(inst.Interface) {
 		if out, err := m.sys.run("", "wg-quick", "down", path); err != nil {
-			return fmt.Errorf("wireguard: stopping %s: %w: %s", inst.Interface, err, out)
+			return fmt.Errorf("wireguard: stopping %s: %w: %s", inst.Interface, err, reasonOf(out))
 		}
 	}
 	if err := m.sys.writeFile(path, renderConfig(inst)); err != nil {
@@ -177,12 +204,14 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 		if cur != nil {
 			cur.peers, cur.online = map[string]Peer{}, nil
 		}
-		return fmt.Errorf("wireguard: starting %s: %w: %s", inst.Interface, err, lastLine(out))
+		return fmt.Errorf("wireguard: starting %s: %w: %s", inst.Interface, err, reasonOf(out))
 	}
 	next.peers = inst.peersByKey()
+	var routed []netip.Prefix
 	for _, key := range sortedKeys(next.peers) {
-		m.routesLocked(inst.Interface, next.peers[key], "replace")
+		routed = append(routed, next.peers[key].AllowedIPs...)
 	}
+	m.sys.setRoutes(inst.Interface, nil, routed)
 	if err := m.applyEgress(egressOwner(inst.Id), inst.Interface); err != nil {
 		logger.Warningf("wireguard: inbound %d has no NAT: %v", inst.Id, err)
 	}
@@ -234,17 +263,13 @@ func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {
 	if len(gone)+len(changed) > 0 {
 		m.billLocked(cur)
 	}
-	for _, key := range append(gone, changed...) {
-		m.removePeerLocked(cur, key)
+	set := make([]Peer, 0, len(changed)+len(added))
+	for _, key := range append(changed, added...) {
+		set = append(set, want[key])
 	}
+	firstErr := m.changePeersLocked(cur, gone, set)
 	for _, key := range gone {
 		m.seats.Release(cur.owner + key)
-	}
-	var firstErr error
-	for _, key := range append(changed, added...) {
-		if err := m.addPeerLocked(cur, want[key]); err != nil && firstErr == nil {
-			firstErr = err
-		}
 	}
 	for key, next := range want {
 		if _, applied := cur.peers[key]; applied {
@@ -259,46 +284,19 @@ func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {
 }
 
 func (m *Manager) removePeerLocked(cur *managed, key string) {
-	iface := cur.inst.Interface
-	if out, err := m.sys.run("", "wg", "set", iface, "peer", key, "remove"); err != nil {
-		logger.Warningf("wireguard: removing a peer from %s: %v: %s", iface, err, out)
+	if err := m.changePeersLocked(cur, []string{key}, nil); err != nil {
+		logger.Warning(err)
 	}
-	// A changed peer is added again right after, which puts its routes back.
-	m.routesLocked(iface, cur.peers[key], "del")
-	delete(cur.peers, key)
-	delete(cur.last, key)
 }
 
 func (m *Manager) addPeerLocked(cur *managed, p Peer) error {
-	iface := cur.inst.Interface
-	args := []string{"set", iface, "peer", p.PublicKey}
-	stdin := ""
-	if p.PresharedKey != "" {
-		// Read from stdin so the key never shows up in the process list.
-		args = append(args, "preshared-key", "/dev/stdin")
-		stdin = p.PresharedKey + "\n"
-	}
-	args = append(args, "allowed-ips", p.allowedIPs())
-	if out, err := m.sys.run(stdin, "wg", args...); err != nil {
-		return fmt.Errorf("wireguard: adding %s to %s: %w: %s", p.Name, iface, err, out)
-	}
-	m.routesLocked(iface, p, "replace")
-	cur.peers[p.PublicKey] = p
-	return nil
-}
-
-func (m *Manager) routesLocked(iface string, p Peer, verb string) {
-	for _, prefix := range p.AllowedIPs {
-		if out, err := m.sys.run("", "ip", "route", verb, prefix.String(), "dev", iface); err != nil && verb != "del" {
-			logger.Warningf("wireguard: route %s for %s: %v: %s", prefix, iface, err, out)
-		}
-	}
+	return m.changePeersLocked(cur, nil, []Peer{p})
 }
 
 // billLocked reads the interface's counters and charges each peer's account
 // for their growth since the last reading.
 func (m *Manager) billLocked(cur *managed) {
-	out, err := m.sys.run("", "wg", "show", cur.inst.Interface, "dump")
+	out, err := m.sys.dump(cur.inst.Interface)
 	if err != nil {
 		return
 	}
@@ -365,7 +363,7 @@ func (m *Manager) downLocked(id int, iface string) {
 	path := configPath(m.dir, iface)
 	if m.sys.linkExists(iface) {
 		if out, err := m.sys.run("", "wg-quick", "down", path); err != nil {
-			logger.Warningf("wireguard: stopping %s: %v: %s", iface, err, out)
+			logger.Warningf("wireguard: stopping %s: %v: %s", iface, err, reasonOf(out))
 		}
 	}
 	m.sys.removeFile(path)
@@ -376,6 +374,7 @@ func (m *Manager) downLocked(id int, iface string) {
 func (m *Manager) Remove(id int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.upkeep.Forget(id)
 	if cur, ok := m.ifaces[id]; ok && m.running(cur) {
 		m.stopLocked(id)
 		logger.Infof("wireguard: stopped the interface of inbound %d", id)
@@ -414,7 +413,17 @@ func (m *Manager) Reconcile(desired []Instance) {
 		}
 		m.downLocked(id, strings.TrimSuffix(filepath.Base(path), ".conf"))
 	}
+	for _, f := range m.upkeep.Failures() {
+		if _, ok := want[f.InboundID]; !ok {
+			m.upkeep.Forget(f.InboundID)
+		}
+	}
 	for _, inst := range desired {
+		fp := inst.structuralFingerprint()
+		// Only bringing an interface up is paced; one that is up takes its peers on every tick.
+		if !m.upLocked(inst, fp) && !m.upkeep.Due(inst.Id, fp) {
+			continue
+		}
 		if err := m.ensureLocked(inst); err != nil {
 			logger.Warningf("wireguard: inbound %d: %v", inst.Id, err)
 		}
@@ -468,8 +477,15 @@ func (m *Manager) HasRunning() bool {
 	return false
 }
 
-func lastLine(out string) string {
+// reasonOf is the last line of wg-quick's output that is not a command it says it runs; after
+// a failure the last of those is only its own cleaning up.
+func reasonOf(out string) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for _, line := range slices.Backward(lines) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "[#]") {
+			return line
+		}
+	}
 	return lines[len(lines)-1]
 }
 
