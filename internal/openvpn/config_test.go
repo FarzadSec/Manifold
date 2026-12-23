@@ -38,15 +38,35 @@ func TestServerConfigFollowsTheInbound(t *testing.T) {
 				"management-client-auth", "management-hold", "verify-client-cert none",
 				// A device that vanished frees its seat after a minute, not two.
 				"keepalive 10 30",
+				// An openvpn that knows no fast-io would otherwise not start.
+				"ignore-unknown-option disable-dco fast-io", "fast-io", "sndbuf 1048576", "rcvbuf 1048576",
 			},
-			wantNot: []string{"local 0.0.0.0"},
+			wantNot: []string{"local 0.0.0.0", "tcp-nodelay"},
 		},
 		{
-			// OpenVPN refuses to start when explicit-exit-notify meets TCP.
+			// OpenVPN refuses to start when explicit-exit-notify or fast-io meets TCP, and a fixed
+			// buffer would switch off the kernel's own sizing of a TCP one.
 			name:    "TCP",
 			mutate:  func(i *Instance) { i.Proto = ProtoTCP },
-			want:    []string{"proto tcp-server"},
-			wantNot: []string{"explicit-exit-notify 1", "proto udp"},
+			want:    []string{"proto tcp-server", "tcp-nodelay", "mssfix 1400"},
+			wantNot: []string{"explicit-exit-notify 1", "proto udp", "fast-io", "sndbuf 1048576", "rcvbuf 1048576"},
+		},
+		{
+			name:    "TCP with a size of the admin's own",
+			mutate:  func(i *Instance) { i.Proto, i.MSSFix = ProtoTCP, 1300 },
+			want:    []string{"mssfix 1300"},
+			wantNot: []string{"mssfix 1400"},
+		},
+		{
+			// OpenVPN stops at 1024 clients unless told otherwise, whatever the pool holds.
+			name:   "a pool past OpenVPN's own limit can be used up",
+			mutate: func(i *Instance) { i.Subnet = netip.MustParsePrefix("10.20.0.0/20") },
+			want:   []string{"max-clients 4093"},
+		},
+		{
+			name:    "a pool below OpenVPN's own limit needs no line",
+			mutate:  func(i *Instance) { i.Subnet = netip.MustParsePrefix("10.20.0.0/22") },
+			wantNot: []string{"max-clients 1021"},
 		},
 		{
 			name:    "wildcard IPv4 listen is not a bind address",
@@ -102,7 +122,7 @@ func TestServerConfigFollowsTheInbound(t *testing.T) {
 				"tls-version-min 1.3", "reneg-sec 7200", "max-clients 50",
 				`push "dhcp-option DOMAIN corp.example"`, `push "dhcp-option DOMAIN lan"`,
 			},
-			wantNot: []string{"tls-version-min 1.2"},
+			wantNot: []string{"tls-version-min 1.2", "max-clients 4093"},
 		},
 		{
 			// Credentials asked again every hour break apps that do not keep them.

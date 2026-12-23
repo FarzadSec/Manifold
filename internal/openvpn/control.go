@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	byteCountInterval = 5
+	byteCountInterval = 2
 
 	// A login that never completes its handshake sends no disconnect, so its
 	// slot is given back after OpenVPN's own handshake window has passed.

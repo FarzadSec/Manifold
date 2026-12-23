@@ -13,6 +13,14 @@ import (
 // A unix socket address holds at most 107 bytes on Linux.
 const maxSocketPath = 107
 
+const (
+	// Linux caps it at net.core.rmem_max and wmem_max, which "manifold tune" raises.
+	udpSocketBuffer = 1 << 20
+	tcpRecordSize   = 1400
+	// What OpenVPN takes at most when it is not told.
+	openvpnMaxClients = 1024
+)
+
 // files are the paths one server's process reads and writes.
 type files struct {
 	dir      string
@@ -148,8 +156,8 @@ func renderServerConfig(inst Instance, f files) string {
 	if reneg := renegLine(inst.RenegSec); reneg != "" {
 		line("%s", reneg)
 	}
-	if inst.MaxClients > 0 {
-		line("max-clients %d", inst.MaxClients)
+	if limit := inst.maxClients(); limit > 0 {
+		line("max-clients %d", limit)
 	}
 	if len(inst.DataCiphers) > 0 {
 		line("data-ciphers %s", strings.Join(inst.DataCiphers, ":"))
@@ -157,8 +165,8 @@ func renderServerConfig(inst Instance, f files) string {
 	if inst.MTU > 0 {
 		line("tun-mtu %d", inst.MTU)
 	}
-	if inst.MSSFix > 0 {
-		line("mssfix %d", inst.MSSFix)
+	if mssfix := inst.serverMSSFix(); mssfix > 0 {
+		line("mssfix %d", mssfix)
 	}
 	// Logins are decided by the panel, and one account may connect several devices.
 	line("verify-client-cert none")
@@ -169,10 +177,17 @@ func renderServerConfig(inst Instance, f files) string {
 	line("persist-key")
 	line("persist-tun")
 	// Kernel offload keeps byte counters out of the management interface.
-	line("ignore-unknown-option disable-dco")
+	line("ignore-unknown-option disable-dco fast-io")
 	line("disable-dco")
 	if inst.Proto == ProtoUDP {
 		line("explicit-exit-notify 1")
+		// One system call less per packet; the buffers hold what arrives while the one thread is busy.
+		line("fast-io")
+		line("sndbuf %d", udpSocketBuffer)
+		line("rcvbuf %d", udpSocketBuffer)
+	} else {
+		// Reaches the clients too. Without it a small packet waits a round trip for the one before it.
+		line("tcp-nodelay")
 	}
 	line("management %s unix", quoted(f.socket))
 	line("management-client-auth")
@@ -191,6 +206,23 @@ func renderServerConfig(inst Instance, f files) string {
 	}
 	line("verb 3")
 	return b.String()
+}
+
+// serverMSSFix keeps a TCP connection's packet, wrapped, inside one segment of the outer connection
+// (1448 bytes on a 1500-byte path): with tcp-nodelay a larger one goes out as a full and a tiny segment.
+func (inst Instance) serverMSSFix() int {
+	if inst.Proto == ProtoTCP && inst.MSSFix == 0 {
+		return tcpRecordSize
+	}
+	return inst.MSSFix
+}
+
+// maxClients is the inbound's own limit or, for a pool past OpenVPN's default of 1024 clients, the pool.
+func (inst Instance) maxClients() int {
+	if pool := 1<<(32-inst.Subnet.Bits()) - 3; inst.MaxClients == 0 && pool > openvpnMaxClients {
+		return pool
+	}
+	return inst.MaxClients
 }
 
 // renegLine is the reneg-sec directive for a setting; "" keeps OpenVPN's default.
