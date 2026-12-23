@@ -21,11 +21,17 @@ export type SUBControllerOption = z.infer<typeof SUBControllerOptionSchema>;
 export const addrFamilySchema = z.number().int();
 export type addrFamily = z.infer<typeof addrFamilySchema>;
 
+export const bodyOptionSchema = z.unknown();
+export type bodyOption = z.infer<typeof bodyOptionSchema>;
+
 export const hostBindingSchema = z.number().int();
 export type hostBinding = z.infer<typeof hostBindingSchema>;
 
 export const infoNodeModeSchema = z.number().int();
 export type infoNodeMode = z.infer<typeof infoNodeModeSchema>;
+
+export const nameSetSchema = z.record(z.string(), z.unknown());
+export type nameSet = z.infer<typeof nameSetSchema>;
 
 export const remoteClashKeyClassSchema = z.number().int();
 export type remoteClashKeyClass = z.infer<typeof remoteClashKeyClassSchema>;
@@ -339,6 +345,8 @@ export const AllSettingSchema = z.object({
   subTrafficDepletedTemplate: z.string(),
   subURI: z.string(),
   subUpdates: z.number().int().min(0).max(525600),
+  subVpnOnlyTemplate: z.string(),
+  subWireguardUserAgentRegex: z.string(),
   tgBotAPIServer: z.string(),
   tgBotBackup: z.boolean(),
   tgBotChatId: z.string(),
@@ -544,6 +552,8 @@ export const AllSettingViewSchema = z.object({
   subTrafficDepletedTemplate: z.string(),
   subURI: z.string(),
   subUpdates: z.number().int().min(0).max(525600),
+  subVpnOnlyTemplate: z.string(),
+  subWireguardUserAgentRegex: z.string(),
   tgBotAPIServer: z.string(),
   tgBotBackup: z.boolean(),
   tgBotChatId: z.string(),

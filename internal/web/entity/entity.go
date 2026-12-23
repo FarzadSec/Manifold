@@ -44,6 +44,7 @@ type AllSetting struct {
 	SubCalendarExpireInclusive bool   `json:"subCalendarExpireInclusive" form:"subCalendarExpireInclusive"`
 	SubExpiredTemplate         string `json:"subExpiredTemplate" form:"subExpiredTemplate"`
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
+	SubVpnOnlyTemplate         string `json:"subVpnOnlyTemplate" form:"subVpnOnlyTemplate"`
 	Datepicker                 string `json:"datepicker" form:"datepicker"`
 
 	TgBotEnable     bool   `json:"tgBotEnable" form:"tgBotEnable"`
@@ -137,6 +138,7 @@ type AllSetting struct {
 	SubSingboxAutoDetect        bool   `json:"subSingboxAutoDetect" form:"subSingboxAutoDetect"`
 	SubSingboxUserAgentRegex    string `json:"subSingboxUserAgentRegex" form:"subSingboxUserAgentRegex"`
 	SubSingboxTemplate          string `json:"subSingboxTemplate" form:"subSingboxTemplate"`
+	SubWireguardUserAgentRegex  string `json:"subWireguardUserAgentRegex" form:"subWireguardUserAgentRegex"`
 	SubClashEnableRouting       bool   `json:"subClashEnableRouting" form:"subClashEnableRouting"`
 	SubClashRules               string `json:"subClashRules" form:"subClashRules"`
 	SubClashRemoteDNS           bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`

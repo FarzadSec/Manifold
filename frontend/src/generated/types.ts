@@ -6,8 +6,10 @@ export type ProcessState = string;
 export type Protocol = string;
 export type SUBControllerOption = unknown;
 export type addrFamily = number;
+export type bodyOption = unknown;
 export type hostBinding = number;
 export type infoNodeMode = number;
+export type nameSet = Record<string, unknown>;
 export type remoteClashKeyClass = number;
 export type remoteRoutingKind = string;
 export type renderBudget = number;
@@ -297,6 +299,8 @@ export interface AllSetting {
   subTrafficDepletedTemplate: string;
   subURI: string;
   subUpdates: number;
+  subVpnOnlyTemplate: string;
+  subWireguardUserAgentRegex: string;
   tgBotAPIServer: string;
   tgBotBackup: boolean;
   tgBotChatId: string;
@@ -501,6 +505,8 @@ export interface AllSettingView {
   subTrafficDepletedTemplate: string;
   subURI: string;
   subUpdates: number;
+  subVpnOnlyTemplate: string;
+  subWireguardUserAgentRegex: string;
   tgBotAPIServer: string;
   tgBotBackup: boolean;
   tgBotChatId: string;

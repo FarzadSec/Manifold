@@ -32,29 +32,36 @@ func NewSubClashService(enableRouting bool, clashRules string, clashRemoteDNS bo
 	return &SubClashService{enableRouting: enableRouting, clashRules: clashRules, clashRemoteDNS: clashRemoteDNS, SubService: subService}
 }
 
-func (s *SubClashService) GetClash(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, false)
+func (s *SubClashService) GetClash(subId string, host string, options ...bodyOption) (string, string, error) {
+	return s.getClash(subId, host, false, options...)
 }
 
-func (s *SubClashService) GetClashLegacy(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, true)
+func (s *SubClashService) GetClashLegacy(subId string, host string, options ...bodyOption) (string, string, error) {
+	return s.getClash(subId, host, true, options...)
 }
 
-// collectProxies gathers a subscription's proxies and its userinfo header; found is false
-// when no user holds the subscription, and an empty list with found means nothing fits.
-func (s *SubClashService) collectProxies(subId string, host string, legacy bool) ([]map[string]any, string, bool, error) {
-	subReq := s.SubService.ForRequest(host)
-	subReq.subscriptionBody = true
+// clashEntries is what a subscription holds for the formats built from Clash proxies: found is
+// false when no user holds it, and leftOut names what the body does not carry.
+type clashEntries struct {
+	proxies []map[string]any
+	header  string
+	found   bool
+	leftOut nameSet
+}
+
+// collectProxies gathers a subscription's entries; an empty list with found means nothing fits.
+func (s *SubClashService) collectProxies(subId string, host string, legacy bool, options ...bodyOption) (clashEntries, error) {
+	subReq := s.SubService.forBody(host, options...)
 	inbounds, err := subReq.getInboundsBySubId(subId)
 	if err != nil {
-		return nil, "", false, err
+		return clashEntries{}, err
 	}
 	externalLinks, err := subReq.getClientExternalLinksBySubId(subId)
 	if err != nil {
-		return nil, "", false, err
+		return clashEntries{}, err
 	}
 	if len(inbounds) == 0 && len(externalLinks) == 0 {
-		return nil, "", false, nil
+		return clashEntries{}, nil
 	}
 
 	var proxies []map[string]any
@@ -65,14 +72,12 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool)
 
 	seenEmails := make(map[string]struct{})
 	for _, inbound := range inbounds {
-		clients := subReq.matchingClients(inbound, subId)
-		if len(clients) == 0 {
+		if skipped, enabled := subReq.skipInbound(inbound, subId, seenEmails); skipped {
+			hasEnabledClient = hasEnabledClient || enabled
 			continue
 		}
-		if inbound.ExcludeFromSub {
-			if countHiddenClients(clients, seenEmails) {
-				hasEnabledClient = true
-			}
+		clients := subReq.matchingClients(inbound, subId)
+		if len(clients) == 0 {
 			continue
 		}
 		subReq.projectThroughFallbackMaster(inbound)
@@ -134,19 +139,24 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool)
 			if name == "" {
 				name = ext.Email
 			}
+			if subReq.leavesOutLink(el.Link) {
+				subReq.leftOutTunnel()
+				continue
+			}
 			if proxy := s.clashProxyFromExternal(el.Link, name); proxy != nil {
 				proxies = append(proxies, proxy)
 			}
 		}
 	}
 
-	if len(proxies) == 0 && !hasInactiveExternal && !hasBoundClosed {
-		return nil, "", false, nil
+	if len(proxies) == 0 && !hasInactiveExternal && !hasBoundClosed && !subReq.tunnelsLeftOut {
+		return clashEntries{}, nil
 	}
-	if legacy {
+	onlyTunnels := len(proxies) == 0 && subReq.tunnelsLeftOut
+	if legacy && !onlyTunnels {
 		proxies = legacyClashProxies(proxies)
 		if len(proxies) == 0 {
-			return nil, "", false, errNoLegacyClashProxies
+			return clashEntries{}, errNoLegacyClashProxies
 		}
 	}
 
@@ -159,13 +169,11 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool)
 	traffic.Enable = hasEnabledClient
 	header := subReq.subscriptionUserinfo(traffic)
 
+	if onlyTunnels {
+		proxies = []map[string]any{placeholderProxy(noticePort, subReq.noticeRemark(subId, emails))}
+	}
 	if mode, remark := subReq.resolveInfoNodeRemark(subId, emails, traffic, len(proxies) > 0); mode != infoNodeNone {
-		dummyProxy := map[string]any{
-			"name":   remark,
-			"type":   "socks5",
-			"server": "127.0.0.1",
-			"port":   1080,
-		}
+		dummyProxy := placeholderProxy(infoNodePort, remark)
 		if mode == infoNodeExpired || mode == infoNodeDepleted {
 			proxies = []map[string]any{dummyProxy}
 		} else {
@@ -174,18 +182,64 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool)
 	}
 
 	if len(proxies) == 0 {
-		return nil, header, true, nil
+		return clashEntries{header: header, found: true}, nil
 	}
 
 	ensureUniqueProxyNames(proxies)
-	return proxies, header, true, nil
+	entries := clashEntries{proxies: proxies, header: header, found: true}
+	if subReq.tunnelsLeftOut {
+		entries.leftOut = s.namesLeftOut(subReq, subId, host, inbounds, externalLinks, proxies)
+	}
+	return entries, nil
 }
 
-func (s *SubClashService) getClash(subId string, host string, legacy bool) (string, string, error) {
-	proxies, header, found, err := s.collectProxies(subId, host, legacy)
-	if err != nil || !found {
+// namesLeftOut renders the names an admin's own groups and rules may use for the entries this body
+// does not carry. It runs last, so it takes no usage text from the entries that are shown.
+func (s *SubClashService) namesLeftOut(subReq *SubService, subId, host string, inbounds []*model.Inbound, external []externalLinkEntry, kept []map[string]any) nameSet {
+	names := nameSet{}
+	for _, inbound := range inbounds {
+		if inbound.ExcludeFromSub || (inbound.Protocol != model.WireGuard && inbound.Protocol != model.AmneziaWG) || !subReq.leavesOut(inbound.Protocol) {
+			continue
+		}
+		subReq.projectThroughFallbackMaster(inbound)
+		endpoints := subReq.hostEndpoints(inbound, "clash")
+		for _, client := range subReq.subIdMembers(inbound, subId) {
+			if len(endpoints) == 0 {
+				endpoints = []map[string]any{nil}
+			}
+			for _, ep := range endpoints {
+				ep = maps.Clone(ep)
+				if ep != nil {
+					subReq.renderHostRemark(inbound, client, ep, "")
+				}
+				names[strings.TrimSpace(subReq.endpointRemark(inbound, client.Email, ep, ""))] = struct{}{}
+			}
+		}
+	}
+	for _, ext := range external {
+		if !ext.Active {
+			continue
+		}
+		for _, el := range expandEntry(ext) {
+			if subReq.leavesOutLink(el.Link) {
+				names[strings.TrimSpace(el.Name)] = struct{}{}
+			}
+		}
+	}
+	delete(names, "")
+	for _, proxy := range kept {
+		name, _ := proxy["name"].(string)
+		delete(names, strings.TrimSpace(name))
+	}
+	return names
+}
+
+func (s *SubClashService) getClash(subId string, host string, legacy bool, options ...bodyOption) (string, string, error) {
+	entries, err := s.collectProxies(subId, host, legacy, options...)
+	if err != nil || !entries.found {
 		return "", "", err
 	}
+	proxies, header := entries.proxies, entries.header
 	if len(proxies) == 0 {
 		return "", header, nil
 	}
@@ -217,11 +271,13 @@ func (s *SubClashService) getClash(subId string, host string, legacy bool) (stri
 		resolved, remoteDocument, remote, resolveErr := resolveClashRoutingSource(s.clashRules)
 		if resolveErr == nil && strings.TrimSpace(resolved) != "" {
 			if remote {
-				if err := mergeRemoteClashRules(config, remoteDocument, s.clashRemoteDNS); err != nil {
+				if err := mergeRemoteClashRules(config, remoteDocument, s.clashRemoteDNS, entries.leftOut); err != nil {
 					return "", "", err
 				}
 			} else if err := mergeClashRulesYAML(config, resolved); err != nil {
 				return "", "", err
+			} else {
+				entries.leftOut.forgetInClash(config)
 			}
 		}
 	}
@@ -367,7 +423,7 @@ func isDummyProxy(proxy map[string]any) bool {
 	case float64:
 		port = int(p)
 	}
-	return typ == "socks5" && server == "127.0.0.1" && port == 1080
+	return typ == "socks5" && server == "127.0.0.1" && port == infoNodePort
 }
 
 func fallbackProxyName(proxy map[string]any, idx int) string {
@@ -1423,8 +1479,8 @@ func remoteClashKeyAllowed(key string, allowClientConfig bool) bool {
 }
 
 // mergeRemoteClashRules copies only keys listed in remoteClashKeyClasses and
-// never mutates remote: cached documents are shared.
-func mergeRemoteClashRules(base map[string]any, remote map[string]any, allowClientConfig bool) error {
+// never mutates remote: cached documents are shared. leftOut are the entries this body lacks.
+func mergeRemoteClashRules(base map[string]any, remote map[string]any, allowClientConfig bool, leftOut nameSet) error {
 	if len(remote) == 0 {
 		return fmt.Errorf("remote Clash routing source must be a YAML map")
 	}
@@ -1453,6 +1509,7 @@ func mergeRemoteClashRules(base map[string]any, remote map[string]any, allowClie
 			base[key] = value
 		}
 	}
+	leftOut.forgetInClash(base)
 	return validateClashRouteGraph(base)
 }
 
@@ -1584,10 +1641,7 @@ func validateClashRouteGraph(config map[string]any) error {
 		if !ok || strings.TrimSpace(rule) == "" {
 			return errors.New("Clash rules must contain non-empty strings")
 		}
-		parts := strings.Split(rule, ",")
-		for i := range parts {
-			parts[i] = strings.TrimSpace(parts[i])
-		}
+		parts, targetIndex := clashRuleTarget(rule)
 		if len(parts) < 2 {
 			return fmt.Errorf("invalid Clash rule %q", rule)
 		}
@@ -1598,11 +1652,6 @@ func validateClashRouteGraph(config map[string]any) error {
 			if _, exists := providers[parts[1]]; !exists {
 				return fmt.Errorf("Clash rule references unknown rule-provider %q", parts[1])
 			}
-		}
-		targetIndex := len(parts) - 1
-		// Mihomo IP rules may carry trailing no-resolve / src option flags.
-		for targetIndex >= 1 && (strings.EqualFold(parts[targetIndex], "no-resolve") || strings.EqualFold(parts[targetIndex], "src")) {
-			targetIndex--
 		}
 		if targetIndex < 1 {
 			return fmt.Errorf("invalid Clash rule target in %q", rule)

@@ -1064,6 +1064,12 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 0,
         "type": "integer"
       },
+      "subVpnOnlyTemplate": {
+        "type": "string"
+      },
+      "subWireguardUserAgentRegex": {
+        "type": "string"
+      },
       "tgBotAPIServer": {
         "type": "string"
       },
@@ -1314,6 +1320,8 @@ export const SCHEMAS: Record<string, unknown> = {
       "subTrafficDepletedTemplate",
       "subURI",
       "subUpdates",
+      "subVpnOnlyTemplate",
+      "subWireguardUserAgentRegex",
       "tgBotAPIServer",
       "tgBotBackup",
       "tgBotChatId",
@@ -1909,6 +1917,12 @@ export const SCHEMAS: Record<string, unknown> = {
         "minimum": 0,
         "type": "integer"
       },
+      "subVpnOnlyTemplate": {
+        "type": "string"
+      },
+      "subWireguardUserAgentRegex": {
+        "type": "string"
+      },
       "tgBotAPIServer": {
         "type": "string"
       },
@@ -2167,6 +2181,8 @@ export const SCHEMAS: Record<string, unknown> = {
       "subTrafficDepletedTemplate",
       "subURI",
       "subUpdates",
+      "subVpnOnlyTemplate",
+      "subWireguardUserAgentRegex",
       "tgBotAPIServer",
       "tgBotBackup",
       "tgBotChatId",

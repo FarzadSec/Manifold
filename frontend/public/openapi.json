@@ -1090,6 +1090,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "subVpnOnlyTemplate": {
+            "type": "string"
+          },
+          "subWireguardUserAgentRegex": {
+            "type": "string"
+          },
           "tgBotAPIServer": {
             "type": "string"
           },
@@ -1340,6 +1346,8 @@
           "subTrafficDepletedTemplate",
           "subURI",
           "subUpdates",
+          "subVpnOnlyTemplate",
+          "subWireguardUserAgentRegex",
           "tgBotAPIServer",
           "tgBotBackup",
           "tgBotChatId",
@@ -1935,6 +1943,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "subVpnOnlyTemplate": {
+            "type": "string"
+          },
+          "subWireguardUserAgentRegex": {
+            "type": "string"
+          },
           "tgBotAPIServer": {
             "type": "string"
           },
@@ -2193,6 +2207,8 @@
           "subTrafficDepletedTemplate",
           "subURI",
           "subUpdates",
+          "subVpnOnlyTemplate",
+          "subWireguardUserAgentRegex",
           "tgBotAPIServer",
           "tgBotBackup",
           "tgBotChatId",

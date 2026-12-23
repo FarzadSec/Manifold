@@ -116,9 +116,8 @@ func (s *SubJsonService) bakedTemplate() map[string]any {
 }
 
 // GetJson generates a JSON subscription configuration for the given subscription ID and host.
-func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bool) (string, string, error) {
-	subReq := s.SubService.ForRequest(host)
-	subReq.subscriptionBody = true
+func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bool, options ...bodyOption) (string, string, error) {
+	subReq := s.SubService.forBody(host, options...)
 	inbounds, err := subReq.getInboundsBySubId(subId)
 	if err != nil {
 		return "", "", err
@@ -141,14 +140,12 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 	var ordered []orderedSubEntry[func() subConfigEntry]
 	// Prepare Inbounds
 	for _, inbound := range inbounds {
-		clients := subReq.matchingClients(inbound, subId)
-		if len(clients) == 0 {
+		if skipped, enabled := subReq.skipInbound(inbound, subId, seenEmails); skipped {
+			hasEnabledClient = hasEnabledClient || enabled
 			continue
 		}
-		if inbound.ExcludeFromSub {
-			if countHiddenClients(clients, seenEmails) {
-				hasEnabledClient = true
-			}
+		clients := subReq.matchingClients(inbound, subId)
+		if len(clients) == 0 {
 			continue
 		}
 		subReq.projectThroughFallbackMaster(inbound)
@@ -254,6 +251,11 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 			continue
 		}
 		for _, el := range expandEntry(ext) {
+			if subReq.leavesOutLink(el.Link) {
+				subReq.leftOutTunnel()
+				seenEmails[ext.Email] = struct{}{}
+				continue
+			}
 			outbound := parsedExternalOutbound(el.Link)
 			if outbound == nil {
 				continue
@@ -274,7 +276,7 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 		}
 	}
 
-	if len(configArray) == 0 && !hasInactiveExternal && !hasBoundClosed {
+	if len(configArray) == 0 && !hasInactiveExternal && !hasBoundClosed && !subReq.tunnelsLeftOut {
 		return "", "", nil
 	}
 
@@ -287,8 +289,11 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 	traffic.Enable = hasEnabledClient
 	header = subReq.subscriptionUserinfo(traffic)
 
+	if len(configArray) == 0 && subReq.tunnelsLeftOut {
+		configArray = append(configArray, s.genDummySocksConfig(noticePort, subReq.noticeRemark(subId, emails)))
+	}
 	if mode, remark := subReq.resolveInfoNodeRemark(subId, emails, traffic, len(configArray) > 0); mode != infoNodeNone {
-		dummyConfig := s.genDummySocksConfig(remark)
+		dummyConfig := s.genDummySocksConfig(infoNodePort, remark)
 		if mode == infoNodeExpired || mode == infoNodeDepleted {
 			configArray = []json_util.RawMessage{dummyConfig}
 		} else {
@@ -1165,7 +1170,7 @@ func (s *SubJsonService) genWireguard(subReq *SubService, inbound *model.Inbound
 	return result
 }
 
-func (s *SubJsonService) genDummySocksConfig(remark string) json_util.RawMessage {
+func (s *SubJsonService) genDummySocksConfig(port int, remark string) json_util.RawMessage {
 	outbound := map[string]any{
 		"protocol": "socks",
 		"tag":      "proxy",
@@ -1173,7 +1178,7 @@ func (s *SubJsonService) genDummySocksConfig(remark string) json_util.RawMessage
 			"servers": []any{
 				map[string]any{
 					"address": "127.0.0.1",
-					"port":    1080,
+					"port":    port,
 				},
 			},
 		},
