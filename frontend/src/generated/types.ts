@@ -2159,6 +2159,10 @@ export interface TunnelRequest {
 export interface TunnelSettings {
   carrier?: string;
   dialer?: string;
+  encryption?: string;
+  engine?: number;
+  fecData?: number;
+  fecParity?: number;
   forwards?: PortForward[];
   key?: number;
   localAddr?: string;
@@ -2167,10 +2171,13 @@ export interface TunnelSettings {
   nat?: string;
   peerIp?: string;
   port?: number;
+  preset?: string;
   proxyProtocol?: boolean;
   publicAddr?: string;
   remoteAddr?: string;
   reverseForwards?: PortForward[];
+  splash?: boolean;
+  stripe?: number;
   token?: string;
   transport?: string;
   ttl?: number;

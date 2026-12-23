@@ -2493,6 +2493,10 @@ export const EXAMPLES: Record<string, unknown> = {
       "settings": {
         "carrier": "udp",
         "dialer": "server",
+        "encryption": "stealth",
+        "engine": 2,
+        "fecData": 0,
+        "fecParity": 0,
         "forwards": [
           {
             "listen": "443",
@@ -2507,6 +2511,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "nat": "masquerade",
         "peerIp": "10.80.0.1",
         "port": 8443,
+        "preset": "turbo",
         "proxyProtocol": false,
         "publicAddr": "203.0.113.10",
         "remoteAddr": "198.51.100.7",
@@ -2517,6 +2522,8 @@ export const EXAMPLES: Record<string, unknown> = {
             "target": "2096"
           }
         ],
+        "splash": false,
+        "stripe": 0,
         "token": "3f9c...",
         "transport": "tcpmux",
         "ttl": 255
@@ -2692,6 +2699,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "settings": {
       "carrier": "udp",
       "dialer": "server",
+      "encryption": "stealth",
+      "engine": 2,
+      "fecData": 0,
+      "fecParity": 0,
       "forwards": [
         {
           "listen": "443",
@@ -2706,6 +2717,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "nat": "masquerade",
       "peerIp": "10.80.0.1",
       "port": 8443,
+      "preset": "turbo",
       "proxyProtocol": false,
       "publicAddr": "203.0.113.10",
       "remoteAddr": "198.51.100.7",
@@ -2716,6 +2728,8 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "splash": false,
+      "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",
       "ttl": 255
@@ -2724,6 +2738,10 @@ export const EXAMPLES: Record<string, unknown> = {
   "TunnelSettings": {
     "carrier": "udp",
     "dialer": "server",
+    "encryption": "stealth",
+    "engine": 2,
+    "fecData": 0,
+    "fecParity": 0,
     "forwards": [
       {
         "listen": "443",
@@ -2738,6 +2756,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "nat": "masquerade",
     "peerIp": "10.80.0.1",
     "port": 8443,
+    "preset": "turbo",
     "proxyProtocol": false,
     "publicAddr": "203.0.113.10",
     "remoteAddr": "198.51.100.7",
@@ -2748,6 +2767,8 @@ export const EXAMPLES: Record<string, unknown> = {
         "target": "2096"
       }
     ],
+    "splash": false,
+    "stripe": 0,
     "token": "3f9c...",
     "transport": "tcpmux",
     "ttl": 255
@@ -2802,6 +2823,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "settings": {
       "carrier": "udp",
       "dialer": "server",
+      "encryption": "stealth",
+      "engine": 2,
+      "fecData": 0,
+      "fecParity": 0,
       "forwards": [
         {
           "listen": "443",
@@ -2816,6 +2841,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "nat": "masquerade",
       "peerIp": "10.80.0.1",
       "port": 8443,
+      "preset": "turbo",
       "proxyProtocol": false,
       "publicAddr": "203.0.113.10",
       "remoteAddr": "198.51.100.7",
@@ -2826,6 +2852,8 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "splash": false,
+      "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",
       "ttl": 255

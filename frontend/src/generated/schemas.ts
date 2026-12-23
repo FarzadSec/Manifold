@@ -9752,6 +9752,25 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "server",
         "type": "string"
       },
+      "encryption": {
+        "description": "Encryption wraps the stream transports; both ends must name the same mode.",
+        "example": "stealth",
+        "type": "string"
+      },
+      "engine": {
+        "description": "Engine is the BackPack release this end runs; both ends must run the same one.",
+        "example": 2,
+        "type": "integer"
+      },
+      "fecData": {
+        "description": "FECData and FECParity add parity packets to a datagram carrier; both ends must agree.",
+        "example": 0,
+        "type": "integer"
+      },
+      "fecParity": {
+        "example": 0,
+        "type": "integer"
+      },
       "forwards": {
         "items": {
           "$ref": "#/components/schemas/PortForward"
@@ -9788,6 +9807,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 8443,
         "type": "integer"
       },
+      "preset": {
+        "description": "Preset names the engine's tuning profile; empty is turbo.",
+        "example": "turbo",
+        "type": "string"
+      },
       "proxyProtocol": {
         "example": false,
         "type": "boolean"
@@ -9808,6 +9832,16 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/PortForward"
         },
         "type": "array"
+      },
+      "splash": {
+        "description": "Splash pads the first records of each connection; it needs TLS or an encryption.",
+        "example": false,
+        "type": "boolean"
+      },
+      "stripe": {
+        "description": "Stripe is how many sockets carry one tunnel connection on tcp and tcpmux; 0 is off.",
+        "example": 0,
+        "type": "integer"
       },
       "token": {
         "example": "3f9c...",

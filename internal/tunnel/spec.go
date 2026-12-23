@@ -36,6 +36,21 @@ const (
 	RoleServer = "server"
 )
 
+// The BackPack releases a tunnel can run. Tunnels saved before 0.28 name none and stay on
+// v1.8.5, the only one with their direct transports, l3 udp and quic carriers and pck interface.
+const (
+	EngineV1 = 0
+	EngineV2 = 2
+)
+
+// The tuning profiles of BackPack v2; throughput is for the kcp transport alone.
+const (
+	PresetBalance    = "balance"
+	PresetTurbo      = "turbo"
+	PresetAggressive = "aggressive"
+	PresetThroughput = "throughput"
+)
+
 const (
 	NATMasquerade = "masquerade"
 	NATPreserve   = "preserve"
@@ -80,6 +95,20 @@ type TunnelSettings struct {
 	// Dialer says which role opens a BackPack tunnel; the other one listens on Port.
 	Dialer        string `json:"dialer,omitempty" example:"server"`
 	ProxyProtocol bool   `json:"proxyProtocol,omitempty" example:"false"`
+
+	// Engine is the BackPack release this end runs; both ends must run the same one.
+	Engine int `json:"engine,omitempty" example:"2"`
+	// Preset names the engine's tuning profile; empty is turbo.
+	Preset string `json:"preset,omitempty" example:"turbo"`
+	// Encryption wraps the stream transports; both ends must name the same mode.
+	Encryption string `json:"encryption,omitempty" example:"stealth"`
+	// Splash pads the first records of each connection; it needs TLS or an encryption.
+	Splash bool `json:"splash,omitempty" example:"false"`
+	// Stripe is how many sockets carry one tunnel connection on tcp and tcpmux; 0 is off.
+	Stripe int `json:"stripe,omitempty" example:"0"`
+	// FECData and FECParity add parity packets to a datagram carrier; both ends must agree.
+	FECData   int `json:"fecData,omitempty" example:"0"`
+	FECParity int `json:"fecParity,omitempty" example:"0"`
 
 	Forwards []PortForward `json:"forwards,omitempty"`
 	// ReverseForwards are the ports the client end exposes and sends to the server end.

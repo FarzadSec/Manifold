@@ -9778,6 +9778,25 @@
             "example": "server",
             "type": "string"
           },
+          "encryption": {
+            "description": "Encryption wraps the stream transports; both ends must name the same mode.",
+            "example": "stealth",
+            "type": "string"
+          },
+          "engine": {
+            "description": "Engine is the BackPack release this end runs; both ends must run the same one.",
+            "example": 2,
+            "type": "integer"
+          },
+          "fecData": {
+            "description": "FECData and FECParity add parity packets to a datagram carrier; both ends must agree.",
+            "example": 0,
+            "type": "integer"
+          },
+          "fecParity": {
+            "example": 0,
+            "type": "integer"
+          },
           "forwards": {
             "items": {
               "$ref": "#/components/schemas/PortForward"
@@ -9814,6 +9833,11 @@
             "example": 8443,
             "type": "integer"
           },
+          "preset": {
+            "description": "Preset names the engine's tuning profile; empty is turbo.",
+            "example": "turbo",
+            "type": "string"
+          },
           "proxyProtocol": {
             "example": false,
             "type": "boolean"
@@ -9834,6 +9858,16 @@
               "$ref": "#/components/schemas/PortForward"
             },
             "type": "array"
+          },
+          "splash": {
+            "description": "Splash pads the first records of each connection; it needs TLS or an encryption.",
+            "example": false,
+            "type": "boolean"
+          },
+          "stripe": {
+            "description": "Stripe is how many sockets carry one tunnel connection on tcp and tcpmux; 0 is off.",
+            "example": 0,
+            "type": "integer"
           },
           "token": {
             "example": "3f9c...",
@@ -21371,6 +21405,10 @@
                       "settings": {
                         "carrier": "udp",
                         "dialer": "server",
+                        "encryption": "stealth",
+                        "engine": 2,
+                        "fecData": 0,
+                        "fecParity": 0,
                         "forwards": [
                           {
                             "listen": "443",
@@ -21385,6 +21423,7 @@
                         "nat": "masquerade",
                         "peerIp": "10.80.0.1",
                         "port": 8443,
+                        "preset": "turbo",
                         "proxyProtocol": false,
                         "publicAddr": "203.0.113.10",
                         "remoteAddr": "198.51.100.7",
@@ -21395,6 +21434,8 @@
                             "target": "2096"
                           }
                         ],
+                        "splash": false,
+                        "stripe": 0,
                         "token": "3f9c...",
                         "transport": "tcpmux",
                         "ttl": 255
@@ -21813,6 +21854,10 @@
                     "settings": {
                       "carrier": "udp",
                       "dialer": "server",
+                      "encryption": "stealth",
+                      "engine": 2,
+                      "fecData": 0,
+                      "fecParity": 0,
                       "forwards": [
                         {
                           "listen": "443",
@@ -21827,6 +21872,7 @@
                       "nat": "masquerade",
                       "peerIp": "10.80.0.1",
                       "port": 8443,
+                      "preset": "turbo",
                       "proxyProtocol": false,
                       "publicAddr": "203.0.113.10",
                       "remoteAddr": "198.51.100.7",
@@ -21837,6 +21883,8 @@
                           "target": "2096"
                         }
                       ],
+                      "splash": false,
+                      "stripe": 0,
                       "token": "3f9c...",
                       "transport": "tcpmux",
                       "ttl": 255
@@ -21930,6 +21978,10 @@
                     "settings": {
                       "carrier": "udp",
                       "dialer": "server",
+                      "encryption": "stealth",
+                      "engine": 2,
+                      "fecData": 0,
+                      "fecParity": 0,
                       "forwards": [
                         {
                           "listen": "443",
@@ -21944,6 +21996,7 @@
                       "nat": "masquerade",
                       "peerIp": "10.80.0.1",
                       "port": 8443,
+                      "preset": "turbo",
                       "proxyProtocol": false,
                       "publicAddr": "203.0.113.10",
                       "remoteAddr": "198.51.100.7",
@@ -21954,6 +22007,8 @@
                           "target": "2096"
                         }
                       ],
+                      "splash": false,
+                      "stripe": 0,
                       "token": "3f9c...",
                       "transport": "tcpmux",
                       "ttl": 255
@@ -22135,6 +22190,10 @@
                     "settings": {
                       "carrier": "udp",
                       "dialer": "server",
+                      "encryption": "stealth",
+                      "engine": 2,
+                      "fecData": 0,
+                      "fecParity": 0,
                       "forwards": [
                         {
                           "listen": "443",
@@ -22149,6 +22208,7 @@
                       "nat": "masquerade",
                       "peerIp": "10.80.0.1",
                       "port": 8443,
+                      "preset": "turbo",
                       "proxyProtocol": false,
                       "publicAddr": "203.0.113.10",
                       "remoteAddr": "198.51.100.7",
@@ -22159,6 +22219,8 @@
                           "target": "2096"
                         }
                       ],
+                      "splash": false,
+                      "stripe": 0,
                       "token": "3f9c...",
                       "transport": "tcpmux",
                       "ttl": 255
@@ -22551,6 +22613,10 @@
                       "settings": {
                         "carrier": "udp",
                         "dialer": "server",
+                        "encryption": "stealth",
+                        "engine": 2,
+                        "fecData": 0,
+                        "fecParity": 0,
                         "forwards": [
                           {
                             "listen": "443",
@@ -22565,6 +22631,7 @@
                         "nat": "masquerade",
                         "peerIp": "10.80.0.1",
                         "port": 8443,
+                        "preset": "turbo",
                         "proxyProtocol": false,
                         "publicAddr": "203.0.113.10",
                         "remoteAddr": "198.51.100.7",
@@ -22575,6 +22642,8 @@
                             "target": "2096"
                           }
                         ],
+                        "splash": false,
+                        "stripe": 0,
                         "token": "3f9c...",
                         "transport": "tcpmux",
                         "ttl": 255
