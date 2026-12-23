@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -25,7 +26,17 @@ const (
 	pendingLoginTTL = 30 * time.Second
 	// Nothing pppd or its scripts send takes longer than this to read.
 	requestTimeout = 5 * time.Second
+	// How long a login waits while the devices in its way are asked for a sign of life.
+	loginPatience = 20 * time.Second
 )
+
+// Unserved looks up an account the server does not hold: its password and why it is not served.
+type Unserved func(name string) (password, reason string)
+
+var unserved atomic.Pointer[Unserved]
+
+// SetUnserved lets the refusals an admin reads name the reason; the client's system shows its own text.
+func SetUnserved(f Unserved) { unserved.Store(&f) }
 
 // request is what a helper started by pppd asks or tells the panel.
 type request struct {
@@ -60,6 +71,9 @@ type session struct {
 	ifname string
 	// rx and tx are the interface counters already billed.
 	rx, tx int64
+	// spoken is what the device had sent by the reading at read, pppd's echo replies included.
+	spoken int64
+	read   time.Time
 }
 
 // control answers pppd's helpers for one inbound: it decides logins against
@@ -81,9 +95,11 @@ type control struct {
 	logins  int
 
 	counters func(ifname string) (rx, tx int64, ok bool)
-	alive    func(pid int) bool
-	kill     func(pid int)
-	now      func() time.Time
+	// control is what pppd itself has read: the link's own packets, which the interface does not count.
+	control func(pid int) (int64, bool)
+	alive   func(pid int) bool
+	kill    func(pid int)
+	now     func() time.Time
 }
 
 func newControl(socket string, inbound int, users []User) (*control, error) {
@@ -103,6 +119,7 @@ func newControl(socket string, inbound int, users []User) (*control, error) {
 		unbilled: map[string]usage{},
 		done:     make(chan struct{}),
 		counters: interfaceCounters,
+		control:  bytesReadBy,
 		alive:    isPppd,
 		kill:     terminatePppd,
 		now:      time.Now,
@@ -153,7 +170,29 @@ func (c *control) close() {
 }
 
 func (c *control) sessionSeat(pid int) seats.Hold {
-	return seats.Hold{ID: c.owner + "s" + strconv.Itoa(pid), Protocol: "l2tp", Inbound: c.inbound, Kick: func() { c.kill(pid) }}
+	return seats.Hold{ID: c.owner + "s" + strconv.Itoa(pid), Protocol: "l2tp", Inbound: c.inbound, Speaks: true, Kick: func() { c.kill(pid) }}
+}
+
+// watch tells the ledger which sessions' devices were heard since the last look. pppd asks for an
+// echo every ten seconds, so a living one always is.
+func (c *control) watch() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for pid, s := range c.sessions {
+		if !c.alive(pid) {
+			c.seats.Release(c.sessionSeat(pid).ID)
+			continue
+		}
+		since := s.read
+		s.read = c.now()
+		rx, _, _ := c.counters(s.ifname)
+		own, known := c.control(pid)
+		// Where pppd's reading cannot be seen its own echo test decides alone.
+		if spoken := rx + own; spoken > s.spoken || !known {
+			s.spoken = spoken
+			c.seats.Heard(c.sessionSeat(pid).ID, since)
+		}
+	}
 }
 
 func (c *control) handle(conn net.Conn) {
@@ -181,6 +220,7 @@ func (c *control) handle(conn net.Conn) {
 		out.Error = "unknown request"
 	}
 	answer, _ := json.Marshal(out)
+	_ = conn.SetDeadline(time.Now().Add(requestTimeout))
 	_, _ = conn.Write(append(answer, '\n'))
 }
 
@@ -189,23 +229,48 @@ func (c *control) authorize(req request) reply {
 	response, errR := hex.DecodeString(req.Response)
 	name := accountOf(req.User)
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	user, known := c.users[name]
-	if !known || errC != nil || errR != nil || c.closed {
+	closed := c.closed
+	c.logins++
+	seat := c.owner + "p" + strconv.Itoa(c.logins)
+	c.mu.Unlock()
+	if errC != nil || errR != nil || closed {
 		return reply{Error: deniedLogin}
 	}
 	key, ok := verifyMSCHAPv2(user.Password, challenge, response)
-	if !ok {
+	if !known || !ok {
+		c.refuse(name, known, challenge, response)
 		return reply{Error: deniedLogin}
 	}
-	c.logins++
-	seat := c.owner + "p" + strconv.Itoa(c.logins)
-	if !c.seats.Take(seats.Hold{ID: seat, Account: user.Name, Protocol: "l2tp", Inbound: c.inbound}, user.MaxSessions, pendingLoginTTL) {
+
+	decided := make(chan bool, 1)
+	hold := seats.Hold{ID: seat, Account: user.Name, Protocol: "l2tp", Inbound: c.inbound}
+	c.seats.Request(hold, user.MaxSessions, pendingLoginTTL, loginPatience, func(granted bool) { decided <- granted })
+	if !<-decided {
 		logger.Infof("l2tp: %s was refused another device: its limit is %d", user.Name, user.MaxSessions)
 		return reply{Error: deniedDevice}
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// The account may have been changed or switched off while the login waited.
+	if now, still := c.users[name]; !still || now.Password != user.Password || c.closed {
+		c.seats.Release(seat)
+		return reply{Error: deniedLogin}
+	}
 	c.pending[name] = append(c.freshPendingLocked(name), pendingLogin{seat: seat, at: c.now()})
 	return reply{OK: true, Key: strings.ToUpper(hex.EncodeToString(key))}
+}
+
+// refuse records why a login was turned away, for the admin.
+func (c *control) refuse(name string, known bool, challenge, response []byte) {
+	r := seats.Refusal{Account: name, Protocol: "l2tp", Inbound: c.inbound, Reason: seats.ReasonLogin}
+	if lookup := unserved.Load(); lookup != nil && !known && name != "" {
+		password, reason := (*lookup)(name)
+		if _, ok := verifyMSCHAPv2(password, challenge, response); ok && reason != "" {
+			r.Reason = reason
+		}
+	}
+	c.seats.Refuse(r)
 }
 
 // freshPendingLocked returns the account's logins still waiting for their links; the others have lapsed.
@@ -237,7 +302,7 @@ func (c *control) sessionUp(req request) {
 		return
 	}
 	seat := c.sessionSeat(req.PID)
-	seat.Account = user.Name
+	seat.Account, seat.Remote = user.Name, req.Peer
 	if !c.seats.Move(login, seat, req.Address) {
 		// The login's seat lapsed or went to another connection; the link needs one of its own.
 		if !c.seats.Take(seat, user.MaxSessions, 0) {
@@ -247,7 +312,7 @@ func (c *control) sessionUp(req request) {
 		}
 		c.seats.Confirm(seat.ID, req.Address)
 	}
-	c.sessions[req.PID] = &session{user: name, ifname: req.Interface}
+	c.sessions[req.PID] = &session{user: name, ifname: req.Interface, read: c.now()}
 	logger.Infof("l2tp: %s connected from %s on %s as %s", user.Name, req.Peer, req.Interface, req.Address)
 	notifySessionsChanged()
 }
@@ -296,10 +361,10 @@ func (c *control) chargeLocked(s *session, rx, tx int64) {
 func (c *control) setUsers(users []User) {
 	c.mu.Lock()
 	next := accountTable(users)
-	var lowered []User
+	var limited []User
 	for key, u := range next {
-		if old, had := c.users[key]; u.MaxSessions > 0 && (!had || old.MaxSessions <= 0 || u.MaxSessions < old.MaxSessions) {
-			lowered = append(lowered, u)
+		if old, had := c.users[key]; !had || u.MaxSessions != old.MaxSessions {
+			limited = append(limited, u)
 		}
 	}
 	c.users = next
@@ -311,8 +376,8 @@ func (c *control) setUsers(users []User) {
 		}
 	}
 	c.mu.Unlock()
-	// A lowered cap is the ledger's to apply: the account's newest seats go, on any protocol.
-	for _, u := range lowered {
+	// A changed cap is the ledger's to apply: under a lower one the account's newest seats go, on any protocol.
+	for _, u := range limited {
 		c.seats.Limit(u.Name, u.MaxSessions)
 	}
 }
@@ -367,6 +432,21 @@ func interfaceCounters(ifname string) (rx, tx int64, ok bool) {
 	rx, okRx := read("rx_bytes")
 	tx, okTx := read("tx_bytes")
 	return rx, tx, okRx && okTx
+}
+
+// bytesReadBy is how much a process has read in its life.
+func bytesReadBy(pid int) (int64, bool) {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/io")
+	if err != nil {
+		return 0, false
+	}
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if value, found := strings.CutPrefix(line, "rchar:"); found {
+			n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+			return n, err == nil
+		}
+	}
+	return 0, false
 }
 
 func isPppd(pid int) bool {

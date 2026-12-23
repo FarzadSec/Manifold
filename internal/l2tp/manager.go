@@ -214,6 +214,15 @@ func (m *Manager) Reconcile(desired []Instance) {
 	}
 }
 
+// WatchSeats tells the seat ledger which sessions' devices were heard since the last call.
+func (m *Manager) WatchSeats() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.servers {
+		r.ctl.watch()
+	}
+}
+
 // StopAll stops every server; the panel calls it on shutdown.
 func (m *Manager) StopAll() {
 	m.mu.Lock()
