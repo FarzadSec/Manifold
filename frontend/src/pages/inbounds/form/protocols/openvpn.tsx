@@ -21,7 +21,11 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { selectTagRender } from '@/components/form';
 import { NativeSelect } from '@/components/form/NativeSelect';
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
-import { OPENVPN_TCP_DEFAULT_MSSFIX, OPENVPN_UDP_DEFAULT_MTU, openvpnDefaultMssfix } from '@/lib/inbounds/path-mtu';
+import {
+  OPENVPN_TCP_DEFAULT_MSSFIX,
+  OPENVPN_UDP_DEFAULT_MTU,
+  openvpnDefaultMssfix,
+} from '@/lib/inbounds/path-mtu';
 import {
   OPENVPN_DATA_CIPHERS,
   OPENVPN_KEY_TYPES,
