@@ -3062,7 +3062,8 @@
         "backup": "備援",
         "sticky": "讓每個用戶端固定走一條通道",
         "stickyHint": "不輪流分配，而是把每個用戶端位址一律送往同一條通道。L2TP/IPsec 需要它：其 UDP 500 與 4500 必須抵達同一台伺服器。",
-        "stickyTag": "固定"
+        "stickyTag": "固定",
+        "saved": "群組已儲存"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

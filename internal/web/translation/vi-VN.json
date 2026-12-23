@@ -3062,7 +3062,8 @@
         "backup": "dự phòng",
         "sticky": "Giữ mỗi máy khách trên một tunnel",
         "stickyHint": "Gửi mỗi địa chỉ máy khách luôn tới cùng một tunnel thay vì luân phiên. L2TP/IPsec cần điều này: UDP 500 và 4500 phải tới cùng một máy chủ.",
-        "stickyTag": "cố định"
+        "stickyTag": "cố định",
+        "saved": "Đã lưu nhóm"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

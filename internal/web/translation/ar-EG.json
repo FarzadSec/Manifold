@@ -3062,7 +3062,8 @@
         "backup": "احتياطي",
         "sticky": "إبقاء كل عميل على نفق واحد",
         "stickyHint": "يرسل كل عنوان عميل إلى النفق نفسه بدل التناوب. يحتاجه L2TP/IPsec: يجب أن يصل UDP 500 و 4500 إلى الخادم نفسه.",
-        "stickyTag": "ثابت"
+        "stickyTag": "ثابت",
+        "saved": "تم حفظ المجموعة"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

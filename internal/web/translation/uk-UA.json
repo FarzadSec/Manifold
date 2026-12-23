@@ -3062,7 +3062,8 @@
         "backup": "резерв",
         "sticky": "Тримати кожного клієнта на одному тунелі",
         "stickyHint": "Надсилає кожну адресу клієнта завжди в той самий тунель замість черги. Потрібно для L2TP/IPsec: його UDP 500 і 4500 мають потрапити на той самий сервер.",
-        "stickyTag": "закріплено"
+        "stickyTag": "закріплено",
+        "saved": "Групу збережено"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

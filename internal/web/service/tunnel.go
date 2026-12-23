@@ -182,20 +182,23 @@ func (s *TunnelService) RequestReconcile() {
 	}
 }
 
-// groupCheckEvery is how soon a group moves off a tunnel that stopped answering.
-const groupCheckEvery = 10 * time.Second
+// tunnelsChanged delivers when a tunnel's state moves; tests replace it.
+var tunnelsChanged = func() <-chan struct{} { return tunnel.GetManager().Changed() }
 
-// ServeReconcileRequests applies the stored tunnels after each request until ctx ends,
-// and between requests keeps each group on the tunnels that answer.
+// ServeReconcileRequests applies the stored tunnels after each request until ctx ends, and between
+// requests keeps each group on the tunnels that answer, as soon as one stops.
 func (s *TunnelService) ServeReconcileRequests(ctx context.Context) {
-	ticker := time.NewTicker(groupCheckEvery)
+	ticker := time.NewTicker(tunnel.GroupCheckEvery)
 	defer ticker.Stop()
+	changed := tunnelsChanged()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tunnelReconcileRequests:
 			s.Reconcile()
+		case <-changed:
+			s.reconcileGroups()
 		case <-ticker.C:
 			s.reconcileGroups()
 		}
@@ -253,64 +256,35 @@ func (s *TunnelService) normalizeRequest(id int, pairID string, req TunnelReques
 }
 
 // checkConflicts refuses a tunnel that would take a port, an address or a name
-// another tunnel, an inbound or the panel itself already uses.
+// another tunnel, an inbound, the panel or another program already uses.
 func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 	var rows []model.TunnelEnd
-	if err := database.GetDB().Where("id <> ?", t.ID).Find(&rows).Error; err != nil {
+	if err := database.GetDB().Find(&rows).Error; err != nil {
 		return err
 	}
-	ports := t.ListenPorts()
+	claim := portClaim{holds: t.Holds(), tunnelID: t.ID, binds: !tunnel.IsKernel(t.Kind)}
 	ownPrefix, _ := netip.ParsePrefix(t.Settings.LocalIP)
 	for i := range rows {
 		other, err := tunnelFromRow(&rows[i])
 		if err != nil {
 			continue
 		}
+		if other.ID == t.ID {
+			claim.had = other.Holds()
+			continue
+		}
 		if t.PairID != "" && other.PairID == t.PairID {
 			return common.NewErrorf("tunnel %q is already this tunnel's end on this server", other.Name)
-		}
-		for port := range other.ListenPorts() {
-			if _, taken := ports[port]; taken {
-				return common.NewErrorf("port %d is already used by tunnel %q", port, other.Name)
-			}
 		}
 		if p, err := netip.ParsePrefix(other.Settings.LocalIP); err == nil && ownPrefix.IsValid() && p.Overlaps(ownPrefix) {
 			return common.NewErrorf("tunnel addresses %s overlap those of tunnel %q (%s)", ownPrefix.Masked(), other.Name, p.Masked())
 		}
 	}
-	if t.ID >= 0 {
-		taken, err := groupPorts(0)
-		if err != nil {
-			return err
-		}
-		for port := range ports {
-			if name, ok := taken[port]; ok {
-				return common.NewErrorf("port %d is already used by group %q", port, name)
-			}
-		}
+	conflict, err := s.portConflict(claim)
+	if conflict != nil {
+		return conflict
 	}
-	reserved := map[int]string{22: "SSH", tunnel.HealthPort: "the tunnels' health checks"}
-	if port, err := s.settingService.GetPort(); err == nil {
-		reserved[port] = "the panel"
-	}
-	if port, err := s.settingService.GetSubPort(); err == nil {
-		reserved[port] = "the subscription server"
-	}
-	var l2tpHere int64
-	if err := database.GetDB().Model(&model.Inbound{}).Where("protocol = ? AND enable = ? AND node_id IS NULL", model.L2TP, true).Count(&l2tpHere).Error; err == nil && l2tpHere > 0 {
-		// strongSwan takes IKE and NAT traversal for the inbound's IPsec.
-		reserved[500], reserved[4500] = "this server's L2TP inbound (IPsec)", "this server's L2TP inbound (IPsec)"
-	}
-	for port := range ports {
-		if what, ok := reserved[port]; ok {
-			return common.NewErrorf("port %d belongs to %s and cannot be forwarded or listened on", port, what)
-		}
-		var count int64
-		if err := database.GetDB().Model(&model.Inbound{}).Where("port = ? AND enable = ? AND node_id IS NULL", port, true).Count(&count).Error; err == nil && count > 0 {
-			return common.NewErrorf("port %d is used by an inbound on this server", port)
-		}
-	}
-	return nil
+	return err
 }
 
 func (s *TunnelService) save(row *model.TunnelEnd, t tunnel.Tunnel, relayID int) error {
@@ -327,6 +301,9 @@ func (s *TunnelService) save(row *model.TunnelEnd, t tunnel.Tunnel, relayID int)
 func (s *TunnelService) Add(req TunnelRequest) (*TunnelView, error) {
 	t, err := s.normalizeRequest(0, "", req)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.askRelay(req.RelayId, t); err != nil {
 		return nil, err
 	}
 	row := &model.TunnelEnd{}
@@ -346,6 +323,9 @@ func (s *TunnelService) Update(id int, req TunnelRequest) (*TunnelView, error) {
 	previousRelay := row.RelayId
 	t, err := s.normalizeRequest(id, row.PairId, req)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.askRelay(req.RelayId, t); err != nil {
 		return nil, err
 	}
 	if err := s.save(row, t, req.RelayId); err != nil {
@@ -436,22 +416,28 @@ func (s *TunnelService) Pairing(id int, address string) (*TunnelPairing, error) 
 	return &TunnelPairing{Code: code, Address: addr}, nil
 }
 
-// Import stores the end a pairing code describes, replacing the end with the same pair id.
-func (s *TunnelService) Import(code string) (*TunnelView, error) {
+// readCode reads a pairing code as the end it would be here, with the row it would replace.
+func (s *TunnelService) readCode(code string) (tunnel.Tunnel, *model.TunnelEnd, error) {
+	row := &model.TunnelEnd{}
 	t, err := tunnel.ParsePairingCode(code)
 	if err != nil {
-		return nil, common.NewError(err.Error())
+		return t, row, common.NewError(err.Error())
 	}
-	row := &model.TunnelEnd{}
 	err = database.GetDB().Where("pair_id = ?", t.PairID).First(row).Error
 	switch {
 	case err == nil:
 		t.ID = row.Id
 		t.Enabled = row.Enable
 	case !errors.Is(err, gorm.ErrRecordNotFound):
-		return nil, err
+		return t, row, err
 	}
-	if err := s.checkConflicts(t); err != nil {
+	return t, row, s.checkConflicts(t)
+}
+
+// Import stores the end a pairing code describes, replacing the end with the same pair id.
+func (s *TunnelService) Import(code string) (*TunnelView, error) {
+	t, row, err := s.readCode(code)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.save(row, t, row.RelayId); err != nil {
@@ -555,6 +541,8 @@ func (s *TunnelService) SaveRelay(id int, name, rawURL, token string) (*model.Tu
 	if err := database.GetDB().Save(row).Error; err != nil {
 		return nil, err
 	}
+	// The address may be another server's now.
+	relayFeatures.Delete(row.Id)
 	if token = strings.TrimSpace(token); token != "" {
 		sealed, err := nodetoken.EncryptBound(relayTokenBinding(row.Id), token)
 		if err != nil {
@@ -614,6 +602,7 @@ func (s *TunnelService) relayCall(relayID int, method, path string, form url.Val
 	if v := resp.Header.Get(VersionHeader); v != "" && v != row.Version {
 		database.GetDB().Model(row).Update("version", v)
 	}
+	relayFeatures.Store(relayID, resp.Header.Get(TunnelFeaturesHeader))
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s answered %s", row.Name, resp.Status)

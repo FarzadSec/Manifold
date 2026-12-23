@@ -3062,7 +3062,8 @@
         "backup": "バックアップ",
         "sticky": "クライアントごとに同じトンネルを使う",
         "stickyHint": "交互に振り分けず、各クライアントのアドレスを常に同じトンネルへ送ります。L2TP/IPsec には必要です（UDP 500 と 4500 が同じサーバーに届く必要があります）。",
-        "stickyTag": "固定"
+        "stickyTag": "固定",
+        "saved": "グループを保存しました"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

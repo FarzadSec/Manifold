@@ -3062,7 +3062,8 @@
         "backup": "cadangan",
         "sticky": "Tetapkan tiap klien pada satu tunnel",
         "stickyHint": "Mengirim tiap alamat klien ke tunnel yang sama alih-alih bergiliran. L2TP/IPsec membutuhkannya: UDP 500 dan 4500 harus sampai ke server yang sama.",
-        "stickyTag": "tetap"
+        "stickyTag": "tetap",
+        "saved": "Grup disimpan"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

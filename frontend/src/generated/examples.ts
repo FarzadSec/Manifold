@@ -1340,6 +1340,114 @@ export const EXAMPLES: Record<string, unknown> = {
     "reason": "categoryMissing",
     "token": "geosite:blabla"
   },
+  "GroupMemberPath": {
+    "latencyMs": 42.5,
+    "loss": 0,
+    "proto": "udp",
+    "reason": "carrying",
+    "share": 50,
+    "state": "up",
+    "until": 0
+  },
+  "GroupMemberStatus": {
+    "backup": false,
+    "draining": false,
+    "latencyMs": 42.5,
+    "loss": 0,
+    "mtu": 1476,
+    "name": "uk-relay",
+    "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+    "protocols": [
+      {
+        "latencyMs": 42.5,
+        "loss": 0,
+        "proto": "udp",
+        "reason": "carrying",
+        "share": 50,
+        "state": "up",
+        "until": 0
+      }
+    ],
+    "traffic": {
+      "connections": 120,
+      "downBytes": 9437184,
+      "upBytes": 1048576
+    },
+    "tunnelId": 1
+  },
+  "GroupMemberTrafficView": {
+    "connections": 120,
+    "downBytes": 9437184,
+    "upBytes": 1048576
+  },
+  "GroupStatus": {
+    "error": "",
+    "id": 1,
+    "members": [
+      {
+        "backup": false,
+        "draining": false,
+        "latencyMs": 42.5,
+        "loss": 0,
+        "mtu": 1476,
+        "name": "uk-relay",
+        "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+        "protocols": [
+          {
+            "latencyMs": 42.5,
+            "loss": 0,
+            "proto": "udp",
+            "reason": "carrying",
+            "share": 50,
+            "state": "up",
+            "until": 0
+          }
+        ],
+        "traffic": {
+          "connections": 120,
+          "downBytes": 9437184,
+          "upBytes": 1048576
+        },
+        "tunnelId": 1
+      }
+    ],
+    "ports": [
+      {
+        "connections": 120,
+        "counted": true,
+        "downBytes": 9437184,
+        "listen": "443",
+        "proto": "tcp",
+        "upBytes": 1048576
+      }
+    ],
+    "switches": [
+      {
+        "from": [
+          1
+        ],
+        "proto": "udp",
+        "t": 1763300000000,
+        "to": [
+          2
+        ],
+        "tunnel": 1,
+        "why": "down"
+      }
+    ]
+  },
+  "GroupSwitch": {
+    "from": [
+      1
+    ],
+    "proto": "udp",
+    "t": 1763300000000,
+    "to": [
+      2
+    ],
+    "tunnel": 1,
+    "why": "down"
+  },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
   },
@@ -2088,10 +2196,27 @@ export const EXAMPLES: Record<string, unknown> = {
     "trafficResetMonth": 0,
     "userLimit": 0
   },
-  "PortForward": {
+  "PortCheck": {
     "listen": "443",
+    "program": "xray-linux-amd64",
+    "proto": "tcp",
+    "state": "open"
+  },
+  "PortForward": {
+    "host": "192.168.10.5",
+    "listen": "443",
+    "note": "panel for the office",
+    "off": false,
     "proto": "tcp",
     "target": "2096"
+  },
+  "PortUse": {
+    "connections": 120,
+    "counted": true,
+    "downBytes": 9437184,
+    "listen": "443",
+    "proto": "tcp",
+    "upBytes": 1048576
   },
   "ProbeResultUI": {
     "cpuPct": 12.5,
@@ -2463,18 +2588,26 @@ export const EXAMPLES: Record<string, unknown> = {
     ]
   },
   "TunnelCheck": {
+    "conflict": null,
     "error": "port 443 is used by an inbound on this server",
     "forwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
     ],
+    "restarts": false,
     "returnPort": 8444,
     "reverseForwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2499,7 +2632,10 @@ export const EXAMPLES: Record<string, unknown> = {
         "fecParity": 0,
         "forwards": [
           {
+            "host": "192.168.10.5",
             "listen": "443",
+            "note": "panel for the office",
+            "off": false,
             "proto": "tcp",
             "target": "2096"
           }
@@ -2517,7 +2653,10 @@ export const EXAMPLES: Record<string, unknown> = {
         "remoteAddr": "198.51.100.7",
         "reverseForwards": [
           {
+            "host": "192.168.10.5",
             "listen": "443",
+            "note": "panel for the office",
+            "off": false,
             "proto": "tcp",
             "target": "2096"
           }
@@ -2535,6 +2674,7 @@ export const EXAMPLES: Record<string, unknown> = {
       3
     ],
     "createdAt": 1763300000000,
+    "draining": [],
     "enable": true,
     "id": 1,
     "members": [
@@ -2545,16 +2685,86 @@ export const EXAMPLES: Record<string, unknown> = {
     "name": "origins",
     "pairId": "9f3c2a7b1d4e5f6071829304",
     "relayId": 0,
-    "sticky": false
+    "sticky": false,
+    "weights": [
+      80,
+      20
+    ]
+  },
+  "TunnelGroupDrain": {
+    "cut": false,
+    "drain": true,
+    "tunnelId": 1
+  },
+  "TunnelGroupLive": {
+    "error": "",
+    "id": 1,
+    "members": [
+      {
+        "backup": false,
+        "draining": false,
+        "latencyMs": 42.5,
+        "loss": 0,
+        "mtu": 1476,
+        "name": "uk-relay",
+        "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+        "protocols": [
+          {
+            "latencyMs": 42.5,
+            "loss": 0,
+            "proto": "udp",
+            "reason": "carrying",
+            "share": 50,
+            "state": "up",
+            "until": 0
+          }
+        ],
+        "traffic": {
+          "connections": 120,
+          "downBytes": 9437184,
+          "upBytes": 1048576
+        },
+        "tunnelId": 1
+      }
+    ],
+    "pairId": "9f3c2a7b1d4e5f6071829304",
+    "ports": [
+      {
+        "connections": 120,
+        "counted": true,
+        "downBytes": 9437184,
+        "listen": "443",
+        "proto": "tcp",
+        "upBytes": 1048576
+      }
+    ],
+    "switches": [
+      {
+        "from": [
+          1
+        ],
+        "proto": "udp",
+        "t": 1763300000000,
+        "to": [
+          2
+        ],
+        "tunnel": 1,
+        "why": "down"
+      }
+    ]
   },
   "TunnelGroupRequest": {
     "backups": [
       3
     ],
+    "draining": [],
     "enable": true,
     "forwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2566,17 +2776,25 @@ export const EXAMPLES: Record<string, unknown> = {
     "mode": "failover",
     "name": "origins",
     "relayId": 0,
-    "sticky": false
+    "sticky": false,
+    "weights": [
+      80,
+      20
+    ]
   },
   "TunnelGroupView": {
     "backups": [
       3
     ],
     "createdAt": 1763300000000,
+    "draining": [],
     "enable": true,
     "forwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2590,7 +2808,11 @@ export const EXAMPLES: Record<string, unknown> = {
     "name": "origins",
     "pairId": "9f3c2a7b1d4e5f6071829304",
     "relayId": 0,
-    "sticky": false
+    "sticky": false,
+    "weights": [
+      80,
+      20
+    ]
   },
   "TunnelHistory": {
     "changes": [
@@ -2668,7 +2890,10 @@ export const EXAMPLES: Record<string, unknown> = {
   "TunnelInboundPorts": {
     "forwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2682,6 +2907,41 @@ export const EXAMPLES: Record<string, unknown> = {
   "TunnelPairing": {
     "address": "203.0.113.10",
     "code": "manifold-tunnel://eyJ2Ijox..."
+  },
+  "TunnelPort": {
+    "host": "192.168.10.5",
+    "known": true,
+    "listen": "443",
+    "note": "panel for the office",
+    "off": false,
+    "proto": "tcp",
+    "served": [
+      {
+        "listen": "443",
+        "program": "xray-linux-amd64",
+        "proto": "tcp",
+        "state": "open"
+      }
+    ],
+    "side": "server",
+    "target": "2096",
+    "through": [
+      {
+        "listen": "443",
+        "program": "xray-linux-amd64",
+        "proto": "tcp",
+        "state": "open"
+      }
+    ],
+    "use": null
+  },
+  "TunnelPortConflict": {
+    "free": 8443,
+    "holder": "program",
+    "name": "nginx",
+    "onRelay": "uk-relay",
+    "port": 443,
+    "proto": "tcp"
   },
   "TunnelRelay": {
     "createdAt": 1763300000000,
@@ -2705,7 +2965,10 @@ export const EXAMPLES: Record<string, unknown> = {
       "fecParity": 0,
       "forwards": [
         {
+          "host": "192.168.10.5",
           "listen": "443",
+          "note": "panel for the office",
+          "off": false,
           "proto": "tcp",
           "target": "2096"
         }
@@ -2723,7 +2986,10 @@ export const EXAMPLES: Record<string, unknown> = {
       "remoteAddr": "198.51.100.7",
       "reverseForwards": [
         {
+          "host": "192.168.10.5",
           "listen": "443",
+          "note": "panel for the office",
+          "off": false,
           "proto": "tcp",
           "target": "2096"
         }
@@ -2744,7 +3010,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "fecParity": 0,
     "forwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2762,7 +3031,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "remoteAddr": "198.51.100.7",
     "reverseForwards": [
       {
+        "host": "192.168.10.5",
         "listen": "443",
+        "note": "panel for the office",
+        "off": false,
         "proto": "tcp",
         "target": "2096"
       }
@@ -2829,7 +3101,10 @@ export const EXAMPLES: Record<string, unknown> = {
       "fecParity": 0,
       "forwards": [
         {
+          "host": "192.168.10.5",
           "listen": "443",
+          "note": "panel for the office",
+          "off": false,
           "proto": "tcp",
           "target": "2096"
         }
@@ -2847,7 +3122,10 @@ export const EXAMPLES: Record<string, unknown> = {
       "remoteAddr": "198.51.100.7",
       "reverseForwards": [
         {
+          "host": "192.168.10.5",
           "listen": "443",
+          "note": "panel for the office",
+          "off": false,
           "proto": "tcp",
           "target": "2096"
         }

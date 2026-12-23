@@ -3,6 +3,8 @@ package egress
 import (
 	"fmt"
 	"net/netip"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -18,14 +20,19 @@ type PortForward struct {
 	TargetLow int
 }
 
+// span is the forward's port or range as nft writes it.
+func (f PortForward) span() string {
+	if f.Low == f.High {
+		return strconv.Itoa(f.Low)
+	}
+	return strconv.Itoa(f.Low) + "-" + strconv.Itoa(f.High)
+}
+
 func (f PortForward) match() string {
 	if f.Proto == ProtoESP {
 		return "meta l4proto esp"
 	}
-	if f.Low == f.High {
-		return fmt.Sprintf("%s dport %d", f.Proto, f.Low)
-	}
-	return fmt.Sprintf("%s dport %d-%d", f.Proto, f.Low, f.High)
+	return f.Proto + " dport " + f.span()
 }
 
 func (f PortForward) destination(target netip.Addr) string {
@@ -83,34 +90,138 @@ func validForward(f PortForward) error {
 	if f.Low < 1 || f.High > 65535 || f.High < f.Low {
 		return fmt.Errorf("egress: %d-%d is not a port range", f.Low, f.High)
 	}
-	if f.Low != f.High && f.TargetLow != 0 && f.TargetLow != f.Low {
-		return fmt.Errorf("egress: a range is forwarded to the same ports only")
+	if f.TargetLow < 0 || f.TargetLow+f.High-f.Low > 65535 {
+		return fmt.Errorf("egress: %d-%d does not fit from port %d", f.Low, f.High, f.TargetLow)
+	}
+	if f.TargetLow != 0 && f.TargetLow != f.Low && f.High-f.Low >= shiftedRangeMax {
+		return fmt.Errorf("egress: a range sent to other ports holds at most %d ports", shiftedRangeMax)
 	}
 	return nil
 }
 
-// forwardTransaction replaces the owner's table: what arrives for the ports on any
-// other interface goes to target through device, optionally from this host's address.
-func forwardTransaction(owner, device string, target netip.Addr, rules []PortForward, masquerade bool) string {
-	table := tableName(owner)
-	fam := family(target)
-	var b strings.Builder
-	fmt.Fprintf(&b, "add table %[1]s %[2]s\ndelete table %[1]s %[2]s\ntable %[1]s %[2]s {\n", fam, table)
-	b.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
-	for _, f := range rules {
-		fmt.Fprintf(&b, "\t\tiifname != %q %s dnat to %s\n", device, f.match(), f.destination(target))
+// shiftedRangeMax bounds a range sent to other ports: nftables has no arithmetic, so each port is a map entry.
+const shiftedRangeMax = 4096
+
+// localOnly keeps a forward to what is sent to this host itself: without it, traffic this host routes for its own
+// VPN users to the same port of any site was sent into the tunnel.
+const localOnly = "fib daddr type local "
+
+// dnat is the rule that sends f's port to t; a range moved to other ports goes through a map of them.
+func (f PortForward) dnat(t Target) string {
+	low := f.Low
+	if !t.Local && f.TargetLow != 0 {
+		low = f.TargetLow
 	}
-	b.WriteString("\t}\n")
-	if masquerade {
-		fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n\t\toifname %q masquerade\n\t}\n", device)
+	if f.Low == f.High || f.Proto == ProtoESP || low == f.Low {
+		f.TargetLow = low
+		return f.match() + " dnat to " + f.destination(t.Addr)
 	}
-	b.WriteString(mssChain(bothWays(fmt.Sprintf("%q", device))))
-	b.WriteString("}\n")
-	return b.String()
+	host := t.Addr.String()
+	if t.Addr.Is6() {
+		host = "[" + host + "]"
+	}
+	ports := make([]string, 0, f.High-f.Low+1)
+	for p := f.Low; p <= f.High; p++ {
+		ports = append(ports, fmt.Sprintf("%d : %d", p, low+p-f.Low))
+	}
+	return fmt.Sprintf("%s dnat to %s : %s dport map { %s }", f.match(), host, f.Proto, strings.Join(ports, ", "))
 }
 
-// ApplyForwards installs the relay end of a tunnel's forwarded ports. Calling it
-// again for the same owner replaces them; Remove withdraws them.
+// counterName is the counter of what a forward carried one way: "up" from the user, "down" to them.
+func (f PortForward) counterName(way string) string {
+	return fmt.Sprintf("f_%s_%d_%d_%s", f.Proto, f.Low, f.High, way)
+}
+
+// forwardOfCounter reads the forward back out of the name of its counter.
+func forwardOfCounter(name string) (PortForward, bool) {
+	p := strings.Split(name, "_")
+	if len(p) != 5 || p[0] != "f" || p[4] != "up" {
+		return PortForward{}, false
+	}
+	low, err1 := strconv.Atoi(p[2])
+	high, err2 := strconv.Atoi(p[3])
+	return PortForward{Proto: p[1], Low: low, High: high}, err1 == nil && err2 == nil
+}
+
+// accounting counts, per forward and per member, what crosses the forward hook, and what a local member's
+// listener takes and answers; each packet meets one map lookup per count.
+func accounting(rules []PortForward, members []Member) (counters []string, chains []chain) {
+	acct := chain{name: accountChain}
+	for _, way := range []struct{ name, direction string }{{"up", "original"}, {"down", "reply"}} {
+		var ofMember []string
+		for _, m := range members {
+			name := m.counterName(way.name)
+			counters = append(counters, name)
+			ofMember = append(ofMember, fmt.Sprintf("%s : %q", m.Addr, name))
+		}
+		member := ""
+		if len(members) > 0 {
+			member = fmt.Sprintf(" counter name ct reply %s saddr map { %s }", family(members[0].Addr), strings.Join(ofMember, ", "))
+		}
+		for _, proto := range []string{"tcp", "udp"} {
+			var ports []string
+			for _, f := range rules {
+				if f.Proto != proto {
+					continue
+				}
+				counters = append(counters, f.counterName(way.name))
+				ports = append(ports, fmt.Sprintf("%s : %q", f.span(), f.counterName(way.name)))
+			}
+			if len(ports) > 0 {
+				acct.rules = append(acct.rules, fmt.Sprintf("ct status dnat ct direction %s meta l4proto %s counter name ct original proto-dst map { %s }%s",
+					way.direction, proto, strings.Join(ports, ", "), member))
+			}
+		}
+		for _, f := range rules {
+			if f.Proto == ProtoESP {
+				counters = append(counters, f.counterName(way.name))
+				acct.rules = append(acct.rules, fmt.Sprintf("ct status dnat ct direction %s meta l4proto esp counter name %q%s", way.direction, f.counterName(way.name), member))
+			}
+		}
+	}
+	return counters, []chain{acct}
+}
+
+func mssRules(devices string) []string {
+	var rules []string
+	for _, m := range bothWays(devices) {
+		rules = append(rules, m+" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu")
+	}
+	return rules
+}
+
+// forwardTable is the relay end of one tunnel's ports: what arrives for them on any other
+// interface goes to target through device, optionally from this host's address.
+func forwardTable(owner, device string, target netip.Addr, rules []PortForward, masquerade bool) *table {
+	t := &table{family: family(target), name: tableName(owner)}
+	dev := fmt.Sprintf("%q", device)
+	to := chain{name: "forwards"}
+	for _, f := range rules {
+		to.rules = append(to.rules, f.dnat(Target{Device: device, Addr: target}))
+	}
+	counters, account := accounting(rules, nil)
+	t.counters = counters
+	t.chains = append(account, to, chain{
+		name: "prerouting", head: "type nat hook prerouting priority dstnat; policy accept;",
+		rules: []string{"iifname != " + dev + " " + localOnly + "jump forwards"},
+	})
+	if masquerade {
+		t.chains = append(t.chains, chain{
+			name: "postrouting", head: "type nat hook postrouting priority srcnat; policy accept;",
+			rules: []string{"oifname " + dev + " masquerade"},
+		})
+	}
+	t.chains = append(t.chains,
+		chain{name: "clamp_mss", head: "type filter hook forward priority mangle; policy accept;", rules: mssRules(dev)},
+		chain{
+			name: "traffic", head: "type filter hook forward priority filter; policy accept;",
+			rules: []string{"oifname " + dev + " jump " + accountChain, "iifname " + dev + " jump " + accountChain},
+		})
+	return t
+}
+
+// ApplyForwards installs the relay end of a tunnel's forwarded ports. Calling it again for the same
+// owner changes them in one step: connections of the ports that stay go on, the others are cut.
 func ApplyForwards(owner, device string, target netip.Addr, rules []PortForward, masquerade bool) error {
 	if !ownerPattern.MatchString(owner) {
 		return fmt.Errorf("egress: invalid owner %q", owner)
@@ -129,35 +240,51 @@ func ApplyForwards(owner, device string, target netip.Addr, rules []PortForward,
 	if !host.has("nft") {
 		return ErrNoNftables
 	}
-	other := "ip6"
-	if target.Is6() {
-		other = "ip"
-	}
-	table := tableName(owner)
-	tx := fmt.Sprintf("add table %[1]s %[2]s\ndelete table %[1]s %[2]s\n", other, table) +
-		forwardTransaction(owner, device, target, rules, masquerade)
-	if out, err := host.run(tx, "nft", "-f", "-"); err != nil {
-		return fmt.Errorf("egress: forwarding ports to %s: %w (%s)", target, err, out)
+	before, err := forwardTable(owner, device, target, rules, masquerade).install()
+	if err != nil {
+		return fmt.Errorf("egress: forwarding ports to %s: %w", target, err)
 	}
 	if err := enableForwarding(target); err != nil {
 		return err
 	}
-	removeForwardRules(owner)
-	addForwardRules(filterTool(target), owner, [][]string{
-		{"-o", device},
-		{"-i", device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"},
-	})
-	forgetUnforwarded(target, rules)
+	syncForwardRules(filterTool(target), owner, acceptThrough(device))
+	settleFlows(target.Is6(), before, rules, []Target{{Device: device, Addr: target}})
 	return nil
 }
 
-// replyTransaction marks connections that came in through device, and their
-// replies, so a routing rule on mark sends the replies back the same way.
+func acceptThrough(device string) [][]string {
+	return [][]string{{"-o", device}, {"-i", device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"}}
+}
+
+// settleFlows cuts what is tracked otherwise than the rules now say, the ports of the table before included.
+func settleFlows(ipv6 bool, before map[string]Counter, rules []PortForward, targets []Target) {
+	var gone []PortForward
+	for name := range before {
+		f, ok := forwardOfCounter(name)
+		if ok && !slices.ContainsFunc(rules, func(r PortForward) bool { return r.Proto == f.Proto && r.Low <= f.Low && f.High <= r.High }) {
+			gone = append(gone, f)
+		}
+	}
+	forgetFlows(ipv6, func(f Flow) bool {
+		if stale(f, rules, targets) {
+			return true
+		}
+		if !f.translated() || slices.ContainsFunc(rules, func(r PortForward) bool { return r.covers(f) }) {
+			return false
+		}
+		return slices.ContainsFunc(gone, func(r PortForward) bool { return r.covers(f) }) &&
+			slices.ContainsFunc(targets, func(t Target) bool { return t.Addr == f.ReplySrc })
+	})
+}
+
+// replyTransaction marks connections that came in through device, and their replies, this host's own
+// or those of a machine behind it, so a routing rule on mark sends the replies back the same way.
 func replyTransaction(owner, device string, mark uint32) string {
 	table := tableName(owner)
 	return fmt.Sprintf("add table inet %[1]s\ndelete table inet %[1]s\ntable inet %[1]s {\n"+
 		"\tchain prerouting {\n\t\ttype filter hook prerouting priority mangle; policy accept;\n"+
-		"\t\tiifname %[2]q ct state new ct mark set 0x%[3]x\n\t}\n"+
+		"\t\tiifname %[2]q ct state new ct mark set 0x%[3]x\n"+
+		"\t\tiifname != %[2]q ct mark 0x%[3]x meta mark set 0x%[3]x\n\t}\n"+
 		"\tchain output {\n\t\ttype route hook output priority mangle; policy accept;\n"+
 		"\t\tct mark 0x%[3]x meta mark set 0x%[3]x\n\t}\n}\n", table, device, mark)
 }
@@ -176,196 +303,30 @@ func ApplyReplyMark(owner, device string, mark uint32) error {
 	return nil
 }
 
-// RemoveTables deletes the owner's table in every family the forward and reply rules use.
+// RemoveTables deletes the owner's table in every family the forward and reply rules use, and cuts the
+// connections it forwarded: a UDP client that keeps sending would hold on to a target that is gone.
 func RemoveTables(owner string) {
 	if !ownerPattern.MatchString(owner) || !host.has("nft") {
 		return
 	}
-	table := tableName(owner)
 	var tx strings.Builder
+	was := map[bool][]PortForward{}
 	for _, fam := range []string{"ip", "ip6", "inet"} {
-		fmt.Fprintf(&tx, "add table %[1]s %[2]s\ndelete table %[1]s %[2]s\n", fam, table)
+		have, _ := readTable(fam, tableName(owner))
+		for name := range have.counters {
+			if f, ok := forwardOfCounter(name); ok {
+				was[fam == "ip6"] = append(was[fam == "ip6"], f)
+			}
+		}
+		tx.WriteString(dropTable(fam, tableName(owner)))
 	}
 	if out, err := host.run(tx.String(), "nft", "-f", "-"); err != nil {
 		logger.Warning("egress: removing tables of ", owner, ": ", err, " ", out)
 	}
 	removeForwardRules(owner)
-}
-
-// Tables lists the owners of every table this package installed with a prefix.
-func Tables(prefix string) []string {
-	if !host.has("nft") {
-		return nil
+	for ipv6, rules := range was {
+		forgetFlows(ipv6, func(f Flow) bool {
+			return f.translated() && slices.ContainsFunc(rules, func(r PortForward) bool { return r.covers(f) })
+		})
 	}
-	out, err := host.run("", "nft", "list", "tables")
-	if err != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	var owners []string
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 3 || fields[0] != "table" {
-			continue
-		}
-		owner, ok := strings.CutPrefix(fields[2], tableName(prefix))
-		if !ok || seen[prefix+owner] {
-			continue
-		}
-		seen[prefix+owner] = true
-		owners = append(owners, prefix+owner)
-	}
-	return owners
-}
-
-// Target is one far end that balanced forwards can send to: the other side's address inside a
-// tunnel device, or, when Local, an address of this host where a reverse tunnel takes the ports as sent.
-type Target struct {
-	Device string
-	Addr   netip.Addr
-	Local  bool
-}
-
-// deviceSet names the tunnel devices of targets for nft, or "" when every target is local.
-func deviceSet(targets []Target) string {
-	var names []string
-	for _, t := range targets {
-		if !t.Local {
-			names = append(names, fmt.Sprintf("%q", t.Device))
-		}
-	}
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0]
-	}
-	return "{ " + strings.Join(names, ", ") + " }"
-}
-
-// targetPort is the port f's connections reach on t, 0 for a range or ESP, which keep theirs;
-// a local listener serves the group's own ports.
-func targetPort(f PortForward, t Target) int {
-	switch {
-	case f.Proto == ProtoESP || f.Low != f.High:
-		return 0
-	case t.Local || f.TargetLow == 0:
-		return f.Low
-	}
-	return f.TargetLow
-}
-
-// balancedDestination spreads new connections over the targets in turn, or by the client's
-// address when sticky; nftables sees only a connection's first packet here, so the rest follows.
-func balancedDestination(f PortForward, targets []Target, sticky bool) string {
-	if len(targets) == 1 {
-		one := f
-		one.TargetLow = targetPort(f, targets[0])
-		return "to " + one.destination(targets[0].Addr)
-	}
-	translated := false
-	for _, t := range targets {
-		if p := targetPort(f, t); p != 0 && p != f.Low {
-			translated = true
-		}
-	}
-	entries := make([]string, 0, len(targets))
-	for i, t := range targets {
-		if translated {
-			entries = append(entries, fmt.Sprintf("%d : %s . %d", i, t.Addr, targetPort(f, t)))
-		} else {
-			entries = append(entries, fmt.Sprintf("%d : %s", i, t.Addr))
-		}
-	}
-	pick := "numgen inc"
-	if sticky {
-		pick = "jhash " + family(targets[0].Addr) + " saddr"
-	}
-	m := fmt.Sprintf("%s mod %d map { %s }", pick, len(targets), strings.Join(entries, ", "))
-	if translated {
-		return family(targets[0].Addr) + " to " + m
-	}
-	return "to " + m
-}
-
-func balancedTransaction(owner string, targets []Target, rules []PortForward, masquerade, sticky bool) string {
-	table := tableName(owner)
-	fam := family(targets[0].Addr)
-	devices := deviceSet(targets)
-	notFromTunnel := ""
-	if devices != "" {
-		notFromTunnel = "iifname != " + devices + " "
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "add table %[1]s %[2]s\ndelete table %[1]s %[2]s\ntable %[1]s %[2]s {\n", fam, table)
-	b.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
-	for _, f := range rules {
-		fmt.Fprintf(&b, "\t\t%s%s dnat %s\n", notFromTunnel, f.match(), balancedDestination(f, targets, sticky))
-	}
-	b.WriteString("\t}\n")
-	if devices != "" {
-		if masquerade {
-			fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n\t\toifname %s masquerade\n\t}\n", devices)
-		}
-		b.WriteString(mssChain(bothWays(devices)))
-	}
-	b.WriteString("}\n")
-	return b.String()
-}
-
-// ApplyBalancedForwards installs ports that go to several tunnels, each new connection to the
-// next target in turn, or by the client's address when sticky. A later call for the same owner
-// replaces the set, which is how a failed target is taken out.
-func ApplyBalancedForwards(owner string, targets []Target, rules []PortForward, masquerade, sticky bool) error {
-	if !ownerPattern.MatchString(owner) {
-		return fmt.Errorf("egress: invalid owner %q", owner)
-	}
-	if len(targets) == 0 {
-		return fmt.Errorf("egress: no tunnel to forward to")
-	}
-	for _, t := range targets {
-		if t.Local != (t.Device == "") || (!t.Local && !devicePattern.MatchString(t.Device)) || !t.Addr.IsValid() {
-			return fmt.Errorf("egress: invalid target %q %s", t.Device, t.Addr)
-		}
-		if t.Addr.Is4() != targets[0].Addr.Is4() {
-			return fmt.Errorf("egress: the targets of one set must be of one address family")
-		}
-	}
-	for _, f := range rules {
-		if err := validForward(f); err != nil {
-			return err
-		}
-	}
-	if !host.has("nft") {
-		return ErrNoNftables
-	}
-	other := "ip6"
-	if targets[0].Addr.Is6() {
-		other = "ip"
-	}
-	table := tableName(owner)
-	tx := fmt.Sprintf("add table %[1]s %[2]s\ndelete table %[1]s %[2]s\n", other, table) +
-		balancedTransaction(owner, targets, rules, masquerade, sticky)
-	if out, err := host.run(tx, "nft", "-f", "-"); err != nil {
-		return fmt.Errorf("egress: forwarding ports over %d tunnels: %w (%s)", len(targets), err, out)
-	}
-	if err := enableForwarding(targets[0].Addr); err != nil {
-		return err
-	}
-	removeForwardRules(owner)
-	removeTagged("iptables", "INPUT", owner)
-	removeTagged("ip6tables", "INPUT", owner)
-	var forward, input [][]string
-	for _, t := range targets {
-		if t.Local {
-			input = append(input, []string{"-d", t.Addr.String()})
-			continue
-		}
-		forward = append(forward, []string{"-o", t.Device}, []string{"-i", t.Device, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"})
-	}
-	tool := filterTool(targets[0].Addr)
-	addForwardRules(tool, owner, forward)
-	addTaggedRules(tool, owner, "INPUT", input)
-	forgetUnforwarded(targets[0].Addr, rules)
-	return nil
 }

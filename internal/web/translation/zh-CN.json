@@ -3062,7 +3062,8 @@
         "backup": "备用",
         "sticky": "让每个客户端固定走一条隧道",
         "stickyHint": "不轮流分配，而是把每个客户端地址始终发往同一条隧道。L2TP/IPsec 需要它：其 UDP 500 和 4500 必须到达同一台服务器。",
-        "stickyTag": "固定"
+        "stickyTag": "固定",
+        "saved": "组已保存"
       },
       "relayVersion": "版本",
       "relayVersionDiffers": "中继运行 {relay}，本面板运行 {panel}。请在中继上执行 manifold update 更新",

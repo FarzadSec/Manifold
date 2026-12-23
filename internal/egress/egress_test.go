@@ -19,7 +19,10 @@ type fakeSystem struct {
 	calls       []call
 	forwarding  bool
 	forwarding6 bool
-	conntrack   []PortForward
+	// table answers "nft list table", flows is what conntrack tracks, and own is this host's addresses.
+	table string
+	flows []Flow
+	own   []netip.Addr
 }
 
 func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
@@ -28,7 +31,21 @@ func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
 	if argv == "iptables -w 5 -S FORWARD" {
 		return f.forward, nil
 	}
+	if strings.HasPrefix(argv, "nft list table ip manifold_") {
+		return f.table, nil
+	}
 	return "", nil
+}
+
+// written is every transaction given to nft, in order.
+func (f *fakeSystem) written() []string {
+	var out []string
+	for _, c := range f.calls {
+		if c.argv == "nft -f -" {
+			out = append(out, c.stdin)
+		}
+	}
+	return out
 }
 
 func (f *fakeSystem) has(name string) bool { return f.commands[name] }
@@ -38,10 +55,15 @@ func (f *fakeSystem) enableIPv4Forwarding() error {
 	return nil
 }
 
-func (f *fakeSystem) deleteConntrack(_ bool, stale []PortForward) error {
-	f.conntrack = append(f.conntrack, stale...)
-	return nil
+func (f *fakeSystem) deleteConntrack(_ bool, match func(Flow) bool) (int, error) {
+	before := len(f.flows)
+	f.flows = slices.DeleteFunc(f.flows, match)
+	return before - len(f.flows), nil
 }
+
+func (f *fakeSystem) conntrack(bool) ([]Flow, error) { return slices.Clone(f.flows), nil }
+
+func (f *fakeSystem) localAddrs() ([]netip.Addr, error) { return f.own, nil }
 
 func (f *fakeSystem) enableIPv6Forwarding() error {
 	f.forwarding6 = true
@@ -95,9 +117,9 @@ func TestApplyReplacesOnlyTheOwnersRules(t *testing.T) {
 	}
 	wantRest := []string{
 		"iptables -w 5 -S FORWARD",
-		"iptables -w 5 -D FORWARD -s 10.9.0.0/24 -m comment --comment manifold:ovpn3 -j ACCEPT",
 		"iptables -w 5 -I FORWARD 1 -s 10.8.0.0/24 -m comment --comment manifold:ovpn3 -j ACCEPT",
 		"iptables -w 5 -I FORWARD 1 -d 10.8.0.0/24 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment manifold:ovpn3 -j ACCEPT",
+		"iptables -w 5 -D FORWARD -s 10.9.0.0/24 -m comment --comment manifold:ovpn3 -j ACCEPT",
 	}
 	if got := f.argvs()[1:]; !slices.Equal(got, wantRest) {
 		t.Fatalf("forward commands = %q, want %q", got, wantRest)

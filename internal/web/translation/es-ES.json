@@ -3062,7 +3062,8 @@
         "backup": "respaldo",
         "sticky": "Mantener cada cliente en un túnel",
         "stickyHint": "Envía cada dirección de cliente siempre al mismo túnel en lugar de turnarse. L2TP/IPsec lo necesita: sus UDP 500 y 4500 deben llegar al mismo servidor.",
-        "stickyTag": "fijo"
+        "stickyTag": "fijo",
+        "saved": "Grupo guardado"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

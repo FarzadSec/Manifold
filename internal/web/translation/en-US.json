@@ -3062,7 +3062,8 @@
         "backup": "backup",
         "sticky": "Keep each client on one tunnel",
         "stickyHint": "Sends each client address to the same tunnel instead of taking turns. L2TP/IPsec needs it: its UDP 500 and 4500 must reach the same server.",
-        "stickyTag": "sticky"
+        "stickyTag": "sticky",
+        "saved": "Group saved"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

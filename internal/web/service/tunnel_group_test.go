@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,5 +121,41 @@ func TestReverseRelayEndsJoinGroups(t *testing.T) {
 	}
 	if _, err := s.Add(relayEnd(9000, tunnel.PortForward{Listen: "61990"})); err == nil || !strings.Contains(err.Error(), "health checks") {
 		t.Fatalf("a tunnel took the health check's port: %v", err)
+	}
+}
+
+func forwardsOn(ports ...string) (out []tunnel.PortForward) {
+	for _, p := range ports {
+		out = append(out, tunnel.PortForward{Listen: p})
+	}
+	return out
+}
+
+func TestAGroupsWeightsAndDrainingAreKept(t *testing.T) {
+	s := initTunnelDB(t)
+	var applied []tunnel.Group
+	tunnelManager = func() tunnelEngine { return groupEngine{groups: &applied} }
+	a, _ := s.Add(greRelay(1))
+	b, err := s.Add(greRelay(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.SaveGroup(0, TunnelGroupRequest{Name: "w", Mode: tunnel.ModeWeighted, Members: []int{a.Id, b.Id}, Weights: []int{80, 20}, Forwards: forwardsOn("443"), Enable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DrainGroupMember(g.Id, TunnelGroupDrain{TunnelId: b.Id, Drain: true}); err != nil {
+		t.Fatal(err)
+	}
+	s.Reconcile()
+	if got := applied[0]; !slices.Equal(got.Weights, []int{80, 20}) || !slices.Equal(got.Draining, []int{b.Id}) || got.Forwards[0].Listen != "443" {
+		t.Fatalf("the engine was given %+v", got)
+	}
+	v, err := s.DrainGroupMember(g.Id, TunnelGroupDrain{TunnelId: b.Id})
+	if err != nil || len(v.Draining) != 0 || !slices.Equal(v.Weights, []int{80, 20}) {
+		t.Fatalf("taken back in: %+v %v", v, err)
+	}
+	if _, err := s.DrainGroupMember(g.Id, TunnelGroupDrain{TunnelId: 99, Drain: true}); err == nil {
+		t.Fatal("a tunnel outside the group was drained")
 	}
 }

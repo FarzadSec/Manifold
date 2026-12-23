@@ -28,9 +28,13 @@ func initTunnelDB(t *testing.T) *TunnelService {
 	dir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dir)
 	dbtest.InitDB(t, filepath.Join(dir, "x-ui.db"))
-	prev := tunnelManager
+	prev, prevListeners, prevChanged := tunnelManager, tunnelListeners, tunnelsChanged
 	tunnelManager = func() tunnelEngine { return quietEngine{} }
-	t.Cleanup(func() { tunnelManager = prev })
+	// What listens on the machine the tests run on is no part of them.
+	tunnelListeners = func() []tunnel.Listener { return nil }
+	tunnelsChanged = func() <-chan struct{} { return nil }
+	relayFeatures.Clear()
+	t.Cleanup(func() { tunnelManager, tunnelListeners, tunnelsChanged = prev, prevListeners, prevChanged })
 	return &TunnelService{}
 }
 

@@ -25,7 +25,10 @@ type TunnelController struct {
 // NewTunnelController registers the tunnel routes on g.
 func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	a := &TunnelController{}
-	g.Use(func(c *gin.Context) { c.Header(service.VersionHeader, config.GetProductVersion()) })
+	g.Use(func(c *gin.Context) {
+		c.Header(service.VersionHeader, config.GetProductVersion())
+		c.Header(service.TunnelFeaturesHeader, service.TunnelFeatures)
+	})
 	g.GET("/list", a.list)
 	g.GET("/status", a.status)
 	g.GET("/history", a.history)
@@ -36,7 +39,10 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.POST("/update/:id", a.update)
 	g.POST("/del/:id", a.del)
 	g.POST("/pairing/:id", a.pairing)
+	g.GET("/ports/:id", a.ports)
+	g.POST("/ports/:id/check", a.checkPorts)
 	g.POST("/import", a.importCode)
+	g.POST("/import/check", a.checkImport)
 	g.POST("/withdraw", a.withdraw)
 	g.POST("/resync", a.resync)
 	g.GET("/relays", a.relays)
@@ -44,11 +50,15 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.POST("/relays/update/:id", a.updateRelay)
 	g.POST("/relays/del/:id", a.delRelay)
 	g.GET("/relays/:id/tunnels", a.relayTunnels)
+	g.GET("/relays/:id/groups", a.relayGroups)
 	g.GET("/groups", a.groups)
+	g.GET("/groups/status", a.groupsLive)
 	g.POST("/groups/save", a.saveGroup)
 	g.POST("/groups/del/:id", a.delGroup)
 	g.POST("/groups/import", a.importGroup)
 	g.POST("/groups/withdraw", a.withdrawGroup)
+	g.POST("/groups/drain/:id", a.drainGroup)
+	g.POST("/groups/cut", a.cutGroup)
 	g.GET("/bench/state", a.benchState)
 	g.GET("/bench/history", a.benchHistory)
 	g.GET("/bench/report/:id", a.benchReport)
@@ -148,7 +158,7 @@ func (a *TunnelController) saveGroup(c *gin.Context) {
 		return
 	}
 	view, err := a.tunnelService.SaveGroup(in.Id, in.TunnelGroupRequest)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.groups.saveFailed"), view, err)
+	answerSave(c, view, err, "pages.tunnels.groups.saved", "pages.tunnels.groups.saveFailed")
 }
 
 func (a *TunnelController) delGroup(c *gin.Context) {
@@ -156,7 +166,7 @@ func (a *TunnelController) delGroup(c *gin.Context) {
 	if !ok {
 		return
 	}
-	jsonMsg(c, I18nWeb(c, "pages.tunnels.groups.deleteFailed"), a.tunnelService.DeleteGroup(id))
+	answer(c, a.tunnelService.DeleteGroup(id), "pages.tunnels.deleted", "pages.tunnels.groups.deleteFailed")
 }
 
 // importGroup takes a group the managing panel places on this relay, as JSON in the form field group.
@@ -167,11 +177,87 @@ func (a *TunnelController) importGroup(c *gin.Context) {
 		return
 	}
 	view, err := a.tunnelService.ImportGroup(placed)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.groups.saveFailed"), view, err)
+	answerSave(c, view, err, "pages.tunnels.groups.saved", "pages.tunnels.groups.saveFailed")
 }
 
 func (a *TunnelController) withdrawGroup(c *gin.Context) {
-	jsonMsg(c, I18nWeb(c, "pages.tunnels.groups.deleteFailed"), a.tunnelService.WithdrawGroup(c.PostForm("pairId")))
+	answer(c, a.tunnelService.WithdrawGroup(c.PostForm("pairId")), "pages.tunnels.deleted", "pages.tunnels.groups.deleteFailed")
+}
+
+// answer says what became of a request in the words of what became of it.
+func answer(c *gin.Context, err error, done, failed string) {
+	if err != nil {
+		done = failed
+	}
+	jsonMsg(c, I18nWeb(c, done), err)
+}
+
+// answerSave answers a save with the row it made. One with an error beside the row was saved here
+// and not on its relay, so only a save without a row failed.
+func answerSave[T any](c *gin.Context, row *T, err error, saved, failed string) {
+	if err != nil && row == nil {
+		saved = failed
+	}
+	jsonMsgObj(c, I18nWeb(c, saved), row, err)
+}
+
+func (a *TunnelController) groupsLive(c *gin.Context) {
+	rows, err := a.tunnelService.GroupsLive()
+	jsonObj(c, rows, err)
+}
+
+func (a *TunnelController) relayGroups(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	rows, err := a.tunnelService.RelayGroupsLive(id)
+	jsonObj(c, rows, err)
+}
+
+// drainGroup empties one tunnel of a group for maintenance, or takes it back in.
+func (a *TunnelController) drainGroup(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var req service.TunnelGroupDrain
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.groups.saveFailed"), err)
+		return
+	}
+	view, err := a.tunnelService.DrainGroupMember(id, req)
+	answerSave(c, view, err, "pages.tunnels.groups.saved", "pages.tunnels.groups.saveFailed")
+}
+
+// cutGroup is drainGroup's last step on the relay that runs the group, asked by the panel that placed it.
+func (a *TunnelController) cutGroup(c *gin.Context) {
+	answer(c, a.tunnelService.CutPlacedMember(c.PostForm("pairId"), c.PostForm("tunnel")), "pages.tunnels.groups.saved", "pages.tunnels.groups.saveFailed")
+}
+
+// ports lists a tunnel's forwards with what each carries now.
+func (a *TunnelController) ports(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	rows, err := a.tunnelService.Ports(id, false)
+	jsonObj(c, rows, err)
+}
+
+// checkPorts also tries whether what each forward leads to answers.
+func (a *TunnelController) checkPorts(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	rows, err := a.tunnelService.Ports(id, true)
+	jsonObj(c, rows, err)
+}
+
+// checkImport answers whether a pairing code could be imported here, before the managing panel saves.
+func (a *TunnelController) checkImport(c *gin.Context) {
+	jsonObj(c, a.tunnelService.CheckImport(c.PostForm("code")), nil)
 }
 
 func pathID(c *gin.Context) (int, bool) {
@@ -225,7 +311,7 @@ func (a *TunnelController) add(c *gin.Context) {
 		return
 	}
 	v, err := a.tunnelService.Add(req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), v, err)
+	answerSave(c, v, err, "pages.tunnels.saved", "pages.tunnels.saveError")
 }
 
 func (a *TunnelController) update(c *gin.Context) {
@@ -239,7 +325,7 @@ func (a *TunnelController) update(c *gin.Context) {
 		return
 	}
 	v, err := a.tunnelService.Update(id, req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), v, err)
+	answerSave(c, v, err, "pages.tunnels.saved", "pages.tunnels.saveError")
 }
 
 func (a *TunnelController) del(c *gin.Context) {
@@ -261,7 +347,7 @@ func (a *TunnelController) pairing(c *gin.Context) {
 
 func (a *TunnelController) importCode(c *gin.Context) {
 	v, err := a.tunnelService.Import(c.PostForm("code"))
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), v, err)
+	answerSave(c, v, err, "pages.tunnels.saved", "pages.tunnels.saveError")
 }
 
 func (a *TunnelController) withdraw(c *gin.Context) {

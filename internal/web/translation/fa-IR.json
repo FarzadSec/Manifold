@@ -3062,7 +3062,8 @@
         "backup": "پشتیبان",
         "sticky": "هر کلاینت روی یک تانل بماند",
         "stickyHint": "هر آدرس کلاینت را به‌جای نوبتی همیشه به همان تانل می‌فرستد. L2TP/IPsec به آن نیاز دارد: UDP 500 و 4500 آن باید به همان سرور برسند.",
-        "stickyTag": "ثابت"
+        "stickyTag": "ثابت",
+        "saved": "گروه ذخیره شد"
       },
       "relayVersion": "نسخه",
       "relayVersionDiffers": "روی relay نسخه‌ی {relay} است و روی این پنل {panel}. relay را با manifold update آپدیت کنید",

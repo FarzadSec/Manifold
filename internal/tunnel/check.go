@@ -63,9 +63,10 @@ func judge(w *window) (loss, latencyMs float64, state string) {
 	switch {
 	case total == 0:
 		state = StateConnecting
-	case recentLost >= 3 || loss >= 99.9:
+	case recentLost >= lostInARow || loss >= 99.9:
 		state = StateDown
-	case loss >= 20 || rtt.Milliseconds() > 800:
+	// One echo lost of the first few is no rate yet.
+	case (loss >= 20 && loss*float64(total) >= 100*lostInARow) || rtt.Milliseconds() > 800:
 		state = StateDegraded
 	default:
 		state = StateUp

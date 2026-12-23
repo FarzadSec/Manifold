@@ -3062,7 +3062,8 @@
         "backup": "záloha",
         "sticky": "Držať každého klienta na jednom tuneli",
         "stickyHint": "Posiela každú adresu klienta vždy do toho istého tunela namiesto striedania. L2TP/IPsec to potrebuje: jeho UDP 500 a 4500 musia dôjsť na ten istý server.",
-        "stickyTag": "pevné"
+        "stickyTag": "pevné",
+        "saved": "Skupina bola uložená"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

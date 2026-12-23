@@ -5184,6 +5184,228 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "GroupMemberPath": {
+    "description": "GroupMemberPath is what one protocol of a group does on one member.",
+    "properties": {
+      "latencyMs": {
+        "example": 42.5,
+        "type": "number"
+      },
+      "loss": {
+        "example": 0,
+        "type": "number"
+      },
+      "proto": {
+        "example": "udp",
+        "type": "string"
+      },
+      "reason": {
+        "description": "Reason is carrying, standby, recovering, degraded, down, silent, connecting, draining, disabled,\nerror, unfit or lastResort.",
+        "example": "carrying",
+        "type": "string"
+      },
+      "share": {
+        "description": "Share is how much of the new connections it takes now, in percent.",
+        "example": 50,
+        "type": "number"
+      },
+      "state": {
+        "example": "up",
+        "type": "string"
+      },
+      "until": {
+        "description": "Until is when a recovering member takes new connections again, 0 otherwise.",
+        "example": 0,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "latencyMs",
+      "loss",
+      "proto",
+      "reason",
+      "share",
+      "state"
+    ],
+    "type": "object"
+  },
+  "GroupMemberStatus": {
+    "description": "GroupMemberStatus is one tunnel of a group and why it is or is not used now.",
+    "properties": {
+      "backup": {
+        "example": false,
+        "type": "boolean"
+      },
+      "draining": {
+        "example": false,
+        "type": "boolean"
+      },
+      "latencyMs": {
+        "description": "LatencyMs and Loss are the tunnel's own, of its best path.",
+        "example": 42.5,
+        "type": "number"
+      },
+      "loss": {
+        "example": 0,
+        "type": "number"
+      },
+      "mtu": {
+        "example": 1476,
+        "type": "integer"
+      },
+      "name": {
+        "example": "uk-relay",
+        "type": "string"
+      },
+      "pairId": {
+        "example": "5d1c0a9e7b2f4c11a0e3d8f6",
+        "type": "string"
+      },
+      "protocols": {
+        "items": {
+          "$ref": "#/components/schemas/GroupMemberPath"
+        },
+        "type": "array"
+      },
+      "traffic": {
+        "$ref": "#/components/schemas/GroupMemberTrafficView"
+      },
+      "tunnelId": {
+        "example": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "backup",
+      "draining",
+      "latencyMs",
+      "loss",
+      "mtu",
+      "name",
+      "pairId",
+      "protocols",
+      "traffic",
+      "tunnelId"
+    ],
+    "type": "object"
+  },
+  "GroupMemberTrafficView": {
+    "description": "GroupMemberTrafficView is what a group's ports have on one member.",
+    "properties": {
+      "connections": {
+        "example": 120,
+        "type": "integer"
+      },
+      "downBytes": {
+        "example": 9437184,
+        "format": "int64",
+        "type": "integer"
+      },
+      "upBytes": {
+        "example": 1048576,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "connections",
+      "downBytes",
+      "upBytes"
+    ],
+    "type": "object"
+  },
+  "GroupStatus": {
+    "description": "GroupStatus is how a group runs on this server now.",
+    "properties": {
+      "error": {
+        "description": "Error is why the group's rules could not be written, empty when they are in place.",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "members": {
+        "items": {
+          "$ref": "#/components/schemas/GroupMemberStatus"
+        },
+        "type": "array"
+      },
+      "ports": {
+        "items": {
+          "$ref": "#/components/schemas/PortUse"
+        },
+        "type": "array"
+      },
+      "switches": {
+        "description": "Switches are the latest changes of where new connections go, newest first.",
+        "items": {
+          "$ref": "#/components/schemas/GroupSwitch"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "id",
+      "members",
+      "ports",
+      "switches"
+    ],
+    "type": "object"
+  },
+  "GroupSwitch": {
+    "description": "GroupSwitch is one change of the tunnels a group's new connections of a protocol go to.",
+    "properties": {
+      "from": {
+        "description": "From and To are tunnel ids of the server that runs the group.",
+        "example": [
+          1
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "proto": {
+        "example": "udp",
+        "type": "string"
+      },
+      "t": {
+        "example": 1763300000000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "example": [
+          2
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "tunnel": {
+        "description": "Tunnel is the one that made the difference, 0 when it was the group itself.",
+        "example": 1,
+        "type": "integer"
+      },
+      "why": {
+        "description": "Why is start, saved, down, degraded, silent, drained, undrained, recovered or none.",
+        "example": "down",
+        "type": "string"
+      }
+    },
+    "required": [
+      "from",
+      "proto",
+      "t",
+      "to",
+      "tunnel",
+      "why"
+    ],
+    "type": "object"
+  },
   "HappLinkResult": {
     "properties": {
       "encryptedLink": {
@@ -8042,12 +8264,55 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
-  "PortForward": {
-    "description": "PortForward is one port, or range, one end exposes and sends to the other: the server\nend's Forwards, or the client end's ReverseForwards.",
+  "PortCheck": {
+    "description": "PortCheck is whether what a forward leads to answers, as seen from one end.",
     "properties": {
       "listen": {
         "example": "443",
         "type": "string"
+      },
+      "program": {
+        "description": "Program is who listens there, where this end is the one with the service.",
+        "example": "xray-linux-amd64",
+        "type": "string"
+      },
+      "proto": {
+        "example": "tcp",
+        "type": "string"
+      },
+      "state": {
+        "description": "State is open, refused, silent, or, over UDP that nobody has to answer, unknown.",
+        "example": "open",
+        "type": "string"
+      }
+    },
+    "required": [
+      "listen",
+      "proto",
+      "state"
+    ],
+    "type": "object"
+  },
+  "PortForward": {
+    "description": "PortForward is one port, or range, one end exposes and sends to the other: the server\nend's Forwards, or the client end's ReverseForwards.",
+    "properties": {
+      "host": {
+        "description": "Host is another machine of the far end's network that gets the port instead of the far end itself.",
+        "example": "192.168.10.5",
+        "type": "string"
+      },
+      "listen": {
+        "example": "443",
+        "type": "string"
+      },
+      "note": {
+        "example": "panel for the office",
+        "type": "string"
+      },
+      "off": {
+        "description": "Off keeps the entry on the list without opening its port.",
+        "example": false,
+        "type": "boolean"
       },
       "proto": {
         "example": "tcp",
@@ -8060,6 +8325,47 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "listen"
+    ],
+    "type": "object"
+  },
+  "PortUse": {
+    "description": "PortUse is what one forward carried since its rules were made, and who is on it now.",
+    "properties": {
+      "connections": {
+        "example": 120,
+        "type": "integer"
+      },
+      "counted": {
+        "description": "Counted is false when this server cannot count the port.",
+        "example": true,
+        "type": "boolean"
+      },
+      "downBytes": {
+        "example": 9437184,
+        "format": "int64",
+        "type": "integer"
+      },
+      "listen": {
+        "example": "443",
+        "type": "string"
+      },
+      "proto": {
+        "example": "tcp",
+        "type": "string"
+      },
+      "upBytes": {
+        "example": 1048576,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "connections",
+      "counted",
+      "downBytes",
+      "listen",
+      "proto",
+      "upBytes"
     ],
     "type": "object"
   },
@@ -9292,6 +9598,15 @@ export const SCHEMAS: Record<string, unknown> = {
   "TunnelCheck": {
     "description": "TunnelCheck is what saving the form would do: the ports each list reads as, and why the\nsave would be refused, empty when it would not.",
     "properties": {
+      "conflict": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TunnelPortConflict"
+          }
+        ],
+        "description": "Conflict says which port is taken, by what and which one is free, when that is the error.",
+        "nullable": true
+      },
       "error": {
         "example": "port 443 is used by an inbound on this server",
         "type": "string"
@@ -9301,6 +9616,11 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/PortForward"
         },
         "type": "array"
+      },
+      "restarts": {
+        "description": "Restarts says the save restarts the tunnel's BackPack, which cuts everyone on it for a moment;\na kernel link takes a new port list without touching the ports that stay.",
+        "example": false,
+        "type": "boolean"
       },
       "returnPort": {
         "description": "ReturnPort is the second tunnel's port that carries a reverse tunnel's client end ports; 0 for none.",
@@ -9316,6 +9636,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "forwards",
+      "restarts",
       "returnPort",
       "reverseForwards"
     ],
@@ -9350,7 +9671,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "TunnelGroup": {
-    "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover or balance; Settings holds the forwards as tunnel settings do.",
+    "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover, balance or weighted; Settings holds the forwards as tunnel settings do.",
     "properties": {
       "backups": {
         "example": [
@@ -9365,6 +9686,14 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 1763300000000,
         "format": "int64",
         "type": "integer"
+      },
+      "draining": {
+        "description": "Draining members and backups take no new connection.",
+        "example": [],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       },
       "enable": {
         "example": true,
@@ -9405,11 +9734,23 @@ export const SCHEMAS: Record<string, unknown> = {
       "sticky": {
         "example": false,
         "type": "boolean"
+      },
+      "weights": {
+        "description": "Weights are the members' in weighted mode, in their order; none has them measured.",
+        "example": [
+          80,
+          20
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       }
     },
     "required": [
       "backups",
       "createdAt",
+      "draining",
       "enable",
       "id",
       "members",
@@ -9417,7 +9758,76 @@ export const SCHEMAS: Record<string, unknown> = {
       "name",
       "pairId",
       "relayId",
-      "sticky"
+      "sticky",
+      "weights"
+    ],
+    "type": "object"
+  },
+  "TunnelGroupDrain": {
+    "description": "TunnelGroupDrain takes one tunnel of a group out for new connections, or back in.",
+    "properties": {
+      "cut": {
+        "description": "Cut also ends the connections it still has.",
+        "example": false,
+        "type": "boolean"
+      },
+      "drain": {
+        "example": true,
+        "type": "boolean"
+      },
+      "tunnelId": {
+        "example": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cut",
+      "drain",
+      "tunnelId"
+    ],
+    "type": "object"
+  },
+  "TunnelGroupLive": {
+    "description": "TunnelGroupLive is how a group runs now; PairId names it to the panel that placed it.",
+    "properties": {
+      "error": {
+        "description": "Error is why the group's rules could not be written, empty when they are in place.",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "members": {
+        "items": {
+          "$ref": "#/components/schemas/GroupMemberStatus"
+        },
+        "type": "array"
+      },
+      "pairId": {
+        "example": "9f3c2a7b1d4e5f6071829304",
+        "type": "string"
+      },
+      "ports": {
+        "items": {
+          "$ref": "#/components/schemas/PortUse"
+        },
+        "type": "array"
+      },
+      "switches": {
+        "description": "Switches are the latest changes of where new connections go, newest first.",
+        "items": {
+          "$ref": "#/components/schemas/GroupSwitch"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "id",
+      "members",
+      "pairId",
+      "ports",
+      "switches"
     ],
     "type": "object"
   },
@@ -9428,6 +9838,14 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": [
           3
         ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "draining": {
+        "description": "Draining members and backups take no new connection and keep those they have.",
+        "example": [],
         "items": {
           "type": "integer"
         },
@@ -9469,17 +9887,30 @@ export const SCHEMAS: Record<string, unknown> = {
       "sticky": {
         "example": false,
         "type": "boolean"
+      },
+      "weights": {
+        "description": "Weights are the members' in weighted mode, 1 to 100 in their order; none has them measured.",
+        "example": [
+          80,
+          20
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       }
     },
     "required": [
       "backups",
+      "draining",
       "enable",
       "forwards",
       "members",
       "mode",
       "name",
       "relayId",
-      "sticky"
+      "sticky",
+      "weights"
     ],
     "type": "object"
   },
@@ -9499,6 +9930,14 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 1763300000000,
         "format": "int64",
         "type": "integer"
+      },
+      "draining": {
+        "description": "Draining members and backups take no new connection.",
+        "example": [],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       },
       "enable": {
         "example": true,
@@ -9545,11 +9984,23 @@ export const SCHEMAS: Record<string, unknown> = {
       "sticky": {
         "example": false,
         "type": "boolean"
+      },
+      "weights": {
+        "description": "Weights are the members' in weighted mode, in their order; none has them measured.",
+        "example": [
+          80,
+          20
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
       }
     },
     "required": [
       "backups",
       "createdAt",
+      "draining",
       "enable",
       "forwards",
       "id",
@@ -9558,7 +10009,8 @@ export const SCHEMAS: Record<string, unknown> = {
       "name",
       "pairId",
       "relayId",
-      "sticky"
+      "sticky",
+      "weights"
     ],
     "type": "object"
   },
@@ -9665,6 +10117,113 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "address",
       "code"
+    ],
+    "type": "object"
+  },
+  "TunnelPort": {
+    "description": "TunnelPort is one forward of a tunnel with what it carries now and, once asked, whether what it\nleads to answers.",
+    "properties": {
+      "host": {
+        "description": "Host is another machine of the far end's network that gets the port instead of the far end itself.",
+        "example": "192.168.10.5",
+        "type": "string"
+      },
+      "known": {
+        "description": "Known is false when the end that listens could not be asked.",
+        "example": true,
+        "type": "boolean"
+      },
+      "listen": {
+        "example": "443",
+        "type": "string"
+      },
+      "note": {
+        "example": "panel for the office",
+        "type": "string"
+      },
+      "off": {
+        "description": "Off keeps the entry on the list without opening its port.",
+        "example": false,
+        "type": "boolean"
+      },
+      "proto": {
+        "example": "tcp",
+        "type": "string"
+      },
+      "served": {
+        "items": {
+          "$ref": "#/components/schemas/PortCheck"
+        },
+        "type": "array"
+      },
+      "side": {
+        "description": "Side is the end that listens on the port: server for the relay, client for the other.",
+        "example": "server",
+        "type": "string"
+      },
+      "target": {
+        "example": "2096",
+        "type": "string"
+      },
+      "through": {
+        "description": "Through is what the listening end met at the far end, Served what waits there on the target.",
+        "items": {
+          "$ref": "#/components/schemas/PortCheck"
+        },
+        "type": "array"
+      },
+      "use": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PortUse"
+          }
+        ],
+        "nullable": true
+      }
+    },
+    "required": [
+      "known",
+      "listen",
+      "side"
+    ],
+    "type": "object"
+  },
+  "TunnelPortConflict": {
+    "description": "TunnelPortConflict is a port a tunnel or group asked for that something of its server has.",
+    "properties": {
+      "free": {
+        "description": "Free is a port near it that nothing has, 0 when none was found.",
+        "example": 8443,
+        "type": "integer"
+      },
+      "holder": {
+        "description": "Holder is tunnel, group, inbound, panel, subscription, ssh, health, ipsec or program.",
+        "example": "program",
+        "type": "string"
+      },
+      "name": {
+        "example": "nginx",
+        "type": "string"
+      },
+      "onRelay": {
+        "description": "OnRelay is the relay whose port it is, empty for this server's own.",
+        "example": "uk-relay",
+        "type": "string"
+      },
+      "port": {
+        "example": 443,
+        "type": "integer"
+      },
+      "proto": {
+        "example": "tcp",
+        "type": "string"
+      }
+    },
+    "required": [
+      "free",
+      "holder",
+      "port",
+      "proto"
     ],
     "type": "object"
   },

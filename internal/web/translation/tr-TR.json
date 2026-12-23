@@ -3062,7 +3062,8 @@
         "backup": "yedek",
         "sticky": "Her istemciyi tek tünelde tut",
         "stickyHint": "Her istemci adresini sırayla dağıtmak yerine hep aynı tünele gönderir. L2TP/IPsec için gerekir: UDP 500 ve 4500 aynı sunucuya ulaşmalıdır.",
-        "stickyTag": "sabit"
+        "stickyTag": "sabit",
+        "saved": "Grup kaydedildi"
       },
       "relayVersion": "Version",
       "relayVersionDiffers": "The relay runs {relay} and this panel {panel}. Update the relay with: manifold update",

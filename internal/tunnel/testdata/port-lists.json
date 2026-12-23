@@ -221,6 +221,24 @@
     "errorParams": {}
   },
   {
+    "name": "UDP alone over BackPack v2",
+    "kind": "reverse",
+    "transport": "tcpmux",
+    "engine": 2,
+    "text": "443, 53/udp",
+    "forwards": [
+      {
+        "listen": "443",
+        "proto": "tcp"
+      },
+      {
+        "listen": "53",
+        "proto": "udp"
+      }
+    ],
+    "canonical": "443, 53/udp"
+  },
+  {
     "name": "ESP over BackPack",
     "kind": "l3",
     "text": "500/both, esp",
@@ -231,11 +249,25 @@
   {
     "name": "a range moved to other ports on a kernel link",
     "kind": "gre",
-    "text": "1000-1009:2000-2009",
-    "error": "tunnel: a kernel link forwards a range 1000-1009 to the same ports only",
-    "errorKey": "kernelRemap",
+    "text": "1000-1009:2000-2009/udp",
+    "forwards": [
+      {
+        "listen": "1000-1009",
+        "target": "2000-2009",
+        "proto": "udp"
+      }
+    ],
+    "canonical": "1000-1009:2000-2009/udp"
+  },
+  {
+    "name": "a longer range than a kernel link moves",
+    "kind": "gre",
+    "text": "10000-14096:20000-24096",
+    "error": "tunnel: a range sent to other ports holds at most 4096 ports, not 4097 (10000-14096)",
+    "errorKey": "shiftTooLong",
     "errorParams": {
-      "range": "1000-1009"
+      "count": "4097",
+      "range": "10000-14096"
     }
   },
   {
@@ -314,5 +346,124 @@
       }
     ],
     "canonical": "1194/both"
+  },
+  {
+    "name": "machines behind the far end",
+    "kind": "reverse",
+    "text": "443:10.0.0.5:8443, 80:10.0.0.6 1000-1009:10.0.0.7:2000-2009/both 81:[fd00::5]:82",
+    "forwards": [
+      {
+        "listen": "443",
+        "target": "8443",
+        "proto": "tcp",
+        "host": "10.0.0.5"
+      },
+      {
+        "listen": "80",
+        "proto": "tcp",
+        "host": "10.0.0.6"
+      },
+      {
+        "listen": "1000-1009",
+        "target": "2000-2009",
+        "proto": "both",
+        "host": "10.0.0.7"
+      },
+      {
+        "listen": "81",
+        "target": "82",
+        "proto": "tcp",
+        "host": "fd00::5"
+      }
+    ],
+    "canonical": "443:10.0.0.5:8443, 80:10.0.0.6, 1000-1009:10.0.0.7:2000-2009/both, 81:[fd00::5]:82"
+  },
+  {
+    "name": "the far end's loopback is the far end of a reverse tunnel",
+    "kind": "reverse",
+    "text": "443:127.0.0.1:8443",
+    "forwards": [
+      {
+        "listen": "443",
+        "target": "8443",
+        "proto": "tcp"
+      }
+    ],
+    "canonical": "443:8443"
+  },
+  {
+    "name": "loopback behind a kernel link",
+    "kind": "gre",
+    "text": "443:127.0.0.1:8443",
+    "error": "tunnel: 127.0.0.1 cannot be reached behind the far end; leave the address out for the far end itself",
+    "errorKey": "hostUnreachable",
+    "errorParams": {
+      "host": "127.0.0.1"
+    }
+  },
+  {
+    "name": "a cloud's metadata service",
+    "kind": "reverse",
+    "text": "8080:169.254.169.254:80",
+    "error": "tunnel: 169.254.169.254 cannot be reached behind the far end; leave the address out for the far end itself",
+    "errorKey": "hostUnreachable",
+    "errorParams": {
+      "host": "169.254.169.254"
+    }
+  },
+  {
+    "name": "a host name behind the far end",
+    "kind": "reverse",
+    "text": "443:db.example.com:80",
+    "error": "tunnel: the machine \"db.example.com\" behind the far end must be an IP address",
+    "errorKey": "hostNotIP",
+    "errorParams": {
+      "host": "db.example.com"
+    }
+  },
+  {
+    "name": "a machine of the tunnel's other family",
+    "kind": "gre",
+    "peerIp": "10.80.0.2",
+    "text": "443:[fd00::5]:80",
+    "error": "tunnel: fd00::5 is of another address family than the tunnel's own addresses",
+    "errorKey": "hostFamily",
+    "errorParams": {
+      "host": "fd00::5"
+    }
+  },
+  {
+    "name": "a port on the number another crosses under",
+    "kind": "gre",
+    "text": "443:10.0.0.5:80, 8443:443",
+    "error": "tunnel: port 8443 goes to port 443 of the far end, where port 443 crosses on its way to 10.0.0.5; give one of them another port",
+    "errorKey": "crossing",
+    "errorParams": {
+      "port": "8443",
+      "target": "443",
+      "through": "443",
+      "host": "10.0.0.5"
+    }
+  },
+  {
+    "name": "entries kept but switched off, whose ports are free for others",
+    "text": "!443:8443/both, 443, !esp",
+    "forwards": [
+      {
+        "listen": "443",
+        "target": "8443",
+        "proto": "both",
+        "off": true
+      },
+      {
+        "listen": "443",
+        "proto": "tcp"
+      },
+      {
+        "proto": "esp",
+        "off": true
+      }
+    ],
+    "canonical": "!443:8443/both, 443, !esp"
   }
 ]

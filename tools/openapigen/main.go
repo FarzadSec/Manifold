@@ -147,6 +147,10 @@ func run(root, outDir string) error {
 				"TunnelSuggestion",
 				"TunnelCheckRequest",
 				"TunnelCheck",
+				"TunnelPortConflict",
+				"TunnelPort",
+				"TunnelGroupLive",
+				"TunnelGroupDrain",
 				"TunnelInboundPorts",
 				"TunnelHistory",
 				"TunnelHistorySample",
@@ -211,7 +215,7 @@ func run(root, outDir string) error {
 		},
 		{
 			Path:        resolveRel(root, "internal/tunnel"),
-			StructAllow: setOf("TunnelSettings", "PortForward", "TunnelStatus", "PathStatus", "BenchCandidate", "BenchMetrics", "BenchResult"),
+			StructAllow: setOf("TunnelSettings", "PortForward", "TunnelStatus", "PathStatus", "PortUse", "PortCheck", "GroupStatus", "GroupMemberStatus", "GroupMemberPath", "GroupMemberTrafficView", "GroupSwitch", "BenchCandidate", "BenchMetrics", "BenchResult"),
 		},
 		{
 			Path:        resolveRel(root, "internal/backupstore"),

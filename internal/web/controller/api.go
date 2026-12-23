@@ -199,11 +199,16 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 // tunnelScopeAllow is all a relay's token lets the panel that owns its tunnels do there.
 var tunnelScopeAllow = map[string]map[string]struct{}{
 	"/tunnels/import":          {http.MethodPost: {}},
+	"/tunnels/import/check":    {http.MethodPost: {}},
 	"/tunnels/withdraw":        {http.MethodPost: {}},
 	"/tunnels/list":            {http.MethodGet: {}},
 	"/tunnels/status":          {http.MethodGet: {}},
+	"/tunnels/ports/:id":       {http.MethodGet: {}},
+	"/tunnels/ports/:id/check": {http.MethodPost: {}},
 	"/tunnels/groups/import":   {http.MethodPost: {}},
 	"/tunnels/groups/withdraw": {http.MethodPost: {}},
+	"/tunnels/groups/status":   {http.MethodGet: {}},
+	"/tunnels/groups/cut":      {http.MethodPost: {}},
 }
 
 // tunnelBenchScopeAllow is all a tunnel test link's credential reaches on this server.
