@@ -60,9 +60,9 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	if os.Getenv("XUI_TUNNEL_E2E") == "" {
 		t.Skip("set XUI_TUNNEL_E2E=1 and run as root to build real tunnels")
 	}
-	binary := os.Getenv("XUI_BACKPACK_BIN")
+	binary := os.Getenv("XUI_BACKPACK2_BIN")
 	if binary == "" {
-		t.Skip("set XUI_BACKPACK_BIN to a BackPack release binary to run the BackPack candidates")
+		t.Skip("set XUI_BACKPACK2_BIN to a BackPack v2 release binary to run the BackPack candidates")
 	}
 	if os.Geteuid() != 0 {
 		t.Fatal("XUI_TUNNEL_E2E is set but the test is not running as root")
@@ -88,7 +88,7 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	candidates := []string{
 		KindGRE, KindIPIP, KindSIT, KindGRETAP,
 		KindReverse + ":tcpmux", KindReverse + ":udp",
-		KindL3 + ":udp:" + RoleServer, KindL3 + ":quic:" + RoleClient,
+		KindL3 + ":pck:" + RoleServer, KindL3 + ":xdi:" + RoleServer, KindL3 + ":awg:" + RoleClient,
 	}
 	for n, key := range candidates {
 		t.Run(key, func(t *testing.T) {

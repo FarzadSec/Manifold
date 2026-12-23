@@ -135,7 +135,7 @@ func pathMetrics(t tunnel.Tunnel) tunnel.BenchMetrics {
 	switch strings.TrimPrefix(t.Name, "test ") {
 	case "gre":
 		return both(100, 80)
-	case "l3:udp:client":
+	case "l3:xdi:client":
 		if t.Settings.MTU == 1360 {
 			return both(190, 150)
 		}
@@ -233,7 +233,7 @@ func TestTunnelBenchRunsEveryCandidateAndPicksTheBest(t *testing.T) {
 	relay, origin, relayEngine, originEngine, link := newBenchPair(t)
 	relayEngine.refuse[tunnel.KindIPIP] = errors.New("tunnel: ip link add mfx4 type ipip: exit status 2 (Error: Unknown device type.)")
 
-	keys := []string{"gre", "ipip", "reverse:tcpmux", "reverse:udp", "l3:udp:client"}
+	keys := []string{"gre", "ipip", "reverse:tcpmux", "reverse:udp", "l3:xdi:client"}
 	// The origin is behind a mapped address: the one given wins over the one detected.
 	req := TunnelBenchStartRequest{Code: link.Code, Profile: "standard", Keys: keys, Addr4: "203.0.113.20"}
 	if _, err := origin.start(req); err != nil {
@@ -244,7 +244,7 @@ func TestTunnelBenchRunsEveryCandidateAndPicksTheBest(t *testing.T) {
 	if got.State != BenchDone || !got.Initiator || got.Role != tunnel.RoleClient || got.Peer != "198.51.100.7" {
 		t.Fatalf("report %+v", got)
 	}
-	want := map[string]string{"best": "l3:udp:client", "tcp": "reverse:tcpmux", "udp": "reverse:udp"}
+	want := map[string]string{"best": "l3:xdi:client", "tcp": "reverse:tcpmux", "udp": "reverse:udp"}
 	if got.Best == nil || got.BestTCP == nil || got.BestUDP == nil ||
 		got.Best.Key != want["best"] || got.BestTCP.Key != want["tcp"] || got.BestUDP.Key != want["udp"] {
 		t.Fatalf("picks %+v %+v %+v, want %v", got.Best, got.BestTCP, got.BestUDP, want)
@@ -260,18 +260,18 @@ func TestTunnelBenchRunsEveryCandidateAndPicksTheBest(t *testing.T) {
 	if r := byKey["ipip"]; r.State != tunnel.BenchSkipped || r.Error != "the kernel of the other server has no ipip support" {
 		t.Fatalf("ipip %s: %q", r.State, r.Error)
 	}
-	if r := byKey["l3:udp:client"]; r.State != tunnel.BenchOK || r.Stage != tunnel.BenchStageFull {
+	if r := byKey["l3:xdi:client"]; r.State != tunnel.BenchOK || r.Stage != tunnel.BenchStageFull {
 		t.Fatalf("the best was not measured in full: %+v", r)
 	}
 	// Tuning holds each tuned tunnel at its own MTU and the ones tried, scored against each other.
 	var tuned []string
 	for _, r := range got.Tuning {
-		if r.Key == "l3:udp:client" {
+		if r.Key == "l3:xdi:client" {
 			tuned = append(tuned, strconv.Itoa(r.MTU)+"="+strconv.FormatFloat(r.Score, 'f', -1, 64))
 		}
 	}
-	if len(tuned) != 4 || tuned[0] == "0=0" || !strings.HasPrefix(tuned[2], "1360=100") {
-		t.Fatalf("l3's tuning rows %v, want the default and three MTUs, 1360 the best", tuned)
+	if len(tuned) != 3 || tuned[0] == "0=0" || !strings.HasPrefix(tuned[1], "1360=100") {
+		t.Fatalf("l3's tuning rows %v, want the default of 1400 and two smaller MTUs, 1360 the best", tuned)
 	}
 
 	// The relay holds the same outcome as its own and has nothing of the test running.
@@ -391,7 +391,7 @@ func TestTunnelBenchEndsWhenTheOtherServerGoesQuiet(t *testing.T) {
 func TestTunnelBenchCancelledOnTheOtherServerStopsTheDriver(t *testing.T) {
 	relay, origin, relayEngine, originEngine, link := newBenchPair(t)
 	relayEngine.block = "reverse:tcpmux"
-	if _, err := origin.start(TunnelBenchStartRequest{Code: link.Code, Profile: "quick", Keys: []string{"gre", "reverse:tcpmux", "l3:udp:client"}}); err != nil {
+	if _, err := origin.start(TunnelBenchStartRequest{Code: link.Code, Profile: "quick", Keys: []string{"gre", "reverse:tcpmux", "l3:xdi:client"}}); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; {

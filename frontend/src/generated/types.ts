@@ -6,6 +6,7 @@ export type ProcessState = string;
 export type Protocol = string;
 export type SUBControllerOption = unknown;
 export type addrFamily = number;
+export type files = Record<string, number[]>;
 export type hostBinding = number;
 export type infoNodeMode = number;
 export type remoteClashKeyClass = number;
@@ -769,6 +770,7 @@ export interface BackupTargetView {
 export interface BenchCandidate {
   carrier?: string;
   dialer?: string;
+  engine?: number;
   key: string;
   kind: string;
   mtu?: number;
@@ -806,6 +808,7 @@ export interface BenchResult {
   carrier?: string;
   dialer?: string;
   downMbps: number;
+  engine?: number;
   error?: string;
   jitterMs: number;
   key: string;
@@ -2158,9 +2161,11 @@ export interface TunnelRequest {
 
 export interface TunnelSettings {
   carrier?: string;
+  coverPorts?: number[];
   dialer?: string;
   encryption?: string;
   engine?: number;
+  fecAuth?: boolean;
   fecData?: number;
   fecParity?: number;
   forwards?: PortForward[];
@@ -2176,7 +2181,9 @@ export interface TunnelSettings {
   publicAddr?: string;
   remoteAddr?: string;
   reverseForwards?: PortForward[];
+  sni?: string;
   splash?: boolean;
+  spoof?: SpoofSettings | null;
   stripe?: number;
   token?: string;
   transport?: string;

@@ -138,7 +138,7 @@ const BenchFirewallOwner = "bench"
 func BenchOpening(peer []netip.Addr, base int) egress.InputOpening {
 	return egress.InputOpening{
 		From: peer, FirstPort: base, LastPort: base + BenchPortSpan - 1,
-		Protocols: []string{"gre", "4", "41"}, Devices: []string{"mfx+"},
+		Protocols: []string{"gre", "4", "41"}, Devices: []string{"mfx+", "bpawgmfx+"},
 	}
 }
 
@@ -175,8 +175,13 @@ func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	for _, tool := range HelpersFor(t) {
+		if err := helpers.ensure(tool); err != nil {
+			return nil, err
+		}
+	}
 	e.config = filepath.Join(dir, t.DevName+".toml")
-	if err := os.WriteFile(e.config, []byte(renderBackPack(t)), 0o600); err != nil {
+	if err := writeBenchConfig(t, e.config); err != nil {
 		return nil, err
 	}
 	if e.child, err = startChild(binary, e.config, t.DevName); err != nil {
@@ -184,6 +189,26 @@ func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+// writeBenchConfig writes a test end's configuration and the files it names at path.
+func writeBenchConfig(t Tunnel, path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if t, err = withLocalAddr(t); err != nil {
+		return err
+	}
+	beside, err := certificateFiles(t)
+	if err != nil {
+		return err
+	}
+	base := strings.TrimSuffix(abs, ".toml")
+	if err := beside.write(base); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(renderBackPackWith(t, extraPorts{}, endFiles{base: base})), 0o600)
 }
 
 // Tunnel is the end as it runs.
@@ -205,7 +230,7 @@ func (e *BenchEnd) Stop() {
 	if e.child != nil {
 		e.child.stop()
 		_ = os.Remove(e.config)
-		_ = os.Remove(strings.TrimSuffix(e.config, ".toml") + ".metrics.json")
+		removeBeside(strings.TrimSuffix(e.config, ".toml"))
 	}
 	if IsKernel(e.t.Kind) {
 		removeBenchLink(e.t.DevName)
@@ -213,14 +238,15 @@ func (e *BenchEnd) Stop() {
 }
 
 func removeBenchLink(dev string) {
-	if alias, err := host.read(sysNet(dev, "ifalias")); err == nil && strings.HasPrefix(alias, benchAliasPrefix) {
+	alias, err := host.read(sysNet(dev, "ifalias"))
+	if err == nil && (strings.HasPrefix(alias, benchAliasPrefix) || alias == backPackLinkAlias+dev) {
 		_, _ = host.run("ip", "link", "del", "dev", dev)
 	}
 }
 
 // RemoveBenchLeftovers takes down what a test that never finished left behind: its
 // links, the BackPack processes running on its configurations, and the configurations.
-func RemoveBenchLeftovers(dir, binary string) {
+func RemoveBenchLeftovers(dir string, binaries ...string) {
 	if out, err := host.run("ip", "-o", "link", "show"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			fields := strings.Fields(line)
@@ -234,7 +260,9 @@ func RemoveBenchLeftovers(dir, binary string) {
 		}
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
-		reapOrphans(binary, abs)
+		for _, binary := range binaries {
+			reapOrphans(binary, abs)
+		}
 	}
 	_ = os.RemoveAll(dir)
 }

@@ -45,7 +45,7 @@ func ParsePortList(kind, transport, text string) ([]PortForward, error) {
 		}
 		rows = append(rows, PortForward{Listen: listen, Target: target, Proto: proto})
 	}
-	return normalizeForwards(kind, transport, rows)
+	return normalizeForwards(kind, TunnelSettings{Transport: transport}, rows)
 }
 
 // FormatPortList writes forwards back as ParsePortList reads them.

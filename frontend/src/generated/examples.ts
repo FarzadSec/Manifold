@@ -856,6 +856,7 @@ export const EXAMPLES: Record<string, unknown> = {
   "BenchCandidate": {
     "carrier": "",
     "dialer": "",
+    "engine": 2,
     "key": "reverse:tcpmux",
     "kind": "reverse",
     "mtu": 0,
@@ -891,6 +892,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "carrier": "",
     "dialer": "",
     "downMbps": 412.5,
+    "engine": 2,
     "error": "",
     "jitterMs": 1.3,
     "key": "reverse:tcpmux",
@@ -2349,6 +2351,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "engine": 2,
         "error": "",
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
@@ -2392,6 +2395,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "engine": 2,
         "error": "",
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
@@ -2444,6 +2448,7 @@ export const EXAMPLES: Record<string, unknown> = {
       {
         "carrier": "",
         "dialer": "",
+        "engine": 2,
         "key": "reverse:tcpmux",
         "kind": "reverse",
         "mtu": 0,
@@ -2492,9 +2497,13 @@ export const EXAMPLES: Record<string, unknown> = {
       "role": "client",
       "settings": {
         "carrier": "udp",
+        "coverPorts": [
+          0
+        ],
         "dialer": "server",
         "encryption": "stealth",
         "engine": 2,
+        "fecAuth": false,
         "fecData": 0,
         "fecParity": 0,
         "forwards": [
@@ -2522,7 +2531,9 @@ export const EXAMPLES: Record<string, unknown> = {
             "target": "2096"
           }
         ],
+        "sni": "www.microsoft.com",
         "splash": false,
+        "spoof": null,
         "stripe": 0,
         "token": "3f9c...",
         "transport": "tcpmux",
@@ -2698,9 +2709,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -2728,7 +2743,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",
@@ -2737,9 +2754,13 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "TunnelSettings": {
     "carrier": "udp",
+    "coverPorts": [
+      0
+    ],
     "dialer": "server",
     "encryption": "stealth",
     "engine": 2,
+    "fecAuth": false,
     "fecData": 0,
     "fecParity": 0,
     "forwards": [
@@ -2767,7 +2788,9 @@ export const EXAMPLES: Record<string, unknown> = {
         "target": "2096"
       }
     ],
+    "sni": "www.microsoft.com",
     "splash": false,
+    "spoof": null,
     "stripe": 0,
     "token": "3f9c...",
     "transport": "tcpmux",
@@ -2822,9 +2845,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -2852,7 +2879,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",

@@ -22,8 +22,8 @@ func (m *Manager) Check(t Tunnel, echoes int) TunnelStatus {
 		st.State, st.Error = StateDown, "BackPack is not running; the panel starts it, so check that the panel runs"
 		return st
 	}
-	if t.Kind == KindReverse {
-		snap, err := readSnapshot(m.metricsPath(t.ID))
+	if t.MapsPorts() {
+		snap, err := linkState(t, m.configPath(t.ID))
 		st.RxBytes, st.TxBytes, st.Peer = snap.BytesIn, snap.BytesOut, snap.Peer
 		st.State = StateConnecting
 		if err == nil && linkedNow(snap, childPIDFor(m.configPath(t.ID)), t.Settings.Port) {

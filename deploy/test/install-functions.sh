@@ -292,7 +292,7 @@ check "the relay's package" "$(package_name arm64)" "manifold-relay-linux-arm64.
 
 # The relay package has no Xray; the panel cannot run on it, so it is refused before anything is replaced.
 mkdir -p "$work/pkg/bin"
-touch "$work/pkg/bin/backpack-linux-amd64"
+touch "$work/pkg/bin/backpack-linux-amd64" "$work/pkg/bin/backpack2-linux-amd64"
 EDITION=full
 check "the panel refuses the relay's package" "$( (check_package "$work/pkg") 2>&1 || true)" \
     "error: this is the Manifold Relay package; install it with --edition relay, or use the Manifold package"
@@ -301,10 +301,10 @@ check "the relay takes its package" "$( (check_package "$work/pkg") 2>&1 && echo
 
 # A panel turned into a relay drops what only the panel runs, and keeps the rest.
 mkdir -p "$work/bin"
-touch "$work/bin/xray-linux-amd64" "$work/bin/mtg-linux-amd64" "$work/bin/geoip_IR.dat" "$work/bin/backpack-linux-amd64"
+touch "$work/bin/xray-linux-amd64" "$work/bin/mtg-linux-amd64" "$work/bin/geoip_IR.dat" "$work/bin/backpack-linux-amd64" "$work/bin/backpack2-linux-amd64"
 mkdir -p "$work/bin/tunnels"
 prune_panel_engines "$work/bin"
-check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 tunnels "
+check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 backpack2-linux-amd64 tunnels "
 EDITION=""
 
 [ "$failures" -eq 0 ] || exit 1

@@ -109,11 +109,30 @@ type TunnelSettings struct {
 	// FECData and FECParity add parity packets to a datagram carrier; both ends must agree.
 	FECData   int `json:"fecData,omitempty" example:"0"`
 	FECParity int `json:"fecParity,omitempty" example:"0"`
+	// FECAuth signs every packet of the error correction, so a forged one is dropped.
+	FECAuth bool `json:"fecAuth,omitempty" example:"false"`
+	// SNI is the name the tunnel's TLS shows: the cover site of vision, the certificate's of xhttp, native and masque.
+	SNI string `json:"sni,omitempty" example:"www.microsoft.com"`
+	// CoverPorts are chameleon's own ports for sudoku, entropy and stealth+; empty puts every cover on Port.
+	CoverPorts []int `json:"coverPorts,omitempty"`
+	// Spoof shapes the packets of the spoof carrier.
+	Spoof *SpoofSettings `json:"spoof,omitempty"`
 
 	Forwards []PortForward `json:"forwards,omitempty"`
 	// ReverseForwards are the ports the client end exposes and sends to the server end.
 	ReverseForwards []PortForward `json:"reverseForwards,omitempty"`
 	NAT             string        `json:"nat,omitempty" example:"masquerade"`
+}
+
+// SpoofSettings is how the spoof carrier's packets look and which addresses they claim to come from.
+type SpoofSettings struct {
+	// Profile is what a packet passes for: udp, icmp, tcp, icmpv6, proto58, ipip or gre.
+	Profile string `json:"profile,omitempty" example:"udp"`
+	// Stealth pads every packet and varies its TTL, DSCP and source port.
+	Stealth bool `json:"stealth,omitempty" example:"false"`
+	// Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.
+	Sources     []string `json:"sources,omitempty" example:"192.0.2.44"`
+	PeerSources []string `json:"peerSources,omitempty" example:"192.0.2.45"`
 }
 
 // PortForward is one port, or range, one end exposes and sends to the other: the server
@@ -159,8 +178,20 @@ func dialerOf(t Tunnel) string {
 
 // ReachedByOther reports whether the other end needs this server's address to reach it.
 func (t Tunnel) ReachedByOther() bool {
-	return IsKernel(t.Kind) || (isBackPack(t.Kind) && dialerOf(t) != t.Role)
+	return t.namesBothEnds() || (isBackPack(t.Kind) && dialerOf(t) != t.Role)
 }
+
+// namesBothEnds reports whether each end is set up with the other's address, whoever sends first.
+func (t Tunnel) namesBothEnds() bool {
+	return IsKernel(t.Kind) || (t.onV2() && t.Kind == KindL3 && carrierV2(t.Settings.Carrier).bothAddrs)
+}
+
+// namesPeer reports whether this end is set up with the other server's address.
+func (t Tunnel) namesPeer() bool {
+	return t.namesBothEnds() || (isBackPack(t.Kind) && dialerOf(t) == t.Role)
+}
+
+func (t Tunnel) onV2() bool { return t.Settings.Engine == EngineV2 && isBackPack(t.Kind) }
 
 // IsKernel reports whether the kind is a kernel link.
 func IsKernel(kind string) bool { return slices.Contains(kernelKinds, kind) }
@@ -168,14 +199,26 @@ func IsKernel(kind string) bool { return slices.Contains(kernelKinds, kind) }
 func isBackPack(kind string) bool { return kind == KindReverse || kind == KindL3 }
 
 // HasInterface reports whether this end has an interface with an address to probe.
-func (t Tunnel) HasInterface() bool { return IsKernel(t.Kind) || t.Kind == KindL3 }
+func (t Tunnel) HasInterface() bool {
+	return IsKernel(t.Kind) || (t.Kind == KindL3 && (!t.onV2() || t.Settings.Carrier != CarrierPCK))
+}
 
-// Device is the interface of this end; Linux allows 15 bytes.
+// MapsPorts reports whether BackPack itself carries the relay's ports to the client end's loopback,
+// with no interface between the two: a reverse tunnel, or v2's pck carrier.
+func (t Tunnel) MapsPorts() bool { return isBackPack(t.Kind) && !t.HasInterface() }
+
+// Device is the interface of this end; Linux allows 15 bytes, and BackPack's AmneziaWG wants a
+// name that starts with bpawg.
 func (t Tunnel) Device() string {
-	if t.DevName != "" {
+	awg := t.onV2() && t.Kind == KindL3 && t.Settings.Carrier == CarrierAWG
+	switch {
+	case t.DevName != "" && awg:
+		return "bpawg" + t.DevName
+	case t.DevName != "":
 		return t.DevName
-	}
-	if t.Kind == KindL3 {
+	case awg:
+		return fmt.Sprintf("bpawg%d", t.ID)
+	case t.Kind == KindL3:
 		return fmt.Sprintf("mfbp%d", t.ID)
 	}
 	return fmt.Sprintf("mft%d", t.ID)
@@ -235,9 +278,14 @@ func Normalize(t Tunnel) (Tunnel, error) {
 	if s.PublicAddr = strings.TrimSpace(s.PublicAddr); s.PublicAddr != "" && !validHost(s.PublicAddr) {
 		return t, fmt.Errorf("tunnel: public address %q is not an address or host name", s.PublicAddr)
 	}
+	if s.Engine != EngineV1 && s.Engine != EngineV2 {
+		return t, fmt.Errorf("tunnel: BackPack engine %d is not one this panel has; it may come from a newer one", s.Engine)
+	}
 	switch {
 	case IsKernel(t.Kind):
 		err = normalizeKernel(t.Kind, s)
+	case s.Engine == EngineV2:
+		err = normalizeV2(t.Kind, t.Role, s)
 	case t.Kind == KindReverse:
 		err = normalizeReverse(t.Role, s)
 	default:
@@ -246,16 +294,23 @@ func Normalize(t Tunnel) (Tunnel, error) {
 	if err != nil {
 		return t, err
 	}
-	if s.Forwards, err = normalizeForwards(t.Kind, s.Transport, s.Forwards); err != nil {
+	if !t.onV2() {
+		s.clearV2()
+	}
+	if s.Forwards, err = normalizeForwards(t.Kind, *s, s.Forwards); err != nil {
 		return t, err
 	}
-	if s.ReverseForwards, err = normalizeForwards(t.Kind, s.Transport, s.ReverseForwards); err != nil {
+	if s.ReverseForwards, err = normalizeForwards(t.Kind, *s, s.ReverseForwards); err != nil {
 		return t, err
 	}
 	if len(s.ReverseForwards) == 0 {
 		s.ReverseForwards = nil
 	}
-	if hasReturn(t) && s.Dialer == RoleClient {
+	if t.onV2() {
+		if err := checkV2Ports(t); err != nil {
+			return t, err
+		}
+	} else if hasReturn(t) && s.Dialer == RoleClient {
 		if _, ok := returnTransport(t); !ok {
 			return t, fmt.Errorf("tunnel: the client end's ports travel through a second tunnel it dials, which BackPack builds over tcp, stealth, ws or wss; with %q let the relay dial, or choose tcp, tcpmux, stealth, ws, wsmux, wss or wssmux", s.Transport)
 		}
@@ -467,10 +522,10 @@ func (r portRange) String() string {
 
 func (r portRange) overlaps(o portRange) bool { return r.low <= o.high && o.low <= r.high }
 
-// normalizeForwards checks one direction's forwards for a kind of tunnel; the reverse tunnel's
+// normalizeForwards checks one direction's forwards for a tunnel's settings; the reverse tunnel's
 // udp transport exposes its ports over UDP alone, so it takes only UDP and reads both as UDP.
-func normalizeForwards(kind, transport string, in []PortForward) ([]PortForward, error) {
-	udpTransport := kind == KindReverse && transport == "udp"
+func normalizeForwards(kind string, s TunnelSettings, in []PortForward) ([]PortForward, error) {
+	udpTransport := kind == KindReverse && s.Transport == "udp"
 	out := make([]PortForward, 0, len(in))
 	type taken struct {
 		r     portRange
@@ -519,7 +574,7 @@ func normalizeForwards(kind, transport string, in []PortForward) ([]PortForward,
 			return nil, fmt.Errorf("tunnel: BackPack's udp transport carries UDP only, so %s cannot be forwarded as TCP; write %s/udp or choose another transport", listen, listen)
 		case udpTransport:
 			proto = ProtoUDP
-		case isBackPack(kind) && proto == ProtoUDP:
+		case isBackPack(kind) && proto == ProtoUDP && !forwardsUDPAlone(s):
 			return nil, errors.New("tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone")
 		}
 		if count := listen.high - listen.low + 1; isBackPack(kind) && count > backPackRangeMax {
@@ -543,6 +598,12 @@ func normalizeForwards(kind, transport string, in []PortForward) ([]PortForward,
 	return out, nil
 }
 
+// forwardsUDPAlone reports whether BackPack can open a tunnel's ports for UDP without TCP: v2 can,
+// but for the tables of AmneziaWG and the kernel links, which have no such key.
+func forwardsUDPAlone(s TunnelSettings) bool {
+	return s.Engine == EngineV2 && s.Carrier != CarrierAWG && !carrierV2(s.Carrier).kernel()
+}
+
 type tunnelPort struct {
 	port  int
 	proto string
@@ -552,6 +613,9 @@ type tunnelPort struct {
 // dial holds the tunnel port, and the return tunnel's port beside it.
 func (t Tunnel) tunnelPorts() []tunnelPort {
 	s := t.Settings
+	if t.onV2() {
+		return t.tunnelPortsV2()
+	}
 	if !isBackPack(t.Kind) || dialerOf(t) == t.Role {
 		return nil
 	}
@@ -596,6 +660,14 @@ func Mirror(t Tunnel, publicAddr string) Tunnel {
 		MTU: s.MTU, TTL: s.TTL, Key: s.Key, Transport: s.Transport, Carrier: s.Carrier, Port: s.Port,
 		Token: s.Token, Dialer: s.Dialer, ProxyProtocol: s.ProxyProtocol, NAT: s.NAT,
 		Forwards: slices.Clone(s.Forwards), ReverseForwards: slices.Clone(s.ReverseForwards),
+		Engine: s.Engine, Preset: s.Preset, Encryption: s.Encryption, Splash: s.Splash, Stripe: s.Stripe,
+		FECData: s.FECData, FECParity: s.FECParity, FECAuth: s.FECAuth, SNI: s.SNI, CoverPorts: slices.Clone(s.CoverPorts),
+	}
+	if s.Spoof != nil {
+		m.Spoof = &SpoofSettings{
+			Profile: s.Spoof.Profile, Stealth: s.Spoof.Stealth,
+			Sources: slices.Clone(s.Spoof.PeerSources), PeerSources: slices.Clone(s.Spoof.Sources),
+		}
 	}
 	if t.HasInterface() {
 		local, _ := netip.ParsePrefix(s.LocalIP)
@@ -604,6 +676,9 @@ func Mirror(t Tunnel, publicAddr string) Tunnel {
 	}
 	if t.ReachedByOther() {
 		m.RemoteAddr = publicAddr
+		if s.Transport == TransportNative && s.SNI != "" {
+			m.RemoteAddr = s.SNI
+		}
 	}
 	return Tunnel{PairID: t.PairID, Name: t.Name, Kind: t.Kind, Role: Opposite(t.Role), Enabled: true, Settings: m}
 }
@@ -625,9 +700,16 @@ type pairing struct {
 	Settings TunnelSettings `json:"settings"`
 }
 
+// pairingVersionMax is the newest pairing code this panel reads.
+const pairingVersionMax = 3
+
 // pairingVersion is 2 for a reverse tunnel an older panel would run wrongly: one the relay
-// dials, or one with client end ports. Such a panel refuses a code of version 2.
+// dials, or one with client end ports. Such a panel refuses a code of version 2. Version 3 is an
+// end on BackPack v2, which a panel before 0.28 would run on the v1 release it has.
 func pairingVersion(t Tunnel) int {
+	if t.onV2() {
+		return 3
+	}
 	if t.Kind == KindReverse && (dialerOf(t) == RoleServer || len(t.Settings.ReverseForwards) > 0) {
 		return 2
 	}
@@ -658,7 +740,7 @@ func ParsePairingCode(code string) (Tunnel, error) {
 		return Tunnel{}, errors.New("tunnel: the pairing code is damaged")
 	}
 	var p pairing
-	if err := json.Unmarshal(raw, &p); err != nil || p.Version < 1 || p.Version > 2 {
+	if err := json.Unmarshal(raw, &p); err != nil || p.Version < 1 || p.Version > pairingVersionMax {
 		return Tunnel{}, errors.New("tunnel: the pairing code is damaged or from a newer panel")
 	}
 	return Normalize(Tunnel{PairID: p.PairID, Name: p.Name, Kind: p.Kind, Role: p.Role, Enabled: true, Settings: p.Settings})

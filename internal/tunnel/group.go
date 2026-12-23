@@ -61,7 +61,7 @@ func NormalizeGroup(g Group) (Group, error) {
 	}
 	g.Members, g.Backups = members, backups
 	// A group's ports are DNAT rules to its tunnels' addresses, as a kernel link's are.
-	forwards, err := normalizeForwards(KindGRE, "", g.Forwards)
+	forwards, err := normalizeForwards(KindGRE, TunnelSettings{}, g.Forwards)
 	if err != nil {
 		return g, err
 	}
@@ -80,7 +80,7 @@ func (g Group) ListenPorts() map[int]string {
 // CanJoinGroup reports whether a tunnel end can carry a group's ports: a relay end with an
 // interface and an address on the far side, or a reverse relay end, which listens for them.
 func CanJoinGroup(t Tunnel) bool {
-	if t.Kind == KindReverse {
+	if t.MapsPorts() {
 		_, ok := groupListenAddr(t.ID)
 		return t.Role == RoleServer && ok
 	}
@@ -90,7 +90,7 @@ func CanJoinGroup(t Tunnel) bool {
 // CanCarryRelayGroup reports whether this panel's end can be named in a group it places on the
 // relay: the relay then balances over its own end of the same tunnel.
 func CanCarryRelayGroup(t Tunnel) bool {
-	return t.Role == RoleClient && (t.HasInterface() || t.Kind == KindReverse)
+	return t.Role == RoleClient && (t.HasInterface() || t.MapsPorts())
 }
 
 // groupDevice holds an address per reverse relay end in a group. Link-local, unlike 127.0.0.0/8,
@@ -269,7 +269,7 @@ func (m *Manager) groupTargetsLocked(ids []int, protos []string, groupIface bool
 			continue
 		}
 		var target egress.Target
-		if e.t.Kind == KindReverse {
+		if e.t.MapsPorts() {
 			addr, _ := groupListenAddr(id)
 			if !groupIface || slices.Contains(protos, ProtoESP) {
 				continue
@@ -312,7 +312,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) bool {
 		for _, id := range slices.Concat(g.Members, g.Backups) {
 			e := m.entries[id]
 			addr, ok := groupListenAddr(id)
-			if e == nil || e.disabled || e.t.Kind != KindReverse || !CanJoinGroup(e.t) || !ok {
+			if e == nil || e.disabled || !e.t.MapsPorts() || !CanJoinGroup(e.t) || !ok {
 				continue
 			}
 			mappings, udp := groupMappings(addr, g.Forwards)
@@ -338,7 +338,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) bool {
 		}
 	}
 	for id, e := range m.entries {
-		if e.t.Kind != KindReverse || e.t.Role != RoleServer || e.disabled {
+		if !e.t.MapsPorts() || e.t.Role != RoleServer || e.disabled {
 			continue
 		}
 		want := served[id]

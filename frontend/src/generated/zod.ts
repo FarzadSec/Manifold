@@ -21,6 +21,9 @@ export type SUBControllerOption = z.infer<typeof SUBControllerOptionSchema>;
 export const addrFamilySchema = z.number().int();
 export type addrFamily = z.infer<typeof addrFamilySchema>;
 
+export const filesSchema = z.record(z.string(), z.array(z.number().int()));
+export type files = z.infer<typeof filesSchema>;
+
 export const hostBindingSchema = z.number().int();
 export type hostBinding = z.infer<typeof hostBindingSchema>;
 
@@ -832,6 +835,7 @@ export type BackupTargetView = z.infer<typeof BackupTargetViewSchema>;
 export const BenchCandidateSchema = z.object({
   carrier: z.string().optional(),
   dialer: z.string().optional(),
+  engine: z.number().int().optional(),
   key: z.string(),
   kind: z.string(),
   mtu: z.number().int().optional(),
@@ -871,6 +875,7 @@ export const BenchResultSchema = z.object({
   carrier: z.string().optional(),
   dialer: z.string().optional(),
   downMbps: z.number(),
+  engine: z.number().int().optional(),
   error: z.string().optional(),
   jitterMs: z.number(),
   key: z.string(),
@@ -2329,9 +2334,11 @@ export type TunnelRequest = z.infer<typeof TunnelRequestSchema>;
 
 export const TunnelSettingsSchema = z.object({
   carrier: z.string().optional(),
+  coverPorts: z.array(z.number().int()).optional(),
   dialer: z.string().optional(),
   encryption: z.string().optional(),
   engine: z.number().int().optional(),
+  fecAuth: z.boolean().optional(),
   fecData: z.number().int().optional(),
   fecParity: z.number().int().optional(),
   forwards: z.array(z.lazy(() => PortForwardSchema)).optional(),
@@ -2347,7 +2354,9 @@ export const TunnelSettingsSchema = z.object({
   publicAddr: z.string().optional(),
   remoteAddr: z.string().optional(),
   reverseForwards: z.array(z.lazy(() => PortForwardSchema)).optional(),
+  sni: z.string().optional(),
   splash: z.boolean().optional(),
+  spoof: z.lazy(() => SpoofSettingsSchema).nullable().optional(),
   stripe: z.number().int().optional(),
   token: z.string().optional(),
   transport: z.string().optional(),

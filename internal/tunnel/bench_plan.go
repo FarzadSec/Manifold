@@ -18,21 +18,30 @@ type BenchCandidate struct {
 	Carrier   string `json:"carrier,omitempty" example:""`
 	Dialer    string `json:"dialer,omitempty" example:""`
 	MTU       int    `json:"mtu,omitempty" example:"0"`
+	// Engine is the BackPack release both ends run it on, 0 for a kernel link.
+	Engine int `json:"engine,omitempty" example:"2"`
 }
 
-// BenchCatalogue is every candidate a test can try, in the order it tries them: the
-// kernel links, BackPack's reverse transports, then its layer-3 carriers dialled each way.
+// BenchCatalogue is every candidate a test can try, in the order it tries them: the kernel links,
+// BackPack v2's reverse transports, then its direct carriers dialled each way they allow. Its spoof
+// carrier needs addresses to forge, which only the admin can name.
 func BenchCatalogue() []BenchCandidate {
 	var out []BenchCandidate
 	for _, k := range kernelKinds {
 		out = append(out, BenchCandidate{Key: k, Kind: k})
 	}
-	for _, tr := range reverseTransports {
-		out = append(out, BenchCandidate{Key: KindReverse + ":" + tr, Kind: KindReverse, Transport: tr})
+	for _, tr := range transportsV2 {
+		out = append(out, BenchCandidate{Key: KindReverse + ":" + tr.name, Kind: KindReverse, Transport: tr.name, Engine: EngineV2})
 	}
-	for _, dialer := range []string{RoleServer, RoleClient} {
-		for _, c := range l3Carriers {
-			out = append(out, BenchCandidate{Key: KindL3 + ":" + c + ":" + dialer, Kind: KindL3, Carrier: c, Dialer: dialer})
+	for _, c := range carriersV2 {
+		dialers := []string{RoleServer, RoleClient}
+		if c.dialer != "" || c.bothAddrs {
+			dialers = []string{c.dialer + c.usual}
+		}
+		for _, dialer := range dialers {
+			if c.name != CarrierSpoof {
+				out = append(out, BenchCandidate{Key: KindL3 + ":" + c.name + ":" + dialer, Kind: KindL3, Carrier: c.name, Dialer: dialer, Engine: EngineV2})
+			}
 		}
 	}
 	return out
@@ -50,14 +59,25 @@ func BenchCandidateByKey(key string) (BenchCandidate, bool) {
 // NeedsIPv6 reports whether the candidate's outer packets are IPv6.
 func (c BenchCandidate) NeedsIPv6() bool { return ipv6Outer(c.Kind) }
 
+// end is the candidate as an end of no server yet, for what depends on its kind alone.
+func (c BenchCandidate) end(role string) Tunnel {
+	return Tunnel{Kind: c.Kind, Role: role, Settings: TunnelSettings{Engine: c.Engine, Transport: c.Transport, Carrier: c.Carrier, Dialer: c.Dialer}}
+}
+
 // HasInterface reports whether the candidate's ends get a tunnel address, and so an MTU.
-func (c BenchCandidate) HasInterface() bool { return IsKernel(c.Kind) || c.Kind == KindL3 }
+func (c BenchCandidate) HasInterface() bool { return c.end(RoleClient).HasInterface() }
+
+// Helpers are the programs the end of role needs beside BackPack before the candidate can run there.
+func (c BenchCandidate) Helpers(role string) []string { return HelpersFor(c.end(role)) }
 
 // MTUVariants are the smaller MTUs worth trying when large packets do not cross a path.
 func (c BenchCandidate) MTUVariants() []int {
 	ceiling := 1500
-	if IsKernel(c.Kind) {
+	switch {
+	case IsKernel(c.Kind):
 		ceiling = defaultMTU(c.Kind)
+	case c.Engine == EngineV2:
+		ceiling = carrierV2(c.Carrier).mtu
 	}
 	var out []int
 	for _, mtu := range []int{1400, 1360, 1280} {
@@ -68,8 +88,9 @@ func (c BenchCandidate) MTUVariants() []int {
 	return out
 }
 
-// BenchPortSpan is how many ports a test reserves on each server, from its first port.
-const BenchPortSpan = 80
+// BenchPortSpan is how many ports a test reserves on each server, from its first port: as many as
+// give each /30 of its /24 of tunnel addresses two, and one more to answer on.
+const BenchPortSpan = 129
 
 // BenchSlots is how many candidates fit a test's ports and its /24 of tunnel addresses.
 const BenchSlots = (BenchPortSpan - 1) / 2
@@ -134,6 +155,7 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 	}
 	mine = Tunnel{PairID: pairID, Name: "test " + c.Key, Kind: c.Kind, Role: self.Role, Enabled: true, DevName: BenchDevice(slot.N)}
 	s := &mine.Settings
+	s.Engine = c.Engine
 	selfAddr, peerAddr := self.Addr4, peer.Addr4
 	if c.NeedsIPv6() {
 		selfAddr, peerAddr = self.Addr6, peer.Addr6
@@ -156,17 +178,22 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 			// A key of its own keeps the test's link apart from a real GRE link between the same servers.
 			s.Key = 0x4d540000 | uint32(slot.N)
 		}
-	case c.Kind == KindReverse:
-		s.Transport, s.Port, s.Token = c.Transport, slot.TunnelPort, token
-		s.Forwards = []PortForward{{Listen: strconv.Itoa(slot.ForwardPort), Target: strconv.Itoa(slot.BenchPort), Proto: ProtoBoth}}
-		if self.Role == RoleClient {
+	case c.Kind == KindReverse || c.Kind == KindL3:
+		s.Transport, s.Carrier, s.Dialer, s.Port, s.Token, s.MTU = c.Transport, c.Carrier, c.Dialer, slot.TunnelPort, token, c.MTU
+		if c.HasInterface() {
+			s.LocalIP, s.PeerIP = innerPair(slot.Inner4, self.Role)
+		} else {
+			proto := ProtoBoth
+			if c.carriesTCPOnly() {
+				proto = ProtoTCP
+			}
+			s.Forwards = []PortForward{{Listen: strconv.Itoa(slot.ForwardPort), Target: strconv.Itoa(slot.BenchPort), Proto: proto}}
+		}
+		if mine.namesPeer() {
 			s.RemoteAddr = peerAddr
 		}
-	case c.Kind == KindL3:
-		s.Carrier, s.Dialer, s.Port, s.Token, s.MTU = c.Carrier, c.Dialer, slot.TunnelPort, token, c.MTU
-		s.LocalIP, s.PeerIP = innerPair(slot.Inner4, self.Role)
-		if c.Dialer == self.Role {
-			s.RemoteAddr = peerAddr
+		if c.Transport == TransportNative {
+			s.SNI = map[string]string{RoleServer: selfAddr, RoleClient: peerAddr}[self.Role]
 		}
 	default:
 		return Tunnel{}, Tunnel{}, fmt.Errorf("tunnel: %q is not a kind the test knows", c.Kind)
@@ -182,10 +209,16 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 	return mine, theirs, nil
 }
 
+// carriesTCPOnly reports whether the candidate has no way for UDP at all.
+func (c BenchCandidate) carriesTCPOnly() bool {
+	tr, _ := transportOfV2(c.Transport)
+	return c.Engine == EngineV2 && tr.managed()
+}
+
 // BenchTarget is where the relay's end reaches the origin's test port: through the reverse
 // tunnel's forwarded port, or at the origin's tunnel address, which is also pinged.
 func BenchTarget(relayEnd Tunnel, benchPort int) (dial, echo string) {
-	if relayEnd.Kind == KindReverse && len(relayEnd.Settings.Forwards) > 0 {
+	if relayEnd.MapsPorts() && len(relayEnd.Settings.Forwards) > 0 {
 		return net.JoinHostPort("127.0.0.1", relayEnd.Settings.Forwards[0].Listen), ""
 	}
 	return net.JoinHostPort(relayEnd.Settings.PeerIP, strconv.Itoa(benchPort)), relayEnd.Settings.PeerIP
