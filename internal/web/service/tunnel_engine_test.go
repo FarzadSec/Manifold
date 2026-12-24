@@ -278,3 +278,49 @@ func TestTheFormGetsItsPortAndSecretWithoutWaitingForTheAddress(t *testing.T) {
 	<-asked
 	close(hung)
 }
+
+// A group was checked when it was made alone: a member changed later to a protocol without UDP, or to
+// one without an interface, stayed in it and was still sent what it could not carry.
+func TestATunnelInAGroupKeepsToWhatTheGroupForwards(t *testing.T) {
+	s := initTunnelDB(t)
+	relayEnd := func(name string, port int, st tunnel.TunnelSettings) TunnelRequest {
+		req := clientEnd(name, port, 0, st)
+		req.Role = tunnel.RoleServer
+		return req
+	}
+	mux, err := s.Add(relayEnd("mux", 8443, tunnel.TunnelSettings{Engine: tunnel.EngineV2, Transport: "tcpmux"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pck, err := s.Add(relayEnd("pck", 8445, tunnel.TunnelSettings{Carrier: "pck", Dialer: tunnel.RoleClient, LocalIP: "10.80.0.1/30", PeerIP: "10.80.0.2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []TunnelGroupRequest{
+		{Name: "web", Members: []int{mux.Id, pck.Id}, Forwards: []tunnel.PortForward{{Listen: "443", Proto: tunnel.ProtoBoth}}, Enable: true},
+		{Name: "ipsec", Members: []int{pck.Id, pck.Id + 1}, Forwards: []tunnel.PortForward{{Proto: tunnel.ProtoESP}}, Enable: true},
+	} {
+		if g.Name == "ipsec" {
+			if _, err := s.Add(relayEnd("sni", 8447, tunnel.TunnelSettings{Carrier: "sni", Dialer: tunnel.RoleClient, LocalIP: "10.80.0.5/30", PeerIP: "10.80.0.6"})); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.SaveGroup(0, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vision := relayEnd("mux", 8443, tunnel.TunnelSettings{Engine: tunnel.EngineV2, Transport: "vision"})
+	if _, err := s.Update(mux.Id, vision); err == nil || !strings.Contains(err.Error(), `group "web"`) {
+		t.Fatalf("a TCP-only protocol for a group that forwards UDP: %v", err)
+	}
+	if end := storedTunnel(t, mux.Id); end.Settings.Transport != "tcpmux" {
+		t.Fatalf("the refused change was saved: %s", end.Settings.Transport)
+	}
+	list, err := s.Upgrades()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if !strings.Contains(list[0].Error, `group "ipsec"`) || list[1].Error != "" {
+		t.Fatalf("pck, which loses its interface, and sni, which keeps it: %+v", list)
+	}
+}

@@ -88,8 +88,8 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	candidates := []string{
 		KindGRE, KindIPIP, KindSIT, KindGRETAP,
 		KindReverse + ":tcpmux", KindReverse + ":udp",
-		// This host is reached off its default route, where BackPack takes no pck: the relay listens for it.
-		KindReverse + ":pck", KindL3 + ":xdi:" + RoleServer, KindL3 + ":awg:" + RoleClient,
+		// pck is left to tunnel-bench-e2e.sh: neither side here has the default route it listens on.
+		KindL3 + ":xdi:" + RoleServer, KindL3 + ":awg:" + RoleClient,
 	}
 	for n, key := range candidates {
 		t.Run(key, func(t *testing.T) {
