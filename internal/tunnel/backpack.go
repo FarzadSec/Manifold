@@ -342,6 +342,8 @@ type child struct {
 	log     *logTail
 	stopped atomic.Bool
 	started time.Time
+	// crafted is the port whose rules on the host go with the process, 0 for none.
+	crafted int
 }
 
 func startChild(binary, configPath, label string) (*child, error) {
@@ -403,6 +405,9 @@ func (c *child) running() bool {
 }
 
 func (c *child) stop() {
+	if c.crafted != 0 {
+		defer clearCraftedRules(c.crafted)
+	}
 	if !c.running() {
 		return
 	}

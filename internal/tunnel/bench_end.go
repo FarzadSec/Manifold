@@ -188,6 +188,7 @@ func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
 		_ = os.Remove(e.config)
 		return nil, err
 	}
+	e.child.crafted = t.craftedPort()
 	return e, nil
 }
 
@@ -257,12 +258,15 @@ func removeBenchLink(dev string) {
 }
 
 // RemoveBenchLeftovers takes down what a test that never finished left behind: its
-// links, the BackPack processes running on its configurations, and the configurations.
+// BackPack processes with what they set up on the host, its links, and its configurations.
 func RemoveBenchLeftovers(dir string, binaries ...string) {
 	if abs, err := filepath.Abs(dir); err == nil {
 		for _, binary := range binaries {
 			reapOrphans(binary, abs)
 		}
+	}
+	if ports := configuredPorts(dir); len(ports) > 0 {
+		clearCraftedRules(ports...)
 	}
 	if out, err := host.run("ip", "-o", "link", "show"); err == nil {
 		for _, line := range strings.Split(out, "\n") {

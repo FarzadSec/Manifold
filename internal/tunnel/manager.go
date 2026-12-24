@@ -299,7 +299,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if err != nil {
 		return err
 	}
-	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2()}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), crafted: e.t.craftedPort()}
 	if err := m.keepRunning(&e.process, main); err != nil {
 		return err
 	}
@@ -330,6 +330,8 @@ type launch struct {
 	beside                      files
 	// fresh drops the counts a run before left, so they start with the process as the socket's do.
 	fresh bool
+	// crafted is the end's craftedPort.
+	crafted int
 }
 
 // keepRunning keeps one backpack process running on its configuration and the files beside it,
@@ -368,6 +370,7 @@ func (m *Manager) keepRunning(e *process, l launch) error {
 	if err != nil {
 		return err
 	}
+	c.crafted = l.crafted
 	e.child, e.config = c, rendered
 	e.exits++
 	e.retryAt = time.Now().Add(min(time.Duration(e.exits)*5*time.Second, time.Minute))
