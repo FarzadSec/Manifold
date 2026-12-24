@@ -431,6 +431,7 @@ var remoteMethodsOutsideContract = map[string]string{
 	"AdvancePushedInbound":  "local fingerprint bookkeeping",
 	"ForgetPushedInbound":   "local fingerprint bookkeeping",
 	"ForgetInbound":         "local bookkeeping for an inbound the node no longer has",
+	"EndsDroppedClients":    "reads the capabilities of the node's last answer",
 	"UpdatePanel":           "replaces the node binary; node-sync is denied it on purpose (#6201)",
 }
 

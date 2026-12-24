@@ -149,6 +149,7 @@ func TestProcessObserved_ForgetsBannedSeenWhenClientReturnsUnderLimit(t *testing
 	now := time.Now().Unix()
 	seedClientIps(t, email, []model.ClientIpEntry{{IP: "203.0.113.1", Timestamp: now - 500}})
 	j := NewCheckClientIpJob()
+	turnedUp(j, email, "203.0.113.2", now-450)
 
 	j.processObserved(map[string]map[string]int64{
 		email: {"203.0.113.1": now - 400, "203.0.113.2": now - 300},
@@ -165,12 +166,24 @@ func TestProcessObserved_ForgetsBannedSeenWhenClientReturnsUnderLimit(t *testing
 		t.Fatalf("bannedSeen = %v, want empty once the client is under its limit", j.bannedSeen)
 	}
 
+	turnedUp(j, email, "203.0.113.3", now-450)
 	j.processObserved(map[string]map[string]int64{
 		email: {"203.0.113.1": now - 400, "203.0.113.3": now},
 	}, true, true)
 	if got := banLineCount(t, email); got != 2 {
 		t.Fatalf("ban lines after the client goes over again = %d, want 2", got)
 	}
+}
+
+// turnedUp has the job know an address of a client from an earlier scan.
+func turnedUp(j *CheckClientIpJob, email, ip string, at int64) {
+	if j.firstSeen == nil {
+		j.firstSeen = map[string]map[string]int64{}
+	}
+	if j.firstSeen[email] == nil {
+		j.firstSeen[email] = map[string]int64{}
+	}
+	j.firstSeen[email][ip] = at
 }
 
 type failingWriter struct{ err error }
@@ -199,6 +212,7 @@ func TestProcessObserved_PublishesBanForCommittedScan(t *testing.T) {
 	seedClientIps(t, email, []model.ClientIpEntry{{IP: "203.0.113.50", Timestamp: now - 500}})
 
 	j := NewCheckClientIpJob()
+	turnedUp(j, email, "203.0.113.51", now-450)
 	if cleaned := j.processObserved(map[string]map[string]int64{
 		email: {"203.0.113.50": now - 400, "203.0.113.51": now},
 	}, true, true); !cleaned {
@@ -256,7 +270,9 @@ func TestPublishBans_WithholdsAddressesOnlyADatagramVouchesFor(t *testing.T) {
 			now := time.Now().Unix()
 			row := seedClientIps(t, email, []model.ClientIpEntry{{IP: forged, Timestamp: now - 5}})
 			live := []model.ClientIpEntry{{IP: forged, Timestamp: now - 5}, {IP: "203.0.113.4", Timestamp: now}}
-			overLimit, _ := NewCheckClientIpJob().enforceIpLimitForTest(t, row, inbound, email, 1, live, true)
+			j := NewCheckClientIpJob()
+			turnedUp(j, email, "203.0.113.4", now-60)
+			overLimit, _ := j.enforceIpLimitForTest(t, row, inbound, email, 1, live, true)
 
 			if !overLimit {
 				t.Error("the client is over its limit and must still be disconnected")
@@ -279,7 +295,9 @@ func TestPublishBans_ClientOutsideTheRelationIsJudgedByItsResolvedInbound(t *tes
 	now := time.Now().Unix()
 	row := seedClientIps(t, email, []model.ClientIpEntry{{IP: forged, Timestamp: now - 5}})
 	live := []model.ClientIpEntry{{IP: forged, Timestamp: now - 5}, {IP: "203.0.113.4", Timestamp: now}}
-	NewCheckClientIpJob().enforceIpLimitForTest(t, row, inbound, email, 1, live, true)
+	j := NewCheckClientIpJob()
+	turnedUp(j, email, "203.0.113.4", now-60)
+	j.enforceIpLimitForTest(t, row, inbound, email, 1, live, true)
 
 	if body, _ := os.ReadFile(readIpLimitLogPath()); contains(string(body), forged) {
 		t.Errorf("an address only a datagram vouches for was written for fail2ban:\n%s", body)

@@ -145,6 +145,7 @@ func (m *Manager) start(inst Instance) (*managed, error) {
 		return abort(proc.failure("the server did not open its management socket"))
 	}
 	ctl := newControl(conn, inst.Id, inst.Users)
+	ctl.proto = inst.Proto
 	go ctl.serve()
 	select {
 	case <-ctl.ready:

@@ -330,6 +330,7 @@ func TestCutSessionIsDroppedOnceItHasHadTheMessage(t *testing.T) {
 	// Bob's client left by itself: whoever has its address by now is somebody else.
 	f.disconnect(2, 0, 0)
 	f.expect("kill 203.0.113.9:40001")
+	f.expect("kill udp:203.0.113.9:40001")
 	f.settle()
 }
 

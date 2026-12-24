@@ -81,6 +81,7 @@ type control struct {
 	seats   *seats.Ledger
 	inbound int
 	owner   string
+	proto   string
 
 	writeMu sync.Mutex
 
@@ -101,6 +102,7 @@ func newControl(conn io.ReadWriteCloser, inbound int, users []User) *control {
 		now:      time.Now,
 		seats:    seats.Local(),
 		inbound:  inbound,
+		proto:    ProtoUDP,
 		owner:    seats.NewOwner("openvpn", inbound),
 		users:    map[string]User{},
 		sessions: map[uint64]*session{},
@@ -150,7 +152,9 @@ func (c *control) kill(cid uint64, remote, message string) {
 		_, still := c.sessions[cid]
 		c.mu.Unlock()
 		if still {
+			// OpenVPN 2.7 wants the transport named as well and does not know the older form.
 			c.send("kill " + remote)
+			c.send("kill " + c.proto + ":" + remote)
 		}
 	})
 }

@@ -60,11 +60,11 @@ func canCutClients(process *xray.Process) bool {
 // endDroppedClients ends the live sessions of clients the core just stopped serving, as
 // restartXrayOnClientDisable asks for. True means that only replacing the process can.
 func endDroppedClients(emails ...string) (needRestart bool) {
-	process := currentXrayProcess()
-	if process == nil {
-		return false
+	var config *xray.Config
+	if process := currentXrayProcess(); process != nil {
+		config = process.GetConfig()
 	}
-	return endClientsOf(process.GetConfig(), emails)
+	return endClientsOf(config, emails)
 }
 
 // endClientsOf is endDroppedClients for clients that config, already replaced, was serving.
