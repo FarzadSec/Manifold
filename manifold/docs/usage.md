@@ -210,15 +210,23 @@ A tunnel joins this server to a relay: users connect to the relay, and the relay
 
 The two ends have names. The **client** end runs on the panel that serves the accounts, this one. The **server** end runs on the relay, which is best a server running **Manifold Relay** (see [installation](installation.md#manifold-relay)): the installer's second choice, with tunnels and nothing else.
 
-| Kind | What it is |
-|---|---|
-| GRE, GRETAP, IP6GRE, IP6GRETAP, IPIP, SIT | Kernel links: fast, no encryption of their own (users' connections stay encrypted end to end). Each end needs the other's public IP, and the protocol (GRE is IP protocol 47) must pass the route |
-| BackPack reverse | Forwards ports over one of twelve transports (TCP, TCP mux, stealth, WebSocket with or without TLS and mux, KCP, QUIC, UDP, PCK, XDI). Gets through filtered paths. Usually the client end dials the relay, which then never needs this server's address; when the relay cannot take connections from it, the relay dials instead, over TCP, stealth, WS or WSS. The UDP transport carries UDP ports only |
-| BackPack layer-3 | An encrypted link with an interface on each side, over UDP, QUIC, PCK, SNI or XDI. One side listens on the tunnel port and the other dials it |
+**Protocols.** A new tunnel asks for a protocol first. The list is grouped by what a path lets through, with a line on what each is for:
 
-BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped unmodified in the package.
+| Group | Protocols | When |
+|---|---|---|
+| TCP | tcpmux, tcp, stealth, wsmux, ws | Start with tcpmux. stealth when connections are filtered by their shape |
+| Looks like HTTPS | wssmux, wss, native, xhttp, vision | Paths that let little but HTTPS through. The last three carry TCP only |
+| UDP | kcp, quic, udp | kcp on paths that lose packets. udp carries UDP ports only |
+| Raw packets | pck, pck direct, xdi | Out of reach of limits on normal TCP; xdi travels inside ping. IPv4 only |
+| Link with tunnel addresses | AmneziaWG, MASQUE, sni, xdi direct, spoof | An interface on both servers, as before with layer 3. AmneziaWG where UDP gets through |
+| Experimental | sudoku, ledger, tide, chameleon | Other shapes, for paths where the rest is filtered |
+| Kernel links | GRE, GRETAP, IPIP, SIT, IP6GRE, IP6GRETAP, GRE + FOU, IPIP + GUE, xGRE | Fast, without encryption. The FOU and GUE ones hide GRE and IPIP in UDP |
 
-**Create a tunnel** on the Tunnels page with **Add tunnel**. A new tunnel gets a free tunnel subnet from 10.80.0.0/16, a port and a secret. **Side that connects** chooses which server opens a BackPack tunnel; the form says which port to open in whose firewall. Under **Forwarded ports**, **relay → client end** lists the ports the relay exposes, typed or pasted as one list: `443`, a range `2053-2096`, another port here `8443:443`, `/udp` or `/both` for UDP, and `esp` for IPsec over a kernel link, apart by commas, spaces or lines. **Add from inbounds** fills the ports of this panel's inbounds by protocol (L2TP adds UDP 500, 4500 and ESP), and **Add a common set** the usual web and CDN ports. Beneath the list the form shows what will be forwarded, and before saving it says when a port is wrong or already taken by an inbound or another tunnel. **Client end → relay** works the other way: this end listens on the port and sends it through the tunnel to a port of the relay, for a service that runs on the relay; those connections reach the relay from this end's tunnel address. Every kind carries both directions; a BackPack reverse tunnel carries the client end's ports through a second tunnel on the tunnel port + 1, opened the same way, whose port must be open too.
+Not sure? The tunnel test tries them on your path. Give the other server's address and the ports, and save; the rest is under **Fine-tune** and needs no change.
+
+BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped unmodified in the package, in two releases: 2.1 for new tunnels and 1.8 for those made before 0.28.0. The kernel links carry no encryption of their own; users' connections stay encrypted end to end. Each end of one needs the other's public IP, and its protocol (GRE is IP protocol 47) must pass the route.
+
+**Create a tunnel** on the Tunnels page with **Add tunnel**. A new tunnel gets a free tunnel subnet from 10.80.0.0/16, a port and a secret. The form says which side opens the tunnel, and which port to open in whose firewall. Under **Forwarded ports**, **relay → client end** lists the ports the relay exposes, typed or pasted as one list: `443`, a range `2053-2096`, another port here `8443:443`, `/udp` or `/both` for UDP, and `esp` for IPsec over a kernel link, apart by commas, spaces or lines. **Add from inbounds** fills the ports of this panel's inbounds by protocol (L2TP adds UDP 500, 4500 and ESP), and **Add a common set** the usual web and CDN ports. Beneath the list the form shows what will be forwarded, and before saving it says when a port is wrong or already taken by an inbound or another tunnel. **Client end → relay** works the other way: this end listens on the port and sends it through the tunnel to a port of the relay, for a service that runs on the relay; those connections reach the relay from this end's tunnel address. Every kind carries both directions; a BackPack reverse tunnel carries the client end's ports through a second tunnel on the tunnel port + 1, opened the same way, whose port must be open too.
 
 **Set up the relay's end**, one of two ways:
 
@@ -227,13 +235,22 @@ BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped 
 
 On the relay, `manifold tunnel import CODE` takes a pairing code from the command line, and `manifold tunnel list` shows each end's state measured on the spot.
 
+**HTTPS tunnels** (native, xhttp, vision) run another program beside BackPack: NaiveProxy and sing-box, or Xray. The panel downloads it once and checks it. A relay that this panel manages gets it from here, so it need not reach GitHub. For a server on its own that cannot reach GitHub, the form shows the address of the file: download it elsewhere and upload it in the form.
+
+**Moving to BackPack 2.1.** Tunnels made before 0.28.0 keep running on BackPack 1.8 and can be edited as before. The Tunnels page counts them and shows what each would become. **Move** changes one, **Move all** every one.
+
+- Update the relay first. An older relay is refused with that reason, and nothing changes.
+- With a managed relay both ends change at once; users reconnect after a few seconds.
+- Without one you get a new pairing code. The tunnel is down until the other server imports it, so have that server's panel open.
+- Some protocols of 1.8 have no successor, and the nearest takes their place: the list says which. After a move from L3 pck the tunnel has no addresses of its own any more, and ports arrive at the other server's 127.0.0.1.
+
+**Firewall.** Open the forwarded ports on the relay. The form says which other port to open and on which server: the tunnel port, for the client end's ports the one beside it, for xdi ping, and for xGRE protocol 47. AmneziaWG, MASQUE, kcp, quic, FOU and GUE use UDP on the tunnel port.
+
 **Users' addresses** (kernel links): with **Masquerade on the relay**, every user seems to come from the relay. **Keep each user's address** lets the panel see each user's own IP, which the device limit and the IP log need; the replies are then routed back through the tunnel by a routing table of its own.
 
 **Packet size.** A kernel link without an MTU of its own takes what this server's outgoing interface carries less the outer headers: 1476 for GRE on a 1500-byte interface, 4 less with a GRE key, less again on a cloud interface of 1450. The relay and each VPN inbound fit TCP to the link: every connection through a tunnel, a WireGuard interface or an OpenVPN or L2TP subnet is told to send no more than the narrower of its two routes carries (TCP MSS clamping), so large transfers do not stall on a lost ICMP message. A tunnel narrower than 1460, such as IP6GRE or one the tunnel test lowered, needs the MTU of the VPN inbounds behind it lowered to match (see each inbound's MTU field).
 
 **State.** The Tunnels page and the overview show each tunnel as up, degraded (more than 20 % loss or slow), down, connecting, disabled or error, with latency and loss measured through the tunnel and the traffic it carried. Kernel links stay up when the panel restarts or updates; `manifold uninstall` takes them down.
-
-Open on the relay's firewall the forwarded ports and, for BackPack, the tunnel port.
 
 **Tunnel balancers.** Several tunnels can share ports, for several origins behind one relay or several paths between a relay and this server. On the relay, make the tunnels (kernel links, BackPack layer 3 or BackPack reverse), without forwards of their own, then under **Tunnel balancers** join them and give the ports there. From the panel that manages a relay, the same is done here: make two or more tunnels to that relay, then add a balancer, choose the relay under **Runs on** and pick your tunnels; the panel places the group on the relay, which listens on its ports and spreads them over those tunnels to this server. The relay must run 0.24.0 or later for this, and **Resync** sends the groups again after the tunnels. Three modes. *Failover* uses the first tunnel that answers, in your order. *Balance* spreads new connections evenly. *Weighted* gives each tunnel its share: enter weights, or leave "Measured weights" on and the relay adjusts them slowly from latency, loss and load. Turn on "Keep each client on one tunnel" for L2TP/IPsec. Open a group's row to see, per tunnel and protocol, whether it takes new connections and why not, its connections and traffic, and the last switches. For maintenance choose "Empty it for maintenance" in the tunnel's menu: it takes nothing new; "Cut the rest" moves whoever is left. A tunnel that stops answering is left within about five seconds. A tunnel that comes back waits at least 15 seconds first. **Backups** are tunnels of the group that carry its ports only while none of its members answers, the first that answers in failover, all that answer otherwise; with, say, four members and one backup, the backup takes the traffic only when all four are down, and the ports go back to the members as soon as one answers. When nothing answers at all, the group stays on the tunnels it was on. **Keep each client on one tunnel** (balance and weighted) sends each user's address to the same origin every time instead of taking turns. Users then reach every origin through the same relay address.
 
@@ -245,36 +262,38 @@ Open on the relay's firewall the forwarded ports and, for BackPack, the tunnel p
 
 ### Tunnel test
 
-Before choosing a tunnel, the **Tunnel test** card of the Tunnels page tries them all between two servers and recommends the best. It works the same on Manifold and on Manifold Relay.
+Before choosing a tunnel, the **Tunnel test** card of the Tunnels page tries them all between two servers and lists them, best first, each with a button that creates it. It works the same on Manifold and on Manifold Relay.
 
 1. On one of the two servers, **Make a test link**. Say whether this server is the panel that serves the accounts or the relay. Check the panel address the other server will reach this one at, and this server's addresses if detection would get them wrong (behind NAT, or with several IPs). The link is valid for 30 minutes and serves one test.
 2. On the other server, **Run a test link**: paste it, choose a test and the tunnels to try, and start. Either server can make the link. The one that runs it must reach the other's panel.
 
 | Test | What it does |
 |---|---|
-| Quick | Screens every tunnel, then measures the best three in full; no MTU tuning |
-| Standard | Screens every tunnel, measures the best five in full, and tries the two best that have an MTU at 1400, 1360 and 1280 |
-| Thorough | Longer phases and more streams: the best eight in full, the MTU of the best three |
+| Quick | A short look at every tunnel, the best three measured in two rounds, the two best held |
+| Standard | The best five in three rounds, settings tried on two, three held |
+| Thorough | The best eight in four rounds with longer phases, settings tried on three, five held |
 
-The window shows about how long each test takes and the most data it can move between the two servers. A slow path moves less.
+The window says before the start about how long the test takes and the most data it moves between the two servers for the tunnels chosen. A path that cuts connections can take up to twice as long, because the test then looks for a tunnel that lasts.
 
-Every tunnel kind is built in turn on both servers: the six kernel links, the twelve BackPack reverse transports, and the five BackPack layer-3 carriers with either server dialling. Each is measured the way users' traffic crosses it, from the relay to the origin:
+While it runs, the page shows the stage, the round, the time left and the data moved. Both servers show the same, and **Cancel** on either stops it on both.
 
-- **TCP:** connection time, latency, jitter and loss, one stream each way, and several streams each way at once with pings beside them to show queueing under load.
-- **UDP:** latency and loss, and the rate it holds each way. A tunnel that carries only UDP, such as BackPack's `udp` transport, is shown as UDP only instead of failed.
+**What the path does.** The report starts with one sentence: the path is clean, loses packets, slows each connection by itself, blocks UDP, carries only small packets, or cuts long connections. Under it stand the kinds of tunnel that suit it. If one of the servers was busy with something else during the test, the page says so; test again when it is quiet.
 
-A tunnel the servers cannot run is skipped with the reason, such as a kernel without IPIP, BackPack missing, or a kind that needs IPv6 on both servers. The live view shows the stage, the tunnel under way and the data moved. Both servers show the same progress, and **Cancel** on either stops it on both.
+**The list** has every tunnel, best first. **All services**, **TCP services** (VLESS, VMess, Trojan, OpenVPN over TCP) and **UDP services** (WireGuard, L2TP, OpenVPN over UDP, Hysteria) rank the same results for what you run. "Short look" marks a tunnel that was not among the best and was measured once, briefly. **Stability** says whether a long download lasted and how much the speed changed between rounds. Open a row for the rest, and for the settings it won with.
 
-**The result** names three tunnels:
+**Did not work** groups the others by reason, with what to do: a kernel module that is missing, a port or protocol the path blocks, a helper program that could not be downloaded.
 
-- the **recommended tunnel**, best for every inbound because it carries TCP and UDP well;
-- the best for **TCP inbounds** (VLESS, VMess, Trojan, OpenVPN over TCP);
-- the best for **UDP inbounds** (WireGuard, L2TP, OpenVPN over UDP, Hysteria).
+**Create tunnel** on any row makes that tunnel with the settings it was measured with. Check the name and the ports; on the panel's side they are filled in from its inbounds. Then choose who makes the other end:
 
-Each comes with the settings the test found best: the transport or carrier, which server dials, and an MTU when a smaller one carried clearly more. On the panel that serves the accounts, **Create this tunnel** opens the tunnel form filled with them. Add the ports to forward, save, and set up the relay's end as usual. The full table lists every tunnel with its TCP and UDP rates, latency, loss and score, and the reason behind every skip or failure. **History** keeps each test on both servers.
+- a relay this panel manages, when there is one;
+- the other server of the test, when its admin left **Let the other server create a tunnel here after the test** on when making the link. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
+- you, by taking the pairing code to the other server.
 
-While a test runs it uses 80 ports on both servers, TCP and UDP, from the first one the link names, and GRE, IPIP and SIT. The link draws them above 61000 where it can, clear of the ports outgoing connections and new inbounds take; if the other server already uses one of them, make a new link. It opens them in the firewall (also behind ufw) for the other server's address only, and takes everything down when the test ends, is cancelled, or the other server stops answering for 90 seconds. The link's credential reaches nothing on the server but the test, and stops working when the test ends.
+The window then follows both ends until the tunnel is up, and says which port to open if it does not come up. Tunnels can also be created from an older test in **History**, and from either of the two servers.
 
+Both servers must run the same version of Manifold for a test.
+
+While a test runs it uses 129 ports on both servers, TCP and UDP, from the first one the link names, and GRE, IPIP and SIT. The link draws them above 61000 where it can, clear of the ports outgoing connections and new inbounds take; if the other server already uses one of them, make a new link. It opens them in the firewall (also behind ufw) for the other server's address only, and takes everything down when the test ends, is cancelled, or the other server stops answering for 90 seconds. The link's credential reaches nothing on the server but the test, and stops working when the test ends.
 
 ## Moving from another panel
 
