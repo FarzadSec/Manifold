@@ -27,10 +27,8 @@ type tuningV2 struct {
 
 const mib = 1 << 20
 
-// tuningOf is what Setup writes at one end for a transport and preset. tcp, ws and their kin run on
-// another engine than the rest, with defaults of its own that the presets move around. The client end
-// of a transport BackPack only names, such as ledger or xhttp, is made from a setup link there, which
-// gives it the numbers of the other engine but the relay's mux version.
+// tuningOf is what Setup writes at one end for a transport and preset. Which of its two engines' numbers a
+// transport gets differs by end where BackPack only names it, such as ledger: a setup link makes the client's.
 func tuningOf(tr transportV2, preset string, relay bool) tuningV2 {
 	named := tr.engine != ""
 	if (named && relay) || (!named && tr.proof && tr.name != "udp") {
@@ -72,9 +70,6 @@ func tuningOf(tr transportV2, preset string, relay bool) tuningV2 {
 	// A pooled connection of a muxed transport carries many of the users', so half as many do.
 	if tr.muxed() && !named && preset != PresetBalance && preset != PresetThroughput {
 		t.pool /= 2
-	}
-	if named {
-		t.muxVersion = 1
 	}
 	return t
 }
@@ -200,7 +195,7 @@ func renderReturnV2(t Tunnel) string {
 func renderReverseV2(t Tunnel, tr transportV2, exposes bool, port int, token string, x exposure, at endFiles) string {
 	s := t.Settings
 	own := port == s.Port
-	tune := tuningOf(tr, s.Preset, exposes)
+	tune := fitMux(tuningOf(tr, s.Preset, exposes), tr, exposes, serverMemory())
 	b := header(t, port)
 	if exposes {
 		b.WriteString("[server]\n")

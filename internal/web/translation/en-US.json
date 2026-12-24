@@ -3534,6 +3534,7 @@
         "changes": {
           "protocol": "BackPack 2.1 has no {from}; {to} is the nearest.",
           "noInterface": "The tunnel addresses go: only ports cross, and they arrive at the other end's 127.0.0.1.",
+          "sharedBuffers": "The users of {to} share a few buffers: when many phones stop reading in the middle of a download, everyone's connections can stop with them. If that happens, make a new tunnel in which the client end connects.",
           "newToken": "Its secret is too short for 2.1 and is replaced."
         }
       },

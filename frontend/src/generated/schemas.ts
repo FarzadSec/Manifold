@@ -11742,7 +11742,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "description": "TunnelUpgrade is a BackPack 1 tunnel with what it would become on BackPack 2.",
     "properties": {
       "changes": {
-        "description": "Changes are the codes of what else changes: protocol, noInterface, newToken.",
+        "description": "Changes are the codes of what else changes: protocol, noInterface, sharedBuffers, newToken.",
         "example": [
           "protocol"
         ],

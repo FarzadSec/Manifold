@@ -3534,6 +3534,7 @@
         "changes": {
           "protocol": "O BackPack 2.1 não tem {from}; o mais próximo é {to}.",
           "noInterface": "Os endereços do túnel deixam de existir: só portas passam, e chegam ao 127.0.0.1 da outra ponta.",
+          "sharedBuffers": "Os usuários de {to} dividem poucos buffers: se muitos celulares param de receber no meio de um download, as conexões de todos podem parar. Se isso acontecer, crie um túnel novo em que a ponta cliente se conecta.",
           "newToken": "O segredo dele é curto demais para a 2.1 e é trocado."
         }
       },

@@ -41,7 +41,7 @@ type TunnelUpgrade struct {
 	Role string `json:"role" example:"client"`
 	From string `json:"from" example:"l3:udp"`
 	To   string `json:"to" example:"l3:awg"`
-	// Changes are the codes of what else changes: protocol, noInterface, newToken.
+	// Changes are the codes of what else changes: protocol, noInterface, sharedBuffers, newToken.
 	Changes []string `json:"changes" example:"[\"protocol\"]"`
 	RelayId int      `json:"relayId" example:"1"`
 	// Error is why it cannot be moved, "" when it can.
@@ -163,8 +163,8 @@ func (s *TunnelService) Upgrades() ([]TunnelUpgrade, error) {
 }
 
 // Upgrade moves the tunnels of ids, or every one when there are none, to BackPack 2. A managed relay
-// gets its end first and this server's follows only when the relay took it, so a relay that is down or
-// too old leaves the tunnel as it runs.
+// gets its end first and this server's follows only when the relay says it took it; one that says
+// nothing gets its old end back, since the two releases do not speak to each other.
 func (s *TunnelService) Upgrade(ids []int) ([]TunnelUpgradeResult, error) {
 	var rows []model.TunnelEnd
 	if err := database.GetDB().Order("id").Find(&rows).Error; err != nil {
@@ -192,6 +192,9 @@ func (s *TunnelService) Upgrade(ids []int) ([]TunnelUpgradeResult, error) {
 		if res.Code = code; err != nil {
 			res.Error = err.Error()
 		}
+		if errors.As(err, new(relayUnknown)) {
+			relays[row.RelayId] = common.NewError("not moved, since the relay stopped answering while another tunnel was")
+		}
 		out = append(out, res)
 	}
 	s.RequestReconcile()
@@ -205,12 +208,18 @@ func (s *TunnelService) upgradeOne(row *model.TunnelEnd, public func() string) (
 		return "", err
 	}
 	if row.RelayId != 0 {
-		if err := s.pushTo(row.RelayId, moved); err != nil {
-			return "", fmt.Errorf("the relay did not take its new end, so nothing was changed: %w", err)
-		}
 		before, _ := tunnelFromRow(row)
+		if err := s.pushTo(row.RelayId, moved); err != nil {
+			if !errors.As(err, new(relaySilence)) {
+				return "", fmt.Errorf("the relay did not take its new end, so nothing was changed: %w", err)
+			}
+			if back := s.pushBack(row.RelayId, before); back != nil {
+				return "", back
+			}
+			return "", fmt.Errorf("the relay's answer was lost, so its old end was sent back and nothing was changed; move the tunnel again: %w", err)
+		}
 		if err := s.save(row, moved, row.RelayId); err != nil {
-			return "", errors.Join(err, s.pushTo(row.RelayId, before))
+			return "", errors.Join(err, s.pushBack(row.RelayId, before))
 		}
 		return "", nil
 	}
@@ -225,6 +234,26 @@ func (s *TunnelService) upgradeOne(row *model.TunnelEnd, public func() string) (
 	return code, s.save(row, moved, 0)
 }
 
+// relayUnknown is a relay that may hold either end of a tunnel, since it answered neither.
+type relayUnknown struct{ error }
+
+func (e relayUnknown) Unwrap() error { return e.error }
+
+// pushBack returns a relay to the end it had, trying twice since what lost one answer may lose the next.
+func (s *TunnelService) pushBack(relayID int, before tunnel.Tunnel) error {
+	err := s.pushTo(relayID, before)
+	if err != nil {
+		time.Sleep(relayRetryPause)
+		err = s.pushTo(relayID, before)
+	}
+	if err == nil {
+		return nil
+	}
+	var relay model.TunnelRelay
+	_ = database.GetDB().First(&relay, relayID).Error
+	return relayUnknown{fmt.Errorf("the relay was sent its new end and then its old one back and confirmed neither, so which of them it runs is not known and the tunnel may be down. Once relay %q can be reached, open and save this tunnel, which sends it the end that fits this server's: %w", relay.Name, err)}
+}
+
 // InstallHelper takes a helper's archive an admin or the managing panel sends to this server.
 func (s *TunnelService) InstallHelper(tool string, archive io.Reader) error {
 	if err := tunnel.InstallHelper(tool, archive); err != nil {
@@ -233,6 +262,9 @@ func (s *TunnelService) InstallHelper(tool string, archive io.Reader) error {
 	s.RequestReconcile()
 	return nil
 }
+
+// relayRetryPause is how long a relay that did not answer is left before it is asked once more.
+var relayRetryPause = 2 * time.Second
 
 // supplyEvery is how often a relay that waits for a helper program is looked at again.
 const supplyEvery = 30 * time.Second

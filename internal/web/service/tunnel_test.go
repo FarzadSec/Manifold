@@ -201,6 +201,8 @@ type fakeRelay struct {
 	engines *TunnelEngines
 	// refuses is the error it gives instead of taking a tunnel.
 	refuses string
+	// silent is how many of the next imports it takes and then drops the connection on, unanswered.
+	silent int
 	// helpers are the archives it was sent, by tool.
 	helpers map[string]string
 }
@@ -238,6 +240,10 @@ func (f *fakeRelay) handler() http.Handler {
 		}
 		if code := r.PostForm.Get("code"); code != "" {
 			f.codes = append(f.codes, code)
+			if f.silent > 0 {
+				f.silent--
+				panic(http.ErrAbortHandler)
+			}
 		}
 		if id := r.PostForm.Get("pairId"); id != "" {
 			f.calls[len(f.calls)-1] += " " + id

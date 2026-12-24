@@ -40,6 +40,10 @@ func tomlKeys(text string) map[string]string {
 // that both ends here make from the token without being told.
 var beyondSetup = []string{"peer_auth", "skip_optz", "web_port", "id", "peer_setup_key"}
 
+// Setup's numbers for these do not survive a crowd on slow lines: TestAMuxedTunnelSurvivesACrowdOnSlowLines
+// says what the panel's have to hold.
+var fittedMux = []string{"mux_version", "mux_con", "mux_recievebuffer", "mux_streambuffer"}
+
 // BackPack's engine reads the numbers in a file and never the preset's name, so a number missing or
 // wrong here runs a tunnel on another profile than the one it names. testdata/backpack-v2-setup.json
 // is what v2.1.0's own Setup wrote for each transport and preset, addresses and secrets masked.
@@ -70,6 +74,7 @@ func TestV2FilesCarryWhatBackPacksOwnSetupWrites(t *testing.T) {
 				have, ok := got[key]
 				switch {
 				case slices.Contains(beyondSetup, short):
+				case ok && slices.Contains(fittedMux, short):
 				case !ok && (want == `""` || want == "0" || table == "kernel" && want == "false"):
 					// Tables written by an encoder name what is not set as well.
 				case !ok:

@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
@@ -624,7 +626,14 @@ func (s *TunnelService) DeleteRelay(id int) error {
 // that manages a relay sees when the two have drifted apart.
 const VersionHeader = "X-Manifold-Version"
 
-// relayDo sends one API request with its tunnel token to a relay, and reads the answer into out.
+// relaySilence is a request that reached for a relay without the relay's own answer coming back, so
+// what it asked for may have been done.
+type relaySilence struct{ error }
+
+func (e relaySilence) Unwrap() error { return e.error }
+
+// relayDo sends one API request with its tunnel token to a relay, and reads the answer into out. An
+// error that is not a relaySilence says the relay did nothing.
 func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, contentType string, body io.Reader, out any) error {
 	row := &model.TunnelRelay{}
 	if err := database.GetDB().First(row, relayID).Error; err != nil {
@@ -634,6 +643,8 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 	if err != nil {
 		return err
 	}
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }})
 	req, err := http.NewRequestWithContext(ctx, method, row.Url+"panel/api/tunnels/"+path, body)
 	if err != nil {
 		return err
@@ -643,6 +654,9 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := http.DefaultClient.Do(req)
+	if err != nil && sent.Load() {
+		return relaySilence{err}
+	}
 	if err != nil {
 		return err
 	}
@@ -653,7 +667,7 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 	relayFeatures.Store(relayID, resp.Header.Get(TunnelFeaturesHeader))
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s answered %s", row.Name, resp.Status)
+		return relaySilence{fmt.Errorf("%s answered %s", row.Name, resp.Status)}
 	}
 	var msg struct {
 		Success bool            `json:"success"`
@@ -661,7 +675,7 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 		Obj     json.RawMessage `json:"obj"`
 	}
 	if err := json.Unmarshal(raw, &msg); err != nil {
-		return fmt.Errorf("%s did not answer as a Manifold panel", row.Name)
+		return relaySilence{fmt.Errorf("%s did not answer as a Manifold panel", row.Name)}
 	}
 	if !msg.Success {
 		return fmt.Errorf("%s: %s", row.Name, msg.Msg)

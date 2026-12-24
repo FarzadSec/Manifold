@@ -114,6 +114,72 @@ func TestMovingToV2ChangesBothEndsOrNeither(t *testing.T) {
 	}
 }
 
+// A relay that took its new end and whose answer was lost runs BackPack 2 while this end stays on 1.8,
+// which do not speak to each other: the panel has to send the old end back, or say it does not know.
+func TestALostAnswerToAMoveDoesNotLeaveTheTwoEndsOnTwoReleases(t *testing.T) {
+	for name, c := range map[string]struct {
+		silent int
+		// says is in the first tunnel's error, relayV2 whether the relay is left on the new end.
+		says    []string
+		imports int
+	}{
+		"one lost answer":       {1, []string{"its old end was sent back", "nothing was changed"}, 3},
+		"two lost answers":      {2, []string{"its old end was sent back", "nothing was changed"}, 4},
+		"a relay gone for good": {99, []string{"not known", "relay \"uk\"", "save this tunnel"}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := initTunnelDB(t)
+			pause := relayRetryPause
+			relayRetryPause = time.Millisecond
+			t.Cleanup(func() { relayRetryPause = pause })
+			relay := &fakeRelay{engines: &TunnelEngines{V1: true, V2: true}}
+			row := relayNamed(t, s, relay)
+			var ids []int
+			for i, name := range []string{"first", "second"} {
+				v, err := s.Add(clientEnd(name, 8443+i, row.Id, tunnel.TunnelSettings{Transport: "tcpmux", RemoteAddr: "198.51.100.7"}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, v.Id)
+			}
+			relay.codes, relay.silent = nil, c.silent
+			results, err := s.Upgrade(ids)
+			if err != nil || len(results) != 2 {
+				t.Fatalf("%+v %v", results, err)
+			}
+			for _, want := range c.says {
+				if !strings.Contains(results[0].Error, want) {
+					t.Errorf("%q does not say %q", results[0].Error, want)
+				}
+			}
+			if !storedTunnel(t, ids[0]).OnV1() {
+				t.Error("this server's end moved without knowing the relay's")
+			}
+			if len(relay.codes) != c.imports {
+				t.Fatalf("the relay was sent %d ends, want %d", len(relay.codes), c.imports)
+			}
+			// What the relay holds of a tunnel is the last end it was sent, answered or not.
+			held := map[string]tunnel.Tunnel{}
+			for _, code := range relay.codes {
+				end, err := tunnel.ParsePairingCode(code)
+				if err != nil {
+					t.Fatal(err)
+				}
+				held[end.PairID] = end
+			}
+			for _, id := range ids {
+				here := storedTunnel(t, id)
+				if there, sent := held[here.PairID]; sent && there.OnV2() != here.OnV2() {
+					t.Errorf("tunnel %d: this end on 2.1 is %t, the relay's %t", id, here.OnV2(), there.OnV2())
+				}
+			}
+			if gone := c.silent > 10; gone == (results[1].Error == "") {
+				t.Errorf("the second tunnel after the first: %+v", results[1])
+			}
+		})
+	}
+}
+
 // The move is a change of the program, so what the admin wrote on the ports has to come out of it as it went in.
 func TestMovingToV2KeepsWhatTheAdminWroteOnThePorts(t *testing.T) {
 	for name, settings := range map[string]tunnel.TunnelSettings{
