@@ -47,8 +47,7 @@ func (a app) redial(l *Ledger, c *clock, limit int, within time.Duration) (time.
 	return served, in
 }
 
-// The connection of a single-user account died. Its app gives a login up before the panel is sure
-// of that, and the seat went to the login nobody waited for any more, again and again: a client
+// The seat of a dead connection went to a login its app had given up on, again and again: a client
 // that dials every ten seconds did not get in at all.
 func TestAppThatRedialsGetsInOnceItsOldConnectionIsDead(t *testing.T) {
 	for _, giveUp := range []time.Duration{5, 7, 8, 10, 11, 12, 15, 20, 22, 25, 60} {
