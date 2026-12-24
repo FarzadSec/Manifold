@@ -3,6 +3,8 @@ package l2tp
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"net"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -242,6 +244,44 @@ func TestDeviceThatDialsAgainIsLetInOnceItsOldLinkIsSilent(t *testing.T) {
 	}
 	if killed := host.killedPIDs(); !slices.Equal(killed, []int{4101}) {
 		t.Fatalf("killed %v, want the dead link's pppd", killed)
+	}
+}
+
+// A call that ends while its login waits takes the helper with it. The login got the seat all the
+// same, and the next call of the same phone waited for a link that never came.
+func TestLoginWhoseCallEndedIsForgotten(t *testing.T) {
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
+	answerTo(t, socket, login("alice"))
+	hook(t, socket, "up", "alice", 4101, "ppp0", nil)
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, _ := json.Marshal(request{Op: "auth", User: "alice", Challenge: rfcChallengeHash, Response: rfcNTResponse})
+	if _, err := conn.Write(append(ask, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	for ctl.seats.Report().Claims == nil {
+		time.Sleep(time.Millisecond)
+	}
+	conn.Close()
+	// The link it waited behind ends too, with the next call already there.
+	answer := make(chan string, 1)
+	go func() { answer <- answerTo(t, socket, login("alice")) }()
+	time.Sleep(50 * time.Millisecond)
+	host.pass(time.Second)
+	ctl.seats.Release(ctl.sessionSeat(4101).ID)
+	ctl.seats.Judge()
+	select {
+	case got := <-answer:
+		if got != granted {
+			t.Fatalf("the call that waits was told: %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the seat went to the call that had ended")
+	}
+	if got := ctl.seats.Refusals("alice"); len(got) != 0 {
+		t.Fatalf("refusals = %+v for a client that hung up", got)
 	}
 }
 
