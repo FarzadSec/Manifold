@@ -451,8 +451,41 @@ jobs:
           fi
           sudo manifold uninstall --purge
 
+  # Installs the version customers are on and updates it with this package while they are connected.
+  update:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: manifold-linux-amd64
+      - name: The version published last, with customers connected, updated to this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p before
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern manifold-linux-amd64.tar.gz --dir before
+          tar -xzf before/manifold-linux-amd64.tar.gz -C before manifold/install.sh
+          sudo bash before/manifold/install.sh --package before/manifold-linux-amd64.tar.gz \
+            --port 20530 --path /smoke/ --username smoke --password smoke-pass-123
+          echo "from $(sudo manifold version)"
+          sudo env PANEL_URL=http://192.168.251.1:20530/smoke PANEL_USER=smoke PANEL_PASSWORD=smoke-pass-123 \
+            UPDATE_COMMAND="bash $PWD/install.sh --package $PWD/manifold-linux-amd64.tar.gz" \
+            deploy/test/update-e2e.sh - - /usr/local/manifold/bin
+          test "$(sudo manifold version)" = "$(tr -d '[:space:]' < internal/config/product_version)"
+
   publish:
-    needs: [build, smoke, smoke-relay]
+    needs: [build, smoke, smoke-relay, update]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     outputs:
