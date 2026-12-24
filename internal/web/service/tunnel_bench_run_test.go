@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -256,6 +257,46 @@ func TestTunnelBenchWarnsOfABusyServer(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("no note for %v in %+v", want, got.Notes)
+	}
+}
+
+// fullPacketsLost is a path that carries small calls and swallows any that need a full packet.
+type fullPacketsLost struct{ under http.RoundTripper }
+
+func (p fullPacketsLost) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.ContentLength > 1200 {
+		return nil, errors.New("no answer")
+	}
+	return p.under.RoundTrip(r)
+}
+
+// On a narrow path the report never arrived, and the other server kept its firewall open and
+// refused any new test until its watchdog ended the old one.
+func TestTunnelBenchEndsOnBothServersWithoutItsReport(t *testing.T) {
+	relay, origin, engine, _, link := newBenchPair(t)
+	client := origin.client("")
+	origin.client = func(string) *http.Client {
+		return &http.Client{Transport: fullPacketsLost{client.Transport}}
+	}
+	if got := runBench(t, origin, link, "quick", "gre", "reverse:tcpmux"); got.State != BenchDone {
+		t.Fatalf("the test ended %s: %s", got.State, got.Error)
+	}
+	for start := time.Now(); time.Since(start) < 2*time.Second; time.Sleep(10 * time.Millisecond) {
+		relay.mu.Lock()
+		ended := relay.host == nil
+		relay.mu.Unlock()
+		if ended {
+			break
+		}
+	}
+	relay.mu.Lock()
+	host, last := relay.host, relay.last
+	relay.mu.Unlock()
+	engine.mu.Lock()
+	closed := engine.closed
+	engine.mu.Unlock()
+	if host != nil || last == nil || last.State != BenchDone || closed == 0 {
+		t.Fatalf("the other server: test still there %v, last %+v, firewall closed %d times", host != nil, last, closed)
 	}
 }
 

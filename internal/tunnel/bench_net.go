@@ -127,6 +127,22 @@ func (m *rateMeter) between(from, to time.Duration) float64 {
 	return mbps(n, to-from)
 }
 
+// fell says whether a stream that was fast at first was held to a fraction of that after some
+// data, as a filter does that slows what grows long; early is its best fifth of a second.
+func (m *rateMeter) fell(phase time.Duration) (early, late float64, fell bool) {
+	const step = 4 * benchSlice
+	took := min(m.last.Sub(m.first), phase)
+	best := time.Duration(0)
+	for at := time.Duration(0); at+step <= took/2; at += benchSlice {
+		if v := m.between(at, at+step); v > early {
+			early, best = v, at+step
+		}
+	}
+	late = m.settled(phase)
+	carried := int64(early * 1e6 / 8 * best.Seconds())
+	return early, late, late < 0.4*early && carried >= 1<<20
+}
+
 func benchMACOf(key, nonce []byte) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(benchMagic))

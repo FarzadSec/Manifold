@@ -118,9 +118,11 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 // and latencies, so one bad moment decides nothing, and the mean of losses, so none is hidden.
 func MergeBenchRounds(runs []BenchMetrics) (m BenchMetrics, failed int, spread float64) {
 	var ok []BenchMetrics
+	fault := ""
 	for _, r := range runs {
 		if r.Error != "" {
 			failed++
+			fault = "a round carried nothing: " + r.Error
 			continue
 		}
 		ok = append(ok, r)
@@ -174,7 +176,7 @@ func MergeBenchRounds(runs []BenchMetrics) (m BenchMetrics, failed int, spread f
 	m.UDPDownLoss = mean(udp, func(r BenchMetrics) float64 { return r.UDPDownLoss })
 	m.UDPUpMbps = mid(udp, func(r BenchMetrics) float64 { return r.UDPUpMbps })
 	m.UDPUpLoss = mean(udp, func(r BenchMetrics) float64 { return r.UDPUpLoss })
-	m.StreamErrors, m.Streams, m.Bytes, m.Warning, m.PacketMTU = 0, 0, 0, "", 0
+	m.StreamErrors, m.Streams, m.Bytes, m.Warning, m.PacketMTU = 0, 0, 0, fault, 0
 	for _, r := range ok {
 		m.StreamErrors += r.StreamErrors
 		m.Streams = max(m.Streams, r.Streams)
@@ -272,6 +274,10 @@ func (r BenchResult) kept() (rate, steady float64) {
 	hold := r.Hold
 	if hold.State == "" {
 		hold = r.assumed
+		if r.DownMbps > 0 {
+			// Its own rate may have been read after it was slowed already.
+			hold.StartMbps = min(hold.StartMbps, r.DownMbps)
+		}
 	}
 	switch hold.State {
 	case BenchHoldSlowed:

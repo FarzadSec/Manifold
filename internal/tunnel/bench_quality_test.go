@@ -685,3 +685,33 @@ func TestATunnelForIPv6UsersAloneIsNotRecommended(t *testing.T) {
 		t.Fatalf("picked %+v of %+v", picks, results)
 	}
 }
+
+// A path that slows a flow after 5 MB did so before a short download had settled: the flow
+// was then held at that slower pace, lasted, and the path was called one that limits each flow.
+func TestAFlowSlowedWhileItIsMeasuredIsSeen(t *testing.T) {
+	meter := func(rates ...float64) *rateMeter {
+		m := &rateMeter{}
+		at := time.Unix(1, 0)
+		for i, r := range rates {
+			for j := range 5 {
+				m.add(int(r*1e6/8/50), at.Add(time.Duration(i*5+j)*20*time.Millisecond+time.Millisecond))
+			}
+		}
+		return m
+	}
+	many := func(r float64, n int) []float64 { return slices.Repeat([]float64{r}, n) }
+	for name, tc := range map[string]struct {
+		rates []float64
+		want  bool
+	}{
+		"slowed after 5 MB":                 {append(many(96, 4), many(3, 11)...), true},
+		"steady":                            {many(96, 15), false},
+		"held to 12 Mbps after a burst":     {append(many(30, 1), many(12, 14)...), false},
+		"a slow start":                      {append([]float64{5, 20, 60}, many(96, 12)...), false},
+		"a little slower for the last part": {append(many(96, 8), many(60, 7)...), false},
+	} {
+		if early, late, got := meter(tc.rates...).fell(1500 * time.Millisecond); got != tc.want {
+			t.Errorf("%s: early %v, late %v, slowed %v", name, early, late, got)
+		}
+	}
+}

@@ -76,6 +76,8 @@ relay_api() {
 relay_fail() {
     echo "--- last relay panel warnings and errors" >&2
     grep -E "WARNING|ERROR" "$WORK/relay.log" | tail -n 25 >&2 || true
+    echo "--- last lines of the relay panel's log" >&2
+    tail -n 60 "$WORK/relay.log" >&2 || true
     fail "$@"
 }
 
@@ -298,34 +300,47 @@ import functools, http.server, socket, sys, threading
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
 handler.func.log_message = lambda *a: None
 
+# Both families, where the kernel has both.
+try:
+    socket.create_server(("::", 0), family=socket.AF_INET6).close()
+    family, everywhere = socket.AF_INET6, "::"
+except OSError:
+    family, everywhere = socket.AF_INET, "0.0.0.0"
+
+def bind(s, port):
+    if family == socket.AF_INET6:
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind((everywhere, port))
+
 class Server(http.server.ThreadingHTTPServer):
-    address_family = socket.AF_INET6
+    address_family = family
 
     def server_bind(self):
-        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-        super().server_bind()
+        bind(self.socket, self.server_address[1])
+        self.server_name, self.server_port = "e2e", self.server_address[1]
 
 def echo(port):
-    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
-    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    s.bind(("::", port))
+    s = socket.socket(family, socket.SOCK_DGRAM)
+    bind(s, port)
     while True:
         data, back = s.recvfrom(2048)
         s.sendto(data, back)
 
 for port in range(int(sys.argv[2]), int(sys.argv[2]) + int(sys.argv[3])):
-    server = Server(("::", port), handler)
+    server = Server((everywhere, port), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=echo, args=(port,), daemon=True).start()
 threading.Event().wait()
 PY
 FILES_PID=$!
 # The users of a SIT tunnel come over IPv6; the test itself ran without any here.
-sysctl -qw net.ipv6.conf.mfe2ec0.disable_ipv6=0
-ip netns exec "$CLIENT_NS" sysctl -qw net.ipv6.conf.mfe2ec1.disable_ipv6=0
-ip netns exec "$CLIENT_NS" ip6tables -I INPUT -p ipv6-icmp -j ACCEPT
-ip -6 addr add fd4d:e2e::1/64 dev mfe2ec0 nodad
-ip netns exec "$CLIENT_NS" ip -6 addr add "${RELAY_ADDR6}/64" dev mfe2ec1 nodad
+if [ "${EXPECT_KERNEL_LINKS:-1}" = 1 ]; then
+    sysctl -qw net.ipv6.conf.mfe2ec0.disable_ipv6=0
+    ip netns exec "$CLIENT_NS" sysctl -qw net.ipv6.conf.mfe2ec1.disable_ipv6=0
+    ip netns exec "$CLIENT_NS" ip6tables -I INPUT -p ipv6-icmp -j ACCEPT
+    ip -6 addr add fd4d:e2e::1/64 dev mfe2ec0 nodad
+    ip netns exec "$CLIENT_NS" ip -6 addr add "${RELAY_ADDR6}/64" dev mfe2ec1 nodad
+fi
 
 # The first of the list, then a kind of its own network interface, by the leave the link gave.
 second=l3:awg:client
@@ -384,7 +399,7 @@ RELAY_ID="$(field "$managed" 'r["obj"]["id"]')"
 for key in $(field "$report" '" ".join(x["key"] for x in r["obj"]["last"]["results"] if x["state"] == "ok")'); do
     port=$NEXT_FORWARD NEXT_FORWARD=$((NEXT_FORWARD + 1))
     made="$(create api "$key" relay "$port" "$RELAY_ID")"
-    must_succeed "$made" "creating $key on the managed relay"
+    [ "$(field "$made" 'r["success"]')" = "True" ] || relay_fail "creating $key on the managed relay: $made"
     id="$(field "$made" 'r["obj"]["tunnel"]["id"]')"
     CREATED=("$id")
     as_measured "$report" "$made" "$key" || relay_fail "the tunnel is not the one measured"

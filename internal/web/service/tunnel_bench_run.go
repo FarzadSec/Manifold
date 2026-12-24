@@ -494,6 +494,22 @@ func (d *benchDriver) conclude() error {
 	return nil
 }
 
+// tellEnd has the other server end the test. A path that swallows full packets lets no report
+// through, so without an answer it is told once more in a call that fits one.
+func (d *benchDriver) tellEnd(req benchCloseRequest) bool {
+	call := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return d.peer.call(ctx, BenchPeerClose, req, nil)
+	}
+	if call() == nil {
+		return true
+	}
+	req.Report = nil
+	err := call()
+	return err == nil || errors.Is(err, errBenchPeerGone)
+}
+
 // finish keeps the report here and hands it to the other server, which then takes its end down.
 func (d *benchDriver) finish(state, msg, code string) {
 	d.b.mu.Lock()
@@ -507,10 +523,7 @@ func (d *benchDriver) finish(state, msg, code string) {
 	if !d.greeted.Load() || errors.Is(d.fatalErr(), errBenchPeerGone) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	err := d.peer.call(ctx, BenchPeerClose, benchCloseRequest{State: state, Error: msg, Report: &final}, nil)
-	if err == nil && state == BenchDone && d.inv.Allow {
+	if d.tellEnd(benchCloseRequest{State: state, Error: msg, Report: &final}) && state == BenchDone && d.inv.Allow {
 		d.b.mu.Lock()
 		d.b.partner = &benchPartner{id: d.inv.ID, peer: d.peer, self: d.self, other: d.other, until: d.b.now().Add(benchGrantFor)}
 		d.b.mu.Unlock()

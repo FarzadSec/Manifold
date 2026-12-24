@@ -84,6 +84,11 @@ func ProbeBenchPath(ctx context.Context, p BenchPlan, phase func(string)) BenchP
 	benchDownloads(ctx, p, out.Streams, &sum)
 	out.SumDownMbps = sum.settled(p.Phase)
 	out.Bytes = down.total + n + sum.total
+	if early, late, fell := down.fell(p.Phase); fell {
+		// Held at the pace it was slowed to, the flow would last and look healthy.
+		out.Hold = BenchHold{State: BenchHoldSlowed, Seconds: round1(p.Phase.Seconds()), Bytes: down.total, StartMbps: round2(early), EndMbps: late}
+		return out
+	}
 	if carried := cmp.Or(out.DownMbps, out.SumDownMbps/float64(out.Streams)); p.Hold > 0 && carried > 0 {
 		p.Rate = HoldRate(carried, p.Hold, p.HoldCap)
 		out.Hold = Sustain(ctx, p, phase)
