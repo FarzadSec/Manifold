@@ -210,3 +210,19 @@ func TestPortForwardsSplitBothProtocols(t *testing.T) {
 		t.Fatalf("rules = %+v", got)
 	}
 }
+
+// udev gives a new Ethernet-like interface an address of its own a moment after the kernel
+// drew one, and the other end kept sending to the first until its neighbour entry expired.
+func TestAnEthernetLinkIsMadeWithItsOwnAddress(t *testing.T) {
+	tap := greClient()
+	tap.ID, tap.Kind, tap.PairID = 4, KindGRETAP, "0123456789abcdef0123456789abcdef"
+	client := strings.Join(linkCommands(normalized(t, tap))[0], " ")
+	tap.Role = RoleServer
+	server := strings.Join(linkCommands(normalized(t, tap))[0], " ")
+	if !strings.HasPrefix(client, "link add mft4 address 02:") || !strings.Contains(client, " type gretap ") {
+		t.Errorf("the link is made with %q", client)
+	}
+	if client[:len("link add mft4 address 02:00:00:00:00:00")] == server[:len("link add mft4 address 02:00:00:00:00:00")] {
+		t.Errorf("both ends have the same address: %q", server)
+	}
+}

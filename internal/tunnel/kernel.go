@@ -113,10 +113,24 @@ func linkCommands(t Tunnel) [][]string {
 	return linkPlan(t, aliasPrefix+linkFingerprint(t))
 }
 
+// linkAddress is the MAC of an end of a kind that carries Ethernet, the same every time. One
+// the kernel drew is replaced by udev moments later, when the other end has learnt the first.
+func (t Tunnel) linkAddress() string {
+	if t.Kind != KindGRETAP && t.Kind != KindIP6GRETAP {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("manifold-link:" + t.PairID + ":" + t.Role))
+	return fmt.Sprintf("02:%02x:%02x:%02x:%02x:%02x", sum[0], sum[1], sum[2], sum[3], sum[4])
+}
+
 func linkPlan(t Tunnel, alias string) [][]string {
 	s := t.Settings
 	dev := t.Device()
-	add := []string{"link", "add", dev, "type", t.Kind, "remote", s.RemoteAddr}
+	add := []string{"link", "add", dev}
+	if mac := t.linkAddress(); mac != "" {
+		add = append(add, "address", mac)
+	}
+	add = append(add, "type", t.Kind, "remote", s.RemoteAddr)
 	if s.LocalAddr != "" {
 		add = append(add, "local", s.LocalAddr)
 	}
