@@ -33,11 +33,12 @@ func (p *nodeProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		client, _, err := w.(http.Hijacker).Hijack()
+		client, early, err := w.(http.Hijacker).Hijack()
 		if err != nil {
 			return
 		}
-		go func() { _, _ = io.Copy(upstream, client) }()
+		// The server may have read the first byte of what follows before it let go of the connection.
+		go func() { _, _ = io.Copy(upstream, early) }()
 		_, _ = io.Copy(client, upstream)
 		_ = client.Close()
 		return
