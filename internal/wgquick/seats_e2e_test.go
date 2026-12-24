@@ -7,8 +7,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"testing"
 	"time"
 
@@ -65,21 +63,6 @@ func (d *e2eDevice) disconnect() {
 	}
 }
 
-var receivedPattern = regexp.MustCompile(`(\d+) received`)
-
-// answered sends pings over seconds and returns the share the server answered.
-func (d *e2eDevice) answered(t *testing.T, inst Instance, seconds int) float64 {
-	t.Helper()
-	count := seconds * 5
-	out := shAny("ip", "netns", "exec", d.ns, "ping", "-c", strconv.Itoa(count), "-i", "0.2", "-W", "1", inst.Addresses[0].Addr().String())
-	match := receivedPattern.FindStringSubmatch(out)
-	if match == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(match[1])
-	return float64(n) / float64(count)
-}
-
 // connectedAfter is how long the device needs until the server answers it.
 func (d *e2eDevice) connectedAfter(t *testing.T, inst Instance, limit time.Duration) time.Duration {
 	t.Helper()
@@ -94,9 +77,9 @@ func (d *e2eDevice) connectedAfter(t *testing.T, inst Instance, limit time.Durat
 	return 0
 }
 
-// TestRealInterfaceKeepsAKeyToOneDevice runs a single-user account's devices against real
-// interfaces: a change of location, a friend with the same key, and the holder leaving.
-func TestRealInterfaceKeepsAKeyToOneDevice(t *testing.T) {
+// TestRealInterfaceFollowsAKeyBetweenLocations runs a single-user account's devices against real
+// interfaces: a change of location, and a second device on the same key, which is let in as well.
+func TestRealInterfaceFollowsAKeyBetweenLocations(t *testing.T) {
 	if os.Getenv("XUI_WIREGUARD_E2E") == "" {
 		t.Skip("set XUI_WIREGUARD_E2E=1 and run as root to drive a real WireGuard interface")
 	}
@@ -136,17 +119,10 @@ func TestRealInterfaceKeepsAKeyToOneDevice(t *testing.T) {
 	time.Sleep(5 * time.Second)
 
 	friend.connect(t, clientPrivate, turkeyKey, turkey)
-	time.Sleep(45 * time.Second)
-	if share := phone.answered(t, turkey, 15); share < 0.95 {
-		t.Fatalf("the first device got %.0f%% of its answers beside a second one on its key", 100*share)
+	t.Logf("a second device on the key answered after %s", friend.connectedAfter(t, turkey, 20*time.Second))
+	time.Sleep(10 * time.Second)
+	friend.connectedAfter(t, turkey, 20*time.Second)
+	if got := seats.Local().Refusals("alice"); len(got) != 0 {
+		t.Fatalf("refusals = %+v: a device was turned away for sharing a key", got)
 	}
-	if share := friend.answered(t, turkey, 5); share > 0 {
-		t.Fatalf("the second device on the key got %.0f%% of its answers", 100*share)
-	}
-	if got := seats.Local().Refusals("alice"); len(got) != 1 || got[0].Reason != seats.ReasonSharedKey || got[0].Remote != "192.168.162.2" {
-		t.Fatalf("refusals = %+v, want the friend's", got)
-	}
-
-	phone.disconnect()
-	t.Logf("the second device was let in %s after the first one left", friend.connectedAfter(t, turkey, 60*time.Second))
 }

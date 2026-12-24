@@ -404,14 +404,6 @@ func (l *Ledger) Others(account, except string) int {
 	return n
 }
 
-// Dead reports whether the seat is held by a device that is gone.
-func (l *Ledger) Dead(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	e := l.byID[id]
-	return e != nil && l.deadLocked(e, l.now())
-}
-
 // Holds reports whether the seat is held and has not lapsed.
 func (l *Ledger) Holds(id string) bool {
 	l.mu.Lock()

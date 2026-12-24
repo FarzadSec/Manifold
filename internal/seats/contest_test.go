@@ -235,7 +235,7 @@ func TestTwoLoginsWaitingAreServedInTheirOrder(t *testing.T) {
 func TestContestIsForgottenOnceNobodyWantsTheSeat(t *testing.T) {
 	l, c := newTestLedger()
 	l.Take(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1, 0)
-	l.Claim(Hold{ID: "wireguard/4#1/k", Account: "alice", Protocol: "wireguard", Inbound: 4}, 1, ReasonUserLimit)
+	l.Claim(Hold{ID: "wireguard/4#1/k", Account: "alice", Protocol: "wireguard", Inbound: 4}, 1)
 	if !l.Judge() {
 		t.Fatal("nothing to follow right after a claim")
 	}
@@ -358,13 +358,12 @@ func TestCountersAreReadBeforeTheDeviceIsAsked(t *testing.T) {
 func TestKnockIsLoggedAsRefusedOnceTheHolderIsHeard(t *testing.T) {
 	l, c := newTestLedger()
 	l.Take(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard", Inbound: 3}, 1, 0)
-	knock := func(id, reason string, inbound int) {
-		l.Claim(Hold{ID: id, Account: "alice", Protocol: "wireguard", Inbound: inbound, Remote: "203.0.113.9:4000"}, 1, reason)
+	knock := func() {
+		l.Claim(Hold{ID: "wireguard/4#1/k", Account: "alice", Protocol: "wireguard", Inbound: 4, Remote: "203.0.113.9:4000"}, 1)
 	}
-	knock("wireguard/4#1/k", ReasonUserLimit, 4)
-	knock("wireguard/3#1/k", ReasonSharedKey, 3)
+	knock()
 	// Bob knocked too, and has his seat by the time his claim is looked at.
-	l.Claim(Hold{ID: "wireguard/3#1/b", Account: "bob", Protocol: "wireguard", Inbound: 3}, 1, ReasonUserLimit)
+	l.Claim(Hold{ID: "wireguard/3#1/b", Account: "bob", Protocol: "wireguard", Inbound: 3}, 1)
 	l.Take(Hold{ID: "wireguard/3#1/b", Account: "bob", Protocol: "wireguard", Inbound: 3}, 1, 0)
 	run(l, c, 5*time.Second, nil)
 	if got := l.Refusals("alice"); len(got) != 0 {
@@ -374,7 +373,7 @@ func TestKnockIsLoggedAsRefusedOnceTheHolderIsHeard(t *testing.T) {
 	l.Judge()
 	for range 6 {
 		c.add(5 * time.Second)
-		knock("wireguard/4#1/k", ReasonUserLimit, 4)
+		knock()
 		l.Heard("wireguard/3#1/k", c.now())
 		l.Judge()
 	}
@@ -384,8 +383,8 @@ func TestKnockIsLoggedAsRefusedOnceTheHolderIsHeard(t *testing.T) {
 		t.Fatalf("refusals = %+v for a device that was let in", got)
 	}
 	got := l.Refusals("alice")
-	if len(got) != 2 || got[0].Count != 1 || got[1].Count != 1 || got[0].Reason == got[1].Reason {
-		t.Fatalf("refusals = %+v, want the two knocks, each once", got)
+	if len(got) != 1 || got[0].Count != 1 || got[0].Reason != ReasonUserLimit || got[0].Inbound != 4 {
+		t.Fatalf("refusals = %+v, want the knock at the other inbound, once", got)
 	}
 	if held := ids(l.Seats("alice")); !reflect.DeepEqual(held, []string{"wireguard/3#1/k"}) {
 		t.Fatalf("seats = %v: a knock took one", held)
@@ -425,12 +424,12 @@ func TestDeviceThatAnswersAtOnceIsJudgedSooner(t *testing.T) {
 	answers = true
 	l.Confirm("openvpn/1#1/2", "10.8.0.6")
 	knock := func() {
-		l.Claim(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1, ReasonUserLimit)
+		l.Claim(Hold{ID: "wireguard/3#1/k", Account: "alice", Protocol: "wireguard"}, 1)
 	}
 	run(l, c, time.Minute, knock)
 	answers = false
 	run(l, c, quietFor+unprompt+time.Second, knock)
-	if !l.Dead("openvpn/1#1/2") {
+	if n := l.Others("alice", ""); n != 0 {
 		t.Fatal("a device that stopped answering is still taken for alive")
 	}
 }

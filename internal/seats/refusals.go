@@ -14,8 +14,6 @@ const (
 	ReasonExpired  = "expired"
 	ReasonQuota    = "quota"
 	ReasonDisabled = "disabled"
-	// ReasonSharedKey is a second device on the WireGuard key another one is connected with.
-	ReasonSharedKey = "sharedKey"
 	// ReasonDevices is a new device at a subscription whose device limit is reached.
 	ReasonDevices = "devices"
 )

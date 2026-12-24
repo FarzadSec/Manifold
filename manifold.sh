@@ -1018,11 +1018,11 @@ remove_steers() {
     fi
 }
 
-# remove_limits withdraws the tables of the speed, user and IP limits.
+# remove_limits withdraws the tables of the speed and IP limits.
 remove_limits() {
     local table
     command -v nft >/dev/null 2>&1 || return 0
-    for table in manifold_speed manifold_seats manifold_iplimit; do
+    for table in manifold_speed manifold_iplimit; do
         nft delete table inet "$table" 2>/dev/null || true
     done
 }

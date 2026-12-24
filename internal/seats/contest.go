@@ -51,7 +51,6 @@ type waiter struct {
 	pending time.Duration
 	since   time.Time
 	until   time.Time
-	reason  string
 	decide  func(granted bool)
 }
 
@@ -78,20 +77,19 @@ func (l *Ledger) wakeLocked() {
 }
 
 // Claim says a device wants a seat of an account whose seats are full, for a protocol that has
-// no login to hold back. h.ID may name the very seat it is after. The refusal is logged once
-// the devices in its way are heard.
-func (l *Ledger) Claim(h Hold, limit int, reason string) {
+// no login to hold back. The refusal is logged once the devices in its way are heard.
+func (l *Ledger) Claim(h Hold, limit int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	l.contestLocked(h.Account)
 	known := slices.ContainsFunc(l.waiting, func(w *waiter) bool {
-		return w.decide == nil && w.hold.ID == h.ID && w.reason == reason
+		return w.decide == nil && w.hold.ID == h.ID
 	}) || slices.ContainsFunc(l.refusals, func(r Refusal) bool {
-		return r.Account == h.Account && r.Protocol == h.Protocol && r.Inbound == h.Inbound && r.Reason == reason && now.Sub(r.Last) < refuseAgain
+		return r.Account == h.Account && r.Protocol == h.Protocol && r.Inbound == h.Inbound && r.Reason == ReasonUserLimit && now.Sub(r.Last) < refuseAgain
 	})
 	if !known {
-		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, since: now, until: now.Add(contestTTL), reason: reason})
+		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, since: now, until: now.Add(contestTTL)})
 	}
 }
 
@@ -125,7 +123,7 @@ func (l *Ledger) Request(h Hold, limit int, pending, patience time.Duration, dec
 	if !ok {
 		now := l.now()
 		l.contestLocked(h.Account)
-		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), reason: ReasonUserLimit, decide: decide})
+		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), decide: decide})
 	}
 	l.mu.Unlock()
 	if ok {
@@ -145,7 +143,7 @@ func (l *Ledger) Judge() bool {
 	for _, w := range waiting {
 		if w.decide == nil {
 			switch {
-			case w.reason == ReasonUserLimit && l.byID[w.hold.ID] != nil:
+			case l.byID[w.hold.ID] != nil:
 				// The device that knocked has its seat by now.
 			case l.provenLocked(w, now):
 				l.refuseLocked(w.refusal())
@@ -187,14 +185,11 @@ func (l *Ledger) Judge() bool {
 }
 
 func (w *waiter) refusal() Refusal {
-	return Refusal{Account: w.hold.Account, Protocol: w.hold.Protocol, Inbound: w.hold.Inbound, Remote: w.hold.Remote, Reason: w.reason}
+	return Refusal{Account: w.hold.Account, Protocol: w.hold.Protocol, Inbound: w.hold.Inbound, Remote: w.hold.Remote, Reason: ReasonUserLimit}
 }
 
 // provenLocked reports whether the seats in w's way were all heard since it asked.
 func (l *Ledger) provenLocked(w *waiter, now time.Time) bool {
-	if e := l.byID[w.hold.ID]; e != nil {
-		return e.sure.After(w.since.Add(inFlight))
-	}
 	proven := 0
 	if now.Before(l.planUntil) {
 		proven = l.plan.Proven[w.hold.Account]

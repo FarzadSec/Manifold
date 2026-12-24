@@ -2,7 +2,6 @@ package wgquick
 
 import (
 	"encoding/base64"
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -27,7 +26,6 @@ type keyHouse struct {
 const (
 	atHome   = "203.0.113.5:4242"
 	atOther  = "198.51.100.7:5151"
-	atThird  = "198.51.100.7:6262"
 	aliceIPs = "10.0.0.2/32"
 )
 
@@ -77,36 +75,6 @@ func (h *keyHouse) pass(d time.Duration) {
 	h.m.seats.Judge()
 }
 
-// shutOut lists the addresses the packet filter was told to drop, and let in those it was told to forget.
-func (h *keyHouse) filtered() (shut, let []string) {
-	h.t.Helper()
-	for _, c := range h.sys.commands {
-		if c.argv != "nft -f -" {
-			continue
-		}
-		var added, removed []string
-		for line := range strings.Lines(c.stdin) {
-			f := strings.Fields(line)
-			if len(f) < 12 || f[1] != "element" {
-				continue
-			}
-			address := f[6] + ":" + f[8]
-			if f[0] == "add" {
-				added = append(added, address)
-			} else {
-				removed = append(removed, address)
-			}
-		}
-		if len(added) > len(removed) {
-			shut = append(shut, removed...)
-		} else {
-			let = append(let, removed...)
-		}
-	}
-	h.sys.commands = nil
-	return shut, let
-}
-
 func (h *keyHouse) reasons() []string {
 	var out []string
 	for _, r := range h.m.seats.Refusals("alice") {
@@ -115,92 +83,25 @@ func (h *keyHouse) reasons() []string {
 	return out
 }
 
-func TestSecondDeviceOnAKeyIsShutOutOnceTheFirstIsHeardAgain(t *testing.T) {
+// The owner's rule: a key in use on two devices is theirs to share, as WireGuard has it.
+func TestSecondDeviceOnAKeyIsNotTurnedAway(t *testing.T) {
 	h := newKeyHouse(t)
-	h.knockFrom(atOther)
-	h.heardFrom(atOther)
-	if shut, _ := h.filtered(); len(shut) != 0 {
-		t.Fatalf("shut out %v although it may be the first device, started again", shut)
-	}
-	h.heardFrom(atHome)
-	commands := h.sys.commands
-	if !slices.ContainsFunc(commands, func(c command) bool { return c.argv == "wg set mfwg3 peer "+h.key+" endpoint "+atHome }) {
-		t.Fatalf("commands %v: the holder's replies were not turned back to it", commands)
-	}
-	if shut, _ := h.filtered(); !slices.Equal(shut, []string{atOther}) {
-		t.Fatalf("shut out %v, want the second device", shut)
-	}
-	if got, want := h.reasons(), []string{"sharedKey 198.51.100.7"}; !slices.Equal(got, want) {
-		t.Fatalf("refusals = %v, want %v", got, want)
-	}
-
-	// From then on a new address of the key waits for the holder: at once while it is heard,
-	h.heardFrom(atHome)
-	h.knockFrom(atThird)
-	if shut, _ := h.filtered(); !slices.Equal(shut, []string{atThird}) {
-		t.Fatalf("shut out %v, want the second device's new address", shut)
-	}
-	// and let in once it is gone.
-	var let []string
-	for range 25 {
-		h.pass(2 * time.Second)
-		h.knockFrom(atThird)
-		_, now := h.filtered()
-		let = append(let, now...)
-	}
-	slices.Sort(let)
-	if !slices.Equal(let, []string{atOther, atThird}) {
-		t.Fatalf("let in %v after the holder fell silent, want both addresses", let)
-	}
-	h.heardFrom(atThird)
-	if held := h.m.seats.Seats("alice"); len(held) != 1 {
-		t.Fatalf("seats = %+v, want the second device in the first one's place", held)
-	}
-}
-
-func TestDeviceThatStartsAgainIsNotAStranger(t *testing.T) {
-	h := newKeyHouse(t)
-	// Its app opens a socket of its own every time the tunnel is switched on.
-	for i, address := range []string{atOther, atThird, atHome} {
-		h.knockFrom(address)
-		for range 35 {
-			h.heardFrom(address)
-		}
-		if shut, _ := h.filtered(); len(shut) != 0 || len(h.reasons()) != 0 {
-			t.Fatalf("start %d: shut out %v, refusals %v", i+1, shut, h.reasons())
-		}
-	}
-}
-
-func TestDeviceThatChangesNetworksIsNotAStranger(t *testing.T) {
-	h := newKeyHouse(t)
-	// The session moves along; handshakes then come from wherever the device is at the time.
-	for range 3 {
+	for range 40 {
 		for _, address := range []string{atOther, atHome} {
-			h.heardFrom(address)
-			h.heardFrom(address)
-			h.heardFrom(address)
 			h.knockFrom(address)
+			h.heardFrom(address)
 		}
 	}
-	if shut, _ := h.filtered(); len(shut) != 0 || len(h.reasons()) != 0 {
-		t.Fatalf("shut out %v, refusals %v", shut, h.reasons())
+	for _, c := range h.sys.commands {
+		if c.argv == "nft -f -" || strings.HasPrefix(c.argv, "wg set") {
+			t.Fatalf("%q %s: the panel stepped in between two devices on one key", c.argv, c.stdin)
+		}
 	}
-}
-
-func TestPeerWithoutALimitIsLeftToShareItsKey(t *testing.T) {
-	h := newKeyHouse(t)
-	inst := h.m.ifaces[3].inst
-	inst.Peers = []Peer{peer("alice", h.key, aliceIPs)}
-	if err := h.m.Ensure(inst); err != nil {
-		t.Fatal(err)
+	if got := h.reasons(); len(got) != 0 {
+		t.Fatalf("refusals = %v, want none", got)
 	}
-	h.knockFrom(atOther)
-	h.heardFrom(atOther)
-	h.heardFrom(atHome)
-	h.knockFrom(atHome)
-	if shut, _ := h.filtered(); len(shut) != 0 {
-		t.Fatalf("shut out %v of an account without a user limit", shut)
+	if held := h.m.seats.Seats("alice"); len(held) != 1 {
+		t.Fatalf("seats = %+v, want the key to hold one", held)
 	}
 }
 
@@ -263,20 +164,25 @@ func TestDeviceAnAdminDisconnectedStaysOffForAMinute(t *testing.T) {
 
 func TestFloodOfHandshakesIsNotOpenedOneByOne(t *testing.T) {
 	h := newKeyHouse(t)
+	h.pass(2 * time.Minute)
+	h.m.seats.Take(seats.Hold{ID: "openvpn/1#1/7", Account: "alice", Protocol: "openvpn", Speaks: true}, 1, 0)
+	h.pass(2 * time.Second)
+	heard := func() []string {
+		h.clock.at = h.clock.at.Add(time.Second)
+		h.m.seats.Heard("openvpn/1#1/7", h.clock.at)
+		h.m.seats.Judge()
+		return h.reasons()
+	}
 	h.clock.at = h.clock.at.Add(time.Second)
 	for range knocksPerSecond {
 		h.m.knocked(knock{port: 51820})
 	}
 	h.knockFrom(atOther)
-	guests := func() int { return len(h.m.ifaces[3].devices[h.key].guests) }
-	if guests() != 0 {
-		t.Fatal("a handshake past the second's share was opened")
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("refusals = %v: a handshake past the second's share was opened", got)
 	}
-	h.clock.at = h.clock.at.Add(time.Second)
-	for i := range knocksPerSecond {
-		h.knockFrom(fmt.Sprintf("198.51.100.7:%d", 10000+i))
-	}
-	if n := guests(); n != guestsKept {
-		t.Fatalf("%d addresses remembered for one key, want %d", n, guestsKept)
+	h.knockFrom(atOther)
+	if got, want := heard(), []string{"userLimit 198.51.100.7"}; !slices.Equal(got, want) {
+		t.Fatalf("refusals = %v a second later, want %v", got, want)
 	}
 }

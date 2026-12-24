@@ -78,9 +78,8 @@ type managed struct {
 	// and told is what the ledger knows of.
 	sure, told map[string]time.Time
 	read       time.Time
-	// endpoint is where each peer was last read to be, devices who is behind those that hold a seat.
+	// endpoint is where each peer was last read to be.
 	endpoint map[string]netip.AddrPort
-	devices  map[string]*devices
 	// ended peers were disconnected by an admin and stay off until then.
 	ended map[string]time.Time
 }
@@ -177,7 +176,7 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 	next := &managed{
 		inst: inst, structuralFP: structuralFP, last: map[string]counters{}, unbilled: map[string]usage{},
 		owner: seats.NewOwner("wireguard", inst.Id), parked: map[string]Peer{}, heard: map[string]time.Time{}, handshake: map[string]time.Time{},
-		sure: map[string]time.Time{}, told: map[string]time.Time{}, read: m.now(), endpoint: map[string]netip.AddrPort{}, devices: map[string]*devices{}, ended: map[string]time.Time{},
+		sure: map[string]time.Time{}, told: map[string]time.Time{}, read: m.now(), endpoint: map[string]netip.AddrPort{}, ended: map[string]time.Time{},
 	}
 	if cur != nil {
 		m.billLocked(cur)
@@ -262,7 +261,6 @@ func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {
 	}
 	for _, key := range gone {
 		m.seats.Release(cur.owner + key)
-		m.letIn(cur, key)
 	}
 	var firstErr error
 	for _, key := range append(changed, added...) {
@@ -379,9 +377,6 @@ func (m *Manager) stopLocked(id int) {
 	m.billLocked(cur)
 	m.downLocked(id, cur.inst.Interface)
 	m.seats.ReleaseAll(cur.owner)
-	for key := range cur.devices {
-		m.letIn(cur, key)
-	}
 	cur.parked = map[string]Peer{}
 	// What was just billed is still owed to the accounts; keep it for the next collection.
 	if len(cur.unbilled) > 0 {
@@ -608,14 +603,9 @@ func (m *Manager) claimSeatsLocked(cur *managed, limits map[string]int) {
 				cur.ended[key] = now.Add(endedFor)
 			}
 		}
-		if d := cur.devices[key]; d != nil && len(d.shut) > 0 && m.seats.Dead(id) {
-			// The holder is gone while another device on its key waits: that one is next.
-			delete(cur.heard, key)
-		}
 		heard, handshake := cur.heard[key], cur.handshake[key]
 		if heard.IsZero() || now.Sub(heard) >= seatIdle || now.Sub(handshake) > onlineWindow {
 			m.seats.Release(id)
-			m.letIn(cur, key)
 			continue
 		}
 		if !m.seats.Take(m.holdOf(cur, p, cur.endpoint[key]), p.Limit, 0) {
@@ -624,13 +614,9 @@ func (m *Manager) claimSeatsLocked(cur *managed, limits map[string]int) {
 		if len(p.AllowedIPs) > 0 {
 			m.seats.Confirm(id, p.AllowedIPs[0].Addr().String())
 		}
-		spoke := heard.After(cur.told[key])
-		if spoke {
+		if heard.After(cur.told[key]) {
 			cur.told[key] = heard
 			m.seats.Heard(id, cur.sure[key])
-		}
-		if p.Limit > 0 {
-			m.deviceSeen(cur, p, cur.endpoint[key], spoke, cur.sure[key])
 		}
 	}
 }
@@ -640,7 +626,6 @@ func (m *Manager) gateLocked(cur *managed) {
 		p, id := cur.peers[key], cur.owner+key
 		if m.kept(cur, key) || p.Limit > 0 && !m.seats.Holds(id) && m.seats.Others(p.Name, id) >= p.Limit {
 			m.removePeerLocked(cur, key)
-			m.letIn(cur, key)
 			delete(cur.heard, key)
 			delete(cur.handshake, key)
 			cur.parked[key] = p
