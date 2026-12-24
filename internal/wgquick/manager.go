@@ -73,7 +73,7 @@ type managed struct {
 	last         map[string]counters
 	unbilled     map[string]usage
 	online       []string
-	// readAt is when last was read from the interface.
+	// readAt is when last was read from the interface, zero until it was.
 	readAt time.Time
 
 	// owner prefixes this interface's seats; parked peers are kept off it while their account is full.
@@ -81,6 +81,14 @@ type managed struct {
 	parked    map[string]Peer
 	heard     map[string]time.Time
 	handshake map[string]time.Time
+	// A peer's last sign of life came between sure and heard, two readings; the last was at read,
+	// and told is what the ledger knows of.
+	sure, told map[string]time.Time
+	read       time.Time
+	// endpoint is where each peer was last read to be.
+	endpoint map[string]netip.AddrPort
+	// ended peers were disconnected by an admin and stay off until then.
+	ended map[string]time.Time
 }
 
 // Manager owns the WireGuard interfaces of this panel, keyed by inbound id.
@@ -95,9 +103,17 @@ type Manager struct {
 	seats        *seats.Ledger
 	upkeep       *upkeep.Tracker
 
-	// departed holds seats cut by the ledger; their peers' past traffic no longer counts.
+	// departed holds seats cut by the ledger, true for those an admin ended; their peers' past
+	// traffic no longer counts.
 	departedMu sync.Mutex
 	departed   map[string]bool
+
+	// listen follows the handshakes that reach this host; ask puts a question to a tunnel address.
+	listen      func(seen func(knock)) error
+	ask         func(address string) bool
+	knocking    bool
+	knockSecond time.Time
+	knockCount  int
 }
 
 var (
@@ -107,7 +123,10 @@ var (
 
 // GetManager returns the process-wide WireGuard manager.
 func GetManager() *Manager {
-	managerOnce.Do(func() { manager = newManager(configDir, osSystem{}) })
+	managerOnce.Do(func() {
+		manager = newManager(configDir, osSystem{})
+		manager.listen = listenForKnocks
+	})
 	return manager
 }
 
@@ -121,6 +140,7 @@ func newManager(dir string, sys system) *Manager {
 		removeEgress: egress.Remove,
 		seats:        seats.Local(),
 		upkeep:       upkeep.New(),
+		ask:          seats.Ask,
 	}
 }
 
@@ -184,6 +204,7 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 	next := &managed{
 		inst: inst, structuralFP: structuralFP, last: map[string]counters{}, unbilled: map[string]usage{},
 		owner: seats.NewOwner("wireguard", inst.Id), parked: map[string]Peer{}, heard: map[string]time.Time{}, handshake: map[string]time.Time{},
+		sure: map[string]time.Time{}, told: map[string]time.Time{}, read: m.now(), endpoint: map[string]netip.AddrPort{}, ended: map[string]time.Time{},
 	}
 	if cur != nil {
 		m.billLocked(cur)
@@ -304,6 +325,8 @@ func (m *Manager) billLocked(cur *managed) {
 	}
 	cur.online = cur.online[:0]
 	cur.readAt = m.now()
+	before := cur.read
+	cur.read = cur.readAt
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	for _, row := range lines[min(1, len(lines)):] {
 		fields := strings.Split(row, "\t")
@@ -332,8 +355,10 @@ func (m *Manager) billLocked(cur *managed) {
 			last = counters{}
 		}
 		if rx > last.rx {
-			cur.heard[p.PublicKey] = m.now()
+			cur.heard[p.PublicKey], cur.sure[p.PublicKey] = m.now(), before
 		}
+		// "(none)" before the first handshake.
+		cur.endpoint[p.PublicKey], _ = netip.ParseAddrPort(fields[2])
 		cur.last[p.PublicKey] = counters{rx: rx, tx: tx}
 		if up, down := rx-last.rx, tx-last.tx; up > 0 || down > 0 {
 			total := cur.unbilled[p.Name]
@@ -468,6 +493,19 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	return out, online
 }
 
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, cur := range m.ifaces {
+		for email, u := range cur.unbilled {
+			out[email] += u.up + u.down
+		}
+	}
+	return out
+}
+
 // HasRunning reports whether any interface is up.
 func (m *Manager) HasRunning() bool {
 	m.mu.Lock()
@@ -545,10 +583,15 @@ func (m *Manager) WatchSeats() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := make([]int, 0, len(m.ifaces))
+	watched := false
 	for id, cur := range m.ifaces {
 		if m.running(cur) {
 			ids = append(ids, id)
+			watched = watched || cur.limited()
 		}
+	}
+	if watched {
+		m.watchKnocks()
 	}
 	slices.Sort(ids)
 	limits := map[string]int{}
@@ -570,29 +613,36 @@ func (m *Manager) claimSeatsLocked(cur *managed, limits map[string]int) {
 	now := m.now()
 	for _, key := range sortedKeys(cur.peers) {
 		p := cur.peers[key]
-		if p.Limit > 0 {
-			limits[p.Name] = p.Limit
-		}
+		limits[p.Name] = p.Limit
 		id := cur.owner + key
-		if m.takeDeparted(id) {
+		if left, ended := m.takeDeparted(id); left {
 			delete(cur.heard, key)
+			if ended {
+				cur.ended[key] = now.Add(endedFor)
+			}
 		}
 		heard, handshake := cur.heard[key], cur.handshake[key]
-		if !heard.IsZero() && now.Sub(heard) < seatIdle && now.Sub(handshake) <= onlineWindow {
-			hold := seats.Hold{ID: id, Account: p.Name, Protocol: "wireguard", Inbound: cur.inst.Id, Kick: func() { m.markDeparted(id) }}
-			if m.seats.Take(hold, p.Limit, 0) && len(p.AllowedIPs) > 0 {
-				m.seats.Confirm(id, p.AllowedIPs[0].Addr().String())
-			}
+		if heard.IsZero() || now.Sub(heard) >= seatIdle || now.Sub(handshake) > onlineWindow {
+			m.seats.Release(id)
 			continue
 		}
-		m.seats.Release(id)
+		if !m.seats.Take(m.holdOf(cur, p, cur.endpoint[key]), p.Limit, 0) {
+			continue
+		}
+		if len(p.AllowedIPs) > 0 {
+			m.seats.Confirm(id, p.AllowedIPs[0].Addr().String())
+		}
+		if heard.After(cur.told[key]) {
+			cur.told[key] = heard
+			m.seats.Heard(id, cur.sure[key])
+		}
 	}
 }
 
 func (m *Manager) gateLocked(cur *managed) {
 	for _, key := range sortedKeys(cur.peers) {
 		p, id := cur.peers[key], cur.owner+key
-		if p.Limit > 0 && !m.seats.Holds(id) && m.seats.Others(p.Name, id) >= p.Limit {
+		if m.kept(cur, key) || p.Limit > 0 && !m.seats.Holds(id) && m.seats.Others(p.Name, id) >= p.Limit {
 			m.removePeerLocked(cur, key)
 			delete(cur.heard, key)
 			delete(cur.handshake, key)
@@ -601,7 +651,7 @@ func (m *Manager) gateLocked(cur *managed) {
 	}
 	for _, key := range sortedKeys(cur.parked) {
 		p := cur.parked[key]
-		if p.Limit > 0 && m.seats.Others(p.Name, cur.owner+key) >= p.Limit {
+		if m.kept(cur, key) || p.Limit > 0 && m.seats.Others(p.Name, cur.owner+key) >= p.Limit {
 			continue
 		}
 		if err := m.addPeerLocked(cur, p); err != nil {
@@ -609,6 +659,7 @@ func (m *Manager) gateLocked(cur *managed) {
 			continue
 		}
 		delete(cur.parked, key)
+		delete(cur.ended, key)
 	}
 }
 
@@ -622,19 +673,19 @@ func sortedAccounts(limits map[string]int) []string {
 }
 
 // markDeparted runs as a ledger kick, possibly under m.mu, so it takes a lock of its own.
-func (m *Manager) markDeparted(id string) {
+func (m *Manager) markDeparted(id string, ended bool) {
 	m.departedMu.Lock()
 	defer m.departedMu.Unlock()
 	if m.departed == nil {
 		m.departed = map[string]bool{}
 	}
-	m.departed[id] = true
+	m.departed[id] = ended
 }
 
-func (m *Manager) takeDeparted(id string) bool {
+func (m *Manager) takeDeparted(id string) (left, ended bool) {
 	m.departedMu.Lock()
 	defer m.departedMu.Unlock()
-	gone := m.departed[id]
+	ended, left = m.departed[id]
 	delete(m.departed, id)
-	return gone
+	return left, ended
 }

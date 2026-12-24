@@ -151,6 +151,14 @@ func TestResellerSeesAndChangesOnlyItsOwnUsers(t *testing.T) {
 	if ownerOf(t, "house") != 0 {
 		t.Fatal("the panel's user changed hands")
 	}
+	for email, own := range map[string]bool{"house": false, "bought": true} {
+		if _, reply := f.call(t, sellerTok, http.MethodGet, "/clients/limits/"+email, ""); reply.Success != own {
+			t.Errorf("reseller read the connections of %s: %v", email, reply.Success)
+		}
+		if _, reply := f.call(t, sellerTok, http.MethodPost, "/clients/disconnect/"+email, `{"id":"openvpn/1#1/1","node":0}`); reply.Success != own {
+			t.Errorf("reseller disconnected %s: %v", email, reply.Success)
+		}
+	}
 	if code, _ := f.call(t, sellerTok, http.MethodGet, "/inbounds/list", ""); code != http.StatusForbidden {
 		t.Fatalf("reseller reached the inbound pool: %d", code)
 	}

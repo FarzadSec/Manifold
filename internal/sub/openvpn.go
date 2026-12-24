@@ -36,6 +36,8 @@ func (s *SubService) genOpenVPNLink(inbound *model.Inbound, email string) string
 			Server:   settings,
 			Username: client.Email,
 			Password: client.Password,
+			// The app says itself when it leaves a connection.
+			NameDevice: !s.signedInApp,
 		}
 		links = append(links, openvpn.ShareLink(profile.Render()))
 	}

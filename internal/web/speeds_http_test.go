@@ -101,7 +101,7 @@ func TestSpeedsAnswerWhatTheCallerMaySee(t *testing.T) {
 	}
 	all := ask(adminTok, "/server/speeds")
 	// Another test's sampling may still run on the names of its own database.
-	for deadline := time.Now().Add(6 * time.Second); len(all.Users) != 2 && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(20 * time.Second); len(all.Users) != 2 && time.Now().Before(deadline); {
 		time.Sleep(200 * time.Millisecond)
 		all = ask(adminTok, "/server/speeds")
 	}

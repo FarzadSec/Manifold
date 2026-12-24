@@ -1560,9 +1560,9 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	return nil
 }
 
-// mustDropClients reports whether a diff strands connected clients whose live connections the
-// panel is asked to end.
-func (s *XrayService) mustDropClients(diff *xray.HotDiff) bool {
+// restartToDropClients reports whether a diff that strands clients must be applied by
+// restarting instead of through the API: their sessions cannot be ended one by one.
+func (s *XrayService) restartToDropClients(diff *xray.HotDiff) bool {
 	if diff == nil || !diff.DropsUsers() {
 		return false
 	}
@@ -1571,7 +1571,7 @@ func (s *XrayService) mustDropClients(diff *xray.HotDiff) bool {
 		logger.Warning("get RestartXrayOnClientDisable failed:", err)
 		return false
 	}
-	return restart && clientsConnected(diff.DroppedEmails())
+	return restart && !canCutClients(currentXrayProcess()) && len(connectedClients(diff.DroppedEmails())) > 0
 }
 
 // tryHotApply reconciles the running core with newCfg over gRPC; false means restart, while a TUIC
@@ -1596,11 +1596,9 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 		persistHotConfig(process)
 		return true, nil
 	}
-	// The core's RemoveUser drops the credential only: a disabled or deleted client's live
-	// connections have to be ended too, by a restart where they cannot be reset one by one.
-	mustDrop := s.mustDropClients(diff)
-	drop, canCut := planCut(oldCfg, diff)
-	if mustDrop && !canCut {
+	// The core's RemoveUser drops the credential only: a disabled or deleted client's sessions
+	// are ended after it, or by the restart this setting is named for.
+	if s.restartToDropClients(diff) {
 		logger.Info("hot apply: clients left the config, restarting to drop their live sessions")
 		return false, nil
 	}
@@ -1664,9 +1662,8 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 	balancerOverrides.reapply(process, &hotAPI, effective)
 	process.SetConfig(effective)
 	persistHotConfig(process)
-	if mustDrop && !cutClients(coreConnections{api: &hotAPI}, drop) {
-		logger.Info("hot apply: connections of clients that left the config stay open, restarting to drop them")
-		return false, relayErr
+	if endClientsOf(oldCfg, diff.DroppedEmails()) {
+		s.SetToNeedRestart()
 	}
 	if relayErr != nil {
 		return false, relayErr

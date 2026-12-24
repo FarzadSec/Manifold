@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -536,6 +537,20 @@ func (p *Process) SetNodeOnlineTree(nodeID int, tree map[string][]string) {
 		p.nodeOnlineTrees = map[int]map[string][]string{}
 	}
 	p.nodeOnlineTrees[nodeID] = tree
+}
+
+// NodeServesAny reports whether any of emails was online on a node, or below it, when it last answered.
+func (p *Process) NodeServesAny(nodeID int, emails []string) bool {
+	p.onlineMu.RLock()
+	defer p.onlineMu.RUnlock()
+	for _, online := range p.nodeOnlineTrees[nodeID] {
+		for _, email := range emails {
+			if slices.Contains(online, email) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SetNodeActiveInboundTree records the GUID-keyed active-inbound subtree one

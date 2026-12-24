@@ -321,11 +321,11 @@ const (
 	cadenceTuic          = "@every 10s"
 	cadenceOpenVPN       = "@every 10s"
 	cadenceWireGuard     = "@every 10s"
-	cadenceWireGuardSeat = "@every 2s"
+	cadenceSeatWatch     = "@every 2s"
 	cadenceSeatSync      = "@every 2s"
 	cadenceL2TP          = "@every 10s"
 	cadenceTunnels       = "@every 15s"
-	cadenceResellers     = "@every 1m"
+	cadenceResellers     = "@every 5s"
 	cadenceSpeedLimit    = "@every 5s"
 	cadenceNativeRouting = "@every 5s"
 	cadenceAuditPrune    = "@every 1h"
@@ -391,12 +391,16 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceWireGuard, wireguardJob)
 	go wireguardJob.Run()
 	// WireGuard has no login to refuse, so a full account's peers are held off between handshakes.
-	_, _ = s.cron.AddFunc(cadenceWireGuardSeat, wgquick.GetManager().WatchSeats)
+	_, _ = s.cron.AddFunc(cadenceSeatWatch, wgquick.GetManager().WatchSeats)
+	_, _ = s.cron.AddFunc(cadenceSeatWatch, l2tp.GetManager().WatchSeats)
+	openvpn.SetUnserved(service.UnservedAccount)
+	l2tp.SetUnserved(service.UnservedAccount)
 	_, _ = s.cron.AddJob(cadenceSeatSync, job.NewSeatSyncJob())
 
 	l2tpJob := job.NewL2TPJob()
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
+	_, _ = s.cron.AddJob(cadenceSeatWatch, job.NewQuotaWatchJob(openvpnJob, wireguardJob, l2tpJob))
 
 	_, _ = s.cron.AddJob(cadenceResellers, job.NewResellerJob())
 
@@ -423,7 +427,9 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	}
 
 	// check client ips from log file every 10 sec
-	_, _ = s.cron.AddJob(cadenceClientIPScan, job.NewCheckClientIpJob())
+	ipLimitJob := job.NewCheckClientIpJob()
+	ipLimitJob.Block = service.BlockClientIPs
+	_, _ = s.cron.AddJob(cadenceClientIPScan, ipLimitJob)
 
 	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, job.NewNodeHeartbeatJob())
 

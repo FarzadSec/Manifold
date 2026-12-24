@@ -3,6 +3,7 @@ package speedlimit
 import (
 	"errors"
 	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -193,6 +194,40 @@ func TestDesiredKeepsAClaimedAddressWithTheLowerID(t *testing.T) {
 	}
 	if _, ok := s.rates[1<<24]; ok {
 		t.Fatal("an id past 24 bits got a limit its mark cannot carry")
+	}
+}
+
+// One address on two of the host's interfaces is a plan sold on two inbounds, not a conflict.
+func TestDesiredTellsAnAccountsOwnAddressFromAnothers(t *testing.T) {
+	s := desired([]Account{
+		{ID: 3, Mbps: 5, Addrs: []netip.Prefix{pfx("10.9.0.5/32"), pfx("10.9.0.5/32"), pfx("10.9.0.0/28"), pfx("fd00::5/128")}},
+		{ID: 4, Mbps: 5, Addrs: []netip.Prefix{pfx("10.9.0.6/32"), pfx("10.9.0.16/32"), pfx("fd00::/64")}},
+		{ID: 5, Mbps: 5, Addrs: []netip.Prefix{pfx("10.9.0.16/32")}},
+	})
+	want4 := map[netip.Prefix]int{pfx("10.9.0.0/28"): 3, pfx("10.9.0.16/32"): 4}
+	if !reflect.DeepEqual(s.addr4, want4) || !reflect.DeepEqual(s.addr6, map[netip.Prefix]int{pfx("fd00::5/128"): 3}) {
+		t.Fatalf("addr4 = %v, addr6 = %v", s.addr4, s.addr6)
+	}
+	if want := []string{"10.9.0.6/32 of account 4", "fd00::/64 of account 4", "10.9.0.16/32 of account 5"}; !reflect.DeepEqual(s.contested, want) {
+		t.Fatalf("contested = %q, want %q", s.contested, want)
+	}
+}
+
+// Every address was compared with every other, every 5 seconds: 5,000 users took 0.3 s of a
+// core each time and 20,000 took 4 s.
+func TestDesiredGrowsWithTheUsersNotTheirSquare(t *testing.T) {
+	accounts := make([]Account, 50000)
+	at := netip.MustParseAddr("10.0.0.1")
+	for i := range accounts {
+		accounts[i] = Account{ID: i + 1, Mbps: 20, Addrs: []netip.Prefix{netip.PrefixFrom(at, 32)}}
+		at = at.Next()
+	}
+	start := time.Now()
+	if got := len(desired(accounts).addr4); got != len(accounts) {
+		t.Fatalf("%d addresses, want %d", got, len(accounts))
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("50,000 users took %s", took)
 	}
 }
 

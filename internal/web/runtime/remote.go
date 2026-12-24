@@ -150,6 +150,25 @@ func (r *Remote) recordCaps(h http.Header) {
 	}
 }
 
+// pushMark tells the node whether this panel wants the sessions of dropped clients ended.
+func (r *Remote) pushMark() string {
+	if settings, ok := r.egressResolver.(interface {
+		GetRestartXrayOnClientDisable() (bool, error)
+	}); ok {
+		if ends, err := settings.GetRestartXrayOnClientDisable(); err == nil && ends {
+			return wirecodec.MasterPushEnds
+		}
+	}
+	return wirecodec.MasterPush
+}
+
+// EndsDroppedClients reports whether the node itself ends the sessions of clients it drops.
+func (r *Remote) EndsDroppedClients() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Contains(r.caps, wirecodec.CapClientCut)
+}
+
 // requireAmneziaWGKernel refuses to push a kernel-mode AmneziaWG inbound to a
 // node that would drop the flag and silently serve it on the embedded datapath.
 func (r *Remote) requireAmneziaWGKernel(ctx context.Context, ib *model.Inbound) error {
@@ -307,7 +326,7 @@ func (r *Remote) do(ctx context.Context, method, path string, body any) (*envelo
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set(wirecodec.MasterPushHeader, "1")
+	req.Header.Set(wirecodec.MasterPushHeader, r.pushMark())
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -799,17 +818,42 @@ func (r *Remote) PutCertificate(ctx context.Context, name string, certPEM, keyPE
 	return err
 }
 
-// SyncSeats gives the node the master's plan for its user-limit seats and returns the seats it then holds.
-func (r *Remote) SyncSeats(ctx context.Context, plan seats.Plan) ([]seats.Seat, error) {
+// SyncSeats gives the node the master's plan for its user-limit seats and returns what it then holds.
+func (r *Remote) SyncSeats(ctx context.Context, plan seats.Plan) (seats.Report, error) {
 	env, err := r.do(ctx, http.MethodPost, "panel/api/seats/sync", plan)
+	var report seats.Report
 	if err != nil {
-		return nil, err
+		return report, err
 	}
-	var held []seats.Seat
-	if err := json.Unmarshal(env.Obj, &held); err != nil {
-		return nil, fmt.Errorf("decode node seats: %w", err)
+	// A node older than reports answers its seats alone.
+	if bytes.HasPrefix(bytes.TrimSpace(env.Obj), []byte("[")) || string(env.Obj) == "null" {
+		err = json.Unmarshal(env.Obj, &report.Seats)
+	} else {
+		err = json.Unmarshal(env.Obj, &report)
 	}
-	return held, nil
+	if err != nil {
+		return report, fmt.Errorf("decode node seats: %w", err)
+	}
+	return report, nil
+}
+
+// AccountSeats asks the node who is connected with an account there, and who was refused.
+func (r *Remote) AccountSeats(ctx context.Context, account string) (seats.AccountSeats, error) {
+	var out seats.AccountSeats
+	env, err := r.do(ctx, http.MethodGet, "panel/api/seats/account/"+url.PathEscape(account), nil)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(env.Obj, &out); err != nil {
+		return out, fmt.Errorf("decode the account's seats: %w", err)
+	}
+	return out, nil
+}
+
+// EndSeat disconnects one of the account's sessions on the node.
+func (r *Remote) EndSeat(ctx context.Context, account, id string) error {
+	_, err := r.do(ctx, http.MethodPost, "panel/api/seats/end/"+url.PathEscape(account), map[string]string{"id": id})
+	return err
 }
 
 // WebCertFiles holds a node's own web TLS certificate and key file paths.

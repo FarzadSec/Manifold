@@ -235,9 +235,9 @@ func (s *ServerService) CurrentStatus() *Status {
 	return s.RefreshStatus()
 }
 
-// Fail2banStatus tells the frontend whether the per-client IP limit can
-// actually be enforced. Enforcement depends on fail2ban, so a limit set
-// without it would silently do nothing.
+// Fail2banStatus tells the frontend whether the per-client IP limit can actually be enforced:
+// by a Fail2ban jail, or by the panel itself where nftables is there. Without either a limit
+// would silently do nothing.
 type Fail2banStatus struct {
 	Enabled   bool `json:"enabled"`
 	Installed bool `json:"installed"`
@@ -258,7 +258,7 @@ func (s *ServerService) GetFail2banStatus() Fail2banStatus {
 	return Fail2banStatus{
 		Enabled:   enabled,
 		Installed: installed,
-		Usable:    enabled && installed,
+		Usable:    enabled && (installed || OwnIPBansUsable()),
 		Windows:   runtime.GOOS == "windows",
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -346,21 +347,49 @@ func TestMasterNodeContract(t *testing.T) {
 					ledger.Take(seats.Hold{ID: "openvpn/1#contract/1", Account: "contract-seat", Protocol: "openvpn"}, 2, 0)
 					t.Cleanup(func() {
 						ledger.Release("openvpn/1#contract/1")
-						ledger.SetElsewhere(nil, time.Time{})
+						ledger.SetPlan(seats.Plan{}, time.Time{})
 					})
-					held, err := master.SyncSeats(ctx, seats.Plan{Elsewhere: map[string]int{"contract-seat": 1}})
-					if err != nil {
-						return err
-					}
-					for _, s := range held {
-						if s.ID == "openvpn/1#contract/1" && s.Limit == 2 {
-							return nil
+					// With and without Report: a master older than reports still gets the seats alone.
+					for _, plan := range []seats.Plan{
+						{Elsewhere: map[string]int{"contract-seat": 1}},
+						{Elsewhere: map[string]int{"contract-seat": 1}, Report: true},
+					} {
+						report, err := master.SyncSeats(ctx, plan)
+						if err != nil {
+							return err
+						}
+						if !slices.ContainsFunc(report.Seats, func(s seats.Seat) bool { return s.ID == "openvpn/1#contract/1" && s.Limit == 2 && s.AgeMs > 0 }) {
+							return fmt.Errorf("node answered %+v to %+v, without its own seat", report, plan)
 						}
 					}
-					return fmt.Errorf("node answered seats %+v without its own", held)
+					return nil
 				}, func(t *testing.T) {
 					if got := seats.Local().Others("contract-seat", ""); got != 2 {
 						t.Fatalf("node counts %d seats, want its own and the one elsewhere", got)
+					}
+				}},
+				{"AccountSeats and EndSeat show and end the account's own sessions", []string{"AccountSeats", "EndSeat"}, func() error {
+					ledger := seats.Local()
+					for id, account := range map[string]string{"openvpn/1#contract/7": "contract seat+7", "openvpn/1#contract/8": "other"} {
+						ledger.Take(seats.Hold{ID: id, Account: account, Protocol: "openvpn", Remote: "203.0.113.9"}, 0, 0)
+						t.Cleanup(func() { ledger.Release(id) })
+					}
+					held, err := master.AccountSeats(ctx, "contract seat+7")
+					if err != nil {
+						return err
+					}
+					if len(held.Connections) != 1 || held.Connections[0].ID != "openvpn/1#contract/7" || held.Connections[0].Remote != "203.0.113.9" || held.Now == 0 {
+						return fmt.Errorf("node answered %+v", held)
+					}
+					for _, id := range []string{"openvpn/1#contract/7", "openvpn/1#contract/8"} {
+						if err := master.EndSeat(ctx, "contract seat+7", id); err != nil {
+							return err
+						}
+					}
+					return nil
+				}, func(t *testing.T) {
+					if ledger := seats.Local(); ledger.Holds("openvpn/1#contract/7") || !ledger.Holds("openvpn/1#contract/8") {
+						t.Fatal("the node did not end exactly the account's own session")
 					}
 				}},
 				{"RestartXray is accepted by the node", []string{"RestartXray"}, func() error {
@@ -378,16 +407,21 @@ func TestMasterNodeContract(t *testing.T) {
 					}
 				}},
 				{"FetchLiveSpeeds reads the speed of the node's inbounds", []string{"FetchLiveSpeeds"}, func() error {
-					report, err := master.FetchLiveSpeeds(ctx)
-					if err != nil {
-						return err
-					}
-					for _, in := range report.Inbounds {
-						if in.Tag == contractTag && report.Total != nil {
-							return nil
+					// Another test's sampling may still run on the names of its own database.
+					for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+						report, err := master.FetchLiveSpeeds(ctx)
+						if err != nil {
+							return err
+						}
+						for _, in := range report.Inbounds {
+							if in.Tag == contractTag && report.Total != nil {
+								return nil
+							}
+						}
+						if time.Now().After(deadline) {
+							return fmt.Errorf("node reported %+v without its inbound", report)
 						}
 					}
-					return fmt.Errorf("node reported %+v without its inbound", report)
 				}, nil},
 				{"DeleteClient removes the client everywhere", []string{"DeleteClient"}, func() error {
 					return master.DeleteClient(ctx, "c2")
@@ -438,6 +472,7 @@ var remoteMethodsOutsideContract = map[string]string{
 	"AdvancePushedInbound":  "local fingerprint bookkeeping",
 	"ForgetPushedInbound":   "local fingerprint bookkeeping",
 	"ForgetInbound":         "local bookkeeping for an inbound the node no longer has",
+	"EndsDroppedClients":    "reads the capabilities of the node's last answer",
 	"UpdatePanel":           "replaces the node binary; node-sync is denied it on purpose (#6201)",
 }
 

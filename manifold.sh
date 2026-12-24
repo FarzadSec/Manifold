@@ -1175,6 +1175,15 @@ remove_steers() {
     fi
 }
 
+# remove_limits withdraws the tables of the speed and IP limits.
+remove_limits() {
+    local table
+    command -v nft >/dev/null 2>&1 || return 0
+    for table in manifold_speed manifold_iplimit; do
+        nft delete table inet "$table" 2>/dev/null || true
+    done
+}
+
 uninstall() {
     need_root
     systemctl disable --now manifold 2>/dev/null || true
@@ -1186,6 +1195,7 @@ uninstall() {
     remove_engine_files /etc/wireguard /etc/swanctl/conf.d/manifold-l2tp.conf
     remove_tunnels /sys/class/net
     remove_steers
+    remove_limits
     if [ "${1:-}" = "--purge" ]; then
         local db
         db=$(db_kind)

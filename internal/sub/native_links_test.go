@@ -71,6 +71,9 @@ func TestClientWindowsGetTheOpenVPNProfileAndTheL2TPAccount(t *testing.T) {
 	if !strings.Contains(string(text), "\nremote vpn.example.com 21300\n") {
 		t.Fatalf("profile does not name the server the admin is on:\n%s", text)
 	}
+	if !strings.Contains(string(text), "\npush-peer-info\n") {
+		t.Fatalf("a client of this profile does not say which device it is on:\n%s", text)
+	}
 	if want := "l2tp://dana:dana-pass-1@vpn.example.com?ipsec=1&psk=shared-key-123#l2tp-dana"; links[1] != want {
 		t.Fatalf("second link = %q, want %q", links[1], want)
 	}

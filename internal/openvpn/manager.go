@@ -212,6 +212,7 @@ func (m *Manager) start(inst Instance) (*managed, error) {
 		return abort(proc.failure("the server did not open its management socket"))
 	}
 	ctl := newControl(conn, inst.Id, inst.Users)
+	ctl.proto = inst.Proto
 	go ctl.serve()
 	select {
 	case <-ctl.ready:
@@ -359,6 +360,30 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 		online = append(online, connected...)
 	}
 	return out, online
+}
+
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, cur := range m.servers {
+		cur.ctl.mu.Lock()
+		for user, u := range cur.ctl.unbilled {
+			out[user] += u.up + u.down
+		}
+		cur.ctl.mu.Unlock()
+	}
+	return out
+}
+
+// Look has every server report its sessions' counters now instead of at the next interval.
+func (m *Manager) Look() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, cur := range m.servers {
+		cur.ctl.look()
+	}
 }
 
 // SessionAddresses returns the tunnel addresses of every live session, by account.

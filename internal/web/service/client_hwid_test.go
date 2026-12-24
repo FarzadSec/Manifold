@@ -2,7 +2,9 @@ package service
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
@@ -385,5 +387,53 @@ func TestClientHwidSlotStatus(t *testing.T) {
 	status, found, err = svc.HwidSlotStatusForSubID(rec.SubID)
 	if err != nil || found || status != (HwidSlotStatus{}) {
 		t.Fatalf("disabled subId = (%+v, %v, %v), want zero status and found=false", status, found, err)
+	}
+}
+
+func TestNewDeviceTakesTheSlotOfOneNoLongerInUse(t *testing.T) {
+	ago := func(d time.Duration) int64 { return time.Now().Add(-d).UnixMilli() }
+	day := 24 * time.Hour
+	tests := []struct {
+		name     string
+		devices  []model.ClientHwid
+		model    string
+		allowed  bool
+		wantGone string
+	}{
+		{name: "both in use", devices: []model.ClientHwid{{HwidHash: "a", DeviceModel: "Pixel 8", LastSeen: ago(time.Hour)}, {HwidHash: "b", LastSeen: ago(day)}}, model: "Pixel 8"},
+		{name: "the app was installed again", devices: []model.ClientHwid{{HwidHash: "a", DeviceModel: "Pixel 8", LastSeen: ago(3 * day)}, {HwidHash: "b", DeviceModel: "iPhone", LastSeen: ago(4 * day)}}, model: "Pixel 8", allowed: true, wantGone: "a"},
+		{name: "another model, both seen this week", devices: []model.ClientHwid{{HwidHash: "a", DeviceModel: "Pixel 8", LastSeen: ago(3 * day)}, {HwidHash: "b", LastSeen: ago(4 * day)}}, model: "Galaxy"},
+		{name: "a device given away long ago", devices: []model.ClientHwid{{HwidHash: "a", LastSeen: ago(time.Hour)}, {HwidHash: "b", LastSeen: ago(31 * day)}}, allowed: true, wantGone: "b"},
+		{name: "apps that name no model are not taken for one", devices: []model.ClientHwid{{HwidHash: "a", LastSeen: ago(3 * day)}, {HwidHash: "b", LastSeen: ago(3 * day)}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			initClientHwidTestDB(t)
+			seedHwidClient(t, 2)
+			db := database.GetDB()
+			for _, d := range tt.devices {
+				d.SubID = "sub-hwid"
+				if err := db.Create(&d).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Create(&model.AppSession{SubID: "sub-hwid", Email: "hwid@example.com", HwidHash: d.HwidHash, TokenHash: "token-" + d.HwidHash}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			res, err := (&ClientService{}).EnforceHwidForSubID("sub-hwid", HwidRequest{Hwid: "new-device", DeviceModel: tt.model})
+			if err != nil || res.Allowed != tt.allowed || res.MaxDevicesReached == tt.allowed || res.Registered != 2 {
+				t.Fatalf("gate = %+v, %v; want allowed %v with 2 registered", res, err, tt.allowed)
+			}
+			for table, row := range map[string]any{"devices": &model.ClientHwid{}, "app sessions": &model.AppSession{}} {
+				var kept []string
+				if err := db.Model(row).Where("hwid_hash IN ?", []string{"a", "b"}).Order("hwid_hash").Pluck("hwid_hash", &kept).Error; err != nil {
+					t.Fatal(err)
+				}
+				want := slices.DeleteFunc([]string{"a", "b"}, func(h string) bool { return h == tt.wantGone })
+				if !slices.Equal(kept, want) {
+					t.Errorf("%s left = %v, want %v", table, kept, want)
+				}
+			}
+		})
 	}
 }

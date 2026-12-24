@@ -248,6 +248,15 @@ func (m *Manager) Reconcile(desired []Instance) {
 	}
 }
 
+// WatchSeats tells the seat ledger which sessions' devices were heard since the last call.
+func (m *Manager) WatchSeats() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.servers {
+		r.ctl.watch()
+	}
+}
+
 // StopAll stops every server; the panel calls it on shutdown.
 func (m *Manager) StopAll() {
 	m.mu.Lock()
@@ -286,6 +295,21 @@ func notifySessionsChanged() {
 	if f := sessionHook.Load(); f != nil && *f != nil {
 		go (*f)()
 	}
+}
+
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, r := range m.servers {
+		r.ctl.mu.Lock()
+		for name, u := range r.ctl.unbilled {
+			out[r.ctl.displayNameLocked(name)] += u.up + u.down
+		}
+		r.ctl.mu.Unlock()
+	}
+	return out
 }
 
 // CollectTraffic returns each account's usage since the previous call and the

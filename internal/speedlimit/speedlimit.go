@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os/exec"
 	"regexp"
@@ -62,6 +63,8 @@ type state struct {
 	addr4  map[netip.Prefix]int
 	addr6  map[netip.Prefix]int
 	ifaces map[string]int
+	// contested are the addresses left out because another account's are in the way.
+	contested []string
 }
 
 // desired normalises accounts: an address or interface claimed twice, or
@@ -70,6 +73,7 @@ func desired(accounts []Account) state {
 	s := state{rates: map[int]int{}, addr4: map[netip.Prefix]int{}, addr6: map[netip.Prefix]int{}, ifaces: map[string]int{}}
 	sorted := slices.Clone(accounts)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	taken := newPrefixIndex(sorted)
 	for _, a := range sorted {
 		if _, ok := Mark(a.ID); !ok || a.Mbps <= 0 {
 			continue
@@ -78,20 +82,24 @@ func desired(accounts []Account) state {
 			continue
 		}
 		s.rates[a.ID] = min(a.Mbps, MaxMbps)
-		for _, p := range a.Addrs {
+		// The wider first, so that an account's own narrower ones are part of it.
+		for _, p := range slices.SortedFunc(slices.Values(a.Addrs), func(x, y netip.Prefix) int { return x.Bits() - y.Bits() }) {
 			if !p.IsValid() {
 				continue
 			}
 			p = p.Masked()
-			target := s.addr6
-			if p.Addr().Is4() {
-				target = s.addr4
-			}
-			if overlapsAny(target, p) {
-				logger.Warning("speedlimit: ", p, " of account ", a.ID, " overlaps another limited address; left unlimited")
+			if owner := taken.overlaps(p); owner != 0 {
+				if owner != a.ID {
+					s.contested = append(s.contested, fmt.Sprintf("%s of account %d", p, a.ID))
+				}
 				continue
 			}
-			target[p] = a.ID
+			taken.add(p, a.ID)
+			if p.Addr().Is4() {
+				s.addr4[p] = a.ID
+			} else {
+				s.addr6[p] = a.ID
+			}
 		}
 		for _, name := range a.Ifaces {
 			if _, taken := s.ifaces[name]; taken || !ifacePattern.MatchString(name) {
@@ -103,18 +111,52 @@ func desired(accounts []Account) state {
 	return s
 }
 
-func overlapsAny(set map[netip.Prefix]int, p netip.Prefix) bool {
-	for q := range set {
-		if q.Overlaps(p) {
-			return true
+// prefixIndex finds an overlap in as many steps as there are prefix lengths in use, a few,
+// where comparing the prefixes in pairs took the square of the users.
+type prefixIndex struct {
+	lengths []int
+	owner   map[netip.Prefix]int
+	// within has every prefix, of the lengths in use, that contains one already added.
+	within map[netip.Prefix]int
+}
+
+func newPrefixIndex(accounts []Account) *prefixIndex {
+	x := &prefixIndex{owner: map[netip.Prefix]int{}, within: map[netip.Prefix]int{}}
+	for _, a := range accounts {
+		for _, p := range a.Addrs {
+			if p.IsValid() && !slices.Contains(x.lengths, p.Bits()) {
+				x.lengths = append(x.lengths, p.Bits())
+			}
 		}
 	}
-	return false
+	return x
+}
+
+// overlaps returns the account an address p overlaps belongs to, 0 when there is none.
+func (x *prefixIndex) overlaps(p netip.Prefix) int {
+	for _, bits := range x.lengths {
+		if bits <= p.Bits() {
+			if id := x.owner[netip.PrefixFrom(p.Addr(), bits).Masked()]; id != 0 {
+				return id
+			}
+		}
+	}
+	return x.within[p]
+}
+
+func (x *prefixIndex) add(p netip.Prefix, id int) {
+	x.owner[p] = id
+	for _, bits := range x.lengths {
+		if bits < p.Bits() {
+			x.within[netip.PrefixFrom(p.Addr(), bits).Masked()] = id
+		}
+	}
 }
 
 func limitName(id int, dir string) string { return fmt.Sprintf("u%d_%s", id, dir) }
 
-// rateLine allows half a second of the rate as burst, so TCP over a long path still fills it.
+// rateLine asks for half a second of the rate as burst, so TCP over a long path still fills it.
+// The kernel adds a second to that: a user who was idle runs at most 1.5 s of the rate ahead.
 func rateLine(mbps int) string {
 	perSecond := int64(mbps) * 125000
 	return fmt.Sprintf("rate over %d bytes/second burst %d bytes", perSecond, max(perSecond/2, minBurst))
@@ -239,6 +281,9 @@ func fullTransaction(s state) string {
 // deltaTransaction changes the applied table into next while keeping the buckets
 // of every account whose rate stayed: replacing a limit object refills it.
 func deltaTransaction(prev, next state) string {
+	if maps.Equal(prev.rates, next.rates) && maps.Equal(prev.addr4, next.addr4) && maps.Equal(prev.addr6, next.addr6) && maps.Equal(prev.ifaces, next.ifaces) {
+		return ""
+	}
 	var del, delLimits, addLimits, add []string
 	changed := map[int]bool{}
 	for id, rate := range prev.rates {
@@ -305,6 +350,8 @@ type Limiter struct {
 	now     func() time.Time
 	applied *state
 	checked time.Time
+	// contested was logged already; every sync finds it again.
+	contested []string
 }
 
 // New returns a limiter that drives the host's nft.
@@ -315,6 +362,10 @@ func (l *Limiter) Apply(accounts []Account) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	next := desired(accounts)
+	if len(next.contested) > 0 && !slices.Equal(next.contested, l.contested) {
+		logger.Warning("speedlimit: left unlimited, for they overlap another limited account's: ", strings.Join(next.contested, ", "))
+	}
+	l.contested = next.contested
 	if len(next.rates) == 0 {
 		if l.applied != nil && len(l.applied.rates) == 0 {
 			return nil

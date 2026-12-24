@@ -101,15 +101,25 @@ billed_across_a_restart alice
 wait_until 60 "alice to reach the internet again" reaches_internet
 
 log "a second device on alice's account is refused"
-cp "$WORK/alice.ovpn" "$WORK/alice2.ovpn"
+# The two run on one machine, whose network card would name them the same device.
+{ echo "setenv UV_DEVICE another"; cat "$WORK/alice.ovpn"; } >"$WORK/alice2.ovpn"
 # openvpn exits with status 0 after an authentication failure, so only its log tells.
 ip netns exec "$CLIENT_NS" timeout 30 openvpn --config "$WORK/alice2.ovpn" >"$WORK/alice2.log" 2>&1 || true
 grep -q "AUTH_FAILED.*maximum number of devices" "$WORK/alice2.log" || fail "second device: $(tail -n 3 "$WORK/alice2.log")"
 
+log "an admin sees who holds alice's seat and why the other was refused, and ends the session"
+limits="$(api GET /panel/api/clients/limits/alice)"
+[ "$(field "$limits" '[r["obj"]["users"], [x["reason"] for x in r["obj"]["refusals"]]]')" = "[1, ['userLimit']]" ] \
+    || fail "alice's limits: $limits"
+must_succeed "$(api POST /panel/api/clients/disconnect/alice "$(field "$limits" 'json.dumps({k: r["obj"]["connections"][0][k] for k in ("id", "node")})')")" "ending alice's session"
+wait_until 20 "alice's client to be told to stop" client_gone alice
+connect alice
+wait_connected alice
+
 log "disabling alice cuts her session"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
 wait_until 40 "alice's client to be refused" client_gone alice
-grep -q "AUTH_FAILED" "$WORK/alice.log" || fail "alice was not refused: $(tail -n 3 "$WORK/alice.log")"
+grep -q "AUTH_FAILED.*switched off" "$WORK/alice.log" || fail "alice was not told that she is switched off: $(tail -n 3 "$WORK/alice.log")"
 
 log "bob runs out of quota and is cut off"
 connect bob
@@ -117,7 +127,7 @@ wait_connected bob
 use_traffic 40 || fail "bob: no answer through the tunnel"
 wait_until 60 "bob's account to be switched off" account_switched_off bob
 wait_until 40 "bob's client to be refused" client_gone bob
-grep -q "AUTH_FAILED" "$WORK/bob.log" || fail "bob was not refused: $(tail -n 3 "$WORK/bob.log")"
+grep -q "AUTH_FAILED.*used up its traffic" "$WORK/bob.log" || fail "bob was not told that his traffic is used up: $(tail -n 3 "$WORK/bob.log")"
 
 log "carol connects over TCP and is billed"
 tcp_inbound_id="$(add_inbound openvpn "$TCP_PORT" '{"server": {"proto": "tcp", "subnet": "10.196.0.0/24", "dns": ["1.1.1.1"]}, "clients": []}')"

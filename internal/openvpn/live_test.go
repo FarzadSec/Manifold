@@ -30,7 +30,7 @@ func TestLiveCountersFollowOpenVPNWithoutTouchingBilling(t *testing.T) {
 		t.Fatalf("billing got %+v after the counters were read", billed)
 	}
 
-	f.clock = f.clock.Add(3 * time.Second)
+	f.clock.add(3 * time.Second)
 	if again := liveOf(f); again[0] != first[0] {
 		t.Fatalf("without a new report the reading changed: %+v, then %+v", first[0], again[0])
 	}

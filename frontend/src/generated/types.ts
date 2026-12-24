@@ -21,6 +21,12 @@ export type transportBits = number;
 export type yamlEscapedString = string;
 export type yamlQuotedString = string;
 
+export interface AccountSeats {
+  connections: ClientConnection[];
+  now: number;
+  refusals: ClientRefusal[];
+}
+
 export interface Addon {
   addonId: string;
   createdAt: number;
@@ -975,11 +981,36 @@ export interface Client {
   userLimit?: number;
 }
 
+export interface ClientConnection {
+  address: string;
+  gone: boolean;
+  id: string;
+  inboundName: string;
+  node: number;
+  nodeName: string;
+  protocol: string;
+  remote: string;
+  since: number;
+}
+
 export interface ClientInbound {
   clientId: number;
   createdAt: number;
   flowOverride: string;
   inboundId: number;
+}
+
+export interface ClientLimits {
+  connections: ClientConnection[];
+  devices: number;
+  ips: number;
+  limitHwid: number;
+  limitIp: number;
+  refusals: ClientRefusal[];
+  speedLimit: number;
+  unanswered: string[];
+  userLimit: number;
+  users: number;
 }
 
 export interface ClientPageResponse {
@@ -1034,6 +1065,18 @@ export interface ClientRecord {
   updatedAt: number;
   userLimit: number;
   uuid: string;
+}
+
+export interface ClientRefusal {
+  count: number;
+  first: number;
+  inboundName: string;
+  last: number;
+  node: number;
+  nodeName: string;
+  protocol: string;
+  reason: string;
+  remote: string;
 }
 
 export interface ClientRenewalPreview {
@@ -1127,6 +1170,11 @@ export interface ClientsSummary {
   online: string[];
   onlineCount: number;
   total: number;
+}
+
+export interface DisconnectRequest {
+  id: string;
+  node: number;
 }
 
 export interface EngineFailure {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"slices"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
@@ -225,6 +226,16 @@ func diffInbounds(oldCfg, newCfg *Config, diff *HotDiff) bool {
 		diff.AddedInbounds = append(diff.AddedInbounds, raw)
 	}
 	return true
+}
+
+// DroppedClients lists the emails newIb no longer serves of those oldIb did.
+func DroppedClients(oldIb, newIb *InboundConfig) []string {
+	var emails []string
+	for _, u := range droppedClients(oldIb, newIb) {
+		emails = append(emails, u.Email)
+	}
+	slices.Sort(emails)
+	return emails
 }
 
 // droppedClients lists the emails an inbound present in both configs stopped

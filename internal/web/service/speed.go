@@ -43,6 +43,7 @@ func (s *SpeedService) Sync() {
 	if err == nil {
 		err = hostLimiter.Apply(accounts)
 	}
+	s.routeLimitedUsers()
 	// The same failure every few seconds would bury the log.
 	msg := ""
 	if err != nil {
@@ -52,6 +53,55 @@ func (s *SpeedService) Sync() {
 		logger.Warning("speed limit:", msg)
 	}
 	lastSpeedErr = msg
+}
+
+// coreUser is a limited user as the routes in Xray's config name one: by email, per inbound.
+type coreUser struct {
+	Id         int
+	Email, Tag string
+}
+
+// coreLimitedUsers are those the core's config was last built with.
+var coreLimitedUsers map[coreUser]bool
+
+// applySpeedRoutes brings the running core in step with the config, through its API where that
+// can; a core that is down is started with the routes in place. Tests substitute their own.
+var applySpeedRoutes = func() {
+	process := currentXrayProcess()
+	if process == nil || !process.IsRunning() {
+		return
+	}
+	service := &XrayService{}
+	if err := service.RestartXray(false); err != nil {
+		logger.Warning("speed limit: routing limited users in Xray:", err)
+		service.SetToNeedReconcile()
+	}
+}
+
+// routeLimitedUsers rebuilds the core's config when it serves a limited user that config has no
+// route for: a limit just set, a plan renewed, a user renamed or given another inbound.
+func (s *SpeedService) routeLimitedUsers() {
+	var rows []coreUser
+	if err := database.GetDB().Table("clients").Select("clients.id AS id, clients.email AS email, inbounds.tag AS tag").
+		Joins("JOIN client_inbounds ON client_inbounds.client_id = clients.id").
+		Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
+		Joins("LEFT JOIN client_traffics ON client_traffics.email = clients.email").
+		Where("clients.speed_limit > 0 AND clients.enable = ? AND inbounds.enable = ? AND inbounds.node_id IS NULL", true, true).
+		Where("client_traffics.enable = ? OR client_traffics.enable IS NULL", true).
+		Where("inbounds.protocol NOT IN ?", []model.Protocol{model.WireGuard, model.OpenVPN, model.L2TP, model.MTProto}).
+		Scan(&rows).Error; err != nil {
+		logger.Warning("speed limit: reading the limited users of Xray:", err)
+		return
+	}
+	next, unrouted := make(map[coreUser]bool, len(rows)), false
+	for _, u := range rows {
+		next[u] = true
+		unrouted = unrouted || !coreLimitedUsers[u]
+	}
+	coreLimitedUsers = next
+	if unrouted {
+		applySpeedRoutes()
+	}
 }
 
 // DesiredAccounts lists every limited user with the tunnel addresses and interfaces this host carries for it.

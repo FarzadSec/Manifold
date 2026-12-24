@@ -87,12 +87,12 @@ jobs:
       - name: PostgreSQL durable-first tests
         run: |
           set -o pipefail
-          go test ./internal/web/service -run 'PostgresCommitFailure|^TestSyncInboundClientsOnPostgres$|^TestSetClientLimitHwidIsSerializedWithSyncInbound$|^TestVlessManagedFallbackConflictPostgres$' -count=1 -v | tee /tmp/postgres-durable-first.log
+          go test ./internal/web/service -run 'PostgresCommitFailure|^TestSyncInboundClientsOnPostgres$|^TestSetClientLimitHwidIsSerializedWithSyncInbound$|^TestVlessManagedFallbackConflictPostgres$|^TestNewDevicesAtOnceKeepToTheLimitOnPostgres$' -count=1 -v | tee /tmp/postgres-durable-first.log
           # Count passes rather than assert no SKIP: a renamed or deleted test
           # prints "no tests to run" and exits 0, leaving the step green for nothing.
           passed=$(grep -c -- '^--- PASS' /tmp/postgres-durable-first.log || true)
-          if [ "$passed" -lt 5 ]; then
-            echo "expected at least 5 passing durable-first tests, got $passed" >&2
+          if [ "$passed" -lt 6 ]; then
+            echo "expected at least 6 passing durable-first tests, got $passed" >&2
             exit 1
           fi
 
@@ -346,13 +346,14 @@ jobs:
       - name: L2TP inbound end to end, with a client that connects through IPsec
         if: ${{ !cancelled() }}
         run: sudo deploy/test/l2tp-e2e.sh build/manifold build/bin
-      - name: Speed limit on a real kernel, through a marked socket and a real core
+      - name: Speed limit, address block and client cut on a real kernel and a real core
         if: ${{ !cancelled() }}
         run: |
           go test -c -o build/speedlimit.test ./internal/speedlimit/
           go test -c -o build/service.test ./internal/web/service/
           { sudo XUI_SPEED_E2E=1 ./build/speedlimit.test -test.run 'TestKernel' -test.v \
-            && sudo XUI_SPEED_E2E=1 ./build/service.test -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate' -test.v; } \
+            && sudo XUI_SPEED_E2E=1 XRAY_E2E_BINARY="$PWD/build/bin/xray-linux-amd64" ./build/service.test \
+              -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate|TestKernelBlocksAnAddress|TestRealCoreClientIsCut|TestRealCoreTakesANewSpeedLimit' -test.v; } \
             > /tmp/speed.log 2>&1 || { tail -n 80 /tmp/speed.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/speed.log
           if grep -q -- '--- SKIP' /tmp/speed.log; then echo "a speed test was skipped"; exit 1; fi

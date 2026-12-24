@@ -183,3 +183,26 @@ func TestRealInterfaceAndPeer(t *testing.T) {
 		t.Fatal("the config outlived the interface")
 	}
 }
+
+// startSeatWatch runs what the panel runs every two seconds, until the test ends.
+func startSeatWatch(t *testing.T, m *Manager) {
+	t.Helper()
+	m.listen = listenForKnocks
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for tick := time.NewTicker(2 * time.Second); ; {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				m.WatchSeats()
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		close(stop)
+		<-stopped
+		m.StopAll()
+	})
+}

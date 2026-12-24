@@ -15,16 +15,21 @@ import (
 
 const helperTimeout = 5 * time.Second
 
-// ask sends one request to the panel's control socket and reads its answer.
+// ask sends one request to the panel's control socket and reads its answer; a login's may
+// take the panel's patience with it.
 func ask(socket string, req request) (reply, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), helperTimeout)
+	timeout := helperTimeout
+	if req.Op == "auth" {
+		timeout += loginPatience
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	if err != nil {
 		return reply{}, err
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(helperTimeout))
+	_ = conn.SetDeadline(time.Now().Add(timeout))
 	raw, err := json.Marshal(req)
 	if err != nil {
 		return reply{}, err

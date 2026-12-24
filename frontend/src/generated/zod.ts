@@ -63,6 +63,13 @@ export type yamlEscapedString = z.infer<typeof yamlEscapedStringSchema>;
 export const yamlQuotedStringSchema = z.string();
 export type yamlQuotedString = z.infer<typeof yamlQuotedStringSchema>;
 
+export const AccountSeatsSchema = z.object({
+  connections: z.array(z.lazy(() => ClientConnectionSchema)),
+  now: z.number().int(),
+  refusals: z.array(z.lazy(() => ClientRefusalSchema)),
+});
+export type AccountSeats = z.infer<typeof AccountSeatsSchema>;
+
 export const AddonSchema = z.object({
   addonId: z.string(),
   createdAt: z.number().int(),
@@ -1055,6 +1062,19 @@ export const ClientSchema = z.object({
 });
 export type Client = z.infer<typeof ClientSchema>;
 
+export const ClientConnectionSchema = z.object({
+  address: z.string(),
+  gone: z.boolean(),
+  id: z.string(),
+  inboundName: z.string(),
+  node: z.number().int(),
+  nodeName: z.string(),
+  protocol: z.string(),
+  remote: z.string(),
+  since: z.number().int(),
+});
+export type ClientConnection = z.infer<typeof ClientConnectionSchema>;
+
 export const ClientInboundSchema = z.object({
   clientId: z.number().int(),
   createdAt: z.number().int(),
@@ -1062,6 +1082,20 @@ export const ClientInboundSchema = z.object({
   inboundId: z.number().int(),
 });
 export type ClientInbound = z.infer<typeof ClientInboundSchema>;
+
+export const ClientLimitsSchema = z.object({
+  connections: z.array(z.lazy(() => ClientConnectionSchema)),
+  devices: z.number().int(),
+  ips: z.number().int(),
+  limitHwid: z.number().int(),
+  limitIp: z.number().int(),
+  refusals: z.array(z.lazy(() => ClientRefusalSchema)),
+  speedLimit: z.number().int(),
+  unanswered: z.array(z.string()),
+  userLimit: z.number().int(),
+  users: z.number().int(),
+});
+export type ClientLimits = z.infer<typeof ClientLimitsSchema>;
 
 export const ClientPageResponseSchema = z.object({
   filtered: z.number().int(),
@@ -1118,6 +1152,19 @@ export const ClientRecordSchema = z.object({
   uuid: z.string(),
 });
 export type ClientRecord = z.infer<typeof ClientRecordSchema>;
+
+export const ClientRefusalSchema = z.object({
+  count: z.number().int(),
+  first: z.number().int(),
+  inboundName: z.string(),
+  last: z.number().int(),
+  node: z.number().int(),
+  nodeName: z.string(),
+  protocol: z.string(),
+  reason: z.enum(['userLimit', 'login', 'expired', 'quota', 'disabled', 'devices', 'ipLimit']),
+  remote: z.string(),
+});
+export type ClientRefusal = z.infer<typeof ClientRefusalSchema>;
 
 export const ClientRenewalPreviewSchema = z.object({
   canRenew: z.boolean(),
@@ -1218,6 +1265,12 @@ export const ClientsSummarySchema = z.object({
   total: z.number().int(),
 });
 export type ClientsSummary = z.infer<typeof ClientsSummarySchema>;
+
+export const DisconnectRequestSchema = z.object({
+  id: z.string(),
+  node: z.number().int(),
+});
+export type DisconnectRequest = z.infer<typeof DisconnectRequestSchema>;
 
 export const EngineFailureSchema = z.object({
   attempts: z.number().int(),

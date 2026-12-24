@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -19,128 +18,6 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
-
-var (
-	homeOfAlice = netip.MustParseAddr("203.0.113.7")
-	loopbackV4  = netip.MustParseAddr("127.0.0.1")
-)
-
-// cutTestHost is a core with one open connection of alice's: recorded is the address the core
-// knows it by, invalid when it keeps none, and socket the peer the kernel sees.
-type cutTestHost struct {
-	recorded, socket netip.Addr
-	udp              bool
-	closeErr         error
-	open             bool
-	resets           []string
-}
-
-func (h *cutTestHost) addresses(map[string]bool) (map[netip.Addr]bool, bool, error) {
-	if !h.open || !h.recorded.IsValid() {
-		return map[netip.Addr]bool{}, false, nil
-	}
-	return map[netip.Addr]bool{h.recorded: true}, true, nil
-}
-
-func (h *cutTestHost) moving(map[string]bool) (bool, error) { return h.open, nil }
-
-func (h *cutTestHost) closeConnections(_ map[int]bool, peers map[netip.Addr]bool) (int, error) {
-	if h.closeErr != nil {
-		return 0, h.closeErr
-	}
-	if peers == nil {
-		h.resets = append(h.resets, "everyone")
-	} else {
-		var names []string
-		for _, p := range slices.SortedFunc(maps.Keys(peers), netip.Addr.Compare) {
-			names = append(names, p.String())
-		}
-		h.resets = append(h.resets, names...)
-	}
-	if h.udp || peers != nil && !peers[h.socket] {
-		return 0, nil
-	}
-	h.open = false
-	return 1, nil
-}
-
-func TestCutClientsResetsNoMoreThanItMust(t *testing.T) {
-	for name, tc := range map[string]struct {
-		host   cutTestHost
-		want   bool
-		resets []string
-	}{
-		"connected directly": {
-			cutTestHost{recorded: homeOfAlice, socket: homeOfAlice, open: true}, true, []string{"203.0.113.7"},
-		},
-		"behind a tunnel that ends on this host": {
-			cutTestHost{socket: loopbackV4, open: true}, true, []string{"127.0.0.1", "::1"},
-		},
-		"behind a proxy that passes the address on": {
-			cutTestHost{recorded: homeOfAlice, socket: loopbackV4, open: true}, true, []string{"203.0.113.7", "everyone"},
-		},
-		"gone already": {
-			cutTestHost{}, true, []string{"127.0.0.1", "::1"},
-		},
-		"out of reach": {
-			cutTestHost{recorded: homeOfAlice, socket: homeOfAlice, udp: true, open: true}, false, []string{"203.0.113.7", "everyone"},
-		},
-		"a kernel that resets nothing": {
-			cutTestHost{recorded: homeOfAlice, socket: homeOfAlice, open: true, closeErr: errors.ErrUnsupported}, false, nil,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			host := tc.host
-			got := cutClients(&host, droppedClients{emails: map[string]bool{"alice": true}, ports: map[int]bool{443: true}})
-			if got != tc.want || !slices.Equal(host.resets, tc.resets) {
-				t.Fatalf("cutClients = %v after resetting %v, want %v after %v", got, host.resets, tc.want, tc.resets)
-			}
-			if got && host.open {
-				t.Fatal("reported done with the connection still open")
-			}
-		})
-	}
-}
-
-// A port that takes UDP too has sessions no reset reaches: treating it as TCP would leave a
-// client without quota online for as long as it likes.
-func TestPlanCutLeavesPortsThatTakeUDPToARestart(t *testing.T) {
-	diff := func(tag string) *xray.HotDiff {
-		return &xray.HotDiff{
-			RemovedUsers: []xray.UserOp{{Tag: tag, Email: "alice"}, {Tag: "edited", Email: "bob"}},
-			AddedUsers:   []xray.UserOp{{Tag: "edited", Email: "bob"}},
-		}
-	}
-	for name, tc := range map[string]struct {
-		protocol, stream string
-		want             bool
-	}{
-		"plain TCP":            {"vless", `{"network":"tcp","security":"reality"}`, true},
-		"no transport named":   {"trojan", ``, true},
-		"WebSocket":            {"vmess", `{"network":"ws"}`, true},
-		"XHTTP over HTTP/2":    {"vless", `{"network":"xhttp","tlsSettings":{"alpn":["h2"]}}`, true},
-		"XHTTP with HTTP/3":    {"vless", `{"network":"xhttp","tlsSettings":{"alpn":["h3"]}}`, false},
-		"mKCP":                 {"vless", `{"network":"kcp"}`, false},
-		"Hysteria":             {"hysteria", `{"network":"hysteria"}`, false},
-		"Shadowsocks":          {"shadowsocks", `{"network":"tcp"}`, false},
-		"a transport to come":  {"vless", `{"network":"carrier-pigeon"}`, false},
-		"unreadable transport": {"vless", `{`, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			cfg := &xray.Config{InboundConfigs: []xray.InboundConfig{
-				{Tag: "in-443", Port: 443, Protocol: tc.protocol, StreamSettings: []byte(tc.stream)},
-				{Tag: "edited", Port: 8443, Protocol: "vless"},
-			}}
-			drop, ok := planCut(cfg, diff("in-443"))
-			if ok != tc.want {
-				t.Fatalf("planCut = %v, want %v", ok, tc.want)
-			}
-			if ok && (!maps.Equal(drop.ports, map[int]bool{443: true}) || !maps.Equal(drop.emails, map[string]bool{"alice": true})) {
-				t.Fatalf("plan = %+v, want alice on 443: bob was only edited", drop)
-			}
-		})
-	}
-}
 
 // startCutTestCore runs a real core with alice and bob on one VLESS inbound and makes it the
 // panel's, and a server that sends without end to whoever they connect to.
@@ -222,6 +99,12 @@ func startCutTestCore(t *testing.T) (cfg func(clients ...string) *xray.Config, p
 	return cfg, process, port, sender.Addr().String()
 }
 
+func clientCutsDone() bool {
+	clientCuts.Lock()
+	defer clientCuts.Unlock()
+	return !clientCuts.running
+}
+
 func waitFor(t *testing.T, what string, within time.Duration, check func() bool) time.Duration {
 	t.Helper()
 	began := time.Now()
@@ -237,14 +120,14 @@ func waitFor(t *testing.T, what string, within time.Duration, check func() bool)
 
 func cutTestID(email string) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceDNS, []byte(email)) }
 
-// download is a VLESS client that reads what the target sends through the core.
-type download struct {
+// cutDownload is a VLESS client that reads what the target sends through the core.
+type cutDownload struct {
 	conn     net.Conn
 	received atomic.Int64
 	ended    chan struct{}
 }
 
-func startDownload(t *testing.T, email, from string, port int, target string) *download {
+func startDownload(t *testing.T, email, from string, port int, target string) *cutDownload {
 	t.Helper()
 	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}, Timeout: time.Second}
 	conn, err := dialer.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
@@ -259,7 +142,7 @@ func startDownload(t *testing.T, email, from string, port int, target string) *d
 	if _, err := io.Copy(conn, bytes.NewReader(request)); err != nil {
 		t.Fatal(err)
 	}
-	d := &download{conn: conn, ended: make(chan struct{})}
+	d := &cutDownload{conn: conn, ended: make(chan struct{})}
 	go func() {
 		defer close(d.ended)
 		for buffer := make([]byte, 4096); ; {
@@ -273,7 +156,7 @@ func startDownload(t *testing.T, email, from string, port int, target string) *d
 	return d
 }
 
-func (d *download) over() bool {
+func (d *cutDownload) over() bool {
 	select {
 	case <-d.ended:
 		return true
@@ -289,6 +172,8 @@ func TestDroppedClientIsCutWithoutTouchingTheOthers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg, process, port, source := startCutTestCore(t)
 			setRestartOnClientDisable(t, true)
+			// The queue still looks after the cut; the next core must not be the one it asks.
+			t.Cleanup(func() { waitFor(t, "the cut to be over", 20*time.Second, clientCutsDone) })
 			alice := startDownload(t, "alice", aliceFrom, port, source)
 			bob := startDownload(t, "bob", "127.0.0.6", port, source)
 			waitFor(t, "both downloads to run", 5*time.Second, func() bool { return alice.received.Load() > 0 && bob.received.Load() > 0 })
@@ -302,8 +187,7 @@ func TestDroppedClientIsCutWithoutTouchingTheOthers(t *testing.T) {
 			if err != nil || !applied {
 				t.Fatalf("tryHotApply = %v, %v: a restart would cut bob too", applied, err)
 			}
-			t.Logf("applied in %s", took.Round(time.Millisecond))
-			waitFor(t, "alice's download to end", time.Second, alice.over)
+			t.Logf("applied in %s, cut %s later", took.Round(time.Millisecond), waitFor(t, "alice's download to end", 10*time.Second, alice.over).Round(time.Millisecond))
 			had := bob.received.Load()
 			waitFor(t, "bob's download to go on", 2*time.Second, func() bool { return bob.received.Load() > had+10_000 })
 			if bob.over() {

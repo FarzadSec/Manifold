@@ -65,6 +65,13 @@ func (j *XrayTrafficJob) Run() {
 	var active []string
 	if j.xrayService.HasXrayTraffic() {
 		active = j.collect()
+	} else {
+		// Expiry and quotas hold on every engine, so also while the core is down.
+		needRestart, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
+		if err != nil {
+			logger.Warning("limits check without xray failed:", err)
+		}
+		followDisabledClients(needRestart, clientsDisabled)
 	}
 	if websocket.HasClients() {
 		j.broadcast(active)
@@ -85,25 +92,13 @@ func (j *XrayTrafficJob) collect() []string {
 	if err != nil {
 		logger.Warning("add outbound traffic failed:", err)
 	}
-	if clientsDisabled {
-		restartOnDisable, settingErr := j.settingService.GetRestartXrayOnClientDisable()
-		if settingErr != nil {
-			logger.Warning("get RestartXrayOnClientDisable failed:", settingErr)
-		}
-		if restartOnDisable {
-			if err := j.xrayService.RestartXray(false); err != nil {
-				logger.Warning("reconcile xray after disabling clients failed:", err)
-				j.xrayService.SetToNeedRestart()
-			}
-		}
-		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
-	}
+	followDisabledClients(needRestart0, clientsDisabled)
 	if ExternalTrafficInformEnable, err := j.settingService.GetExternalTrafficInformEnable(); ExternalTrafficInformEnable {
 		j.informTrafficToExternalAPI(traffics, clientTraffics)
 	} else if err != nil {
 		logger.Warning("get ExternalTrafficInformEnable failed:", err)
 	}
-	if needRestart0 || needRestart1 {
+	if needRestart1 {
 		j.xrayService.SetToNeedRestart()
 	}
 

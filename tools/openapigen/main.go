@@ -217,6 +217,8 @@ func run(root, outDir string) error {
 				"BulkCreateReport",
 				"NodeHealthPoint",
 				"AvailabilityBar",
+				"ClientLimits",
+				"DisconnectRequest",
 			),
 		},
 		{
@@ -235,6 +237,11 @@ func run(root, outDir string) error {
 			Path:        resolveRel(root, "internal/amneziawgkern"),
 			StructAllow: setOf("Readiness", "Blocker"),
 			AliasAllow:  setOf("BlockerCode"),
+		},
+		{
+			Path:        resolveRel(root, "internal/seats"),
+			StructAllow: setOf("AccountSeats", "ClientConnection", "ClientRefusal"),
+			AliasAllow:  setOf(),
 		},
 		{
 			Path:        resolveRel(root, "internal/tunnel"),

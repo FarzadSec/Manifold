@@ -273,6 +273,23 @@ func TestRealServerAndClient(t *testing.T) {
 		if mgr.servers[inst.Id].proc != before {
 			t.Fatal("the server was restarted for an account change")
 		}
+		// Left to itself the server goes on serving a killed client for five seconds.
+		live := func() bool {
+			ctl := mgr.servers[inst.Id].ctl
+			ctl.mu.Lock()
+			defer ctl.mu.Unlock()
+			for _, s := range ctl.sessions {
+				if s.user == "alice" {
+					return true
+				}
+			}
+			return false
+		}
+		for start := time.Now(); live(); time.Sleep(50 * time.Millisecond) {
+			if time.Since(start) > 3*time.Second {
+				t.Fatal("the server still serves the removed account's session after 3 s")
+			}
+		}
 		alice.waitExit(t, 40*time.Second)
 		if out := alice.out.String(); !strings.Contains(out, "AUTH_FAILED") {
 			t.Fatalf("the removed account was not refused on reconnect:\n%s", out)

@@ -3,6 +3,7 @@ package job
 import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -31,13 +32,37 @@ func storeEngineTraffic(inboundService *service.InboundService, engine string, r
 		traffics = append(traffics, &xray.Traffic{IsInbound: true, Tag: tag, Up: up, Down: inboundDown[tag]})
 	}
 	if len(traffics) > 0 || len(clientTraffics) > 0 {
-		if _, _, err := inboundService.AddTraffic(traffics, clientTraffics); err != nil {
+		needRestart, clientsDisabled, err := inboundService.AddTraffic(traffics, clientTraffics)
+		if err != nil {
 			logger.Warningf("%s job: add traffic failed: %v", engine, err)
 		}
+		followDisabledClients(needRestart, clientsDisabled)
 	}
 	if len(online) > 0 {
 		if err := inboundService.BumpClientsLastOnline(online); err != nil {
 			logger.Warningf("%s job: mark online clients failed: %v", engine, err)
 		}
+	}
+}
+
+// followDisabledClients brings the core in line with what adding traffic switched off, whichever
+// engine the traffic was from: an account's quota is one, and so is the core's config.
+func followDisabledClients(needRestart, clientsDisabled bool) {
+	xrayService := service.XrayService{}
+	if clientsDisabled {
+		restartOnDisable, err := (&service.SettingService{}).GetRestartXrayOnClientDisable()
+		if err != nil {
+			logger.Warning("get RestartXrayOnClientDisable failed:", err)
+		}
+		if restartOnDisable && xrayService.IsXrayRunning() {
+			if err := xrayService.RestartXray(false); err != nil {
+				logger.Warning("reconcile xray after disabling clients failed:", err)
+				xrayService.SetToNeedRestart()
+			}
+		}
+		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
+	}
+	if needRestart {
+		xrayService.SetToNeedRestart()
 	}
 }
