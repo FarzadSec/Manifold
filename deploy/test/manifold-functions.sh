@@ -64,6 +64,7 @@ check "only the panel's tunnel links and rules are removed" "$IP_CALLS" "[link d
 
 # A group's table goes on sending its ports to tunnels that are gone, and its accepts keep a hole in the firewall.
 IPT_CALLS=""
+# shellcheck disable=SC2329 # remove_rules calls it by a variable
 iptables() {
     case "$*" in
         "-w 5 -S INPUT") printf '%s\n' '-P INPUT DROP' \
@@ -76,6 +77,7 @@ iptables() {
         *) IPT_CALLS="${IPT_CALLS}[$*]" ;;
     esac
 }
+# shellcheck disable=SC2329 # remove_rules calls it by a variable
 ip6tables() {
     case "$*" in
         "-w 5 -S INPUT") printf '%s\n' '-A INPUT -s fd00::2/128 -p udp -m udp --dport 61990 -m comment --comment "manifold:tunnelhealth" -j ACCEPT' ;;
