@@ -230,9 +230,8 @@ const (
 	deviceReinstalled = 48 * time.Hour
 )
 
-// abandonedDevice picks the device whose slot a new one may take, out of all of a full
-// subscription's, the longest unseen first: without it, whoever reinstalled an app or changed
-// phones stayed locked out until an admin cleared the list.
+// abandonedDevice picks the device of a full subscription whose slot a new one may take; whoever
+// reinstalled an app or changed phones was locked out until an admin cleared the list.
 func abandonedDevice(devices []model.ClientHwid, req HwidRequest, now time.Time) *model.ClientHwid {
 	for i := range devices {
 		d := &devices[i]

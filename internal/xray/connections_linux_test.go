@@ -86,3 +86,41 @@ func TestCloseConnectionsEndsOnlyWhatItIsAskedTo(t *testing.T) {
 		})
 	}
 }
+
+// Two inbounds may share a port on two addresses: the one that goes off takes only its own along.
+func TestCloseListenerConnectionsLeavesTheSamePortOnAnotherAddress(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("resetting a connection needs CAP_NET_ADMIN")
+	}
+	accept := func(address string) (net.Listener, net.Conn) {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		client, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server, err := listener.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+		return listener, server
+	}
+	off, gone := accept("127.0.0.7:0")
+	port := off.Addr().(*net.TCPAddr).AddrPort()
+	_, kept := accept(net.JoinHostPort("127.0.0.8", strconv.Itoa(int(port.Port()))))
+
+	closed, err := CloseListenerConnections(port)
+	if errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
+		t.Skipf("this kernel or container cannot reset connections: %v", err)
+	}
+	if err != nil || closed != 1 || !broken(gone) || broken(kept) {
+		t.Fatalf("closed %d (%v), want the one on 127.0.0.7 alone", closed, err)
+	}
+	if closed, err := CloseListenerConnections(netip.AddrPortFrom(netip.IPv4Unspecified(), port.Port())); err != nil || closed != 1 || !broken(kept) {
+		t.Fatalf("closed %d (%v) on every address, want the one that was left", closed, err)
+	}
+}

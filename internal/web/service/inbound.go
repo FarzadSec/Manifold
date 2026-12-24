@@ -1697,6 +1697,7 @@ func (s *InboundService) delInbound(id int) (bool, func(), error) {
 							logger.Warning("DelInbound on", rt.Name(), "failed after commit:", err1)
 							needRestart = true
 						}
+						endInboundSessions(&ib)
 					}
 				} else {
 					needRestart = true
@@ -1983,6 +1984,7 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 		needRestart = true
 	}
 	if !enable {
+		endInboundSessions(inbound)
 		return needRestart, nil
 	}
 
@@ -2374,6 +2376,9 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 						logger.Debug("Old inbound deleted on", rt.Name(), ":", tag)
 					}
 					if runtimeInbound == nil {
+						if running.Enable && !inbound.Enable {
+							endInboundSessions(&oldSnapshot)
+						}
 						return
 					}
 					if err2 := rt.AddInbound(context.Background(), runtimeInbound); err2 == nil {

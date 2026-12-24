@@ -250,6 +250,21 @@ func TestRealCoreClientIsCutWithoutARestart(t *testing.T) {
 	if !bob.moves(t) {
 		t.Fatal("bob's download was cut with alice's")
 	}
+
+	if err := api.DelInbound("in"); err != nil {
+		t.Fatal(err)
+	}
+	if !bob.moves(t) {
+		t.Fatal("the core ended the sessions of the inbound it dropped: nothing is left to end")
+	}
+	endInboundSessions(&model.Inbound{Tag: "in", Port: port, Listen: "192.0.2.1"})
+	if !bob.moves(t) {
+		t.Fatal("bob's download was cut with those of an inbound on another address")
+	}
+	endInboundSessions(&model.Inbound{Tag: "in", Port: port, Listen: "0.0.0.0"})
+	if bob.moves(t) {
+		t.Fatal("bob's download goes on after its inbound was dropped")
+	}
 }
 
 type download struct{ conn net.Conn }
@@ -432,6 +447,52 @@ func TestNodeEndsSessionsOnlyWhereTheMasterAsksForIt(t *testing.T) {
 			defer clientCuts.Unlock()
 			if _, cut := clientCuts.waiting["b"]; cut != asked || len(clientCuts.waiting) > 1 {
 				t.Fatalf("clients to cut = %v, want b only where the master asked", clientCuts.waiting)
+			}
+		})
+	}
+}
+
+// An inbound past its own cap, switched off or deleted went on carrying the connections it had.
+func TestInboundThatGoesOffEndsItsSessions(t *testing.T) {
+	previous := endInboundSessions
+	t.Cleanup(func() { endInboundSessions = previous })
+	svc := &InboundService{}
+	for _, tt := range []struct {
+		name string
+		off  func(ib *model.Inbound) error
+		want []int
+	}{
+		{"its traffic cap is reached", func(ib *model.Inbound) error {
+			if err := database.GetDB().Model(ib).Updates(map[string]any{"total": 100, "up": 100}).Error; err != nil {
+				return err
+			}
+			_, _, err := svc.AddTraffic(nil, nil)
+			return err
+		}, []int{50085}},
+		{"switched off", func(ib *model.Inbound) error { _, err := svc.SetInboundEnable(ib.Id, false); return err }, []int{50085}},
+		{"deleted", func(ib *model.Inbound) error { _, err := svc.DelInbound(ib.Id); return err }, []int{50085}},
+		{"switched off by an edit or a master's push", func(ib *model.Inbound) error {
+			ib.Enable = false
+			_, _, err := (&InboundService{FromNodeSync: true}).UpdateInbound(ib)
+			return err
+		}, []int{50085}},
+		{"edited and still on", func(ib *model.Inbound) error {
+			ib.Remark, ib.StreamSettings = "renamed", `{"network":"ws"}`
+			_, _, err := svc.UpdateInbound(ib)
+			return err
+		}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupConflictDB(t)
+			useTestRuntimeManager(t).SetLocalRuntimeOverride(&inboundOpsProbe{})
+			var ended []int
+			endInboundSessions = func(ib *model.Inbound) { ended = append(ended, ib.Port) }
+			seedInboundConflict(t, "goes-off", "", 50085, model.VLESS, `{"network":"tcp"}`, `{"clients":[]}`)
+			if err := tt.off(loadInboundByTag(t, "goes-off")); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(ended, tt.want) {
+				t.Fatalf("ended the sessions on ports %v, want %v", ended, tt.want)
 			}
 		})
 	}

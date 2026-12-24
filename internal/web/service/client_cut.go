@@ -11,16 +11,14 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
-// The core ends no session when it drops a client: the credential goes, the connections it was
-// serving stay. Replacing the process ended them, and everybody else's with them. The kernel can
-// close just the client's: they come from the addresses the core counts it online at, to the
-// ports of the inbounds that served it. A tunnel or proxy in front hides that address; then the
-// connections it brought go, or all on those ports. The process is replaced only for the rest.
+// The core goes on serving the connections of a client it dropped. The kernel closes those from
+// the client's addresses; replacing the core, which ends everybody's, is for what is left.
 
 const (
 	cutCommandTimeout = 10 * time.Second
@@ -355,4 +353,24 @@ func portSet(ports []int) map[int]bool {
 		set[port] = true
 	}
 	return set
+}
+
+// endInboundSessions closes what a local inbound that is off or gone still carries: dropping it
+// closes the core's listener and leaves every open connection running. Tests substitute their own.
+var endInboundSessions = func(ib *model.Inbound) {
+	process := currentXrayProcess()
+	if runtime.GOOS != "linux" || process == nil || !process.IsRunning() || ib.Port <= 0 {
+		return
+	}
+	// Another inbound may have the same port on another address.
+	listen := netip.IPv4Unspecified()
+	if ib.Listen != "" {
+		var err error
+		if listen, err = netip.ParseAddr(strings.Trim(ib.Listen, "[]")); err != nil {
+			return
+		}
+	}
+	if _, err := xray.CloseListenerConnections(netip.AddrPortFrom(listen, uint16(ib.Port))); err != nil {
+		logger.Warningf("inbound %s is off, and its open connections could not be closed: %v", ib.Tag, err)
+	}
 }
