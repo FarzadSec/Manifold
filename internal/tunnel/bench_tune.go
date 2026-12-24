@@ -159,7 +159,7 @@ func DiagnoseBench(p BenchPath, results []BenchResult) []string {
 	case BenchHoldSlowed:
 		out = append(out, BenchPathSlows)
 	}
-	if (p.DownMbps > 0 && p.SumDownMbps >= benchPerFlow*p.DownMbps && p.LoneIsSlow()) ||
+	if p.holdsEachFlow() ||
 		(!p.TCP && len(single) > 0 && median(loaded) >= benchPerFlow*median(single)) {
 		out = append(out, BenchPathPerFlow)
 	}
@@ -180,6 +180,16 @@ func DiagnoseBench(p BenchPath, results []BenchResult) []string {
 		out = append(out, BenchPathClean)
 	}
 	return out
+}
+
+// holdsEachFlow tells a path that gives several streams much more than one from a lossy one,
+// where a single stream is slow by bad luck and the one the other way is not.
+func (p BenchPath) holdsEachFlow() bool {
+	alone := p.DownMbps
+	if p.Loss >= benchLossy {
+		alone = max(alone, p.UpMbps)
+	}
+	return alone > 0 && p.SumDownMbps >= benchPerFlow*alone && p.LoneIsSlow()
 }
 
 // LoneIsSlow tells a stream the path holds back from one that is fast enough for any user,

@@ -543,6 +543,8 @@ func TestDiagnoseBenchNamesWhatThePathDoes(t *testing.T) {
 		{"clean", clean, nil, "clean"},
 		{"loss", with(func(p *BenchPath) { p.Loss = 3 }), nil, "loss"},
 		{"one stream held at a tenth", with(func(p *BenchPath) { p.DownMbps, p.SumDownMbps = 12, 47 }), nil, "perFlow"},
+		{"one stream slowed by the loss, the other not", with(func(p *BenchPath) { p.Loss, p.DownMbps, p.UpMbps, p.SumDownMbps = 7, 42, 155, 147 }), nil, "loss"},
+		{"loss, and both streams held", with(func(p *BenchPath) { p.Loss, p.DownMbps, p.UpMbps, p.SumDownMbps = 2, 19, 19, 76 }), nil, "perFlow loss"},
 		{"one stream fast enough", with(func(p *BenchPath) { p.LatencyMs, p.DownMbps, p.SumDownMbps = 1, 900, 3000 }), nil, "clean"},
 		{"UDP blocked", with(func(p *BenchPath) { p.UDP, p.MTU = false, 0 }), nil, "udpBlocked"},
 		{"narrow and cutting", with(func(p *BenchPath) { p.MTU, p.Hold.State = 1420, BenchHoldCut }), nil, "cutsFlows narrowMtu"},
