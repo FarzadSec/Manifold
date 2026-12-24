@@ -2,7 +2,7 @@
 
 One control panel for several VPN protocols. A customer has one account with one quota and one expiry date, and that account works on every protocol the server offers.
 
-**Status:** version 0.5. The base panel, all four protocol families, tunnels to relays and moving a panel between servers are complete and installable. Resellers, plans and the sales bot are next.
+**Status:** version 0.28. The panel, its four protocol families, nodes, resellers and plans, and tunnels to relays are complete and installable.
 
 ## Protocols
 
