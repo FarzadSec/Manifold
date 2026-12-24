@@ -8,6 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
+	"os"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +93,7 @@ func RunAuthHelper(socket string, in io.Reader, out io.Writer) int {
 		User:      fields["username"],
 		Challenge: fields["lanman-challenge"],
 		Response:  fields["nt-response"],
+		Peer:      callerAddress(os.Getppid(), os.ReadFile),
 	})
 	if err != nil {
 		return deny("The panel is not answering")
@@ -98,6 +103,43 @@ func RunAuthHelper(socket string, in io.Reader, out io.Writer) int {
 	}
 	fmt.Fprintf(out, "Authenticated: Yes\nUser-session-key: %s\n.\n", answer.Key)
 	return 0
+}
+
+// callerAddress is where the call being answered comes from: xl2tpd gives it to pppd as its
+// "ipparam", and pppd starts this helper through a shell. "" when that cannot be read.
+func callerAddress(pid int, read func(path string) ([]byte, error)) string {
+	for range 4 {
+		proc := "/proc/" + strconv.Itoa(pid)
+		line, err := read(proc + "/cmdline")
+		if err != nil {
+			return ""
+		}
+		args := strings.Split(string(line), "\x00")
+		if path.Base(args[0]) == "pppd" {
+			at := slices.Index(args, "ipparam")
+			if at < 0 || at+1 >= len(args) {
+				return ""
+			}
+			address, err := netip.ParseAddr(args[at+1])
+			if err != nil {
+				return ""
+			}
+			return address.String()
+		}
+		status, err := read(proc + "/status")
+		if err != nil {
+			return ""
+		}
+		_, after, found := strings.Cut(string(status), "\nPPid:")
+		if !found {
+			return ""
+		}
+		parent, _, _ := strings.Cut(after, "\n")
+		if pid, err = strconv.Atoi(strings.TrimSpace(parent)); err != nil || pid <= 1 {
+			return ""
+		}
+	}
+	return ""
 }
 
 // RunHook is what pppd's ip-up and ip-down scripts run: it tells the panel
