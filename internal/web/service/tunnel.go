@@ -257,8 +257,11 @@ func (s *TunnelService) normalizeRequest(id int, pairID string, req TunnelReques
 }
 
 // checkConflicts refuses a tunnel that would take a port, an address or a name another tunnel, an
-// inbound, the panel or another program already uses.
+// inbound, the panel or another program already uses, or that its groups could not use any more.
 func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
+	if err := checkItsGroups(t); err != nil {
+		return err
+	}
 	var rows []model.TunnelEnd
 	if err := database.GetDB().Find(&rows).Error; err != nil {
 		return err

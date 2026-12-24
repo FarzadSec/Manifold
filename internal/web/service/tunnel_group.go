@@ -109,42 +109,8 @@ func (s *TunnelService) desiredGroups() ([]tunnel.Group, error) {
 // checkGroup checks a group's tunnels and, for a group of this server's own, its ports;
 // a group placed on a relay forwards the relay's ports, which the relay checks.
 func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
-	family := -1
-	for _, member := range slices.Concat(g.Members, g.Backups) {
-		var row model.TunnelEnd
-		if err := database.GetDB().First(&row, member).Error; err != nil {
-			return common.NewErrorf("tunnel %d does not exist", member)
-		}
-		t, err := tunnelFromRow(&row)
-		if err != nil {
-			return err
-		}
-		switch {
-		case relayID > 0 && row.RelayId != relayID:
-			return common.NewErrorf("tunnel %q goes to another relay, or to none this panel manages", t.Name)
-		case relayID > 0 && !tunnel.CanCarryRelayGroup(t):
-			return common.NewErrorf("tunnel %q has no tunnel address on this side and is not a BackPack reverse tunnel, so the relay cannot balance over it", t.Name)
-		case relayID == 0 && !tunnel.CanJoinGroup(t):
-			return common.NewErrorf("tunnel %q is not a relay end with a tunnel address or a BackPack reverse relay end, so it cannot carry a group's ports", t.Name)
-		}
-		v4 := 1
-		if t.MapsPorts() {
-			if err := reverseCanCarry(t, g.Forwards); err != nil {
-				return err
-			}
-		} else {
-			peer, err := netip.ParseAddr(t.Settings.PeerIP)
-			if err != nil {
-				return common.NewErrorf("tunnel %q has no address on the far side", t.Name)
-			}
-			if !peer.Is4() {
-				v4 = 0
-			}
-		}
-		if family >= 0 && family != v4 {
-			return common.NewError("the tunnels of one group must carry the same address family")
-		}
-		family = v4
+	if err := groupFits(relayID, g, nil); err != nil {
+		return err
 	}
 	if relayID > 0 {
 		return s.relayTakes(relayID, g)
@@ -161,6 +127,74 @@ func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
 	return err
 }
 
+// groupFits checks that every tunnel of a group can carry its ports; changed stands in for the stored
+// tunnel of its id, to ask before it is saved.
+func groupFits(relayID int, g tunnel.Group, changed *tunnel.Tunnel) error {
+	family := -1
+	for _, member := range slices.Concat(g.Members, g.Backups) {
+		var row model.TunnelEnd
+		if err := database.GetDB().First(&row, member).Error; err != nil {
+			return common.NewErrorf("tunnel %d does not exist", member)
+		}
+		t, err := tunnelFromRow(&row)
+		if err != nil {
+			return err
+		}
+		if changed != nil && changed.ID == member {
+			t = *changed
+		}
+		switch {
+		case relayID > 0 && row.RelayId != relayID:
+			return common.NewErrorf("tunnel %q goes to another relay, or to none this panel manages", t.Name)
+		case relayID > 0 && !tunnel.CanCarryRelayGroup(t):
+			return common.NewErrorf("tunnel %q has no tunnel address on this side and is not a BackPack reverse tunnel, so the relay cannot balance over it", t.Name)
+		case relayID == 0 && !tunnel.CanJoinGroup(t):
+			return common.NewErrorf("tunnel %q is not a relay end with a tunnel address or a BackPack reverse relay end, so it cannot carry a group's ports", t.Name)
+		}
+		v4 := 1
+		if t.MapsPorts() {
+			if err := t.CanServeGroup(g.Forwards); err != nil {
+				return common.NewError(err.Error())
+			}
+		} else {
+			peer, err := netip.ParseAddr(t.Settings.PeerIP)
+			if err != nil {
+				return common.NewErrorf("tunnel %q has no address on the far side", t.Name)
+			}
+			if !peer.Is4() {
+				v4 = 0
+			}
+		}
+		if family >= 0 && family != v4 {
+			return common.NewError("the tunnels of one group must carry the same address family")
+		}
+		family = v4
+	}
+	return nil
+}
+
+// checkItsGroups refuses a change of a tunnel that would leave a group it is in without it: the group
+// would go on over the others and nobody would know why.
+func checkItsGroups(t tunnel.Tunnel) error {
+	if t.ID == 0 {
+		return nil
+	}
+	var rows []model.TunnelGroup
+	if err := database.GetDB().Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		g := groupFromRow(&rows[i])
+		if !slices.Contains(slices.Concat(g.Members, g.Backups), t.ID) || groupFits(rows[i].RelayId, g, nil) != nil {
+			continue
+		}
+		if err := groupFits(rows[i].RelayId, g, &t); err != nil {
+			return common.NewErrorf("the tunnel is in group %q, which it could not serve any more: %v", g.Name, err)
+		}
+	}
+	return nil
+}
+
 // relayTakes refuses, before anything is saved, a group an older relay would run as something else:
 // it ignores the weights and the draining it does not know, and would open ports that are off.
 func (s *TunnelService) relayTakes(relayID int, g tunnel.Group) error {
@@ -174,22 +208,6 @@ func (s *TunnelService) relayTakes(relayID int, g tunnel.Group) error {
 	}
 	if !able {
 		return common.NewError("this relay is older than 0.28.0, which brought weights, draining and ranges sent to other ports; update the relay first")
-	}
-	return nil
-}
-
-// reverseCanCarry refuses forwards a BackPack reverse tunnel cannot carry: ESP, and TCP over its
-// udp transport, which forwards UDP only. Its group address is IPv4, so the group must be too.
-func reverseCanCarry(t tunnel.Tunnel, forwards []tunnel.PortForward) error {
-	for _, f := range forwards {
-		switch {
-		case f.Proto == tunnel.ProtoESP:
-			return common.NewErrorf("tunnel %q is a BackPack reverse tunnel, which carries TCP and UDP but not ESP", t.Name)
-		case t.Settings.Transport == "udp" && f.Proto != tunnel.ProtoUDP:
-			return common.NewErrorf("tunnel %q uses BackPack's udp transport, which forwards UDP only, so it cannot carry TCP port %s", t.Name, f.Listen)
-		case t.TCPOnly() && f.Proto != tunnel.ProtoTCP:
-			return common.NewErrorf("tunnel %q uses BackPack's %s transport, which forwards TCP only, so it cannot carry UDP port %s", t.Name, t.Settings.Transport, f.Listen)
-		}
 	}
 	return nil
 }

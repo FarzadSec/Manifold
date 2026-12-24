@@ -123,6 +123,31 @@ func CanJoinGroup(t Tunnel) bool {
 	return t.Role == RoleServer && t.HasInterface()
 }
 
+// CanServeGroup refuses forwards of a group that an end without an interface cannot carry; its address
+// in a group is IPv4, so the group must be too.
+func (t Tunnel) CanServeGroup(forwards []PortForward) error {
+	ports := 1 // the health check's
+	for _, f := range slices.Concat(switchedOn(t.Settings.Forwards), switchedOn(forwards)) {
+		if r, err := parsePorts(f.Listen); err == nil {
+			ports += r.high - r.low + 1
+		}
+	}
+	if ports > backPackPortsMax {
+		return fmt.Errorf("tunnel %q would serve %d ports with this group, and BackPack opens at most %d for one tunnel", t.Name, ports, backPackPortsMax)
+	}
+	for _, f := range forwards {
+		switch {
+		case f.Proto == ProtoESP:
+			return fmt.Errorf("tunnel %q is a BackPack tunnel without an interface, which carries TCP and UDP but not ESP", t.Name)
+		case t.Kind == KindReverse && t.Settings.Transport == "udp" && f.Proto != ProtoUDP:
+			return fmt.Errorf("tunnel %q uses BackPack's udp transport, which forwards UDP only, so it cannot carry TCP port %s", t.Name, f.Listen)
+		case t.TCPOnly() && f.Proto != ProtoTCP:
+			return fmt.Errorf("tunnel %q uses BackPack's %s transport, which forwards TCP only, so it cannot carry UDP port %s", t.Name, t.Settings.Transport, f.Listen)
+		}
+	}
+	return nil
+}
+
 // CanCarryRelayGroup reports whether this panel's end can be named in a group it places on the
 // relay: the relay then balances over its own end of the same tunnel.
 func CanCarryRelayGroup(t Tunnel) bool {

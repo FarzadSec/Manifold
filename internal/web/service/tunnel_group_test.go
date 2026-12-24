@@ -3,9 +3,12 @@ package service
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 )
 
@@ -157,5 +160,101 @@ func TestAGroupsWeightsAndDrainingAreKept(t *testing.T) {
 	}
 	if _, err := s.DrainGroupMember(g.Id, TunnelGroupDrain{TunnelId: 99, Drain: true}); err == nil {
 		t.Fatal("a tunnel outside the group was drained")
+	}
+}
+
+// A change of a tunnel left its group without it, and the group went on over the others without a word.
+func TestATunnelIsNotChangedIntoWhatItsGroupCannotUse(t *testing.T) {
+	s := initTunnelDB(t)
+	reverse := func(n int, transport string) TunnelRequest {
+		return TunnelRequest{Name: fmt.Sprintf("r%d", n), Kind: tunnel.KindReverse, Role: tunnel.RoleServer, Enable: true, Settings: tunnel.TunnelSettings{
+			Engine: tunnel.EngineV2, Transport: transport, Port: 8440 + n, Token: v2TestToken, SNI: "relay.example.com",
+		}}
+	}
+	var ids []int
+	for n := range 2 {
+		v, err := s.Add(reverse(n, "tcp"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, v.Id)
+	}
+	group := TunnelGroupRequest{Name: "wg", Mode: tunnel.ModeBalance, Members: ids, Enable: true, Forwards: []tunnel.PortForward{{Listen: "51820", Proto: tunnel.ProtoUDP}}}
+	saved, err := s.SaveGroup(0, group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Update(ids[0], reverse(0, tunnel.TransportNative))
+	if err == nil || !strings.Contains(err.Error(), `group "wg"`) || !strings.Contains(err.Error(), "TCP only") {
+		t.Fatalf("a transport without UDP under a group of UDP ports: %v", err)
+	}
+	if got := storedTunnel(t, ids[0]).Settings.Transport; got != "tcp" {
+		t.Fatalf("the refused change was saved: %s", got)
+	}
+	if _, err := s.Update(ids[0], reverse(0, "kcp")); err != nil {
+		t.Fatalf("a transport the group can use: %v", err)
+	}
+
+	// A group that was broken before must not stand in the way of a change to its tunnels.
+	if err := database.GetDB().Model(&model.TunnelGroup{}).Where("id = ?", saved.Id).Update("forwards", `[{"proto":"esp"}]`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ids[0], reverse(0, tunnel.TransportNative)); err != nil {
+		t.Fatalf("a change under a group that did not work anyway: %v", err)
+	}
+}
+
+// pck of BackPack 2 has no interface, so over it a group's ports go to an IPv4 address of the relay's
+// own: a move that leaves the group half on IPv6 must not be made.
+func TestMovingToV2LeavesATunnelItsGroupCouldNotFollow(t *testing.T) {
+	s := initTunnelDB(t)
+	var ids []int
+	for n := range 2 {
+		v, err := s.Add(TunnelRequest{Name: fmt.Sprintf("p%d", n), Kind: tunnel.KindL3, Role: tunnel.RoleServer, Enable: true, Settings: tunnel.TunnelSettings{
+			Carrier: []string{"pck", "xdi"}[n], Port: 8440 + n, Token: v2TestToken, RemoteAddr: "198.51.100.7", PublicAddr: "203.0.113.10",
+			LocalIP: fmt.Sprintf("fd00:%d::1/126", n), PeerIP: fmt.Sprintf("fd00:%d::2", n),
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, v.Id)
+	}
+	if _, err := s.SaveGroup(0, TunnelGroupRequest{Name: "six", Mode: tunnel.ModeFailover, Members: ids, Enable: true, Forwards: []tunnel.PortForward{{Listen: "443"}}}); err != nil {
+		t.Fatal(err)
+	}
+	results, err := s.Upgrade(ids)
+	if err != nil || len(results) != 2 {
+		t.Fatalf("%+v %v", results, err)
+	}
+	if !strings.Contains(results[0].Error, `group "six"`) || !strings.Contains(results[0].Error, "address family") || !storedTunnel(t, ids[0]).OnV1() {
+		t.Fatalf("pck, which loses its IPv6 address: %+v", results[0])
+	}
+	if results[1].Error != "" || !storedTunnel(t, ids[1]).OnV2() {
+		t.Fatalf("xdi, which keeps it: %+v", results[1])
+	}
+}
+
+// BackPack opens every port of a group by itself, and stops at more than it takes for one tunnel.
+func TestAGroupsRangesFitWhatBackPackOpens(t *testing.T) {
+	s := initTunnelDB(t)
+	var ids []int
+	for n := range 2 {
+		v, err := s.Add(TunnelRequest{Name: fmt.Sprintf("r%d", n), Kind: tunnel.KindReverse, Role: tunnel.RoleServer, Enable: true, Settings: tunnel.TunnelSettings{
+			Engine: tunnel.EngineV2, Transport: "tcp", Port: 8440 + n, Token: v2TestToken, Forwards: []tunnel.PortForward{{Listen: strconv.Itoa(7000 + n)}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, v.Id)
+	}
+	group := func(ports string) error {
+		_, err := s.SaveGroup(0, TunnelGroupRequest{Name: "games", Mode: tunnel.ModeBalance, Members: ids, Enable: true, Forwards: []tunnel.PortForward{{Listen: ports, Proto: tunnel.ProtoBoth}}})
+		return err
+	}
+	if err := group("20000-24094"); err == nil || !strings.Contains(err.Error(), "4097 ports") {
+		t.Fatalf("4095 ports beside the tunnel's own and the health check's: %v", err)
+	}
+	if err := group("20000-24093"); err != nil {
+		t.Fatalf("as many as fit: %v", err)
 	}
 }

@@ -114,6 +114,42 @@ func TestMovingToV2ChangesBothEndsOrNeither(t *testing.T) {
 	}
 }
 
+// The move is a change of the program, so what the admin wrote on the ports has to come out of it as it went in.
+func TestMovingToV2KeepsWhatTheAdminWroteOnThePorts(t *testing.T) {
+	for name, settings := range map[string]tunnel.TunnelSettings{
+		"reverse":                 {Transport: "tcpmux", RemoteAddr: "198.51.100.7"},
+		"reverse the relay dials": {Transport: "tcp", Dialer: tunnel.RoleServer},
+		"layer 3":                 {Carrier: "udp", LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1"},
+		"layer 3 over pck":        {Carrier: "pck", LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := initTunnelDB(t)
+			settings.Forwards = []tunnel.PortForward{
+				{Listen: "443", Proto: tunnel.ProtoTCP, Note: "the shop"},
+				{Listen: "8443", Target: "443", Proto: tunnel.ProtoTCP, Host: "192.168.10.5", Note: "the office"},
+				{Listen: "2053-2060", Target: "3053-3060", Proto: tunnel.ProtoBoth, Off: true, Note: "later"},
+			}
+			settings.ReverseForwards = []tunnel.PortForward{{Listen: "9090", Proto: tunnel.ProtoTCP, Off: true}}
+			v, err := s.Add(clientEnd("moved", 8445, 0, settings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			results, err := s.Upgrade([]int{v.Id})
+			if err != nil || len(results) != 1 || results[0].Error != "" {
+				t.Fatalf("%+v %v", results, err)
+			}
+			end := storedTunnel(t, v.Id)
+			if !end.OnV2() || !slices.Equal(end.Settings.Forwards, settings.Forwards) || !slices.Equal(end.Settings.ReverseForwards, settings.ReverseForwards) {
+				t.Fatalf("on v2 %t with\n%+v\n%+v", end.OnV2(), end.Settings.Forwards, end.Settings.ReverseForwards)
+			}
+			there, err := tunnel.ParsePairingCode(results[0].Code)
+			if err != nil || !slices.Equal(there.Settings.Forwards, settings.Forwards) {
+				t.Fatalf("the relay's end is given %+v, %v", there.Settings.Forwards, err)
+			}
+		})
+	}
+}
+
 func TestMovingAPairedTunnelToV2GivesTheOtherServersCode(t *testing.T) {
 	s := initTunnelDB(t)
 	v, err := s.Add(clientEnd("mux", 8443, 0, tunnel.TunnelSettings{Transport: "tcpmux", RemoteAddr: "198.51.100.7"}))
