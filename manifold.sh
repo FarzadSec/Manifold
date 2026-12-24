@@ -1145,22 +1145,41 @@ remove_engine_files() {
 }
 
 # remove_tunnels takes down the tunnel links the panel made, which it leaves up
-# across restarts, with their forwarding tables and reply routing. $1 is /sys/class/net.
+# across restarts, the groups' interface and the reply routing. $1 is /sys/class/net.
 remove_tunnels() {
-    local link alias table pref
+    local link alias pref rest
+    [ ! -e "$1/mfgroups" ] || ip link del dev mfgroups 2>/dev/null || true
     for link in "$1"/mft*; do
         [ -e "$link/ifalias" ] || continue
         alias=$(cat "$link/ifalias" 2>/dev/null || true)
         case "$alias" in manifold-tunnel:*) ip link del dev "$(basename "$link")" 2>/dev/null || true ;; esac
     done
-    if command -v nft >/dev/null 2>&1; then
-        while read -r _ family table; do
-            case "$table" in manifold_tf[0-9]* | manifold_tr[0-9]*) nft delete table "$family" "$table" 2>/dev/null || true ;; esac
-        done < <(nft list tables 2>/dev/null)
-    fi
     while read -r pref rest; do
         case "$rest" in *"fwmark 0x4d46"*) ip rule del pref "${pref%:}" 2>/dev/null || true ;; esac
     done < <(ip rule show 2>/dev/null)
+}
+
+# remove_rules withdraws every table the panel names (manifold_ and an owner such as tg3)
+# and every accept it tagged (manifold: and the owner), and nothing of anybody else's.
+remove_rules() {
+    local family table tool chain line
+    local -a rule
+    if command -v nft >/dev/null 2>&1; then
+        while read -r _ family table; do
+            [[ "$table" =~ ^manifold_[a-z0-9]+$ ]] || continue
+            nft delete table "$family" "$table" 2>/dev/null || true
+        done < <(nft list tables 2>/dev/null)
+    fi
+    for tool in iptables ip6tables; do
+        command -v "$tool" >/dev/null 2>&1 || continue
+        for chain in INPUT FORWARD; do
+            while read -r line; do
+                [[ "$line" =~ ^-A\ $chain\ .*--comment\ \"?manifold:[a-z0-9]+\"?\ -j\ ACCEPT$ ]] || continue
+                read -ra rule <<<"${line//\"/}"
+                "$tool" -w 5 -D "${rule[@]:1}" 2>/dev/null || true
+            done < <("$tool" -w 5 -S "$chain" 2>/dev/null)
+        done
+    done
 }
 
 # remove_steers withdraws the steering of tunnel traffic into Xray: its table, rule and local route.
@@ -1194,6 +1213,7 @@ uninstall() {
     rm -rf "$INSTALL_DIR"
     remove_engine_files /etc/wireguard /etc/swanctl/conf.d/manifold-l2tp.conf
     remove_tunnels /sys/class/net
+    remove_rules
     remove_steers
     remove_limits
     if [ "${1:-}" = "--purge" ]; then
