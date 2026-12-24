@@ -7,7 +7,8 @@ import type {
   TunnelRelay,
   TunnelRequest,
 } from '@/generated/types';
-import { kindLabel } from './tunnelInfo';
+import { ENGINE_V2, protocolOf } from './protocols';
+import { tunnelLabel } from './tunnelInfo';
 
 export type BenchFamily = 'kernel' | 'reverse' | 'l3';
 
@@ -19,17 +20,21 @@ export function benchFamily(kind: string): BenchFamily {
   return 'kernel';
 }
 
-// What tells one candidate from another of its kind: the transport, or the carrier.
-export function benchName(c: Pick<BenchCandidate, 'kind' | 'transport' | 'carrier'>): string {
-  const variant = c.kind === 'reverse' ? c.transport : c.kind === 'l3' ? c.carrier : '';
-  return variant ? `${kindLabel(c.kind)} · ${variant}` : kindLabel(c.kind);
-}
+// benchName is what the form and the tunnel list call the tunnel a candidate would become.
+export const benchName = (
+  c: Pick<BenchCandidate, 'kind' | 'transport' | 'carrier' | 'engine'>,
+): string =>
+  tunnelLabel({
+    kind: c.kind,
+    settings: { engine: c.engine, transport: c.transport, carrier: c.carrier },
+  });
 
 // A candidate as its key names it, for a candidate under way that has no result yet.
 export function candidateFromKey(key: string): BenchCandidate {
   const [kind, variant, dialer] = key.split(':');
-  if (kind === 'reverse') return { key, kind, transport: variant };
-  if (kind === 'l3') return { key, kind, carrier: variant, dialer };
+  const engine = protocolOf(`${kind}:${variant}`) ? ENGINE_V2 : 0;
+  if (kind === 'reverse') return { key, kind, transport: variant, engine };
+  if (kind === 'l3') return { key, kind, carrier: variant, dialer, engine };
   return { key, kind };
 }
 

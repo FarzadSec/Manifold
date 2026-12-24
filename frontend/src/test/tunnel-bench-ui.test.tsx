@@ -131,7 +131,7 @@ describe('tunnel test report', () => {
       />,
     );
     const names = () => screen.getAllByText(/BackPack .* · /).map((el) => el.textContent);
-    expect(names()).toEqual(['BackPack L3 · xdi', 'BackPack reverse · tcpmux']);
+    expect(names()).toEqual(['BackPack 2.1 · xdi direct', 'BackPack 2.1 · tcpmux']);
     expect(screen.getAllByRole('button', { name: /Create tunnel/ })).toHaveLength(2);
     expect(
       screen.getByText(
@@ -142,7 +142,7 @@ describe('tunnel test report', () => {
     expect(screen.getByText('Did not work (1)')).toBeTruthy();
     fireEvent.click(screen.getByText('TCP services'));
     await waitFor(() =>
-      expect(names()).toEqual(['BackPack reverse · tcpmux', 'BackPack L3 · xdi']),
+      expect(names()).toEqual(['BackPack 2.1 · tcpmux', 'BackPack 2.1 · xdi direct']),
     );
   });
 
@@ -184,7 +184,7 @@ describe('tunnel test report', () => {
     // The relay list is read when the report shows, before a tunnel is chosen.
     await waitFor(() => expect(HttpUtil.get).toHaveBeenCalled());
     await new Promise((done) => setTimeout(done, 50));
-    openCreate('BackPack L3 · xdi');
+    openCreate('BackPack 2.1 · xdi direct');
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByDisplayValue('443, 51820/udp')).toBeTruthy());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create tunnel' }));
@@ -216,7 +216,7 @@ describe('tunnel test report', () => {
         onOpenForm={vi.fn()}
       />,
     );
-    openCreate('BackPack reverse · tcpmux');
+    openCreate('BackPack 2.1 · tcpmux');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create tunnel' }));
     expect(await within(dialog).findByDisplayValue('manifold-tunnel://abc')).toBeTruthy();
@@ -235,11 +235,11 @@ describe('tunnel test report', () => {
         <BenchReportView report={report({ results: [best] })} grant={g} onOpenForm={vi.fn()} />,
       );
     const own = view(grant);
-    openCreate('BackPack L3 · xdi');
+    openCreate('BackPack 2.1 · xdi direct');
     expect(await screen.findByLabelText(/sets it up by itself/)).toHaveProperty('checked', true);
     own.unmount();
     view({ ...grant, id: 'another test' });
-    openCreate('BackPack L3 · xdi');
+    openCreate('BackPack 2.1 · xdi direct');
     await screen.findByRole('dialog');
     expect(screen.queryByLabelText(/sets it up by itself/)).toBeNull();
   });
