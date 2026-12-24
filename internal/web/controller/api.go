@@ -209,6 +209,8 @@ var tunnelScopeAllow = map[string]map[string]struct{}{
 	"/tunnels/status":          {http.MethodGet: {}},
 	"/tunnels/ports/:id":       {http.MethodGet: {}},
 	"/tunnels/ports/:id/check": {http.MethodPost: {}},
+	"/tunnels/engines":         {http.MethodGet: {}},
+	"/tunnels/helpers/install": {http.MethodPost: {}},
 	"/tunnels/groups/import":   {http.MethodPost: {}},
 	"/tunnels/groups/withdraw": {http.MethodPost: {}},
 	"/tunnels/groups/status":   {http.MethodGet: {}},

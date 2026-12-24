@@ -359,7 +359,7 @@ export default function TunnelPortsModal({ tunnel, onClose, onSaved }: TunnelPor
         parsed={parsed}
         kind={tunnel.kind}
         transport={transport}
-        engine={settings.engine}
+        more={more}
         inbounds={side === 'server' ? inbounds : undefined}
         notes={notes}
         onNotes={setNotes}

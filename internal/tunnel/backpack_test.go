@@ -13,7 +13,7 @@ import (
 func TestBackPackConfigFollowsTheEnd(t *testing.T) {
 	server := normalized(t, Tunnel{ID: 5, Name: "r", Kind: KindReverse, Role: RoleServer, Settings: TunnelSettings{
 		Transport: "tcpmux", Port: 8443, Token: "0123456789abcdef0123", ProxyProtocol: true,
-		Forwards: []PortForward{{Listen: "443"}, {Listen: "8080", Target: "80", Proto: ProtoBoth}, {Listen: "9000-9009", Target: "19000-19009"}},
+		Forwards: []PortForward{{Listen: "443"}, {Listen: "8080", Target: "80", Proto: ProtoBoth}, {Listen: "9000-9001", Target: "19000-19001"}},
 	}})
 	client := Mirror(server, "relay.example.com")
 	client.ID = 9
@@ -29,7 +29,7 @@ func TestBackPackConfigFollowsTheEnd(t *testing.T) {
 	}{
 		{"reverse relay", server, []string{
 			"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "tcpmux"`, `token = "0123456789abcdef0123"`,
-			`ports = ["443=127.0.0.1:443", "8080=127.0.0.1:80", "9000-9009=19000-19009"]`,
+			`ports = ["443=127.0.0.1:443", "8080=127.0.0.1:80", "9000=127.0.0.1:19000", "9001=127.0.0.1:19001"]`,
 			"accept_udp = true", "proxy_protocol = true", "skip_optz = true", "web_port = 0",
 		}, []string{"[client]"}},
 		{"reverse client", client, []string{
@@ -124,6 +124,58 @@ func TestReapOrphansHelper(t *testing.T) {
 		t.Skip("started by TestReapOrphansFindsAProcessByARelativeBinFolder")
 	}
 	time.Sleep(30 * time.Second)
+}
+
+// TestOrphanPanelHelper stands in for a panel that starts a child and is then killed.
+func TestOrphanPanelHelper(t *testing.T) {
+	program := os.Getenv("XUI_ORPHAN_HELPER")
+	if program == "" {
+		t.Skip("started by TestAnOrphanCleansUpBeforeItIsReplaced")
+	}
+	if _, err := startChild(program, filepath.Join(filepath.Dir(program), "tunnels", "t1.toml"), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(30 * time.Second)
+}
+
+// BackPack takes its firewall rules away when it is stopped. With the panel killed nobody
+// read its log any more, so its first line ended it on the spot and the rules stayed.
+func TestAnOrphanCleansUpBeforeItIsReplaced(t *testing.T) {
+	dir := t.TempDir()
+	tunnels := filepath.Join(dir, "tunnels")
+	if err := os.Mkdir(tunnels, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(dir, "backpack")
+	script := "#!/bin/sh\nout=" + tunnels + "\n" +
+		"trap 'echo stopping; sleep 0.3; echo > $out/cleaned; exit 0' TERM\necho > $out/up\nwhile :; do sleep 0.1; done\n"
+	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	panel := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestOrphanPanelHelper$")
+	panel.Env = append(os.Environ(), "XUI_ORPHAN_HELPER="+program)
+	if err := panel.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(tunnels, name))
+		return err == nil
+	}
+	for start := time.Now(); !exists("up"); time.Sleep(20 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the child did not start")
+		}
+	}
+	_ = panel.Process.Kill()
+	_ = panel.Wait()
+	shell, err := filepath.EvalSymlinks("/bin/sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reapOrphans(shell, tunnels)
+	if !exists("cleaned") {
+		t.Error("the leftover process was not left to clean up before others are started")
+	}
 }
 
 // The service's bin folder is relative to its working directory, while /proc names the

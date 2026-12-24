@@ -234,6 +234,7 @@ func (s *TunnelService) reconcileGroupsLocked() {
 }
 
 func (s *TunnelService) normalizeRequest(id int, pairID string, req TunnelRequest) (tunnel.Tunnel, error) {
+	s.nameForNative(&req.Settings, req.Role)
 	t, err := tunnel.Normalize(tunnel.Tunnel{
 		ID: id, PairID: pairID, Name: req.Name, Kind: req.Kind, Role: req.Role, Enabled: req.Enable, Settings: req.Settings,
 	})
@@ -255,9 +256,12 @@ func (s *TunnelService) normalizeRequest(id int, pairID string, req TunnelReques
 	return t, nil
 }
 
-// checkConflicts refuses a tunnel that would take a port, an address or a name
-// another tunnel, an inbound, the panel or another program already uses.
+// checkConflicts refuses a tunnel that would take a port, an address or a name another tunnel, an
+// inbound, the panel or another program already uses, or that its groups could not use any more.
 func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
+	if err := checkItsGroups(t); err != nil {
+		return err
+	}
 	var rows []model.TunnelEnd
 	if err := database.GetDB().Find(&rows).Error; err != nil {
 		return err
@@ -275,6 +279,9 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 		}
 		if t.PairID != "" && other.PairID == t.PairID {
 			return common.NewErrorf("tunnel %q is already this tunnel's end on this server", other.Name)
+		}
+		if tunnel.SameLink(t, other) {
+			return common.NewErrorf("tunnel %q is already the one %s link the kernel can hold to %s", other.Name, t.Kind, t.Settings.RemoteAddr)
 		}
 		if p, err := netip.ParsePrefix(other.Settings.LocalIP); err == nil && ownPrefix.IsValid() && p.Overlaps(ownPrefix) {
 			return common.NewErrorf("tunnel addresses %s overlap those of tunnel %q (%s)", ownPrefix.Masked(), other.Name, p.Masked())
@@ -303,6 +310,9 @@ func (s *TunnelService) Add(req TunnelRequest) (*TunnelView, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireV2OnRelay(t, req.RelayId, nil); err != nil {
+		return nil, err
+	}
 	if err := s.askRelay(req.RelayId, t); err != nil {
 		return nil, err
 	}
@@ -323,6 +333,13 @@ func (s *TunnelService) Update(id int, req TunnelRequest) (*TunnelView, error) {
 	previousRelay := row.RelayId
 	t, err := s.normalizeRequest(id, row.PairId, req)
 	if err != nil {
+		return nil, err
+	}
+	var stored *tunnel.Tunnel
+	if before, err := tunnelFromRow(row); err == nil && previousRelay == req.RelayId {
+		stored = &before
+	}
+	if err := s.requireV2OnRelay(t, req.RelayId, stored); err != nil {
 		return nil, err
 	}
 	if err := s.askRelay(req.RelayId, t); err != nil {
@@ -381,6 +398,8 @@ func (s *TunnelService) PublicAddress() string {
 	return KnownPublicIPv4()
 }
 
+var errNoPublicAddress = errors.New("this server's public address could not be found; enter it in the tunnel")
+
 func (s *TunnelService) addressFor(t tunnel.Tunnel, requested string) (string, error) {
 	addr := strings.TrimSpace(requested)
 	if addr == "" {
@@ -390,9 +409,18 @@ func (s *TunnelService) addressFor(t tunnel.Tunnel, requested string) (string, e
 		addr = s.PublicAddress()
 	}
 	if addr == "" {
-		return "", common.NewError("this server's public address could not be found; enter it in the tunnel")
+		return "", errNoPublicAddress
 	}
 	return addr, nil
+}
+
+// addressIfReached is addressFor where the other end has to reach this server; an end that dials needs
+// no address of its own, so a server that cannot find its own can still set such a tunnel up.
+func (s *TunnelService) addressIfReached(t tunnel.Tunnel) (string, error) {
+	if !t.ReachedByOther() {
+		return t.Settings.PublicAddr, nil
+	}
+	return s.addressFor(t, "")
 }
 
 // Pairing returns the code that makes another panel this tunnel's other end.
@@ -473,6 +501,11 @@ func (s *TunnelService) Suggest() (*TunnelSuggestion, error) {
 			}
 		}
 	}
+	// The form waits for this answer to have a port and a secret, so a slow lookup is left to finish by itself.
+	address := KnownPublicIPv4()
+	if address == "" {
+		go RefreshPublicIPv4()
+	}
 	base := netip.MustParseAddr("10.80.0.0").As4()
 	for i := range 16384 {
 		a := base
@@ -492,7 +525,7 @@ func (s *TunnelService) Suggest() (*TunnelSuggestion, error) {
 		local := peer.Next()
 		return &TunnelSuggestion{
 			LocalIP: netip.PrefixFrom(local, 30).String(), PeerIP: peer.String(),
-			Port: 20000 + int(time.Now().UnixNano()%20000), Token: tunnel.NewToken(), Address: s.PublicAddress(),
+			Port: 20000 + int(time.Now().UnixNano()%20000), Token: tunnel.NewToken(), Address: address,
 		}, nil
 	}
 	return nil, common.NewError("no free tunnel subnet is left in 10.80.0.0/16")
@@ -570,8 +603,8 @@ func (s *TunnelService) DeleteRelay(id int) error {
 // that manages a relay sees when the two have drifted apart.
 const VersionHeader = "X-Manifold-Version"
 
-// relayCall sends one API request to a relay with its tunnel token.
-func (s *TunnelService) relayCall(relayID int, method, path string, form url.Values, out any) error {
+// relayDo sends one API request with its tunnel token to a relay, and reads the answer into out.
+func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, contentType string, body io.Reader, out any) error {
 	row := &model.TunnelRelay{}
 	if err := database.GetDB().First(row, relayID).Error; err != nil {
 		return err
@@ -580,19 +613,13 @@ func (s *TunnelService) relayCall(relayID int, method, path string, form url.Val
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	var body io.Reader
-	if form != nil {
-		body = strings.NewReader(form.Encode())
-	}
 	req, err := http.NewRequestWithContext(ctx, method, row.Url+"panel/api/tunnels/"+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	if form != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -625,7 +652,7 @@ func (s *TunnelService) relayCall(relayID int, method, path string, form url.Val
 }
 
 func (s *TunnelService) pushTo(relayID int, t tunnel.Tunnel) error {
-	addr, err := s.addressFor(t, "")
+	addr, err := s.addressIfReached(t)
 	if err != nil {
 		return err
 	}

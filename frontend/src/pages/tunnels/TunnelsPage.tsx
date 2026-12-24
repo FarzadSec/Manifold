@@ -39,13 +39,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { keys } from '@/api/queryKeys';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
-import type {
-  TunnelBenchPick,
-  TunnelPairing,
-  TunnelRelay,
-  TunnelRequest,
-  TunnelView,
-} from '@/generated/types';
+import type { TunnelPairing, TunnelRelay, TunnelRequest, TunnelView } from '@/generated/types';
 import { ClipboardManager, HttpUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { isTunnelEdition } from '@/utils/edition';
@@ -54,9 +48,10 @@ import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
 import TunnelPortsModal from './TunnelPortsModal';
-import { pickToRequest } from './benchInfo';
+import TunnelUpgradeModal from './TunnelUpgradeModal';
 import { TunnelQuality } from './TunnelPaths';
-import { STATE_COLORS, endpointOf, kindLabel, stateOf } from './tunnelInfo';
+import { onV1 } from './protocols';
+import { STATE_COLORS, endpointOf, stateOf, tunnelLabel } from './tunnelInfo';
 import { forwardsText } from '@/pages/index/TunnelsCard';
 
 interface RelayDraft {
@@ -93,7 +88,9 @@ export default function TunnelsPage() {
   const [importCode, setImportCode] = useState('');
   const [relaysOpen, setRelaysOpen] = useState(false);
   const [relayDraft, setRelayDraft] = useState<RelayDraft>(NO_RELAY);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const edition = isTunnelEdition();
+  const oldTunnels = (tunnels.data ?? []).filter(onV1).length;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.tunnels.root() });
 
@@ -169,9 +166,9 @@ export default function TunnelsPage() {
     void refresh();
   }
 
-  function openPick(pick: TunnelBenchPick) {
+  function openDraft(next: TunnelRequest) {
     setEditing(null);
-    setDraft(pickToRequest(pick, pick.key.replaceAll(':', '-')));
+    setDraft(next);
     setFormOpen(true);
   }
 
@@ -188,7 +185,7 @@ export default function TunnelsPage() {
         <Space direction="vertical" size={0}>
           <Typography.Text strong>{name}</Typography.Text>
           <Space size={4} wrap>
-            <Tag>{kindLabel(row.kind)}</Tag>
+            <Tag>{tunnelLabel(row)}</Tag>
             <Tag color={row.role === 'client' ? 'blue' : 'purple'}>
               {row.role === 'client'
                 ? t('pages.tunnels.roleClient')
@@ -379,6 +376,20 @@ export default function TunnelsPage() {
                     <Typography.Paragraph type="secondary">
                       {edition ? t('pages.tunnels.introEdition') : t('pages.tunnels.intro')}
                     </Typography.Paragraph>
+                    {oldTunnels > 0 && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t('pages.tunnels.upgrade.banner', { count: oldTunnels })}
+                        description={t('pages.tunnels.upgrade.bannerHint')}
+                        action={
+                          <Button size="small" onClick={() => setUpgradeOpen(true)}>
+                            {t('pages.tunnels.upgrade.open')}
+                          </Button>
+                        }
+                      />
+                    )}
                     <Table
                       rowKey="id"
                       size="small"
@@ -390,7 +401,7 @@ export default function TunnelsPage() {
                     />
                   </Card>
                   <TunnelGroupsCard tunnels={tunnels.data ?? []} relays={relays.data ?? []} />
-                  <TunnelBenchCard onUsePick={openPick} />
+                  <TunnelBenchCard onOpenForm={openDraft} />
                 </>
               )}
             </Spin>
@@ -416,6 +427,12 @@ export default function TunnelsPage() {
             onSaved={() => void refresh()}
           />
         )}
+        <TunnelUpgradeModal
+          open={upgradeOpen}
+          relays={relays.data ?? []}
+          onMoved={() => void refresh()}
+          onClose={() => setUpgradeOpen(false)}
+        />
 
         <Modal
           open={!!pairing}

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -128,6 +130,10 @@ func TestTunnelSaveRefusesWhatAnotherUserHolds(t *testing.T) {
 			Name: "gre2", Kind: tunnel.KindGRE, Role: tunnel.RoleClient,
 			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.8", LocalIP: "10.80.0.1/29", PeerIP: "10.80.0.3"},
 		}, `overlap those of tunnel "gre"`},
+		{"a second link of a kind to the same server", TunnelRequest{
+			Name: "gre3", Kind: tunnel.KindGRE, Role: tunnel.RoleClient,
+			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.7", LocalIP: "10.80.1.2/30", PeerIP: "10.80.1.1"},
+		}, `tunnel "gre" is already the one gre link the kernel can hold to 198.51.100.7`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,6 +142,10 @@ func TestTunnelSaveRefusesWhatAnotherUserHolds(t *testing.T) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+	gre.Name, gre.Settings.LocalIP, gre.Settings.PeerIP, gre.Settings.Key = "keyed", "10.80.1.2/30", "10.80.1.1", 7
+	if _, err := s.Add(gre); err != nil {
+		t.Errorf("a GRE link told apart by its key: %v", err)
 	}
 }
 
@@ -187,6 +197,12 @@ type fakeRelay struct {
 	mu    sync.Mutex
 	calls []string
 	codes []string
+	// engines is what a relay of 0.28 or later answers of itself; an older one has no such page.
+	engines *TunnelEngines
+	// refuses is the error it gives instead of taking a tunnel.
+	refuses string
+	// helpers are the archives it was sent, by tool.
+	helpers map[string]string
 }
 
 func (f *fakeRelay) handler() http.Handler {
@@ -195,17 +211,37 @@ func (f *fakeRelay) handler() http.Handler {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_ = r.ParseForm()
+		_ = r.ParseMultipartForm(1 << 20)
 		f.mu.Lock()
+		defer f.mu.Unlock()
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		w.Header().Set(VersionHeader, "0.13.0")
+		switch path := r.URL.Path; {
+		case strings.HasSuffix(path, "/engines") && f.engines == nil:
+			w.WriteHeader(http.StatusNotFound)
+			return
+		case strings.HasSuffix(path, "/engines"):
+			raw, _ := json.Marshal(f.engines)
+			_, _ = fmt.Fprintf(w, `{"success":true,"obj":%s}`, raw)
+			return
+		case strings.HasSuffix(path, "/helpers/install"):
+			file, _, err := r.FormFile("archive")
+			if err != nil {
+				_, _ = w.Write([]byte(`{"success":false,"msg":"no archive"}`))
+				return
+			}
+			raw, _ := io.ReadAll(file)
+			f.helpers[r.FormValue("tool")] = string(raw)
+		case strings.HasSuffix(path, "/import") && f.refuses != "":
+			_, _ = fmt.Fprintf(w, `{"success":false,"msg":%q}`, f.refuses)
+			return
+		}
 		if code := r.PostForm.Get("code"); code != "" {
 			f.codes = append(f.codes, code)
 		}
 		if id := r.PostForm.Get("pairId"); id != "" {
 			f.calls[len(f.calls)-1] += " " + id
 		}
-		f.mu.Unlock()
-		w.Header().Set(VersionHeader, "0.13.0")
 		_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":null}`))
 	})
 }

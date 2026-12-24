@@ -75,9 +75,6 @@ func encapOverhead(kind string, key uint32) int {
 	}
 }
 
-// defaultMTU is a kind's MTU on a 1500-byte path, where the tunnel test starts.
-func defaultMTU(kind string) int { return 1500 - encapOverhead(kind, 0) }
-
 // mtu is the tunnel's own MTU or, when it names none, what the interface its outer
 // packets leave by carries less this kind's headers.
 func (t Tunnel) mtu() int {
@@ -117,10 +114,24 @@ func linkCommands(t Tunnel) [][]string {
 	return linkPlan(t, aliasPrefix+linkFingerprint(t))
 }
 
+// linkAddress is the MAC of an end of a kind that carries Ethernet, the same every time. One
+// the kernel drew is replaced by udev moments later, when the other end has learnt the first.
+func (t Tunnel) linkAddress() string {
+	if t.Kind != KindGRETAP && t.Kind != KindIP6GRETAP {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("manifold-link:" + t.PairID + ":" + t.Role))
+	return fmt.Sprintf("02:%02x:%02x:%02x:%02x:%02x", sum[0], sum[1], sum[2], sum[3], sum[4])
+}
+
 func linkPlan(t Tunnel, alias string) [][]string {
 	s := t.Settings
 	dev := t.Device()
-	add := []string{"link", "add", dev, "type", t.Kind, "remote", s.RemoteAddr}
+	add := []string{"link", "add", dev}
+	if mac := t.linkAddress(); mac != "" {
+		add = append(add, "address", mac)
+	}
+	add = append(add, "type", t.Kind, "remote", s.RemoteAddr)
 	if s.LocalAddr != "" {
 		add = append(add, "local", s.LocalAddr)
 	}
@@ -135,6 +146,13 @@ func linkPlan(t Tunnel, alias string) [][]string {
 		{"link", "set", "dev", dev, "alias", alias},
 		{"link", "set", "dev", dev, "up"},
 	}
+}
+
+// SameLink reports whether two kernel tunnels ask for one and the same link: the kernel has
+// room for one of a kind between two servers, unless keys tell them apart.
+func SameLink(a, b Tunnel) bool {
+	return IsKernel(a.Kind) && a.Kind == b.Kind && a.Settings.RemoteAddr == b.Settings.RemoteAddr &&
+		a.Settings.LocalAddr == b.Settings.LocalAddr && a.Settings.Key == b.Settings.Key
 }
 
 // linkFingerprint moves with everything that needs the link made again.

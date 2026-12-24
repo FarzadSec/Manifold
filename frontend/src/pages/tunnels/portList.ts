@@ -1,5 +1,6 @@
 import type { PortForward } from '@/generated/types';
 
+import { carriesUDPAlone, mapsPorts, onV1, protocolId, protocolOf } from './protocols';
 import { isKernel } from './tunnelInfo';
 
 // The form's twin of internal/tunnel/ports.go: both are held to
@@ -19,8 +20,6 @@ const BACKPACK_PORTS_MAX = 4096;
 // A kernel link's rules name each port of a range that goes to other ports.
 const SHIFTED_RANGE_MAX = 4096;
 
-const ENGINE_V2 = 2;
-
 const isBackPack = (kind: string) => kind === 'reverse' || kind === 'l3';
 
 // PortListMore is what else of a tunnel's settings its port list depends on.
@@ -31,12 +30,15 @@ export interface PortListMore {
   peerIp?: string;
 }
 
+const shapeOf = (kind: string, transport: string, more: PortListMore) => ({
+  kind,
+  settings: { engine: more.engine, transport, carrier: more.carrier },
+});
+
 // hasInterface tells a tunnel with an address on the far side from one whose ports BackPack itself
-// carries to the far end's loopback.
-function hasInterface(kind: string, more: PortListMore): boolean {
-  if (kind === 'l3') return !(more.engine === ENGINE_V2 && more.carrier === 'pck');
-  return isKernel(kind);
-}
+// carries to the far end's loopback; a list for no kind in particular has none.
+const hasInterface = (kind: string, more: PortListMore): boolean =>
+  (isKernel(kind) || isBackPack(kind)) && !mapsPorts(shapeOf(kind, '', more));
 
 const isIPv4 = (text: string) =>
   /^(\d{1,3}\.){3}\d{1,3}$/.test(text) &&
@@ -174,7 +176,11 @@ function normalizeForwards(
       throw new ListError('udpTransport', { port: rangeText(listen) });
     } else if (udpTransport) {
       proto = 'udp';
-    } else if (isBackPack(kind) && proto === 'udp' && more.engine !== ENGINE_V2) {
+    } else if (
+      isBackPack(kind) &&
+      proto === 'udp' &&
+      !carriesUDPAlone(shapeOf(kind, transport, more))
+    ) {
       throw new ListError('udpAlone');
     }
     if (isBackPack(kind) && count > BACKPACK_RANGE_MAX) {
@@ -308,15 +314,21 @@ export function forwardText(f: PortForward): string {
   return `${f.listen}${to ? ` → ${to}` : ''} ${proto}`.trim();
 }
 
-// fitToKind makes preset ports something the tunnel carries: BackPack takes no ESP,
-// and v1 UDP only beside TCP except over the udp transport, which takes UDP alone.
+// fitToKind makes preset ports something the tunnel carries: BackPack takes no ESP, v1 takes UDP only
+// beside TCP, its udp transport UDP alone, and v2's HTTPS transports TCP alone.
 export function fitToKind(
   forwards: PortForward[],
   kind: string,
   transport = '',
-  engine = 0,
+  more: PortListMore = {},
 ): PortForward[] {
   if (!isBackPack(kind)) return forwards;
+  const shape = shapeOf(kind, transport, more);
+  if (!onV1(shape) && protocolOf(protocolId(shape))?.tcpOnly) {
+    return forwards
+      .filter((f) => f.proto === 'tcp' || f.proto === 'both')
+      .map((f) => ({ ...f, proto: 'tcp' }));
+  }
   if (kind === 'reverse' && transport === 'udp') {
     return forwards
       .filter((f) => f.proto === 'udp' || f.proto === 'both')
@@ -324,7 +336,7 @@ export function fitToKind(
   }
   return forwards
     .filter((f) => f.proto !== 'esp')
-    .map((f) => (f.proto === 'udp' && engine !== ENGINE_V2 ? { ...f, proto: 'both' } : f));
+    .map((f) => (f.proto === 'udp' && !carriesUDPAlone(shape) ? { ...f, proto: 'both' } : f));
 }
 
 // addPorts appends to a list the forwards it does not hold yet, as the admin would type them.
@@ -333,12 +345,12 @@ export function addPorts(
   add: PortForward[],
   kind: string,
   transport = '',
-  engine = 0,
+  more: PortListMore = {},
 ): string {
   const parsed = parsePortList(text, '');
   const have = 'forwards' in parsed ? parsed.forwards : [];
   const key = (f: PortForward) => `${f.listen}/${f.proto ?? 'tcp'}`;
-  const fresh = fitToKind(add, kind, transport, engine).filter(
+  const fresh = fitToKind(add, kind, transport, more).filter(
     (f) => !have.some((h) => key(h) === key(f)),
   );
   if (fresh.length === 0) return text;

@@ -3,6 +3,7 @@ package locale
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -44,5 +45,16 @@ func TestInitLocalizerWhileServingRequests(t *testing.T) {
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Body.String() != "Hello" {
 		t.Fatalf("after re-initialisation the bundle answers %q, want Hello", rec.Body.String())
+	}
+}
+
+// go-i18n takes a group that holds a key such as "one" or "other" for plural forms, and a panel with
+// one in its translation files does not start.
+func TestTheRealTranslationsLoad(t *testing.T) {
+	if err := InitLocalizer(os.DirFS(".."), fixedLang("en-US")); err != nil {
+		t.Fatal(err)
+	}
+	if got := I18nForLang("fa-IR", "pages.tunnels.upgrade.move"); got != "انتقال" {
+		t.Fatalf("a Persian string reads as %q", got)
 	}
 }

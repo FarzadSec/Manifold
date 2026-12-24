@@ -21,8 +21,8 @@ type benchEnd interface {
 // benchEngine is what a tunnel test does to this host; tests substitute it.
 type benchEngine interface {
 	startEnd(t tunnel.Tunnel) (benchEnd, error)
-	listen(port int, key []byte, allow func(netip.Addr) bool) (io.Closer, error)
-	measure(ctx context.Context, p tunnel.BenchPlan, phase func(string)) tunnel.BenchMetrics
+	listen(port int, key []byte, allow func(local, remote netip.Addr) bool) (io.Closer, error)
+	run(ctx context.Context, t tunnel.BenchTask, phase func(string)) tunnel.BenchOutcome
 	openFirewall(peer []netip.Addr, base int) error
 	closeFirewall()
 	portsFree(base int) error
@@ -37,15 +37,15 @@ type osBenchEngine struct{}
 func benchDir() string { return filepath.Join(config.GetBinFolderPath(), "tunnel-test") }
 
 func (osBenchEngine) startEnd(t tunnel.Tunnel) (benchEnd, error) {
-	return tunnel.StartBenchEnd(t, benchDir(), tunnel.BackPackPath())
+	return tunnel.StartBenchEnd(t, benchDir(), t.Binary())
 }
 
-func (osBenchEngine) listen(port int, key []byte, allow func(netip.Addr) bool) (io.Closer, error) {
+func (osBenchEngine) listen(port int, key []byte, allow func(local, remote netip.Addr) bool) (io.Closer, error) {
 	return tunnel.ListenBench(port, key, allow)
 }
 
-func (osBenchEngine) measure(ctx context.Context, p tunnel.BenchPlan, phase func(string)) tunnel.BenchMetrics {
-	return tunnel.Measure(ctx, p, phase)
+func (osBenchEngine) run(ctx context.Context, t tunnel.BenchTask, phase func(string)) tunnel.BenchOutcome {
+	return tunnel.RunBenchTask(ctx, t, phase)
 }
 
 func (osBenchEngine) openFirewall(peer []netip.Addr, base int) error {
@@ -59,11 +59,11 @@ func (osBenchEngine) portsFree(base int) error { return tunnel.BenchPortsFree(ba
 func (osBenchEngine) ephemeralPorts() [2]int { return tunnel.EphemeralPorts() }
 
 func (osBenchEngine) hasBackPack() bool {
-	info, err := os.Stat(tunnel.BackPackPath())
+	info, err := os.Stat(tunnel.BackPack2Path())
 	return err == nil && !info.IsDir()
 }
 
 func (osBenchEngine) cleanup() {
-	tunnel.RemoveBenchLeftovers(benchDir(), tunnel.BackPackPath())
+	tunnel.RemoveBenchLeftovers(benchDir(), tunnel.BackPackPath(), tunnel.BackPack2Path())
 	egress.CloseInput(tunnel.BenchFirewallOwner)
 }

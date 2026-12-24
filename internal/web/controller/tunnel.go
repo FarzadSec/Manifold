@@ -9,6 +9,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
@@ -45,6 +46,10 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.POST("/import/check", a.checkImport)
 	g.POST("/withdraw", a.withdraw)
 	g.POST("/resync", a.resync)
+	g.GET("/engines", a.engines)
+	g.POST("/helpers/install", a.installHelper)
+	g.GET("/upgrades", a.upgrades)
+	g.POST("/upgrade", a.upgrade)
 	g.GET("/relays", a.relays)
 	g.POST("/relays/add", a.addRelay)
 	g.POST("/relays/update/:id", a.updateRelay)
@@ -62,6 +67,8 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.GET("/bench/state", a.benchState)
 	g.GET("/bench/history", a.benchHistory)
 	g.GET("/bench/report/:id", a.benchReport)
+	g.GET("/bench/created/:id", a.benchCreated)
+	g.POST("/bench/create", a.benchCreate)
 	g.POST("/bench/link", a.benchLink)
 	g.POST("/bench/start", a.benchStart)
 	g.POST("/bench/cancel", a.benchCancel)
@@ -95,7 +102,11 @@ func (a *TunnelController) benchLink(c *gin.Context) {
 		return
 	}
 	link, err := a.benchService.MakeLink(req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.bench.linkFailed"), link, err)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.bench.linkFailed"), err)
+		return
+	}
+	jsonObj(c, link, nil)
 }
 
 func (a *TunnelController) benchStart(c *gin.Context) {
@@ -105,7 +116,35 @@ func (a *TunnelController) benchStart(c *gin.Context) {
 		return
 	}
 	r, err := a.benchService.Start(req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.bench.startFailed"), r, err)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.bench.startFailed"), err)
+		return
+	}
+	jsonObj(c, r, nil)
+}
+
+// benchCreate makes a tunnel from one result of a test, with the settings it was measured with.
+func (a *TunnelController) benchCreate(c *gin.Context) {
+	var req service.TunnelBenchCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	made, err := a.benchService.Create(req)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), made, nil)
+}
+
+func (a *TunnelController) benchCreated(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	ends, err := a.benchService.Created(id)
+	jsonObj(c, ends, err)
 }
 
 func (a *TunnelController) benchCancel(c *gin.Context) {
@@ -258,6 +297,43 @@ func (a *TunnelController) checkPorts(c *gin.Context) {
 // checkImport answers whether a pairing code could be imported here, before the managing panel saves.
 func (a *TunnelController) checkImport(c *gin.Context) {
 	jsonObj(c, a.tunnelService.CheckImport(c.PostForm("code")), nil)
+}
+
+func (a *TunnelController) engines(c *gin.Context) {
+	jsonObj(c, a.tunnelService.Engines(), nil)
+}
+
+// installHelper takes a helper program's archive as a form: tool names it and archive is the file.
+func (a *TunnelController) installHelper(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, tunnel.HelperArchiveMax+1<<20)
+	file, _, err := c.Request.FormFile("archive")
+	if err == nil {
+		defer file.Close()
+		err = a.tunnelService.InstallHelper(c.Request.FormValue("tool"), file)
+	}
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.helperRefused"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.tunnels.helperInstalled"), nil)
+}
+
+func (a *TunnelController) upgrades(c *gin.Context) {
+	rows, err := a.tunnelService.Upgrades()
+	jsonObj(c, rows, err)
+}
+
+// upgrade moves the tunnels of ids to BackPack 2, every one that can be when ids is empty.
+func (a *TunnelController) upgrade(c *gin.Context) {
+	var in struct {
+		Ids []int `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	rows, err := a.tunnelService.Upgrade(in.Ids)
+	jsonObj(c, rows, err)
 }
 
 func pathID(c *gin.Context) (int, bool) {

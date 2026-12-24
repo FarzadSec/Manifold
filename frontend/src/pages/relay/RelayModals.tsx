@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Drawer, Input, Modal, Space, Typography, message } from 'antd';
 import { CopyOutlined, KeyOutlined } from '@ant-design/icons';
 
-import type { TunnelBenchPick, TunnelPairing, TunnelView } from '@/generated/types';
+import type { TunnelPairing, TunnelRequest, TunnelView } from '@/generated/types';
 import { ClipboardManager, HttpUtil } from '@/utils';
 import TunnelBenchCard from '@/pages/tunnels/TunnelBenchCard';
 
@@ -199,12 +199,12 @@ export function BenchDrawer({
   open,
   isMobile,
   onClose,
-  onUsePick,
+  onOpenForm,
 }: {
   open: boolean;
   isMobile: boolean;
   onClose: () => void;
-  onUsePick: (pick: TunnelBenchPick) => void;
+  onOpenForm: (draft: TunnelRequest) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -212,10 +212,10 @@ export function BenchDrawer({
       open={open}
       onClose={onClose}
       title={t('pages.relay.actions.bench')}
-      size={isMobile ? '100%' : 760}
+      size={isMobile ? '100%' : 960}
       destroyOnHidden
     >
-      <TunnelBenchCard onUsePick={onUsePick} />
+      <TunnelBenchCard onOpenForm={onOpenForm} />
     </Drawer>
   );
 }

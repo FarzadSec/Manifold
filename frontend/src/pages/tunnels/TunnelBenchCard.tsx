@@ -7,7 +7,6 @@ import {
   Card,
   Checkbox,
   Col,
-  Descriptions,
   Empty,
   Form,
   Input,
@@ -19,6 +18,7 @@ import {
   Row,
   Select,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
@@ -33,19 +33,24 @@ import {
   LinkOutlined,
   PlayCircleOutlined,
   StopOutlined,
-  TrophyOutlined,
 } from '@ant-design/icons';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { FormField } from '@/components/form/rhf';
 import { keys } from '@/api/queryKeys';
 import { useTunnelBenchHistoryQuery, useTunnelBenchQuery } from '@/api/queries/useTunnelBenchQuery';
+import { useTunnelRelaysQuery } from '@/api/queries/useTunnelsQuery';
 import type {
+  BenchCandidate,
+  BenchResult,
   TunnelBench,
+  TunnelBenchGrant,
   TunnelBenchLink,
   TunnelBenchLinkRequest,
-  TunnelBenchPick,
+  TunnelBenchNote,
+  TunnelBenchProfile,
   TunnelBenchReport,
+  TunnelRequest,
 } from '@/generated/types';
 import { useDatepicker } from '@/hooks/useDatepicker';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -59,12 +64,15 @@ import {
   defaultPanelUrl,
   isolate,
 } from './benchInfo';
+import BenchCreateModal from './BenchCreateModal';
+import BenchPathCard from './BenchPathCard';
 import BenchResultsTable from './BenchResultsTable';
 
-const BENCH_PORT_SPAN = 80;
+const BENCH_PORT_SPAN = 129;
 
 interface TunnelBenchCardProps {
-  onUsePick: (pick: TunnelBenchPick) => void;
+  // onOpenForm opens the tunnel form on this server's end of a result.
+  onOpenForm: (draft: TunnelRequest) => void;
 }
 
 interface RunForm {
@@ -75,7 +83,7 @@ interface RunForm {
   addr6: string;
 }
 
-export default function TunnelBenchCard({ onUsePick }: TunnelBenchCardProps) {
+export default function TunnelBenchCard({ onOpenForm }: TunnelBenchCardProps) {
   const { t } = useTranslation();
   const { isMobile } = useMediaQuery();
   const queryClient = useQueryClient();
@@ -159,9 +167,12 @@ export default function TunnelBenchCard({ onUsePick }: TunnelBenchCardProps) {
       )}
 
       {active && !link && <BenchProgress report={active} onCancel={() => void cancel()} />}
+      {state?.grant?.given && !active && (
+        <GrantNotice grant={state.grant} onRevoke={() => void cancel()} />
+      )}
 
       {shown ? (
-        <BenchReportView report={shown} onUsePick={onUsePick} />
+        <BenchReportView report={shown} grant={state?.grant} onOpenForm={onOpenForm} />
       ) : (
         !link && <Empty description={t('pages.tunnels.bench.empty')} />
       )}
@@ -187,8 +198,9 @@ export default function TunnelBenchCard({ onUsePick }: TunnelBenchCardProps) {
       />
       <HistoryModal
         open={historyOpen}
+        grant={state?.grant}
         onClose={() => setHistoryOpen(false)}
-        onUsePick={onUsePick}
+        onOpenForm={onOpenForm}
       />
     </Card>
   );
@@ -241,8 +253,39 @@ function LinkDetails({
   );
 }
 
+// GrantNotice is shown on the server whose link let the other one set up its end here.
+function GrantNotice({ grant, onRevoke }: { grant: TunnelBenchGrant; onRevoke: () => void }) {
+  const { t } = useTranslation();
+  const { datepicker } = useDatepicker();
+  return (
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 12 }}
+      title={t('pages.tunnels.bench.granted', {
+        peer: isolate(grant.peer),
+        time: isolate(IntlUtil.formatDate(grant.until, datepicker)),
+      })}
+      action={
+        <Button size="small" danger onClick={onRevoke}>
+          {t('pages.tunnels.bench.revoke')}
+        </Button>
+      }
+    />
+  );
+}
+
+function useDuration() {
+  const { t } = useTranslation();
+  return (seconds: number) =>
+    seconds < 90
+      ? t('pages.tunnels.bench.seconds', { n: isolate(Math.max(1, Math.round(seconds))) })
+      : t('pages.tunnels.bench.minutesLeft', { n: isolate(Math.round(seconds / 60)) });
+}
+
 function BenchProgress({ report, onCancel }: { report: TunnelBenchReport; onCancel: () => void }) {
   const { t } = useTranslation();
+  const duration = useDuration();
   const percent = report.total > 0 ? Math.round((report.done * 100) / report.total) : 0;
   const current = report.current ? benchName(candidateFromKey(report.current)) : '';
   return (
@@ -252,10 +295,19 @@ function BenchProgress({ report, onCancel }: { report: TunnelBenchReport; onCanc
           <Typography.Text strong>
             {report.stage ? t(`pages.tunnels.bench.stageNames.${report.stage}`) : ''}
           </Typography.Text>
-          {current && (
+          {report.round > 0 && (
+            <Tag>
+              {t('pages.tunnels.bench.round', {
+                n: isolate(report.round),
+                of: isolate(report.rounds),
+              })}
+            </Tag>
+          )}
+          {(current || report.phase) && (
             <Tag color="processing">
-              {current}
-              {report.phase ? ` · ${t(`pages.tunnels.bench.phases.${report.phase}`)}` : ''}
+              <bdi dir="ltr">{current}</bdi>
+              {current && report.phase ? ' · ' : ''}
+              {report.phase ? t(`pages.tunnels.bench.phases.${report.phase}`) : ''}
             </Tag>
           )}
         </Space>
@@ -267,13 +319,19 @@ function BenchProgress({ report, onCancel }: { report: TunnelBenchReport; onCanc
           }
         />
         <Space wrap separator="·">
+          {report.leftSeconds > 0 && (
+            <Typography.Text>
+              {t('pages.tunnels.bench.left', { time: duration(report.leftSeconds) })}
+            </Typography.Text>
+          )}
           <Typography.Text type="secondary">
-            {t('pages.tunnels.bench.peer', { peer: isolate(report.peer) })}
+            {t('pages.tunnels.bench.movedOf', {
+              bytes: isolate(SizeFormatter.sizeFormat(report.bytes)),
+              most: isolate(SizeFormatter.sizeFormat(report.maxBytes)),
+            })}
           </Typography.Text>
           <Typography.Text type="secondary">
-            {t('pages.tunnels.bench.moved', {
-              bytes: isolate(SizeFormatter.sizeFormat(report.bytes)),
-            })}
+            {t('pages.tunnels.bench.peer', { peer: isolate(report.peer) })}
           </Typography.Text>
           {!report.initiator && (
             <Typography.Text type="secondary">{t('pages.tunnels.bench.ranThere')}</Typography.Text>
@@ -289,38 +347,60 @@ function BenchProgress({ report, onCancel }: { report: TunnelBenchReport; onCanc
   );
 }
 
-// BenchReportView shows a test's outcome: its picks, what to know, and every result.
+function BenchNotes({ notes, warnings }: { notes: TunnelBenchNote[]; warnings: string[] }) {
+  const { t } = useTranslation();
+  if (notes.length + warnings.length === 0) return null;
+  const text = (n: TunnelBenchNote) =>
+    t(`pages.tunnels.bench.noteTexts.${n.code}`, {
+      where: n.side ? t(`pages.tunnels.bench.sideNames.${n.side}`) : '',
+      value: isolate(Math.round(n.value ?? 0)),
+    });
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      title={t('pages.tunnels.bench.notes')}
+      description={
+        <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+          {notes.map((n) => (
+            <li key={`${n.code}:${n.side ?? ''}`}>
+              {text(n)}
+              {n.text && (
+                <Typography.Text type="secondary" dir="ltr" style={{ display: 'block' }}>
+                  {n.text}
+                </Typography.Text>
+              )}
+            </li>
+          ))}
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      }
+    />
+  );
+}
+
+// BenchReportView shows a test's outcome: what the path does, and every tunnel best first,
+// each with a button that makes it.
 export function BenchReportView({
   report,
-  onUsePick,
+  grant,
+  onOpenForm,
 }: {
   report: TunnelBenchReport;
-  onUsePick: (pick: TunnelBenchPick) => void;
+  grant?: TunnelBenchGrant | null;
+  onOpenForm: (draft: TunnelRequest) => void;
 }) {
   const { t } = useTranslation();
   const { datepicker } = useDatepicker();
+  const relays = useTunnelRelaysQuery();
+  const [creating, setCreating] = useState<BenchResult | null>(null);
   const finished = report.state !== 'running' && report.state !== 'waiting';
-  // The client end is where a tunnel is made; on the relay the pick is shown to copy there.
-  const canUse = report.role === 'client';
-  const extraPicks = [
-    report.bestTcp && report.bestTcp.key !== report.best?.key
-      ? {
-          pick: report.bestTcp,
-          title: t('pages.tunnels.bench.bestTcp'),
-          hint: t('pages.tunnels.bench.bestTcpHint'),
-        }
-      : null,
-    report.bestUdp && report.bestUdp.key !== report.best?.key
-      ? {
-          pick: report.bestUdp,
-          title: t('pages.tunnels.bench.bestUdp'),
-          hint: t('pages.tunnels.bench.bestUdpHint'),
-        }
-      : null,
-  ].filter((p): p is { pick: TunnelBenchPick; title: string; hint: string } => p !== null);
+  const known = report.errorCode && report.errorCode !== 'other';
 
   return (
-    <Space orientation="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
       {finished && (
         <Space wrap>
           <Tag
@@ -343,125 +423,43 @@ export function BenchReportView({
           </Typography.Text>
         </Space>
       )}
-      {report.error && <Alert type="error" showIcon title={report.error} />}
-      {report.best && (
-        <PickCard
-          pick={report.best}
-          title={t('pages.tunnels.bench.best')}
-          hint={t('pages.tunnels.bench.bestHint')}
-          primary
-          canUse={canUse}
-          onUse={onUsePick}
-        />
-      )}
-      {extraPicks.length > 0 && (
-        <Row gutter={[12, 12]}>
-          {extraPicks.map(({ pick, title, hint }) => (
-            <Col key={title} xs={24} md={12}>
-              <PickCard pick={pick} title={title} hint={hint} canUse={canUse} onUse={onUsePick} />
-            </Col>
-          ))}
-        </Row>
-      )}
-      {report.best && !canUse && (
-        <Typography.Text type="secondary">{t('pages.tunnels.bench.useOnPanel')}</Typography.Text>
-      )}
-      {report.warnings.length > 0 && (
+      {report.error && (
         <Alert
-          type="warning"
+          type="error"
           showIcon
-          title={t('pages.tunnels.bench.notes')}
+          title={known ? t(`pages.tunnels.bench.errors.${report.errorCode}`) : report.error}
           description={
-            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-              {report.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
+            known ? (
+              <Typography.Text type="secondary" dir="ltr">
+                {report.error}
+              </Typography.Text>
+            ) : undefined
           }
         />
       )}
+      <BenchPathCard report={report} />
+      <BenchNotes notes={report.notes ?? []} warnings={report.warnings ?? []} />
       {report.results.length > 0 && (
-        <BenchResultsTable results={report.results} highlight={report.best?.key} />
+        <BenchResultsTable
+          results={report.results}
+          tuning={report.tuning}
+          onCreate={finished ? setCreating : undefined}
+        />
       )}
-      {report.tuning.length > 0 && (
-        <>
-          <Typography.Title level={5} style={{ marginTop: 8 }}>
-            {t('pages.tunnels.bench.tuning')}
-          </Typography.Title>
-          <BenchResultsTable results={report.tuning} tuning />
-        </>
+      {creating && (
+        <BenchCreateModal
+          report={report}
+          result={creating}
+          relays={relays.data ?? []}
+          grant={grant}
+          onClose={() => setCreating(null)}
+          onOpenForm={(draft) => {
+            setCreating(null);
+            onOpenForm(draft);
+          }}
+        />
       )}
     </Space>
-  );
-}
-
-function PickCard({
-  pick,
-  title,
-  hint,
-  primary,
-  canUse,
-  onUse,
-}: {
-  pick: TunnelBenchPick;
-  title: string;
-  hint?: string;
-  primary?: boolean;
-  canUse: boolean;
-  onUse: (pick: TunnelBenchPick) => void;
-}) {
-  const { t } = useTranslation();
-  const items = [
-    { key: 'tunnel', label: t('pages.tunnels.bench.columns.tunnel'), children: benchName(pick) },
-    pick.kind === 'l3'
-      ? {
-          key: 'dialer',
-          label: t('pages.tunnels.dialer'),
-          children:
-            pick.dialer === 'client'
-              ? t('pages.tunnels.bench.dialsClient')
-              : t('pages.tunnels.bench.dialsServer'),
-        }
-      : null,
-    {
-      key: 'mtu',
-      label: 'MTU',
-      children: pick.mtu
-        ? pick.tuned
-          ? t('pages.tunnels.bench.tunedMtu', { mtu: isolate(pick.mtu) })
-          : String(pick.mtu)
-        : t('pages.tunnels.bench.mtuDefault'),
-    },
-    pick.remoteAddr
-      ? { key: 'remote', label: t('pages.tunnels.remoteAddr'), children: pick.remoteAddr }
-      : null,
-    {
-      key: 'score',
-      label: t('pages.tunnels.bench.columns.score'),
-      children: pick.score.toFixed(1),
-    },
-  ].filter((i): i is { key: string; label: string; children: string } => i !== null);
-  return (
-    <Card
-      size="small"
-      style={primary ? { borderColor: '#52c41a' } : undefined}
-      title={
-        <Space>
-          {primary && <TrophyOutlined aria-hidden style={{ color: '#faad14' }} />}
-          {title}
-        </Space>
-      }
-      extra={
-        canUse && (
-          <Button type={primary ? 'primary' : 'default'} size="small" onClick={() => onUse(pick)}>
-            {t('pages.tunnels.bench.useTunnel')}
-          </Button>
-        )
-      }
-    >
-      {hint && <Typography.Paragraph type="secondary">{hint}</Typography.Paragraph>}
-      <Descriptions size="small" column={{ xs: 1, md: 2 }} items={items} />
-    </Card>
   );
 }
 
@@ -490,6 +488,7 @@ function MakeLinkModal({
       addr4: '',
       addr6: '',
       minutes: 30,
+      allow: true,
     });
   }, [open, methods]);
 
@@ -566,11 +565,27 @@ function MakeLinkModal({
             <FormField name="minutes" label={t('pages.tunnels.bench.minutes')}>
               <InputNumber min={5} max={1440} />
             </FormField>
+            <FormField
+              name="allow"
+              label={t('pages.tunnels.bench.allow')}
+              extra={t('pages.tunnels.bench.allowHint')}
+              valueProp="checked"
+            >
+              <Switch />
+            </FormField>
           </Form>
         </FormProvider>
       )}
     </Modal>
   );
+}
+
+// What a test of so many tunnels takes: the profile's own share and one for each of them.
+function costOf(p: TunnelBenchProfile, tunnels: number) {
+  return {
+    bytes: p.baseBytes + tunnels * p.candidateBytes,
+    minutes: Math.ceil((p.baseSeconds + tunnels * p.candidateSeconds) / 60),
+  };
 }
 
 function RunLinkModal({
@@ -580,8 +595,8 @@ function RunLinkModal({
   onClose,
 }: {
   open: boolean;
-  catalogue: { key: string; kind: string; transport?: string; carrier?: string; dialer?: string }[];
-  profiles: { name: string; minutes: number; maxBytes: number }[];
+  catalogue: BenchCandidate[];
+  profiles: TunnelBenchProfile[];
   onClose: (started: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -681,10 +696,14 @@ function RunLinkModal({
               chosenProfile && (
                 <>
                   {t(`pages.tunnels.bench.profileHints.${chosenProfile.name}`)}{' '}
-                  {t('pages.tunnels.bench.profileDetail', {
-                    minutes: chosenProfile.minutes,
-                    bytes: isolate(SizeFormatter.sizeFormat(chosenProfile.maxBytes)),
-                  })}
+                  <Typography.Text strong>
+                    {t('pages.tunnels.bench.profileDetail', {
+                      minutes: isolate(costOf(chosenProfile, chosen.length).minutes),
+                      bytes: isolate(
+                        SizeFormatter.sizeFormat(costOf(chosenProfile, chosen.length).bytes),
+                      ),
+                    })}
+                  </Typography.Text>
                 </>
               )
             }
@@ -757,12 +776,14 @@ function RunLinkModal({
 
 function HistoryModal({
   open,
+  grant,
   onClose,
-  onUsePick,
+  onOpenForm,
 }: {
   open: boolean;
+  grant?: TunnelBenchGrant | null;
   onClose: () => void;
-  onUsePick: (pick: TunnelBenchPick) => void;
+  onOpenForm: (draft: TunnelRequest) => void;
 }) {
   const { t } = useTranslation();
   const { datepicker } = useDatepicker();
@@ -797,10 +818,11 @@ function HistoryModal({
           <Button onClick={() => setReport(null)}>{t('pages.tunnels.bench.back')}</Button>
           <BenchReportView
             report={report}
-            onUsePick={(pick) => {
+            grant={grant}
+            onOpenForm={(draft) => {
               setReport(null);
               onClose();
-              onUsePick(pick);
+              onOpenForm(draft);
             }}
           />
         </Space>
@@ -836,7 +858,8 @@ function HistoryModal({
             {
               title: t('pages.tunnels.bench.best'),
               key: 'best',
-              render: (_, r) => r.best || '-',
+              render: (_, r) =>
+                r.best ? <bdi dir="ltr">{benchName(candidateFromKey(r.best))}</bdi> : '-',
             },
             {
               title: t('pages.tunnels.actions'),

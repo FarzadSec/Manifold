@@ -17,12 +17,11 @@ import { useStatusQuery } from '@/api/queries/useStatusQuery';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
 import { useTunnelGroupsQuery, useTunnelHistoryQuery } from '@/api/queries/useTunnelHistoryQuery';
 import { keys } from '@/api/queryKeys';
-import type { TunnelBenchPick, TunnelRequest, TunnelView } from '@/generated/types';
+import type { TunnelRequest, TunnelView } from '@/generated/types';
 import { HttpUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { useOverviewHistory } from '@/pages/index/useOverviewHistory';
 import TunnelFormModal from '@/pages/tunnels/TunnelFormModal';
-import { pickToRequest } from '@/pages/tunnels/benchInfo';
 import RelayTopology, { type Rate } from './RelayTopology';
 import RelayCharts from './RelayCharts';
 import RelayVitals from './RelayVitals';
@@ -108,9 +107,9 @@ export default function RelayOverviewPage() {
     setFormOpen(true);
   }
 
-  function applyPick(pick: TunnelBenchPick) {
+  function openBenchDraft(next: TunnelRequest) {
     setBenchOpen(false);
-    openForm(null, pickToRequest(pick, pick.key.replaceAll(':', '-')));
+    openForm(null, next);
   }
 
   async function toggle(tunnel: TunnelView, enable: boolean) {
@@ -344,7 +343,7 @@ export default function RelayOverviewPage() {
           open={benchOpen}
           isMobile={isMobile}
           onClose={() => setBenchOpen(false)}
-          onUsePick={applyPick}
+          onOpenForm={openBenchDraft}
         />
         <PairingModal
           key={pairingFor?.id ?? 0}

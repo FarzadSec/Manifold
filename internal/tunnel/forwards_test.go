@@ -109,3 +109,41 @@ func TestListenersAreReadFromProc(t *testing.T) {
 		t.Fatalf("listeners %q, want %q", got, want)
 	}
 }
+
+// A new name on the certificate changes no line of the file that names it, but BackPack starts anew all the same.
+func TestWhatRestartsBackPack(t *testing.T) {
+	end := func(edit func(*TunnelSettings)) Tunnel {
+		s := TunnelSettings{Transport: TransportNative, SNI: "192.0.2.7", Forwards: []PortForward{{Listen: "443"}}}
+		edit(&s)
+		out, err := normalized2(s, RoleServer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	was := end(func(*TunnelSettings) {})
+	for name, c := range map[string]struct {
+		to   Tunnel
+		want bool
+	}{
+		"another certificate": {end(func(s *TunnelSettings) { s.SNI = "relay.example.com" }), true},
+		"another port":        {end(func(s *TunnelSettings) { s.Forwards[0].Listen = "9443" }), true},
+		"a note":              {end(func(s *TunnelSettings) { s.Forwards[0].Note = "the shop" }), false},
+		"a port that is off":  {end(func(s *TunnelSettings) { s.Forwards = append(s.Forwards, PortForward{Listen: "80", Off: true}) }), false},
+	} {
+		if got := RestartsBackPack(was, c.to); got != c.want {
+			t.Errorf("%s: restarts = %t, want %t", name, got, c.want)
+		}
+	}
+}
+
+// heldPorts spells out the ports an end holds, one by one.
+func heldPorts(t Tunnel) map[int]string {
+	ports := map[int]string{}
+	for _, h := range t.Holds() {
+		for p := h.Low; p <= h.High; p++ {
+			ports[p] = h.Proto
+		}
+	}
+	return ports
+}

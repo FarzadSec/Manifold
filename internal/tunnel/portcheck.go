@@ -82,7 +82,7 @@ func targetOf(f PortForward) int {
 // behind the tunnel.
 func CheckExposed(t Tunnel) []PortCheck {
 	return checkEach(t.Exposed(), func(f PortForward, proto string, listen int) PortCheck {
-		if mapsPorts(t) {
+		if t.MapsPorts() {
 			at := net.JoinHostPort("127.0.0.1", strconv.Itoa(listen))
 			if proto == ProtoUDP {
 				return PortCheck{State: askUDP(at)}
@@ -117,7 +117,7 @@ func CheckServed(t Tunnel) []PortCheck {
 		}
 		for _, l := range here {
 			reached := l.Addr.IsUnspecified() || l.Addr == local.Addr()
-			if mapsPorts(t) {
+			if t.MapsPorts() {
 				reached = l.Addr.IsUnspecified() || l.Addr == netip.AddrFrom4([4]byte{127, 0, 0, 1})
 			}
 			if l.Port == port && l.Proto == proto && reached {

@@ -116,17 +116,42 @@ func (g Group) Holds() []PortHold {
 // CanJoinGroup reports whether a tunnel end can carry a group's ports: a relay end with an
 // interface and an address on the far side, or a reverse relay end, which listens for them.
 func CanJoinGroup(t Tunnel) bool {
-	if mapsPorts(t) {
+	if t.MapsPorts() {
 		_, ok := groupListenAddr(t.ID)
 		return t.Role == RoleServer && ok
 	}
 	return t.Role == RoleServer && t.HasInterface()
 }
 
+// CanServeGroup refuses forwards of a group that an end without an interface cannot carry; its address
+// in a group is IPv4, so the group must be too.
+func (t Tunnel) CanServeGroup(forwards []PortForward) error {
+	ports := 1 // the health check's
+	for _, f := range slices.Concat(switchedOn(t.Settings.Forwards), switchedOn(forwards)) {
+		if r, err := parsePorts(f.Listen); err == nil {
+			ports += r.high - r.low + 1
+		}
+	}
+	if ports > backPackPortsMax {
+		return fmt.Errorf("tunnel %q would serve %d ports with this group, and BackPack opens at most %d for one tunnel", t.Name, ports, backPackPortsMax)
+	}
+	for _, f := range forwards {
+		switch {
+		case f.Proto == ProtoESP:
+			return fmt.Errorf("tunnel %q is a BackPack tunnel without an interface, which carries TCP and UDP but not ESP", t.Name)
+		case t.Kind == KindReverse && t.Settings.Transport == "udp" && f.Proto != ProtoUDP:
+			return fmt.Errorf("tunnel %q uses BackPack's udp transport, which forwards UDP only, so it cannot carry TCP port %s", t.Name, f.Listen)
+		case t.TCPOnly() && f.Proto != ProtoTCP:
+			return fmt.Errorf("tunnel %q uses BackPack's %s transport, which forwards TCP only, so it cannot carry UDP port %s", t.Name, t.Settings.Transport, f.Listen)
+		}
+	}
+	return nil
+}
+
 // CanCarryRelayGroup reports whether this panel's end can be named in a group it places on the
 // relay: the relay then balances over its own end of the same tunnel.
 func CanCarryRelayGroup(t Tunnel) bool {
-	return t.Role == RoleClient && (t.HasInterface() || mapsPorts(t))
+	return t.Role == RoleClient && (t.HasInterface() || t.MapsPorts())
 }
 
 // groupDevice holds an address per reverse relay end in a group. Link-local, unlike 127.0.0.0/8,
@@ -140,27 +165,23 @@ func groupListenAddr(id int) (netip.Addr, bool) {
 	return netip.AddrFrom4([4]byte{169, 254, byte(64 + id>>8), byte(id)}), true
 }
 
-// groupMappings are a group's ports as a reverse relay end serves them on addr: the same port,
+// groupPorts are a group's ports as a reverse relay end serves them on addr: the same port,
 // sent to the client end's target, so the group's DNAT only changes the address.
-func groupMappings(addr netip.Addr, forwards []PortForward) (out []string, udp bool) {
+func groupPorts(addr netip.Addr, forwards []PortForward) extraPorts {
+	var out extraPorts
 	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoESP {
 			continue
 		}
-		udp = udp || f.Proto == ProtoUDP || f.Proto == ProtoBoth
-		listen := addr.String() + ":" + f.Listen
-		switch {
-		case strings.Contains(f.Listen, "-") && f.Target != "":
-			out = append(out, listen+"="+f.Target)
-		case strings.Contains(f.Listen, "-"):
-			out = append(out, listen)
-		case f.Target != "":
-			out = append(out, listen+"=127.0.0.1:"+f.Target)
-		default:
-			out = append(out, listen+"=127.0.0.1:"+f.Listen)
+		out.tcp = out.tcp || f.Proto != ProtoUDP
+		out.udp = out.udp || f.Proto != ProtoTCP
+		target := f.Target
+		if target == "" {
+			target = f.Listen
 		}
+		out.mappings = append(out.mappings, eachPort(addr.String()+":", f, target)...)
 	}
-	return out, udp
+	return out
 }
 
 // applyGroupAddrs gives the group interface exactly addrs, making it first and removing it
@@ -232,13 +253,11 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 		for _, id := range slices.Concat(g.Members, g.Backups) {
 			e := m.entries[id]
 			addr, ok := groupListenAddr(id)
-			if e == nil || e.disabled || !mapsPorts(e.t) || !CanJoinGroup(e.t) || !ok {
+			if e == nil || e.disabled || !e.t.MapsPorts() || !CanJoinGroup(e.t) || !ok {
 				continue
 			}
-			mappings, udp := groupMappings(addr, g.Forwards)
-			x := served[id]
-			x.mappings, x.udp = append(x.mappings, mappings...), x.udp || udp
-			served[id] = x
+			x, more := served[id], groupPorts(addr, g.Forwards)
+			served[id] = extraPorts{mappings: append(x.mappings, more.mappings...), tcp: x.tcp || more.tcp, udp: x.udp || more.udp}
 		}
 	}
 	var addrs []netip.Addr
@@ -258,11 +277,11 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 		}
 	}
 	for id, e := range m.entries {
-		if !mapsPorts(e.t) || e.t.Role != RoleServer || e.disabled {
+		if !e.t.MapsPorts() || e.t.Role != RoleServer || e.disabled {
 			continue
 		}
 		want := served[id]
-		if slices.Equal(want.mappings, e.grouped.mappings) && want.udp == e.grouped.udp {
+		if slices.Equal(want.mappings, e.grouped.mappings) && want.tcp == e.grouped.tcp && want.udp == e.grouped.udp {
 			continue
 		}
 		e.grouped = want

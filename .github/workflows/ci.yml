@@ -378,9 +378,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           go test -c -o build/tunnel.test ./internal/tunnel/
-          sudo XUI_TUNNEL_E2E=1 XUI_BACKPACK_BIN="$PWD/build/bin/backpack-linux-amd64" ./build/tunnel.test \
-            -test.run 'TestReal' -test.v > /tmp/tunnel-engine.log 2>&1 \
-            || { tail -n 80 /tmp/tunnel-engine.log; exit 1; }
+          sudo modprobe -a fou ip_gre || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe -a fou ip_gre; }
+          sudo XUI_TUNNEL_E2E=1 XUI_BACKPACK_BIN="$PWD/build/bin/backpack-linux-amd64" XUI_BACKPACK2_BIN="$PWD/build/bin/backpack2-linux-amd64" \
+            XUI_E2E_INTERNET=1 CI=1 ./build/tunnel.test \
+            -test.run 'TestReal' -test.v -test.timeout 30m > /tmp/tunnel-engine.log 2>&1 \
+            || { tail -n 80 /tmp/tunnel-engine.log; grep -E -- '--- FAIL|_test\.go:|^panic' /tmp/tunnel-engine.log | tail -n 60; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/tunnel-engine.log
           if grep -q -- '--- SKIP' /tmp/tunnel-engine.log; then echo "a tunnel test was skipped"; exit 1; fi
       - name: The tunnel test between two panels, one a relay behind a closed firewall
@@ -466,7 +468,7 @@ jobs:
         run: |
           shellcheck -x --severity=style install.sh manifold.sh DockerInit.sh DockerEntrypoint.sh \
             deploy/test/install-functions.sh deploy/test/manifold-functions.sh \
-            deploy/test/openvpn-e2e.sh deploy/test/wireguard-e2e.sh deploy/test/l2tp-e2e.sh
+            deploy/test/openvpn-e2e.sh deploy/test/wireguard-e2e.sh deploy/test/l2tp-e2e.sh deploy/test/tunnel-https-e2e.sh
       - name: Installer function tests
         run: bash deploy/test/install-functions.sh
       - name: Management command function tests

@@ -8,11 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +33,20 @@ var ErrNoBackPack = errors.New("tunnel: the backpack program is missing from the
 // BackPackPath is where the panel keeps the unmodified BackPack release binary.
 var BackPackPath = func() string {
 	return filepath.Join(config.GetBinFolderPath(), "backpack-linux-"+runtime.GOARCH)
+}
+
+// BackPack2Path is the v2 release beside it. v2 dropped engines that saved tunnels run on, and
+// speaks another wire, so both are kept and each tunnel names its own.
+var BackPack2Path = func() string {
+	return filepath.Join(config.GetBinFolderPath(), "backpack2-linux-"+runtime.GOARCH)
+}
+
+// Binary is the BackPack release this end runs on.
+func (t Tunnel) Binary() string {
+	if t.onV2() {
+		return BackPack2Path()
+	}
+	return BackPackPath()
 }
 
 // tomlString writes a TOML basic string; JSON's escapes are all valid there.
@@ -56,18 +73,35 @@ func mappings(forwards []PortForward, loopback bool) []string {
 			target = f.Target
 		}
 		switch {
-		case loopback && f.Host != "":
-			out = append(out, f.Listen+"="+hostPort(f.Host, target))
-		case loopback && strings.Contains(target, "-"):
-			out = append(out, f.Listen+"="+target)
+		case loopback && f.Host == "" && target == f.Listen && strings.Contains(target, "-"):
+			out = append(out, f.Listen)
 		case loopback:
-			out = append(out, f.Listen+"=127.0.0.1:"+target)
+			out = append(out, eachPort("", f, target)...)
 		case f.Host == "" && f.Target != "":
 			out = append(out, f.Listen+"="+target)
 		default:
 			// For another machine the port crosses as it is: the far end sends it on from there.
 			out = append(out, f.Listen)
 		}
+	}
+	return out
+}
+
+// eachPort names every port of a forward, on one address or on all, with its own target: BackPack hands
+// the text after the = to the client end as it is, and v2 stops at a range on an address.
+func eachPort(on string, f PortForward, target string) []string {
+	from, err := parsePorts(f.Listen)
+	to, terr := parsePorts(target)
+	if err != nil || terr != nil {
+		return nil
+	}
+	host := f.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	out := make([]string, 0, from.high-from.low+1)
+	for i := range from.high - from.low + 1 {
+		out = append(out, on+strconv.Itoa(from.low+i)+"="+hostPort(host, strconv.Itoa(to.low+i)))
 	}
 	return out
 }
@@ -84,8 +118,11 @@ func acceptsUDP(forwards []PortForward) bool {
 // hasReturn reports whether a reverse tunnel carries client end ports, which BackPack
 // exposes on one side of a tunnel only: they travel through a second one, the return tunnel.
 func hasReturn(t Tunnel) bool {
-	return t.Kind == KindReverse && len(switchedOn(t.Settings.ReverseForwards)) > 0
+	return t.MapsPorts() && len(switchedOn(t.Settings.ReverseForwards)) > 0
 }
+
+// HasReturn reports whether a tunnel's client end ports need the second tunnel.
+func (t Tunnel) HasReturn() bool { return hasReturn(t) }
 
 // ReturnPort is where the return tunnel listens, beside the tunnel's own port.
 func ReturnPort(port int) int {
@@ -121,15 +158,19 @@ func returnTransport(t Tunnel) (string, bool) {
 	return "", false
 }
 
-// extraPorts are mappings a relay end serves beside its own forwards, and whether they need UDP.
+// extraPorts are mappings a relay end serves beside its own forwards, and what they carry.
 type extraPorts struct {
 	mappings []string
-	udp      bool
+	tcp, udp bool
 }
 
 // reverseCarries says which protocols a reverse relay end forwards: the udp transport only UDP,
 // the others TCP, and UDP as well once accept_udp is on.
 func reverseCarries(t Tunnel, extra extraPorts) (tcp, udp bool) {
+	if t.onV2() {
+		x := exposureOf(t, t.Exposed(), extra, true)
+		return x.tcp, x.udp
+	}
 	if t.Settings.Transport == "udp" {
 		return false, true
 	}
@@ -142,12 +183,14 @@ func served(forwards []PortForward, extra extraPorts) ([]string, bool) {
 }
 
 // renderBackPack writes the configuration of one end, as `backpack -c` reads it.
-func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}) }
+func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}, endFiles{}) }
 
-func renderBackPackWith(t Tunnel, extra extraPorts) string {
+func renderBackPackWith(t Tunnel, extra extraPorts, at endFiles) string {
 	s := t.Settings
 	ports, udp := served(s.Forwards, extra)
 	switch {
+	case t.onV2():
+		return renderV2(t, extra, at)
 	case t.Kind == KindL3:
 		return renderL3(t)
 	case dialerOf(t) == RoleServer:
@@ -161,6 +204,9 @@ func renderBackPackWith(t Tunnel, extra extraPorts) string {
 func renderReturn(t Tunnel) string {
 	if !hasReturn(t) {
 		return ""
+	}
+	if t.onV2() {
+		return renderReturnV2(t)
 	}
 	s := t.Settings
 	transport, _ := returnTransport(t)
@@ -285,7 +331,13 @@ type logTail struct {
 	label   string
 	pending []byte
 	last    string
+	// fault is the last line it called an error, and when.
+	fault   string
+	faultAt time.Time
 }
+
+// terminalColour is what BackPack colours its log with, noise in a page or a log file.
+var terminalColour = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func (w *logTail) Write(p []byte) (int, error) {
 	w.mu.Lock()
@@ -296,8 +348,11 @@ func (w *logTail) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		if line := strings.TrimSpace(string(w.pending[:i])); line != "" {
+		if line := strings.TrimSpace(string(terminalColour.ReplaceAll(w.pending[:i], nil))); line != "" {
 			w.last = line
+			if _, what, found := strings.Cut(line, "[ERROR] "); found {
+				w.fault, w.faultAt = what, time.Now()
+			}
 			logger.Debugf("backpack[%s]: %s", w.label, line)
 		}
 		w.pending = w.pending[i+1:]
@@ -311,6 +366,16 @@ func (w *logTail) lastLine() string {
 	return w.last
 }
 
+// recentFault is what the child last called an error, if that was within a minute.
+func (w *logTail) recentFault() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if time.Since(w.faultAt) > time.Minute {
+		return ""
+	}
+	return w.fault
+}
+
 // child is one running backpack process.
 type child struct {
 	cmd     *exec.Cmd
@@ -318,9 +383,12 @@ type child struct {
 	log     *logTail
 	stopped atomic.Bool
 	started time.Time
+	// crafted is the port whose rules on the host go with the process, 0 for none.
+	crafted int
 }
 
-func startChild(binary, configPath, label string) (*child, error) {
+// startChild runs BackPack on a configuration, with what the options add to its process.
+func startChild(binary, configPath, label string, options ...func(*exec.Cmd)) (*child, error) {
 	// BackPack runs in its config's folder, and the service's bin folder is relative to
 	// its own: given as they are, both paths would point inside the config's folder.
 	binary, err := filepath.Abs(binary)
@@ -333,15 +401,39 @@ func startChild(binary, configPath, label string) (*child, error) {
 	c := &child{done: make(chan struct{}), log: &logTail{label: label}, started: time.Now()}
 	c.cmd = exec.CommandContext(context.Background(), binary, "-c", configPath)
 	c.cmd.Dir = filepath.Dir(configPath)
-	c.cmd.Stdout = c.log
-	c.cmd.Stderr = c.log
-	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := c.cmd.Start(); err != nil {
+	out, in, err := os.Pipe()
+	if err != nil {
 		return nil, err
 	}
+	c.cmd.Stdout, c.cmd.Stderr = in, in
+	// The child holds the reading end too: with the panel killed, its next line would end it
+	// there and then, before it takes its firewall rules and links away.
+	c.cmd.ExtraFiles = []*os.File{out}
+	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	for _, option := range options {
+		option(c.cmd)
+	}
+	err = c.cmd.Start()
+	_ = in.Close()
+	if err != nil {
+		_ = out.Close()
+		return nil, err
+	}
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		defer out.Close()
+		_, _ = io.Copy(c.log, out)
+	}()
 	go func() {
 		defer close(c.done)
-		if err := c.cmd.Wait(); err != nil && !c.stopped.Load() {
+		err := c.cmd.Wait()
+		// Its last lines say why; a program it started may keep the pipe open for longer.
+		select {
+		case <-read:
+		case <-time.After(time.Second):
+		}
+		if err != nil && !c.stopped.Load() {
 			logger.Warningf("backpack[%s]: exited: %v: %s", label, err, c.log.lastLine())
 		}
 	}()
@@ -358,6 +450,9 @@ func (c *child) running() bool {
 }
 
 func (c *child) stop() {
+	if c.crafted != 0 {
+		defer clearCraftedRules(c.crafted)
+	}
 	if !c.running() {
 		return
 	}
@@ -371,7 +466,8 @@ func (c *child) stop() {
 	}
 }
 
-// reapOrphans stops backpack processes a killed panel left running on its configs.
+// reapOrphans stops backpack processes a killed panel left running on its configs, and waits
+// for them: what they hold and what they set up on the host has to be gone before new ones start.
 func reapOrphans(binary, dir string) {
 	// /proc names programs and the configurations they were given by absolute paths.
 	binary, err := filepath.Abs(binary)
@@ -385,13 +481,10 @@ func reapOrphans(binary, dir string) {
 	if err != nil {
 		return
 	}
+	var left []int
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || pid == os.Getpid() {
-			continue
-		}
-		exe, err := os.Readlink(filepath.Join("/proc", entry.Name(), "exe"))
-		if err != nil || strings.TrimSuffix(exe, " (deleted)") != binary {
+		if err != nil || pid == os.Getpid() || !runsProgram(pid, binary) {
 			continue
 		}
 		cmdline, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline"))
@@ -400,7 +493,23 @@ func reapOrphans(binary, dir string) {
 		}
 		logger.Info("tunnel: stopping backpack process ", pid, " left by a previous run")
 		_ = syscall.Kill(pid, syscall.SIGTERM)
+		left = append(left, pid)
 	}
+	gone := func(pid int) bool { return !runsProgram(pid, binary) }
+	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(50 * time.Millisecond) {
+		if left = slices.DeleteFunc(left, gone); len(left) == 0 {
+			return
+		}
+	}
+	for _, pid := range left {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// runsProgram reports whether process pid runs binary, also when an update has replaced the file.
+func runsProgram(pid int, binary string) bool {
+	exe, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	return err == nil && strings.TrimSuffix(exe, " (deleted)") == binary
 }
 
 // linkedNow says whether a BackPack process holds its tunnel: what its snapshot says, and when
@@ -464,9 +573,14 @@ func (m *Manager) withReturn(e *entry, st TunnelStatus) TunnelStatus {
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports stopped: "+r.log.lastLine()
 		return st
 	}
-	snap, _ := readSnapshot(m.returnMetricsPath(e.t.ID))
-	if !linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)) && time.Since(r.started) > 45*time.Second {
+	snap, _ := linkState(e.t, m.returnConfigPath(e.t.ID))
+	switch {
+	case linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)):
+	case time.Since(r.started) > 45*time.Second:
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports is not connected"
+	case e.t.onV2():
+		// v2 answers for itself at once, so an end that is not there yet need not pass for up.
+		st.State = StateConnecting
 	}
 	return st
 }

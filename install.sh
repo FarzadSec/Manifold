@@ -330,7 +330,7 @@ install_files() {
     install -m 755 "${src}/manifold" "${INSTALL_DIR}/manifold"
     cp -f "${src}"/bin/* "${INSTALL_DIR}/bin/"
     [ "$EDITION" != tunnel ] || prune_panel_engines "${INSTALL_DIR}/bin"
-    chmod 755 "${INSTALL_DIR}"/bin/xray-linux-* "${INSTALL_DIR}"/bin/mtg-linux-* "${INSTALL_DIR}"/bin/backpack-linux-* 2>/dev/null || true
+    chmod 755 "${INSTALL_DIR}"/bin/xray-linux-* "${INSTALL_DIR}"/bin/mtg-linux-* "${INSTALL_DIR}"/bin/backpack*-linux-* 2>/dev/null || true
     install -m 755 "${src}/manifold.sh" "${INSTALL_DIR}/manifold.sh"
     install -m 755 "${src}/install.sh" "${INSTALL_DIR}/install.sh"
     install -m 755 "${src}/manifold.sh" "$COMMAND"
@@ -548,6 +548,7 @@ missing_dependencies() {
         command_exists nft || missing+=(nftables)
         command_exists iptables || missing+=(iptables)
         command_exists ip || missing+=(iproute2)
+        command_exists xz || missing+=(xz)
         echo "${missing[*]}"
         return 0
     fi
@@ -559,6 +560,8 @@ missing_dependencies() {
     command_exists pppd || missing+=(ppp)
     # "ipsec" is an IKE daemon set up another way; a second one would take its ports.
     command_exists swanctl || command_exists ipsec || missing+=(strongswan)
+    # A tunnel over HTTPS unpacks its helper program with it.
+    command_exists xz || missing+=(xz)
     echo "${missing[*]}"
 }
 
@@ -571,6 +574,8 @@ packages_for() {
         # Debian and Ubuntu split strongSwan: the daemon, swanctl and the ciphers old clients offer.
         if [ "$manager" = apt-get ] && [ "$package" = strongswan ]; then
             names+=(strongswan-swanctl charon-systemd libstrongswan-standard-plugins)
+        elif [ "$manager" = apt-get ] && [ "$package" = xz ]; then
+            names+=(xz-utils)
         else
             names+=("$package")
         fi
@@ -646,7 +651,7 @@ install_dependencies() {
     missing=$(missing_dependencies)
     if [ -n "$missing" ]; then
         echo "warning: could not install: ${missing}" >&2
-        echo "         OpenVPN, WireGuard and L2TP inbounds will not start until these packages are installed." >&2
+        echo "         Inbounds and tunnels that run these programs will not start until they are installed." >&2
     fi
     prepare_l2tp_services "${installed[*]}"
     case " ${installed[*]} " in *" xl2tpd "*) ensure_l2tp_module "$manager" ;; esac

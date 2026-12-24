@@ -37,19 +37,23 @@ func splitForwards(forwards []PortForward) (on, off []PortForward) {
 }
 
 func namesHosts(s TunnelSettings) bool {
-	return slices.ContainsFunc(slices.Concat(switchedOn(s.Forwards), switchedOn(s.ReverseForwards)), func(f PortForward) bool { return f.Host != "" })
+	return reachesMachines(s.Forwards) || reachesMachines(s.ReverseForwards)
+}
+
+// reachesMachines reports whether a port that is on goes to a machine behind the far end.
+func reachesMachines(forwards []PortForward) bool {
+	return slices.ContainsFunc(switchedOn(forwards), func(f PortForward) bool { return f.Host != "" })
 }
 
 func hostPort(host, port string) string {
 	return net.JoinHostPort(host, port)
 }
 
-// mapsPorts reports whether BackPack itself carries an end's ports to the far end's loopback, with
-// no interface between the two.
-func mapsPorts(t Tunnel) bool { return isBackPack(t.Kind) && !t.HasInterface() }
-
-// forwardsUDPAlone reports whether BackPack can open a tunnel's ports for UDP without TCP: v2 can.
-func forwardsUDPAlone(s TunnelSettings) bool { return s.Engine == EngineV2 }
+// forwardsUDPAlone reports whether BackPack can open a tunnel's ports for UDP without TCP: v2 can,
+// but for the tables of AmneziaWG and the kernel links, which have no such key.
+func forwardsUDPAlone(s TunnelSettings) bool {
+	return s.Engine == EngineV2 && s.Carrier != CarrierAWG && !carrierV2(s.Carrier).kernel()
+}
 
 // normalizeHost checks the machine a forward names behind the far end. Loopback there is the far
 // end itself, and link-local holds the clouds' metadata services, which no port should publish.
@@ -125,7 +129,7 @@ func normalizeForwards(kind string, s TunnelSettings, in []PortForward) ([]PortF
 			return nil, err
 		}
 		count := listen.high - listen.low + 1
-		if byRules := IsKernel(kind) || (host != "" && !mapsPorts(Tunnel{Kind: kind, Settings: s})); byRules && target != listen && count > shiftedRangeMax {
+		if byRules := IsKernel(kind) || (host != "" && !(Tunnel{Kind: kind, Settings: s}).MapsPorts()); byRules && target != listen && count > shiftedRangeMax {
 			return nil, fmt.Errorf("tunnel: a range sent to other ports holds at most %d ports, not %d (%s)", shiftedRangeMax, count, listen)
 		}
 		proto := strings.ToLower(strings.TrimSpace(f.Proto))
@@ -264,5 +268,9 @@ func RestartsBackPack(from, to Tunnel) bool {
 	if !isBackPack(from.Kind) {
 		return false
 	}
-	return renderBackPack(from) != renderBackPack(to) || renderReturn(from) != renderReturn(to)
+	runsOn := func(t Tunnel) string {
+		beside, _ := certificateFiles(t)
+		return renderBackPack(t) + renderReturn(t) + beside.fingerprint()
+	}
+	return runsOn(from) != runsOn(to)
 }

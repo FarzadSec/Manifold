@@ -19,6 +19,7 @@ interface PortListCase {
   kind?: string;
   transport?: string;
   engine?: number;
+  carrier?: string;
   peerIp?: string;
   text: string;
   forwards?: PortForward[];
@@ -51,6 +52,7 @@ describe('the port list the tunnel form reads, held to the Go parser', () => {
     it(tc.name, () => {
       const got = parsePortList(tc.text, tc.kind ?? '', tc.transport ?? '', {
         engine: tc.engine,
+        carrier: tc.carrier,
         peerIp: tc.peerIp,
       });
       if (tc.error) {
@@ -82,7 +84,7 @@ describe('adding preset ports to a list', () => {
   it('keeps UDP alone where BackPack v2 can carry it', () => {
     const wg: PortForward[] = [{ listen: '51820', proto: 'udp' }];
     expect(addPorts('', wg, 'reverse', 'tcpmux')).toBe('51820/both');
-    expect(addPorts('', wg, 'reverse', 'tcpmux', 2)).toBe('51820/udp');
+    expect(addPorts('', wg, 'reverse', 'tcpmux', { engine: 2 })).toBe('51820/udp');
   });
 
   // A list edited as text lost every note, since the text has none.

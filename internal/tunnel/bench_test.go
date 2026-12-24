@@ -25,7 +25,7 @@ func benchFreePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func loopbackOnly(a netip.Addr) bool { return a.IsLoopback() }
+func loopbackOnly(local, _ netip.Addr) bool { return local.IsLoopback() }
 
 func TestMeasureMovesDataBothWaysThroughTheBenchServer(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
@@ -218,10 +218,10 @@ func TestBenchServerAnswersOnlyTheTestThroughATestAddress(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		key   []byte
-		allow func(netip.Addr) bool
+		allow func(local, remote netip.Addr) bool
 	}{
 		{"wrong key", []byte("another key that is not the test"), loopbackOnly},
-		{"address outside the test", key, func(netip.Addr) bool { return false }},
+		{"address outside the test", key, func(_, _ netip.Addr) bool { return false }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			port := benchFreePort(t)
@@ -280,21 +280,28 @@ func TestBuildBenchPairJoinsTheRelayToTheOriginsTestPort(t *testing.T) {
 				}
 				dial, echo := BenchTarget(relay, slot.BenchPort)
 				host, port, _ := net.SplitHostPort(dial)
-				switch c.Kind {
-				case KindReverse:
+				switch {
+				case relay.MapsPorts():
 					if dial != net.JoinHostPort("127.0.0.1", strconv.Itoa(slot.ForwardPort)) || echo != "" {
 						t.Fatalf("relay dials %s and pings %q", dial, echo)
 					}
-					// The udp transport carries UDP alone; the others both protocols.
+					// The udp transport carries UDP alone, the HTTPS family TCP alone; the others both.
 					want := ProtoBoth
-					if c.Transport == "udp" {
+					switch c.Transport {
+					case "udp":
 						want = ProtoUDP
+					case TransportNative, TransportXHTTP, TransportVision:
+						want = ProtoTCP
 					}
 					if f := relay.Settings.Forwards[0]; f.Target != strconv.Itoa(slot.BenchPort) || f.Proto != want {
 						t.Fatalf("the relay forwards %s to %s, want %s to the test port %d", f.Proto, f.Target, want, slot.BenchPort)
 					}
-					if origin.Settings.RemoteAddr != relaySide.Addr4 || relay.Settings.Port != slot.TunnelPort {
-						t.Fatalf("the origin dials %s:%d", origin.Settings.RemoteAddr, relay.Settings.Port)
+					dialled := origin.Settings.RemoteAddr == relaySide.Addr4
+					if c.Dialer == RoleServer {
+						dialled = relay.Settings.RemoteAddr == originSide.Addr4
+					}
+					if !dialled || relay.Settings.Port != slot.TunnelPort {
+						t.Fatalf("the origin has %q, the relay %q, on port %d", origin.Settings.RemoteAddr, relay.Settings.RemoteAddr, relay.Settings.Port)
 					}
 				default:
 					originAddr, _ := netip.ParsePrefix(origin.Settings.LocalIP)
@@ -306,7 +313,7 @@ func TestBuildBenchPairJoinsTheRelayToTheOriginsTestPort(t *testing.T) {
 					}
 				}
 				switch {
-				case IsKernel(c.Kind):
+				case IsKernel(c.Kind) || relay.namesBothEnds():
 					wantRelay, wantOrigin := originSide.Addr4, relaySide.Addr4
 					if c.NeedsIPv6() {
 						wantRelay, wantOrigin = originSide.Addr6, relaySide.Addr6
@@ -333,7 +340,7 @@ func TestBuildBenchPairJoinsTheRelayToTheOriginsTestPort(t *testing.T) {
 func TestBenchEndsAreTheSameBuiltFromEitherServer(t *testing.T) {
 	relaySide, originSide := benchSides()
 	for n, c := range BenchCatalogue() {
-		for _, mtu := range []int{0, 1360} {
+		for _, mtu := range []int{0, 1350} {
 			if mtu > 0 && !c.HasInterface() {
 				continue
 			}
@@ -451,7 +458,7 @@ func TestRankBenchNamesTheBestForEachProtocolAndOverall(t *testing.T) {
 func TestBenchInviteSurvivesTheLinkAndRefusesABadOne(t *testing.T) {
 	now := time.UnixMilli(1_763_500_000_000)
 	inv := BenchInvite{
-		Version: 1, ID: NewPairID(), URL: "https://relay.example.com:2053/path/", Token: strings.Repeat("ab", 32),
+		Version: BenchProto, ID: NewPairID(), URL: "https://relay.example.com:2053/path/", Token: strings.Repeat("ab", 32),
 		Role: RoleServer, Addr4: "198.51.100.7", Port: 41000, Expires: now.Add(time.Hour).UnixMilli(),
 	}
 	code, err := inv.Code()

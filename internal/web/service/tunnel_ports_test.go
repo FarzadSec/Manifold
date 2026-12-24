@@ -40,6 +40,11 @@ func TestCheckReadsTheListsAndFindsWhatASaveWouldRefuse(t *testing.T) {
 			wantReturn:   9001,
 		},
 		{
+			name:         "a client end's port that is off needs no second tunnel",
+			req:          TunnelCheckRequest{Tunnel: relayEnd(9000), ForwardsText: "8080", ReverseForwardsText: "!9090:19090"},
+			wantForwards: []tunnel.PortForward{{Listen: "8080", Proto: tunnel.ProtoTCP}},
+		},
+		{
 			name:    "a list that does not parse",
 			req:     TunnelCheckRequest{Tunnel: relayEnd(9000), ForwardsText: "443/sctp"},
 			wantErr: `tunnel: protocol "sctp" must be tcp, udp or both`,

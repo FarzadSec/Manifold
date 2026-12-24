@@ -87,7 +87,7 @@ func (s *TunnelService) Check(req TunnelCheckRequest) TunnelCheck {
 		_ = errors.As(err, &out.Conflict)
 		return out
 	}
-	if t.Kind == tunnel.KindReverse && len(t.Settings.ReverseForwards) > 0 {
+	if t.HasReturn() {
 		out.ReturnPort = tunnel.ReturnPort(t.Settings.Port)
 	}
 	out.Restarts = before != nil && before.Enabled && t.Enabled && tunnel.RestartsBackPack(*before, t)

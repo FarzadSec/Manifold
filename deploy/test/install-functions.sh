@@ -112,14 +112,14 @@ check "the service has no running process" "$(listens)" "no"
 unset -f systemctl ss
 
 command_exists() { case " $FAKE_COMMANDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl"
+FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl xz"
 check "missing packages are named" "$(missing_dependencies)" "iptables"
 FAKE_COMMANDS="iptables pppd"
-check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan"
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl"
+check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan xz"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl xz"
 check "nothing to install when every command exists" "$(missing_dependencies)" ""
 # A second IKE daemon would take ports 500 and 4500 from the one an admin already runs.
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec xz"
 check "an IPsec service of another kind is not joined by a second one" "$(missing_dependencies)" ""
 
 # A relay of the tunnel edition needs no VPN engine, only links and netfilter.
@@ -128,7 +128,7 @@ EDITION=tunnel
 set_edition
 check "the tunnel edition is recorded for the service" "$(cat "$ENV_FILE")" "MANIFOLD_EDITION=tunnel"
 FAKE_COMMANDS="iptables"
-check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2"
+check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2 xz"
 EDITION=""
 set_edition
 check "an update without --edition keeps the edition" "$(installed_edition)" "tunnel"
@@ -140,7 +140,7 @@ EDITION=""
 
 # Debian and Ubuntu ship strongSwan in pieces; everywhere else it is one package.
 check "apt gets the strongSwan daemon and swanctl by their own names" \
-    "$(packages_for apt-get openvpn strongswan ppp)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp"
+    "$(packages_for apt-get openvpn strongswan ppp xz)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp xz-utils"
 check "other package managers get the names as they are" "$(packages_for dnf openvpn strongswan ppp)" "openvpn strongswan ppp"
 
 # The services of freshly installed L2TP packages: xl2tpd's own would take the
@@ -158,7 +158,7 @@ check "services that were already there are left as they are" "$SYSTEMCTL_CALLS"
 
 # One package a distribution does not have must not keep the others out, and
 # only what really was installed gets its service set up.
-FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd"
+FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd xz"
 APT_CALLS=""
 apt-get() {
     [ "$1" = install ] || return 0
@@ -292,7 +292,7 @@ check "the relay's package" "$(package_name arm64)" "manifold-relay-linux-arm64.
 
 # The relay package has no Xray; the panel cannot run on it, so it is refused before anything is replaced.
 mkdir -p "$work/pkg/bin"
-touch "$work/pkg/bin/backpack-linux-amd64"
+touch "$work/pkg/bin/backpack-linux-amd64" "$work/pkg/bin/backpack2-linux-amd64"
 EDITION=full
 check "the panel refuses the relay's package" "$( (check_package "$work/pkg") 2>&1 || true)" \
     "error: this is the Manifold Relay package; install it with --edition relay, or use the Manifold package"
@@ -301,10 +301,10 @@ check "the relay takes its package" "$( (check_package "$work/pkg") 2>&1 && echo
 
 # A panel turned into a relay drops what only the panel runs, and keeps the rest.
 mkdir -p "$work/bin"
-touch "$work/bin/xray-linux-amd64" "$work/bin/mtg-linux-amd64" "$work/bin/geoip_IR.dat" "$work/bin/backpack-linux-amd64"
+touch "$work/bin/xray-linux-amd64" "$work/bin/mtg-linux-amd64" "$work/bin/geoip_IR.dat" "$work/bin/backpack-linux-amd64" "$work/bin/backpack2-linux-amd64"
 mkdir -p "$work/bin/tunnels"
 prune_panel_engines "$work/bin"
-check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 tunnels "
+check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 backpack2-linux-amd64 tunnels "
 EDITION=""
 
 # A first install tunes the kernel; an update of a server that was not tuned only says how.

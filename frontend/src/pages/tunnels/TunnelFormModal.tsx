@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Col,
+  Collapse,
   Divider,
   Form,
   Input,
@@ -32,13 +33,16 @@ import { HttpUtil } from '@/utils';
 import { isTunnelEdition } from '@/utils/edition';
 import {
   DIRECT_TRANSPORTS,
-  KERNEL_KINDS,
   L3_CARRIERS,
   REVERSE_TRANSPORTS,
   dialerOf,
   isKernel,
   kindLabel,
 } from './tunnelInfo';
+import { ENGINE_V2, mapsPorts, onV1, protocolId, protocolOf, type Protocol } from './protocols';
+import ProtocolField from './ProtocolField';
+import EngineOptions from './EngineOptions';
+import HelperNotice from './HelperNotice';
 import {
   formatPortList,
   freePort,
@@ -60,12 +64,12 @@ interface TunnelFormModalProps {
   onClose: (saved: boolean) => void;
 }
 
-// A new tunnel starts as BackPack layer 3: it gets through filtered paths, carries TCP and UDP,
-// and can join a group, where a kernel link to a filtered relay often carries nothing.
+// A new tunnel starts as BackPack's tcpmux: one TCP port on the relay is all it needs, it carries TCP
+// and UDP and can join a group, where a kernel link to a filtered relay often carries nothing.
 function emptyRequest(): TunnelRequest {
   return {
     name: '',
-    kind: 'l3',
+    kind: 'reverse',
     role: isTunnelEdition() ? 'server' : 'client',
     enable: true,
     relayId: 0,
@@ -73,12 +77,33 @@ function emptyRequest(): TunnelRequest {
       forwards: [],
       reverseForwards: [],
       nat: 'masquerade',
+      engine: ENGINE_V2,
       transport: 'tcpmux',
-      carrier: 'udp',
-      dialer: 'server',
+      carrier: '',
+      dialer: 'client',
+      preset: 'turbo',
     },
   };
 }
+
+// What only some protocols have, back at its default when another protocol is chosen.
+const PLAIN_OPTIONS: TunnelRequest['settings'] = {
+  preset: 'turbo',
+  encryption: '',
+  splash: false,
+  stripe: 0,
+  fecData: 0,
+  fecParity: 0,
+  fecAuth: false,
+  sni: '',
+  coverPorts: [],
+  spoof: null,
+  mtu: 0,
+  ttl: 0,
+  key: 0,
+  localAddr: '',
+  proxyProtocol: false,
+};
 
 function fromView(t: TunnelView): TunnelRequest {
   return {
@@ -96,6 +121,14 @@ function fromView(t: TunnelView): TunnelRequest {
   };
 }
 
+// flowOf names the line that says which port to open, and where.
+function flowOf(protocol: Protocol | undefined, relayDials: boolean): string {
+  if (protocol?.id === 'l3:xgre') return 'pages.tunnels.flowGre';
+  if (protocol?.id.endsWith(':xdi')) return 'pages.tunnels.flowPing';
+  if (protocol?.bothAddrs) return 'pages.tunnels.flowBoth';
+  return relayDials ? 'pages.tunnels.flowRelayDials' : 'pages.tunnels.flowClientDials';
+}
+
 export default function TunnelFormModal({
   open,
   tunnel,
@@ -106,7 +139,7 @@ export default function TunnelFormModal({
   const { t } = useTranslation();
   const uid = useId();
   const methods = useForm<TunnelRequest>({ defaultValues: emptyRequest() });
-  const { control, setValue, reset, handleSubmit } = methods;
+  const { control, setValue, getValues, reset, handleSubmit } = methods;
   const kind = useWatch({ control, name: 'kind' });
   const role = useWatch({ control, name: 'role' });
   const dialer = useWatch({ control, name: 'settings.dialer' });
@@ -124,17 +157,23 @@ export default function TunnelFormModal({
   const [direction, setDirection] = useState<'forwards' | 'reverse'>('forwards');
   const [inbounds, setInbounds] = useState<TunnelInboundPorts[]>([]);
   const [check, setCheck] = useState<TunnelCheck | null>(null);
+  const [tuning, setTuning] = useState(false);
+  const relayId = useWatch({ control, name: 'relayId' });
   const kernel = isKernel(kind);
   const backpack = kind === 'reverse' || kind === 'l3';
+  const shape = { kind, settings: { engine, transport, carrier } };
+  const v1 = onV1(shape);
+  const protocol = v1 ? undefined : protocolOf(protocolId(shape));
   const relayDials = backpack && dialerOf(kind, dialer) === 'server';
   const listTransport = kind === 'reverse' ? (transport ?? '') : '';
+  const listMore = useMemo(() => ({ engine, carrier, peerIp }), [engine, carrier, peerIp]);
   const forwards = useMemo(
-    () => parsePortList(forwardsText, kind, listTransport, { engine, carrier, peerIp }),
-    [forwardsText, kind, listTransport, engine, carrier, peerIp],
+    () => parsePortList(forwardsText, kind, listTransport, listMore),
+    [forwardsText, kind, listTransport, listMore],
   );
   const reverseForwards = useMemo(
-    () => parsePortList(reverseText, kind, listTransport, { engine, carrier, peerIp }),
-    [reverseText, kind, listTransport, engine, carrier, peerIp],
+    () => parsePortList(reverseText, kind, listTransport, listMore),
+    [reverseText, kind, listTransport, listMore],
   );
 
   // The lists are loaded when the form opens on a tunnel, a draft or a blank one, during render
@@ -153,6 +192,7 @@ export default function TunnelFormModal({
       setReverseNotes(notesOf(start.reverseForwards ?? []));
       setDirection('forwards');
       setCheck(null);
+      setTuning(false);
     }
   }
 
@@ -195,21 +235,28 @@ export default function TunnelFormModal({
     }).then((msg) => setInbounds(msg.success && Array.isArray(msg.obj) ? msg.obj : []));
   }, [open]);
 
-  // A new tunnel takes each kind's usual dialer: the relay for layer 3, the client end for reverse.
-  const previousKind = useRef(kind);
-  useEffect(() => {
-    if (previousKind.current === kind) return;
-    previousKind.current = kind;
-    if (!tunnel && backpack) setValue('settings.dialer', kind === 'l3' ? 'server' : 'client');
-  }, [kind, backpack, tunnel, setValue]);
+  function chooseProtocol(id: string) {
+    const next = protocolOf(id);
+    const [nextKind, name] = id.split(':');
+    setValue('kind', nextKind, { shouldDirty: true });
+    const settings = {
+      ...getValues('settings'),
+      ...PLAIN_OPTIONS,
+      engine: name ? ENGINE_V2 : 0,
+      transport: nextKind === 'reverse' ? name : '',
+      carrier: nextKind === 'l3' ? name : '',
+      dialer: next?.dialer ?? next?.usual ?? '',
+    };
+    setValue('settings', settings, { shouldDirty: true });
+  }
 
-  // BackPack's direct tunnel, which runs when the relay dials, has four transports.
+  // The direct tunnel of BackPack 1, which runs when the relay dials, has four transports.
   useEffect(() => {
     const direct: readonly string[] = DIRECT_TRANSPORTS;
-    if (kind !== 'reverse' || !relayDials || direct.includes(transport ?? '')) return;
+    if (kind !== 'reverse' || !v1 || !relayDials || direct.includes(transport ?? '')) return;
     const nearest = (transport ?? '').replace(/mux$/, '');
     setValue('settings.transport', direct.includes(nearest) ? nearest : 'tcp');
-  }, [kind, relayDials, transport, setValue]);
+  }, [kind, v1, relayDials, transport, setValue]);
 
   // The server reads the lists and makes every check a save makes, so a port that is taken shows now.
   const checkSeq = useRef(0);
@@ -260,13 +307,24 @@ export default function TunnelFormModal({
     }
   }
 
-  const needsRemote = kernel || (backpack && dialerOf(kind, dialer) === role);
+  const needsRemote =
+    kernel || !!protocol?.bothAddrs || (backpack && dialerOf(kind, dialer) === role);
   const showForwards = role === 'server' || !isTunnelEdition();
   const clientPorts = 'forwards' in reverseForwards ? reverseForwards.forwards : [];
   const relayPorts = 'forwards' in forwards ? forwards.forwards : [];
-  const withReturn = kind === 'reverse' && clientPorts.length > 0;
-  const proxyProtocolWorks =
-    kind === 'reverse' && !relayDials && !['ws', 'wss', 'udp'].includes(transport ?? '');
+  const withReturn = mapsPorts(shape) && clientPorts.some((f) => !f.off);
+  const proxyProtocolWorks = protocol
+    ? !!protocol.proxy
+    : kind === 'reverse' && !relayDials && !['ws', 'wss', 'udp'].includes(transport ?? '');
+  const helper = protocol?.helpers?.[role === 'server' ? 0 : 1];
+  // A kernel link and what BackPack leaves to the kernel start from one address of this server;
+  // sni waits on one, which matters when it is not the default route's.
+  const bindsAddress =
+    kernel ||
+    (protocol?.family === 'kernel' && backpack) ||
+    (protocol?.id === 'l3:sni' && !needsRemote);
+  const [mtuMin, mtuMax] = protocol?.mtu ?? [0, 9000];
+  const flow = flowOf(protocol, relayDials);
 
   return (
     <Modal
@@ -275,7 +333,7 @@ export default function TunnelFormModal({
       title={tunnel ? t('pages.tunnels.edit') : t('pages.tunnels.add')}
       okText={t('save')}
       confirmLoading={saving}
-      onOk={handleSubmit(onSubmit)}
+      onOk={handleSubmit(onSubmit, () => setTuning(true))}
       onCancel={() => onClose(false)}
       destroyOnHidden
     >
@@ -285,33 +343,6 @@ export default function TunnelFormModal({
             <Col xs={24} md={12}>
               <FormField name="name" label={t('pages.tunnels.name')} rules={{ required: true }}>
                 <Input maxLength={64} placeholder="uk-relay" />
-              </FormField>
-            </Col>
-            <Col xs={24} md={12}>
-              <FormField
-                name="kind"
-                label={t('pages.tunnels.kind')}
-                tooltip={t('pages.tunnels.kindHint')}
-              >
-                <Select
-                  disabled={!!tunnel}
-                  options={[
-                    {
-                      label: 'BackPack',
-                      options: ['l3', 'reverse'].map((k) => ({
-                        label: kindLabel(k),
-                        value: k,
-                      })),
-                    },
-                    {
-                      label: t('pages.tunnels.kernelGroup'),
-                      options: KERNEL_KINDS.map((k) => ({
-                        label: kindLabel(k),
-                        value: k,
-                      })),
-                    },
-                  ]}
-                />
               </FormField>
             </Col>
             <Col xs={24} md={12}>
@@ -329,6 +360,22 @@ export default function TunnelFormModal({
                 />
               </FormField>
             </Col>
+            {!isTunnelEdition() && role === 'client' && (
+              <Col xs={24} md={12}>
+                <FormField
+                  name="relayId"
+                  label={t('pages.tunnels.relay')}
+                  tooltip={t('pages.tunnels.relayHint')}
+                >
+                  <Select
+                    options={[
+                      { label: t('pages.tunnels.relayNone'), value: 0 },
+                      ...relays.map((r) => ({ label: r.name, value: r.id })),
+                    ]}
+                  />
+                </FormField>
+              </Col>
+            )}
             <Col xs={24} md={12}>
               <FormField name="enable" label={t('enable')} valueProp="checked">
                 <Switch />
@@ -336,24 +383,21 @@ export default function TunnelFormModal({
             </Col>
           </Row>
 
-          {!isTunnelEdition() && role === 'client' && (
-            <FormField
-              name="relayId"
-              label={t('pages.tunnels.relay')}
-              tooltip={t('pages.tunnels.relayHint')}
-            >
-              <Select
-                options={[
-                  { label: t('pages.tunnels.relayNone'), value: 0 },
-                  ...relays.map((r) => ({ label: r.name, value: r.id })),
-                ]}
-              />
-            </FormField>
-          )}
-
           <Divider titlePlacement="start">{t('pages.tunnels.connection')}</Divider>
+          {v1 ? (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={`${kindLabel(kind)} · BackPack 1.8.5`}
+              description={t('pages.tunnels.onV1')}
+            />
+          ) : (
+            <ProtocolField value={protocolId(shape)} onChange={chooseProtocol} editing={!!tunnel} />
+          )}
+          {helper && <HelperNotice tool={helper} relayed={(relayId ?? 0) > 0} />}
           <Row gutter={12}>
-            {backpack && (
+            {backpack && (v1 || (!protocol?.dialer && !protocol?.bothAddrs)) && (
               <Col xs={24} md={12}>
                 <FormField
                   name="settings.dialer"
@@ -375,7 +419,7 @@ export default function TunnelFormModal({
                 </FormField>
               </Col>
             )}
-            {kind === 'reverse' && (
+            {v1 && kind === 'reverse' && (
               <Col xs={24} md={12}>
                 <FormField
                   name="settings.transport"
@@ -391,7 +435,7 @@ export default function TunnelFormModal({
                 </FormField>
               </Col>
             )}
-            {kind === 'l3' && (
+            {v1 && kind === 'l3' && (
               <Col xs={24} md={12}>
                 <FormField
                   name="settings.carrier"
@@ -411,67 +455,34 @@ export default function TunnelFormModal({
                   rules={{ required: true }}
                 >
                   <Input
+                    dir="ltr"
                     placeholder={kernel || relayDials ? '198.51.100.7' : 'relay.example.com'}
                   />
                 </FormField>
               </Col>
             )}
-            {kernel && (
+            {!kernel && protocol?.id !== 'l3:xgre' && (
               <Col xs={24} md={12}>
                 <FormField
-                  name="settings.localAddr"
-                  label={t('pages.tunnels.localAddr')}
-                  tooltip={t('pages.tunnels.localAddrHint')}
+                  name="settings.port"
+                  label={t('pages.tunnels.port')}
+                  tooltip={t('pages.tunnels.portHint')}
                 >
-                  <Input placeholder={t('pages.tunnels.automatic')} />
+                  <InputNumber min={1} max={65535} style={{ width: '100%' }} />
                 </FormField>
               </Col>
             )}
-            {!kernel && (
-              <>
-                <Col xs={24} md={12}>
-                  <FormField
-                    name="settings.port"
-                    label={t('pages.tunnels.port')}
-                    tooltip={t('pages.tunnels.portHint')}
-                  >
-                    <InputNumber min={1} max={65535} style={{ width: '100%' }} />
-                  </FormField>
-                </Col>
-                <Col xs={24} md={12}>
-                  <Form.Item
-                    htmlFor={`${uid}-token`}
-                    label={t('pages.tunnels.token')}
-                    tooltip={t('pages.tunnels.tokenHint')}
-                  >
-                    <Space.Compact block>
-                      <FormField name="settings.token" noStyle>
-                        <Input
-                          id={`${uid}-token`}
-                          spellCheck={false}
-                          autoComplete="off"
-                          style={{ width: 'calc(100% - 32px)' }}
-                        />
-                      </FormField>
-                      <Button
-                        aria-label={t('regenerate')}
-                        icon={<ReloadOutlined aria-hidden />}
-                        onClick={() => void suggest(true)}
-                      />
-                    </Space.Compact>
-                  </Form.Item>
-                </Col>
-              </>
+            {protocol?.id === 'reverse:vision' && (
+              <Col xs={24} md={12}>
+                <FormField
+                  name="settings.sni"
+                  label={t('pages.tunnels.coverSite')}
+                  tooltip={t('pages.tunnels.coverSiteHint')}
+                >
+                  <Input dir="ltr" placeholder="www.microsoft.com" />
+                </FormField>
+              </Col>
             )}
-            <Col xs={24} md={12}>
-              <FormField
-                name="settings.publicAddr"
-                label={t('pages.tunnels.publicAddr')}
-                tooltip={t('pages.tunnels.publicAddrHint')}
-              >
-                <Input placeholder={t('pages.tunnels.automatic')} />
-              </FormField>
-            </Col>
           </Row>
 
           {backpack && (
@@ -479,120 +490,13 @@ export default function TunnelFormModal({
               style={{ marginBottom: 16 }}
               type="info"
               showIcon
-              title={t(
-                relayDials ? 'pages.tunnels.flowRelayDials' : 'pages.tunnels.flowClientDials',
-                {
-                  port: port ?? '',
-                },
-              )}
+              title={t(flow, { port: port ?? '' })}
               description={
                 withReturn && port
                   ? t('pages.tunnels.flowReturn', { port: returnPort(port) })
                   : undefined
               }
             />
-          )}
-
-          {kind !== 'reverse' && (
-            <>
-              <Divider titlePlacement="start">{t('pages.tunnels.addressing')}</Divider>
-              <Row gutter={12}>
-                <Col xs={24} md={8}>
-                  <FormField
-                    name="settings.localIp"
-                    label={t('pages.tunnels.localIp')}
-                    tooltip={t('pages.tunnels.localIpHint')}
-                    rules={{ required: true }}
-                  >
-                    <Input placeholder="10.80.0.2/30" />
-                  </FormField>
-                </Col>
-                <Col xs={24} md={8}>
-                  <FormField
-                    name="settings.peerIp"
-                    label={t('pages.tunnels.peerIp')}
-                    rules={{ required: true }}
-                  >
-                    <Input placeholder="10.80.0.1" />
-                  </FormField>
-                </Col>
-                <Col xs={24} md={8}>
-                  <FormField name="settings.mtu" label="MTU" tooltip={t('pages.tunnels.mtuHint')}>
-                    <InputNumber
-                      min={0}
-                      max={9000}
-                      placeholder={t('pages.tunnels.automatic')}
-                      style={{ width: '100%' }}
-                    />
-                  </FormField>
-                </Col>
-                {kernel && (
-                  <>
-                    <Col xs={24} md={8}>
-                      <FormField name="settings.ttl" label="TTL">
-                        <InputNumber
-                          min={0}
-                          max={255}
-                          placeholder="255"
-                          style={{ width: '100%' }}
-                        />
-                      </FormField>
-                    </Col>
-                    {kind.includes('gre') && (
-                      <Col xs={24} md={8}>
-                        <FormField
-                          name="settings.key"
-                          label={t('pages.tunnels.greKey')}
-                          tooltip={t('pages.tunnels.greKeyHint')}
-                        >
-                          <InputNumber min={0} max={4294967295} style={{ width: '100%' }} />
-                        </FormField>
-                      </Col>
-                    )}
-                    <Col xs={24} md={8}>
-                      <FormField
-                        name="settings.nat"
-                        label={t('pages.tunnels.nat')}
-                        tooltip={t('pages.tunnels.natHint')}
-                      >
-                        <Select
-                          options={[
-                            {
-                              label: t('pages.tunnels.natMasquerade'),
-                              value: 'masquerade',
-                            },
-                            {
-                              label: t('pages.tunnels.natPreserve'),
-                              value: 'preserve',
-                            },
-                          ]}
-                        />
-                      </FormField>
-                    </Col>
-                  </>
-                )}
-              </Row>
-              <Space>
-                <Button
-                  size="small"
-                  icon={<ReloadOutlined aria-hidden />}
-                  onClick={() => void suggest(false)}
-                >
-                  {t('pages.tunnels.suggestAddresses')}
-                </Button>
-              </Space>
-            </>
-          )}
-
-          {proxyProtocolWorks && (
-            <FormField
-              name="settings.proxyProtocol"
-              label={t('pages.tunnels.proxyProtocol')}
-              tooltip={t('pages.tunnels.proxyProtocolHint')}
-              valueProp="checked"
-            >
-              <Switch />
-            </FormField>
           )}
 
           {showForwards && (
@@ -623,7 +527,7 @@ export default function TunnelFormModal({
                   parsed={forwards}
                   kind={kind}
                   transport={listTransport}
-                  engine={engine}
+                  more={listMore}
                   notes={notes}
                   onNotes={setNotes}
                   inbounds={inbounds}
@@ -638,7 +542,7 @@ export default function TunnelFormModal({
                   parsed={reverseForwards}
                   kind={kind}
                   transport={listTransport}
-                  engine={engine}
+                  more={listMore}
                   notes={reverseNotes}
                   onNotes={setReverseNotes}
                   placeholder="9090:19090"
@@ -660,6 +564,186 @@ export default function TunnelFormModal({
               )}
             </>
           )}
+
+          <Collapse
+            style={{ marginTop: 16 }}
+            activeKey={tuning ? ['tuning'] : []}
+            onChange={(open) => setTuning(open.length > 0)}
+            items={[
+              {
+                key: 'tuning',
+                label: t('pages.tunnels.fineTune'),
+                forceRender: true,
+                children: (
+                  <>
+                    {protocol && backpack && <EngineOptions protocol={protocol} />}
+                    {proxyProtocolWorks && (
+                      <FormField
+                        name="settings.proxyProtocol"
+                        label={t('pages.tunnels.proxyProtocol')}
+                        tooltip={t('pages.tunnels.proxyProtocolHint')}
+                        valueProp="checked"
+                      >
+                        <Switch />
+                      </FormField>
+                    )}
+                    <Row gutter={12}>
+                      {!kernel && (
+                        <Col xs={24} md={12}>
+                          <Form.Item
+                            htmlFor={`${uid}-token`}
+                            label={t('pages.tunnels.token')}
+                            tooltip={t('pages.tunnels.tokenHint')}
+                          >
+                            <Space.Compact block>
+                              <FormField name="settings.token" noStyle>
+                                <Input
+                                  id={`${uid}-token`}
+                                  dir="ltr"
+                                  spellCheck={false}
+                                  autoComplete="off"
+                                  style={{ width: 'calc(100% - 32px)' }}
+                                />
+                              </FormField>
+                              <Button
+                                aria-label={t('regenerate')}
+                                icon={<ReloadOutlined aria-hidden />}
+                                onClick={() => void suggest(true)}
+                              />
+                            </Space.Compact>
+                          </Form.Item>
+                        </Col>
+                      )}
+                      <Col xs={24} md={12}>
+                        <FormField
+                          name="settings.publicAddr"
+                          label={t('pages.tunnels.publicAddr')}
+                          tooltip={t('pages.tunnels.publicAddrHint')}
+                        >
+                          <Input dir="ltr" placeholder={t('pages.tunnels.automatic')} />
+                        </FormField>
+                      </Col>
+                      {bindsAddress && (
+                        <Col xs={24} md={12}>
+                          <FormField
+                            name="settings.localAddr"
+                            label={t('pages.tunnels.localAddr')}
+                            tooltip={t('pages.tunnels.localAddrHint')}
+                          >
+                            <Input dir="ltr" placeholder={t('pages.tunnels.automatic')} />
+                          </FormField>
+                        </Col>
+                      )}
+                    </Row>
+                    {!mapsPorts(shape) && (
+                      <>
+                        <Divider titlePlacement="start">{t('pages.tunnels.addressing')}</Divider>
+                        <Row gutter={12}>
+                          <Col xs={24} md={8}>
+                            <FormField
+                              name="settings.localIp"
+                              label={t('pages.tunnels.localIp')}
+                              tooltip={t('pages.tunnels.localIpHint')}
+                              rules={{ required: true }}
+                            >
+                              <Input dir="ltr" placeholder="10.80.0.2/30" />
+                            </FormField>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <FormField
+                              name="settings.peerIp"
+                              label={t('pages.tunnels.peerIp')}
+                              rules={{ required: true }}
+                            >
+                              <Input dir="ltr" placeholder="10.80.0.1" />
+                            </FormField>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <FormField
+                              name="settings.mtu"
+                              label="MTU"
+                              tooltip={t(
+                                kernel ? 'pages.tunnels.mtuHint' : 'pages.tunnels.mtuHintBackPack',
+                              )}
+                              transform={{
+                                input: (v) => v || null,
+                                output: (v) => v ?? 0,
+                              }}
+                            >
+                              <InputNumber
+                                min={mtuMin}
+                                max={mtuMax}
+                                placeholder={t('pages.tunnels.automatic')}
+                                style={{ width: '100%' }}
+                              />
+                            </FormField>
+                          </Col>
+                          {kernel && (
+                            <Col xs={24} md={8}>
+                              <FormField name="settings.ttl" label="TTL">
+                                <InputNumber
+                                  min={0}
+                                  max={255}
+                                  placeholder="255"
+                                  style={{ width: '100%' }}
+                                />
+                              </FormField>
+                            </Col>
+                          )}
+                          {(kernel
+                            ? kind.includes('gre')
+                            : protocol?.id === 'l3:fou-gre' || protocol?.id === 'l3:xgre') && (
+                            <Col xs={24} md={8}>
+                              <FormField
+                                name="settings.key"
+                                label={t('pages.tunnels.greKey')}
+                                tooltip={t('pages.tunnels.greKeyHint')}
+                              >
+                                <InputNumber
+                                  min={0}
+                                  max={protocol?.id === 'l3:fou-gre' ? 0xffffff : 4294967295}
+                                  style={{ width: '100%' }}
+                                />
+                              </FormField>
+                            </Col>
+                          )}
+                          {kernel && (
+                            <Col xs={24} md={8}>
+                              <FormField
+                                name="settings.nat"
+                                label={t('pages.tunnels.nat')}
+                                tooltip={t('pages.tunnels.natHint')}
+                              >
+                                <Select
+                                  options={[
+                                    {
+                                      label: t('pages.tunnels.natMasquerade'),
+                                      value: 'masquerade',
+                                    },
+                                    {
+                                      label: t('pages.tunnels.natPreserve'),
+                                      value: 'preserve',
+                                    },
+                                  ]}
+                                />
+                              </FormField>
+                            </Col>
+                          )}
+                        </Row>
+                        <Button
+                          size="small"
+                          icon={<ReloadOutlined aria-hidden />}
+                          onClick={() => void suggest(false)}
+                        >
+                          {t('pages.tunnels.suggestAddresses')}
+                        </Button>
+                      </>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
 
           {kernel && role === 'server' && (
             <Alert

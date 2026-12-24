@@ -889,10 +889,27 @@ export const EXAMPLES: Record<string, unknown> = {
   "BenchCandidate": {
     "carrier": "",
     "dialer": "",
+    "encryption": "stealth",
+    "engine": 2,
+    "fecData": 10,
+    "fecParity": 5,
     "key": "reverse:tcpmux",
     "kind": "reverse",
-    "mtu": 0,
+    "mtu": 1360,
+    "preset": "aggressive",
+    "stripe": 8,
     "transport": "tcpmux"
+  },
+  "BenchHold": {
+    "bytes": 50331648,
+    "endMbps": 19.7,
+    "error": "",
+    "idle": "ok",
+    "idleSeconds": 60,
+    "reconnectMs": 1400,
+    "seconds": 20,
+    "startMbps": 19.8,
+    "state": "ok"
   },
   "BenchMetrics": {
     "bytes": 268435456,
@@ -904,6 +921,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "loadLatencyMs": 61.7,
     "loadUpMbps": 602.4,
     "loss": 0,
+    "packetMtu": 1420,
     "setupMs": 850,
     "streamErrors": 0,
     "streams": 8,
@@ -919,12 +937,54 @@ export const EXAMPLES: Record<string, unknown> = {
     "upMbps": 398.2,
     "warning": ""
   },
+  "BenchPath": {
+    "bytes": 52428800,
+    "downMbps": 48.5,
+    "error": "",
+    "hold": {
+      "bytes": 50331648,
+      "endMbps": 19.7,
+      "error": "",
+      "idle": "ok",
+      "idleSeconds": 60,
+      "reconnectMs": 1400,
+      "seconds": 20,
+      "startMbps": 19.8,
+      "state": "ok"
+    },
+    "jitterMs": 1.1,
+    "latencyMs": 78.2,
+    "loss": 0.4,
+    "mtu": 1500,
+    "streams": 4,
+    "sumDownMbps": 190.3,
+    "tcp": true,
+    "udp": true,
+    "upMbps": 51.2
+  },
   "BenchResult": {
     "bytes": 268435456,
     "carrier": "",
     "dialer": "",
     "downMbps": 412.5,
+    "encryption": "stealth",
+    "engine": 2,
     "error": "",
+    "estimated": false,
+    "failedRounds": 0,
+    "fecData": 10,
+    "fecParity": 5,
+    "hold": {
+      "bytes": 50331648,
+      "endMbps": 19.7,
+      "error": "",
+      "idle": "ok",
+      "idleSeconds": 60,
+      "reconnectMs": 1400,
+      "seconds": 20,
+      "startMbps": 19.8,
+      "state": "ok"
+    },
     "jitterMs": 1.3,
     "key": "reverse:tcpmux",
     "kind": "reverse",
@@ -933,16 +993,23 @@ export const EXAMPLES: Record<string, unknown> = {
     "loadLatencyMs": 61.7,
     "loadUpMbps": 602.4,
     "loss": 0,
-    "mtu": 0,
+    "mtu": 1360,
+    "packetMtu": 1420,
+    "preset": "aggressive",
+    "reason": "",
+    "rounds": 3,
     "score": 87.4,
     "setupMs": 850,
+    "spread": 6.5,
     "stage": "full",
     "state": "ok",
     "streamErrors": 0,
     "streams": 8,
+    "stripe": 8,
     "tcp": true,
     "tcpScore": 91.2,
     "transport": "tcpmux",
+    "tuned": true,
     "udp": true,
     "udpDownLoss": 0.4,
     "udpDownMbps": 380.2,
@@ -953,7 +1020,17 @@ export const EXAMPLES: Record<string, unknown> = {
     "udpUpLoss": 0.2,
     "udpUpMbps": 371.5,
     "upMbps": 398.2,
-    "warning": ""
+    "warning": "",
+    "where": "",
+    "why": ""
+  },
+  "BenchTuning": {
+    "encryption": "stealth",
+    "fecData": 10,
+    "fecParity": 5,
+    "mtu": 1360,
+    "preset": "aggressive",
+    "stripe": 8
   },
   "Blocker": {
     "code": "tools",
@@ -1563,6 +1640,15 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
+  },
+  "HelperStatus": {
+    "arch": "amd64",
+    "archive": "Xray-linux-64.zip",
+    "error": "",
+    "installed": true,
+    "tool": "xray",
+    "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+    "version": "v26.3.27"
   },
   "HistoryOfSeeders": {
     "id": 0,
@@ -2536,6 +2622,16 @@ export const EXAMPLES: Record<string, unknown> = {
     "down": 1250000,
     "up": 125000
   },
+  "SpoofSettings": {
+    "peerSources": [
+      "192.0.2.45"
+    ],
+    "profile": "udp",
+    "sources": [
+      "192.0.2.44"
+    ],
+    "stealth": false
+  },
   "SubBalancer": {
     "createdAt": 1710000000000,
     "enabled": true,
@@ -2611,9 +2707,100 @@ export const EXAMPLES: Record<string, unknown> = {
     "side": "server",
     "state": "done"
   },
+  "TunnelBenchCreateRequest": {
+    "forwardsText": "443, 51820/udp",
+    "id": "5d1c0a9e7b2f4c11a0e3d8f6",
+    "key": "reverse:tcpmux",
+    "name": "uk-relay",
+    "other": "link",
+    "relayId": 0
+  },
+  "TunnelBenchCreated": {
+    "address": "203.0.113.10",
+    "code": "",
+    "other": "link",
+    "tunnel": {
+      "createdAt": 1763300000000,
+      "enable": true,
+      "id": 1,
+      "kind": "gre",
+      "name": "uk-relay",
+      "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+      "relayId": 0,
+      "role": "client",
+      "settings": {
+        "carrier": "udp",
+        "coverPorts": [
+          0
+        ],
+        "dialer": "server",
+        "encryption": "stealth",
+        "engine": 2,
+        "fecAuth": false,
+        "fecData": 0,
+        "fecParity": 0,
+        "forwards": [
+          {
+            "host": "192.168.10.5",
+            "listen": "443",
+            "note": "panel for the office",
+            "off": false,
+            "proto": "tcp",
+            "target": "2096"
+          }
+        ],
+        "key": 0,
+        "localAddr": "203.0.113.10",
+        "localIp": "10.80.0.2/30",
+        "mtu": 1476,
+        "nat": "masquerade",
+        "peerAddr": "198.51.100.7",
+        "peerIp": "10.80.0.1",
+        "port": 8443,
+        "preset": "turbo",
+        "proxyProtocol": false,
+        "publicAddr": "203.0.113.10",
+        "remoteAddr": "198.51.100.7",
+        "reverseForwards": [
+          {
+            "host": "192.168.10.5",
+            "listen": "443",
+            "note": "panel for the office",
+            "off": false,
+            "proto": "tcp",
+            "target": "2096"
+          }
+        ],
+        "sni": "www.microsoft.com",
+        "splash": false,
+        "spoof": null,
+        "stripe": 0,
+        "token": "3f9c...",
+        "transport": "tcpmux",
+        "ttl": 255
+      },
+      "status": null,
+      "updatedAt": 1763300000000
+    }
+  },
+  "TunnelBenchEnds": {
+    "listener": "server",
+    "local": null,
+    "port": 61022,
+    "remote": null,
+    "remoteError": "",
+    "remoteKnown": true
+  },
+  "TunnelBenchGrant": {
+    "given": false,
+    "id": "5d1c0a9e7b2f4c11a0e3d8f6",
+    "peer": "198.51.100.7",
+    "until": 1763304500000
+  },
   "TunnelBenchLink": {
     "addr4": "198.51.100.7",
     "addr6": "",
+    "allow": true,
     "code": "manifold-tunnel-test://eyJ2Ijox...",
     "expires": 1763301800000,
     "port": 62140,
@@ -2623,9 +2810,16 @@ export const EXAMPLES: Record<string, unknown> = {
   "TunnelBenchLinkRequest": {
     "addr4": "198.51.100.7",
     "addr6": "",
+    "allow": true,
     "minutes": 30,
     "role": "server",
     "url": "https://relay.example.com:2053/path/"
+  },
+  "TunnelBenchNote": {
+    "code": "busyNet",
+    "side": "server",
+    "text": "",
+    "value": 84.5
   },
   "TunnelBenchPick": {
     "carrier": "udp",
@@ -2639,13 +2833,20 @@ export const EXAMPLES: Record<string, unknown> = {
     "tuned": true
   },
   "TunnelBenchProfile": {
+    "baseBytes": 4294967296,
+    "baseSeconds": 520,
+    "candidateBytes": 37748736,
+    "candidateSeconds": 8,
     "finalists": 5,
     "maxBytes": 6442450944,
     "minutes": 14,
     "name": "standard",
+    "rounds": 3,
     "tuned": 2
   },
   "TunnelBenchReport": {
+    "addr4": "203.0.113.10",
+    "addr6": "",
     "best": null,
     "bestTcp": null,
     "bestUdp": null,
@@ -2653,20 +2854,57 @@ export const EXAMPLES: Record<string, unknown> = {
     "current": "reverse:tcpmux",
     "done": 12,
     "error": "",
+    "errorCode": "",
+    "findings": [
+      "loss",
+      "perFlow"
+    ],
     "finishedAt": 1763300900000,
     "id": "5d1c0a9e7b2f4c11a0e3d8f6",
     "initiator": true,
+    "leftSeconds": 340,
+    "maxBytes": 6442450944,
+    "notes": [
+      {
+        "code": "busyNet",
+        "side": "server",
+        "text": "",
+        "value": 84.5
+      }
+    ],
+    "path": null,
     "peer": "198.51.100.7",
-    "peerVersion": "0.22.0",
+    "peerAddr4": "198.51.100.7",
+    "peerAddr6": "",
+    "peerVersion": "0.28.0",
     "phase": "download",
+    "port": 62140,
     "profile": "standard",
+    "proto": 2,
     "results": [
       {
         "bytes": 268435456,
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "encryption": "stealth",
+        "engine": 2,
         "error": "",
+        "estimated": false,
+        "failedRounds": 0,
+        "fecData": 10,
+        "fecParity": 5,
+        "hold": {
+          "bytes": 50331648,
+          "endMbps": 19.7,
+          "error": "",
+          "idle": "ok",
+          "idleSeconds": 60,
+          "reconnectMs": 1400,
+          "seconds": 20,
+          "startMbps": 19.8,
+          "state": "ok"
+        },
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
         "kind": "reverse",
@@ -2675,16 +2913,23 @@ export const EXAMPLES: Record<string, unknown> = {
         "loadLatencyMs": 61.7,
         "loadUpMbps": 602.4,
         "loss": 0,
-        "mtu": 0,
+        "mtu": 1360,
+        "packetMtu": 1420,
+        "preset": "aggressive",
+        "reason": "",
+        "rounds": 3,
         "score": 87.4,
         "setupMs": 850,
+        "spread": 6.5,
         "stage": "full",
         "state": "ok",
         "streamErrors": 0,
         "streams": 8,
+        "stripe": 8,
         "tcp": true,
         "tcpScore": 91.2,
         "transport": "tcpmux",
+        "tuned": true,
         "udp": true,
         "udpDownLoss": 0.4,
         "udpDownMbps": 380.2,
@@ -2695,10 +2940,14 @@ export const EXAMPLES: Record<string, unknown> = {
         "udpUpLoss": 0.2,
         "udpUpMbps": 371.5,
         "upMbps": 398.2,
-        "warning": ""
+        "warning": "",
+        "where": "",
+        "why": ""
       }
     ],
     "role": "client",
+    "round": 2,
+    "rounds": 3,
     "stage": "screen",
     "startedAt": 1763300000000,
     "state": "running",
@@ -2709,7 +2958,24 @@ export const EXAMPLES: Record<string, unknown> = {
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "encryption": "stealth",
+        "engine": 2,
         "error": "",
+        "estimated": false,
+        "failedRounds": 0,
+        "fecData": 10,
+        "fecParity": 5,
+        "hold": {
+          "bytes": 50331648,
+          "endMbps": 19.7,
+          "error": "",
+          "idle": "ok",
+          "idleSeconds": 60,
+          "reconnectMs": 1400,
+          "seconds": 20,
+          "startMbps": 19.8,
+          "state": "ok"
+        },
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
         "kind": "reverse",
@@ -2718,16 +2984,23 @@ export const EXAMPLES: Record<string, unknown> = {
         "loadLatencyMs": 61.7,
         "loadUpMbps": 602.4,
         "loss": 0,
-        "mtu": 0,
+        "mtu": 1360,
+        "packetMtu": 1420,
+        "preset": "aggressive",
+        "reason": "",
+        "rounds": 3,
         "score": 87.4,
         "setupMs": 850,
+        "spread": 6.5,
         "stage": "full",
         "state": "ok",
         "streamErrors": 0,
         "streams": 8,
+        "stripe": 8,
         "tcp": true,
         "tcpScore": 91.2,
         "transport": "tcpmux",
+        "tuned": true,
         "udp": true,
         "udpDownLoss": 0.4,
         "udpDownMbps": 380.2,
@@ -2738,7 +3011,9 @@ export const EXAMPLES: Record<string, unknown> = {
         "udpUpLoss": 0.2,
         "udpUpMbps": 371.5,
         "upMbps": 398.2,
-        "warning": ""
+        "warning": "",
+        "where": "",
+        "why": ""
       }
     ],
     "warnings": [
@@ -2761,20 +3036,32 @@ export const EXAMPLES: Record<string, unknown> = {
       {
         "carrier": "",
         "dialer": "",
+        "encryption": "stealth",
+        "engine": 2,
+        "fecData": 10,
+        "fecParity": 5,
         "key": "reverse:tcpmux",
         "kind": "reverse",
-        "mtu": 0,
+        "mtu": 1360,
+        "preset": "aggressive",
+        "stripe": 8,
         "transport": "tcpmux"
       }
     ],
+    "grant": null,
     "last": null,
     "link": null,
     "profiles": [
       {
+        "baseBytes": 4294967296,
+        "baseSeconds": 520,
+        "candidateBytes": 37748736,
+        "candidateSeconds": 8,
         "finalists": 5,
         "maxBytes": 6442450944,
         "minutes": 14,
         "name": "standard",
+        "rounds": 3,
         "tuned": 2
       }
     ]
@@ -2817,9 +3104,13 @@ export const EXAMPLES: Record<string, unknown> = {
       "role": "client",
       "settings": {
         "carrier": "udp",
+        "coverPorts": [
+          0
+        ],
         "dialer": "server",
         "encryption": "stealth",
         "engine": 2,
+        "fecAuth": false,
         "fecData": 0,
         "fecParity": 0,
         "forwards": [
@@ -2837,6 +3128,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "localIp": "10.80.0.2/30",
         "mtu": 1476,
         "nat": "masquerade",
+        "peerAddr": "198.51.100.7",
         "peerIp": "10.80.0.1",
         "port": 8443,
         "preset": "turbo",
@@ -2853,13 +3145,32 @@ export const EXAMPLES: Record<string, unknown> = {
             "target": "2096"
           }
         ],
+        "sni": "www.microsoft.com",
         "splash": false,
+        "spoof": null,
         "stripe": 0,
         "token": "3f9c...",
         "transport": "tcpmux",
         "ttl": 255
       }
     }
+  },
+  "TunnelEngines": {
+    "arch": "amd64",
+    "folder": "/usr/local/manifold/bin/helpers",
+    "helpers": [
+      {
+        "arch": "amd64",
+        "archive": "Xray-linux-64.zip",
+        "error": "",
+        "installed": true,
+        "tool": "xray",
+        "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+        "version": "v26.3.27"
+      }
+    ],
+    "v1": true,
+    "v2": true
   },
   "TunnelGroup": {
     "backups": [
@@ -3150,9 +3461,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -3170,6 +3485,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "localIp": "10.80.0.2/30",
       "mtu": 1476,
       "nat": "masquerade",
+      "peerAddr": "198.51.100.7",
       "peerIp": "10.80.0.1",
       "port": 8443,
       "preset": "turbo",
@@ -3186,7 +3502,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",
@@ -3195,9 +3513,13 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "TunnelSettings": {
     "carrier": "udp",
+    "coverPorts": [
+      0
+    ],
     "dialer": "server",
     "encryption": "stealth",
     "engine": 2,
+    "fecAuth": false,
     "fecData": 0,
     "fecParity": 0,
     "forwards": [
@@ -3215,6 +3537,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "localIp": "10.80.0.2/30",
     "mtu": 1476,
     "nat": "masquerade",
+    "peerAddr": "198.51.100.7",
     "peerIp": "10.80.0.1",
     "port": 8443,
     "preset": "turbo",
@@ -3231,7 +3554,9 @@ export const EXAMPLES: Record<string, unknown> = {
         "target": "2096"
       }
     ],
+    "sni": "www.microsoft.com",
     "splash": false,
+    "spoof": null,
     "stripe": 0,
     "token": "3f9c...",
     "transport": "tcpmux",
@@ -3275,6 +3600,24 @@ export const EXAMPLES: Record<string, unknown> = {
     "port": 8443,
     "token": "3f9c0e..."
   },
+  "TunnelUpgrade": {
+    "changes": [
+      "protocol"
+    ],
+    "error": "",
+    "from": "l3:udp",
+    "id": 3,
+    "name": "uk-relay",
+    "relayId": 1,
+    "role": "client",
+    "to": "l3:awg"
+  },
+  "TunnelUpgradeResult": {
+    "code": "manifold-tunnel://eyJ2Ijoz...",
+    "error": "",
+    "id": 3,
+    "name": "uk-relay"
+  },
   "TunnelView": {
     "createdAt": 1763300000000,
     "enable": true,
@@ -3286,9 +3629,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -3306,6 +3653,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "localIp": "10.80.0.2/30",
       "mtu": 1476,
       "nat": "masquerade",
+      "peerAddr": "198.51.100.7",
       "peerIp": "10.80.0.1",
       "port": 8443,
       "preset": "turbo",
@@ -3322,7 +3670,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",

@@ -465,5 +465,67 @@
       }
     ],
     "canonical": "!443:8443/both, 443, !esp"
+  },
+  {
+    "name": "UDP alone over BackPack v2's pck",
+    "kind": "l3",
+    "engine": 2,
+    "carrier": "pck",
+    "text": "51820/udp, 443",
+    "forwards": [
+      {
+        "listen": "51820",
+        "proto": "udp"
+      },
+      {
+        "listen": "443",
+        "proto": "tcp"
+      }
+    ],
+    "canonical": "51820/udp, 443"
+  },
+  {
+    "name": "UDP alone over AmneziaWG",
+    "kind": "l3",
+    "engine": 2,
+    "carrier": "awg",
+    "text": "51820/udp",
+    "error": "tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone",
+    "errorKey": "udpAlone",
+    "errorParams": {}
+  },
+  {
+    "name": "the far end's loopback over pck, which needs no naming",
+    "kind": "l3",
+    "engine": 2,
+    "carrier": "pck",
+    "text": "443:127.0.0.1:80, 2053-2055:192.168.10.5:3053-3055",
+    "forwards": [
+      {
+        "listen": "443",
+        "target": "80",
+        "proto": "tcp"
+      },
+      {
+        "listen": "2053-2055",
+        "target": "3053-3055",
+        "proto": "tcp",
+        "host": "192.168.10.5"
+      }
+    ],
+    "canonical": "443:80, 2053-2055:192.168.10.5:3053-3055"
+  },
+  {
+    "name": "the far end's loopback over AmneziaWG, which has an address instead",
+    "kind": "l3",
+    "engine": 2,
+    "carrier": "awg",
+    "peerIp": "10.80.0.2",
+    "text": "443:127.0.0.1:80",
+    "error": "tunnel: 127.0.0.1 cannot be reached behind the far end; leave the address out for the far end itself",
+    "errorKey": "hostUnreachable",
+    "errorParams": {
+      "host": "127.0.0.1"
+    }
   }
 ]

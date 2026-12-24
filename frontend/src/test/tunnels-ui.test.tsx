@@ -294,7 +294,7 @@ describe('who opens a BackPack tunnel', () => {
     );
     expect(
       await screen.findByText(
-        "The relay connects to port 8443 of the client end: open that port in the client end's firewall. A reverse tunnel then runs over tcp, stealth, ws or wss.",
+        "The relay connects to port 8443 of the client end: open that port in the client end's firewall.",
       ),
     ).toBeTruthy();
     expect(fieldLabels()).not.toContain("Other server's address");

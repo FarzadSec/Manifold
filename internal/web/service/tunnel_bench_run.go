@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,17 +68,20 @@ func (b *benchState) start(req TunnelBenchStartRequest) (*TunnelBenchReport, err
 	if err := b.engine.portsFree(inv.Port); err != nil {
 		return nil, common.NewError(err.Error() + "; make a new link on the other server")
 	}
+	b.grant, b.partner = nil, nil
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &benchRun{cancel: cancel, done: make(chan struct{}), report: TunnelBenchReport{
-		Id: inv.ID, State: BenchRunning, Stage: tunnel.BenchStageScreen, Initiator: true, Role: tunnel.Opposite(inv.Role),
-		Peer: firstNonEmpty(inv.Addr4, inv.Addr6), Profile: prof.name, Total: len(cands),
-		Results: []tunnel.BenchResult{}, Tuning: []tunnel.BenchResult{}, Warnings: []string{}, StartedAt: b.now().UnixMilli(),
+		Id: inv.ID, Proto: tunnel.BenchProto, State: BenchRunning, Stage: tunnel.BenchStagePath, Initiator: true,
+		Role: tunnel.Opposite(inv.Role), Peer: firstNonEmpty(inv.Addr4, inv.Addr6), Profile: prof.name, Total: len(cands),
+		MaxBytes: prof.baseBytes(len(cands)) + int64(len(cands))*planBytes(prof.screen), Port: inv.Port,
+		Results: []tunnel.BenchResult{}, Tuning: []tunnel.BenchResult{}, Findings: []string{}, Notes: []TunnelBenchNote{},
+		Warnings: []string{}, StartedAt: b.now().UnixMilli(),
 	}}
 	b.run = run
 	d := &benchDriver{
 		b: b, run: run, inv: inv, prof: prof, role: run.report.Role, kick: make(chan struct{}, 1),
 		peer:  benchPeer{base: inv.URL, token: inv.Token, client: b.client(inv.Pin)},
-		addr4: strings.TrimSpace(req.Addr4), addr6: strings.TrimSpace(req.Addr6),
+		addr4: strings.TrimSpace(req.Addr4), addr6: strings.TrimSpace(req.Addr6), began: time.Now(),
 	}
 	go d.drive(ctx, cands)
 	r := copyReport(run.report)
@@ -103,10 +105,139 @@ type benchDriver struct {
 	selfBP     bool
 	peerBP     bool
 	kick       chan struct{}
+	slots      slotPool
+	clock      benchClock
+	began      time.Time
 	// greeted and fatal are read by the pusher as well.
 	greeted atomic.Bool
 	fatalMu sync.Mutex
 	fatal   error
+
+	// What the stages hand on: every candidate's row, its short look and its full rounds.
+	results []tunnel.BenchResult
+	short   map[string]tunnel.BenchMetrics
+	rounds  map[int][]tunnel.BenchMetrics
+	path    tunnel.BenchPath
+	// missing says, by role and helper program, why it could not be had there.
+	missing map[string]map[string]string
+}
+
+// slotPool hands out the test's slots, the longest unused first: a port just closed may
+// still hold a filter's or a firewall's memory of the candidate before.
+type slotPool struct {
+	mu   sync.Mutex
+	free []int
+}
+
+func (p *slotPool) take(ctx context.Context) (int, error) {
+	for {
+		p.mu.Lock()
+		if len(p.free) > 0 {
+			n := p.free[0]
+			p.free = p.free[1:]
+			p.mu.Unlock()
+			return n, nil
+		}
+		p.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func (p *slotPool) give(n int) {
+	p.mu.Lock()
+	p.free = append(p.free, n)
+	p.mu.Unlock()
+}
+
+// benchClock says how long a test still takes: what each stage has left, at the pace that
+// stage has gone so far, or as planned before it began.
+type benchClock struct {
+	each map[string]float64
+	left map[string]int
+	seen map[string]int
+	last time.Time
+}
+
+func (c *benchClock) remaining() (units int, seconds float64) {
+	for stage, n := range c.left {
+		units, seconds = units+n, seconds+float64(n)*c.each[stage]
+	}
+	return units, seconds
+}
+
+func (c *benchClock) finished(stage string, now time.Time) {
+	took := min(now.Sub(c.last).Seconds(), 4*c.each[stage]+20)
+	c.last = now
+	n := float64(min(c.seen[stage], 8) + 2)
+	c.each[stage] += (took - c.each[stage]) / n
+	c.seen[stage]++
+	c.left[stage] = max(c.left[stage]-1, 0)
+}
+
+func (d *benchDriver) plan(stage string, units int, each float64) {
+	d.update(func(r *TunnelBenchReport) {
+		if d.clock.left == nil {
+			d.clock = benchClock{each: map[string]float64{}, left: map[string]int{}, seen: map[string]int{}, last: time.Now()}
+		}
+		d.clock.left[stage] = units
+		if d.clock.seen[stage] == 0 {
+			d.clock.each[stage] = each
+		}
+		d.tellTimeLocked(r)
+	})
+}
+
+func (d *benchDriver) unitDone(stage string) {
+	d.update(func(r *TunnelBenchReport) {
+		r.Done++
+		d.clock.finished(stage, time.Now())
+		d.tellTimeLocked(r)
+	})
+	d.push()
+}
+
+func (d *benchDriver) tellTimeLocked(r *TunnelBenchReport) {
+	units, seconds := d.clock.remaining()
+	r.Total, r.LeftSeconds = r.Done+units, int(seconds)
+}
+
+func (d *benchDriver) tuneSeconds() float64 {
+	return float64(d.prof.tries*tuneRuns) * planSeconds(d.prof.tune)
+}
+
+// benchWork is work the plan did not count: n more candidates looked at again.
+type benchWork struct {
+	bytes   int64
+	seconds float64
+}
+
+// lateWork is measuring n candidates in full and holding them; holdWork is holding them alone.
+func (p benchProfile) lateWork(n int) benchWork {
+	return benchWork{int64(n) * p.lateBytes(), float64(n) * p.lateSeconds()}
+}
+
+func (p benchProfile) holdWork(n int) benchWork {
+	return benchWork{int64(n) * p.hold.HoldCap, float64(n) * p.holdSeconds()}
+}
+
+// affords says whether such work still fits what the test said it may move, and ends within
+// faultyTimes the time it said it takes.
+func (d *benchDriver) affords(w benchWork) bool {
+	r := d.snapshot()
+	stated := d.prof.baseSeconds(len(r.Results)) + float64(len(r.Results))*d.prof.screenSeconds()
+	return r.Bytes+w.bytes <= r.MaxBytes && time.Since(d.began).Seconds()+w.seconds <= faultyTimes*stated
+}
+
+func (d *benchDriver) enter(stage string) {
+	d.update(func(r *TunnelBenchReport) {
+		r.Stage, r.Round, r.Rounds = stage, 0, 0
+		d.clock.last = time.Now()
+	})
+	d.push()
 }
 
 func (d *benchDriver) setFatal(err error) {
@@ -134,14 +265,33 @@ func (d *benchDriver) drive(ctx context.Context, cands []tunnel.BenchCandidate) 
 	err := d.execute(ctx, cands)
 	stopPush()
 	<-pushed
-	state, msg := BenchDone, ""
+	state, msg, code := BenchDone, "", ""
 	switch {
 	case ctx.Err() != nil:
-		state, msg = BenchCancelled, "cancelled on the server that ran the test"
+		state, msg, code = BenchCancelled, "cancelled on the server that ran the test", benchErrCancelled
 	case err != nil:
-		state, msg = BenchFailed, err.Error()
+		state, msg, code = BenchFailed, err.Error(), errorCodeOf(err)
 	}
-	d.finish(state, msg)
+	d.finish(state, msg, code)
+}
+
+var (
+	errBenchNothing = errors.New("no tunnel carried anything between the two servers; see each tunnel's reason")
+	errBenchAddress = errors.New("this server's public address could not be found; enter it")
+)
+
+func errorCodeOf(err error) string {
+	switch {
+	case errors.Is(err, errBenchPeerGone):
+		return benchErrGone
+	case errors.Is(err, errBenchNothing):
+		return benchErrNothing
+	case errors.Is(err, errBenchAddress):
+		return benchErrAddress
+	case errors.Is(err, tunnel.ErrBenchVersion), strings.Contains(err.Error(), tunnel.ErrBenchVersion.Error()):
+		return benchErrVersion
+	}
+	return benchErrOther
 }
 
 // update changes the report under the state's lock.
@@ -157,8 +307,18 @@ func (d *benchDriver) snapshot() TunnelBenchReport {
 	return copyReport(d.run.report)
 }
 
-func (d *benchDriver) warn(msg string) {
-	d.update(func(r *TunnelBenchReport) { r.Warnings = append(r.Warnings, msg) })
+// note keeps what the admin should know; the same thing about the same server is kept once,
+// at its worst.
+func (d *benchDriver) note(n TunnelBenchNote) {
+	d.update(func(r *TunnelBenchReport) {
+		i := slices.IndexFunc(r.Notes, func(o TunnelBenchNote) bool { return o.Code == n.Code && o.Side == n.Side })
+		switch {
+		case i < 0:
+			r.Notes = append(r.Notes, n)
+		case n.Value > r.Notes[i].Value:
+			r.Notes[i] = n
+		}
+	})
 }
 
 // pusher keeps the other server's copy of the report current, and the test alive there
@@ -195,13 +355,13 @@ func (d *benchDriver) setPhase(phase string) {
 	d.push()
 }
 
-func (d *benchDriver) execute(ctx context.Context, cands []tunnel.BenchCandidate) error {
+func (d *benchDriver) greet(ctx context.Context) error {
 	self := d.b.self()
 	if d.addr4 == "" && d.addr6 == "" {
 		d.addr4, d.addr6 = d.b.addrs()
 	}
 	if d.addr4 == "" && d.addr6 == "" {
-		return errors.New("this server's public address could not be found; enter it")
+		return errBenchAddress
 	}
 	d.self = tunnel.BenchSide{Role: d.role, Addr4: d.addr4, Addr6: d.addr6}
 	d.key = make([]byte, 32)
@@ -212,8 +372,8 @@ func (d *benchDriver) execute(ctx context.Context, cands []tunnel.BenchCandidate
 	}
 	var hello benchHelloReply
 	err := d.peer.call(ctx, BenchPeerHello, benchHello{
-		ID: d.inv.ID, Version: self.Version, Role: d.role, Addr4: d.addr4, Addr6: d.addr6,
-		Key: hex.EncodeToString(d.key), Used: used,
+		ID: d.inv.ID, Proto: tunnel.BenchProto, Kinds: catalogueID(), Version: self.Version, Role: d.role,
+		Addr4: d.addr4, Addr6: d.addr6, Key: hex.EncodeToString(d.key), Used: used,
 	}, &hello)
 	if err != nil {
 		return fmt.Errorf("the other server: %w", err)
@@ -229,107 +389,54 @@ func (d *benchDriver) execute(ctx context.Context, cands []tunnel.BenchCandidate
 	d.selfBP, d.peerBP = d.b.engine.hasBackPack(), hello.BackPack
 	d.update(func(r *TunnelBenchReport) {
 		r.PeerVersion, r.Peer = hello.Version, firstNonEmpty(d.other.Addr4, d.other.Addr6)
-		for _, w := range hello.Warnings {
-			r.Warnings = append(r.Warnings, "On the other server: "+w)
-		}
-		if hello.Version != self.Version {
-			r.Warnings = append(r.Warnings, fmt.Sprintf("the other server runs Manifold %s and this one %s; update both so they test alike", hello.Version, self.Version))
-		}
+		r.Addr4, r.Addr6, r.PeerAddr4, r.PeerAddr6 = d.self.Addr4, d.self.Addr6, d.other.Addr4, d.other.Addr6
+		r.Notes = append(r.Notes, hello.Notes...)
 	})
+	return nil
+}
+
+func (d *benchDriver) execute(ctx context.Context, cands []tunnel.BenchCandidate) error {
+	if err := d.greet(ctx); err != nil {
+		return err
+	}
 	if err := d.b.engine.openFirewall(sideAddrs(d.other), d.inv.Port); err != nil {
-		d.warn("the firewall of this server could not be opened for the test: " + err.Error())
+		d.note(TunnelBenchNote{Code: benchNoteFirewall, Side: d.role, Text: err.Error()})
 	}
 	defer d.b.engine.closeFirewall()
 	if d.role == tunnel.RoleClient {
-		n4, n6 := d.net4, d.net6
-		srv, err := d.b.engine.listen(d.inv.Port, d.key, func(a netip.Addr) bool { return a.IsLoopback() || n4.Contains(a) || n6.Contains(a) })
+		srv, err := d.b.engine.listen(d.inv.Port, d.key, benchAllows(d.net4, d.net6, d.other))
 		if err != nil {
 			return err
 		}
 		defer srv.Close()
 	}
+	for n := range tunnel.BenchSlots {
+		d.slots.free = append(d.slots.free, n)
+	}
+	d.results = make([]tunnel.BenchResult, len(cands))
+	for i := range d.results {
+		d.results[i] = tunnel.BenchResult{BenchCandidate: cands[i], State: tunnel.BenchPending, Stage: tunnel.BenchStageScreen}
+	}
+	d.short, d.rounds = map[string]tunnel.BenchMetrics{}, map[int][]tunnel.BenchMetrics{}
+	n := len(cands)
+	finals := min(d.prof.finalists+extraFinalists, n)
+	d.plan(tunnel.BenchStagePath, 1, 6+4*d.prof.path.Phase.Seconds()+d.prof.path.Hold.Seconds())
+	d.plan(tunnel.BenchStageScreen, n, planSeconds(d.prof.screen)+1)
+	d.plan(tunnel.BenchStageTune, min(d.prof.tuned, n), d.tuneSeconds())
+	d.plan(tunnel.BenchStageFull, finals*d.prof.rounds, planSeconds(d.prof.full))
+	d.plan(tunnel.BenchStageHold, min(d.prof.held, n), d.prof.hold.Hold.Seconds()+6)
 	d.push()
 
-	results := make([]tunnel.BenchResult, len(cands))
-	for i := range results {
-		results[i] = tunnel.BenchResult{BenchCandidate: cands[i], State: tunnel.BenchPending, Stage: tunnel.BenchStageScreen}
-	}
-	for i, c := range cands {
+	d.readyHelpers(ctx)
+	for _, stage := range []func(context.Context) error{d.lookAtPath, d.screen, d.holdLooks, d.tune, d.measureFinalists, d.holdBest} {
+		if err := stage(ctx); err != nil {
+			return err
+		}
 		if err := d.stop(ctx); err != nil {
 			return err
 		}
-		results[i] = d.measure(ctx, c, d.prof.screen, tunnel.BenchStageScreen)
-		d.record(results)
 	}
-	tunnel.RankBench(results)
-	finalists := pickFinalists(results, d.prof.finalists)
-	d.update(func(r *TunnelBenchReport) {
-		r.Stage, r.Total = tunnel.BenchStageFull, r.Done+len(finalists)+d.prof.tuned*3
-	})
-	for _, i := range finalists {
-		if err := d.stop(ctx); err != nil {
-			return err
-		}
-		results[i] = d.measure(ctx, results[i].BenchCandidate, d.prof.full, tunnel.BenchStageFull)
-		d.record(results)
-	}
-	final := make([]tunnel.BenchResult, len(finalists))
-	for j, i := range finalists {
-		final[j] = results[i]
-	}
-	picks := tunnel.RankBench(final)
-	for j, i := range finalists {
-		results[i] = final[j]
-	}
-	d.record(results)
-
-	tuned := map[int]tunnel.BenchResult{}
-	d.update(func(r *TunnelBenchReport) { r.Stage = tunnel.BenchStageTune })
-	for _, j := range tuneOrder(final, d.prof.tuned) {
-		group := []tunnel.BenchResult{final[j]}
-		for _, mtu := range final[j].MTUVariants() {
-			if err := d.stop(ctx); err != nil {
-				return err
-			}
-			c := final[j].BenchCandidate
-			c.MTU = mtu
-			group = append(group, d.measure(ctx, c, d.prof.full, tunnel.BenchStageTune))
-			d.record(results)
-		}
-		best := tunnel.RankBench(group).Best
-		d.update(func(r *TunnelBenchReport) { r.Tuning = append(r.Tuning, group...) })
-		// A smaller MTU must win clearly: two runs of one tunnel differ by a few points anyway.
-		if best > 0 && group[best].Score >= group[0].Score+3 {
-			tuned[j] = group[best]
-		}
-	}
-	d.update(func(r *TunnelBenchReport) {
-		relay := d.other
-		if d.role == tunnel.RoleServer {
-			relay = d.self
-		}
-		pick := func(j int) *TunnelBenchPick {
-			if j < 0 {
-				return nil
-			}
-			if t, ok := tuned[j]; ok {
-				return pickFor(t, final[j].Score, relay, true)
-			}
-			return pickFor(final[j], final[j].Score, relay, false)
-		}
-		r.Best, r.BestTCP, r.BestUDP = pick(picks.Best), pick(picks.TCP), pick(picks.UDP)
-		if r.BestTCP != nil {
-			r.BestTCP.Score = final[picks.TCP].TCPScore
-		}
-		if r.BestUDP != nil {
-			r.BestUDP.Score = final[picks.UDP].UDPScore
-		}
-		r.Total = r.Done
-	})
-	if picks.Best < 0 {
-		return errors.New("no tunnel carried anything between the two servers; see each tunnel's reason")
-	}
-	return nil
+	return d.conclude()
 }
 
 // stop reports why the test must end now: it was cancelled, or the other server left it.
@@ -340,182 +447,85 @@ func (d *benchDriver) stop(ctx context.Context) error {
 	return d.fatalErr()
 }
 
-func (d *benchDriver) record(results []tunnel.BenchResult) {
-	d.update(func(r *TunnelBenchReport) { r.Results = slices.Clone(results) })
+// record shows the results so far, scored against each other on one scale.
+func (d *benchDriver) record() {
+	tunnel.CalibrateBench(d.results, d.short)
+	tunnel.AssumeBenchHolds(d.results, d.path.Hold)
+	tunnel.RankBench(d.results)
+	d.update(func(r *TunnelBenchReport) {
+		r.Results = slices.Clone(d.results)
+		r.Findings = tunnel.DiagnoseBench(d.path, d.results)
+	})
 	d.push()
 }
 
-// pickFinalists is the best few overall, and the best two for TCP and for UDP alone, so
-// each pick is made from candidates measured in full.
-func pickFinalists(results []tunnel.BenchResult, n int) []int {
-	var out []int
-	add := func(score func(tunnel.BenchResult) float64, count int) {
-		order := make([]int, 0, len(results))
-		for i, r := range results {
-			if r.State == tunnel.BenchOK && score(r) > 0 {
-				order = append(order, i)
-			}
-		}
-		sort.SliceStable(order, func(a, b int) bool { return score(results[order[a]]) > score(results[order[b]]) })
-		for _, i := range order[:min(count, len(order))] {
-			if !slices.Contains(out, i) {
-				out = append(out, i)
-			}
-		}
-	}
-	add(func(r tunnel.BenchResult) float64 { return r.Score }, n)
-	add(func(r tunnel.BenchResult) float64 { return r.TCPScore }, 2)
-	add(func(r tunnel.BenchResult) float64 { return r.UDPScore }, 2)
-	slices.Sort(out)
-	return out
-}
-
-// tuneOrder is the best finalists that have an MTU to tune, best first.
-func tuneOrder(final []tunnel.BenchResult, n int) []int {
-	var order []int
-	for j, r := range final {
-		if r.State == tunnel.BenchOK && r.HasInterface() {
-			order = append(order, j)
-		}
-	}
-	sort.SliceStable(order, func(a, b int) bool { return final[order[a]].Score > final[order[b]].Score })
-	return order[:min(n, len(order))]
-}
-
-// endProblem says whether an end that would not start means the candidate cannot run
-// here at all (skipped) or that it broke (failed).
-func endProblem(err error, where, kind string) (state, msg string) {
-	text := err.Error()
-	switch {
-	case strings.Contains(text, "Unknown device type"):
-		return tunnel.BenchSkipped, fmt.Sprintf("the kernel of %s has no %s support", where, kind)
-	case strings.Contains(text, "File exists"):
-		return tunnel.BenchSkipped, fmt.Sprintf("%s already has a %s link to the other server", where, kind)
-	case errors.Is(err, tunnel.ErrNoBackPack) || strings.Contains(text, tunnel.ErrNoBackPack.Error()):
-		return tunnel.BenchSkipped, "BackPack is missing on " + where
-	}
-	return tunnel.BenchFailed, where + ": " + text
-}
-
-func (d *benchDriver) measure(ctx context.Context, c tunnel.BenchCandidate, plan tunnel.BenchPlan, stage string) tunnel.BenchResult {
-	res := tunnel.BenchResult{BenchCandidate: c, Stage: stage, State: tunnel.BenchOK}
-	d.update(func(r *TunnelBenchReport) { r.Current, r.Phase = c.Key, tunnel.BenchPhaseSetup })
-	d.push()
-	defer d.update(func(r *TunnelBenchReport) { r.Done++ })
-	fail := func(state, msg string) tunnel.BenchResult {
-		res.State, res.Error = state, msg
-		return res
-	}
-	backpack := c.Kind == tunnel.KindReverse || c.Kind == tunnel.KindL3
-	switch {
-	case backpack && !d.selfBP:
-		return fail(tunnel.BenchSkipped, "BackPack is missing on this server")
-	case backpack && !d.peerBP:
-		return fail(tunnel.BenchSkipped, "BackPack is missing on the other server")
-	}
-	n := slices.IndexFunc(tunnel.BenchCatalogue(), func(k tunnel.BenchCandidate) bool { return k.Key == c.Key })
-	slot, err := tunnel.BenchSlotAt(n, d.inv.Port, d.net4, d.net6)
-	if err != nil {
-		return fail(tunnel.BenchFailed, err.Error())
-	}
-	pairID, token := tunnel.NewPairID(), tunnel.NewToken()
-	mine, _, err := tunnel.BuildBenchPair(c, slot, d.self, d.other, pairID, token)
-	if errors.Is(err, tunnel.ErrBenchNoIPv6) {
-		return fail(tunnel.BenchSkipped, "both servers need a public IPv6 address for this kind")
-	}
-	if err != nil {
-		return fail(tunnel.BenchFailed, err.Error())
-	}
-	req := benchEndRequest{Op: "start", Slot: n, Key: c.Key, MTU: c.MTU, PairID: pairID, Token: token}
-	if err := d.peer.call(ctx, BenchPeerEnd, req, nil); err != nil {
-		if errors.Is(err, errBenchPeerGone) {
-			d.setFatal(err)
-		}
-		return fail(endProblem(err, "the other server", c.Kind))
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		_ = d.peer.call(stopCtx, BenchPeerEnd, benchEndRequest{Op: "stop", Slot: n, Key: c.Key}, nil)
-	}()
-	end, err := d.b.engine.startEnd(mine)
-	if err != nil {
-		return fail(endProblem(err, "this server", c.Kind))
-	}
-	defer end.Stop()
-	var m tunnel.BenchMetrics
+func (d *benchDriver) conclude() error {
+	tunnel.CalibrateBench(d.results, d.short)
+	tunnel.AssumeBenchHolds(d.results, d.path.Hold)
+	tunnel.RankBench(d.results)
+	picks := tunnel.SettleBench(d.results)
+	relay := d.other
 	if d.role == tunnel.RoleServer {
-		plan.Dial, plan.Echo = tunnel.BenchTarget(mine, d.inv.Port)
-		plan.Key = d.key
-		m = d.b.engine.measure(ctx, plan, d.setPhase)
-	} else if m, err = d.remoteMeasure(ctx, n, plan); err != nil {
-		return fail(tunnel.BenchFailed, "the other server: "+err.Error())
+		relay = d.self
 	}
-	res.BenchMetrics = m
-	if m.Error != "" {
-		res.State = tunnel.BenchFailed
-		if err := end.Err(); err != nil {
-			res.Error += "; on this server " + err.Error()
+	pick := func(i int, score func(tunnel.BenchResult) float64) *TunnelBenchPick {
+		if i < 0 {
+			return nil
 		}
+		return pickFor(d.results[i], score(d.results[i]), relay)
 	}
-	d.update(func(r *TunnelBenchReport) { r.Bytes += m.Bytes })
-	return res
+	d.update(func(r *TunnelBenchReport) {
+		r.Best = pick(picks.Best, func(r tunnel.BenchResult) float64 { return r.Score })
+		r.BestTCP = pick(picks.TCP, func(r tunnel.BenchResult) float64 { return r.TCPScore })
+		r.BestUDP = pick(picks.UDP, func(r tunnel.BenchResult) float64 { return r.UDPScore })
+		r.Findings = tunnel.DiagnoseBench(d.path, d.results)
+		if picks.Best >= 0 {
+			// The pick of a tie is listed first among its equals.
+			best := d.results[picks.Best]
+			d.results = append([]tunnel.BenchResult{best}, slices.Delete(slices.Clone(d.results), picks.Best, picks.Best+1)...)
+		}
+		tunnel.SortBench(d.results)
+		r.Results = slices.Clone(d.results)
+		r.Total, r.LeftSeconds = r.Done, 0
+	})
+	if picks.Best < 0 {
+		return errBenchNothing
+	}
+	return nil
 }
 
-// remoteMeasure has the other server, the relay, measure the candidate and follows it.
-func (d *benchDriver) remoteMeasure(ctx context.Context, slot int, plan tunnel.BenchPlan) (tunnel.BenchMetrics, error) {
-	if err := d.peer.call(ctx, BenchPeerMeasure, benchMeasureRequest{Op: "start", Slot: slot, Plan: wirePlan(plan)}, nil); err != nil {
-		if errors.Is(err, errBenchPeerGone) {
-			d.setFatal(err)
-		}
-		return tunnel.BenchMetrics{}, err
+// tellEnd has the other server end the test. A path that swallows full packets lets no report
+// through, so without an answer it is told once more in a call that fits one.
+func (d *benchDriver) tellEnd(req benchCloseRequest) bool {
+	call := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return d.peer.call(ctx, BenchPeerClose, req, nil)
 	}
-	deadline := time.Now().Add(plan.Setup + 6*plan.Phase + 90*time.Second)
-	failures := 0
-	for {
-		select {
-		case <-ctx.Done():
-			return tunnel.BenchMetrics{}, ctx.Err()
-		case <-time.After(d.b.pollEvery):
-		}
-		var r benchMeasureReply
-		err := d.peer.call(ctx, BenchPeerMeasure, benchMeasureRequest{Op: "poll", Slot: slot}, &r)
-		switch {
-		case errors.Is(err, errBenchPeerGone):
-			d.setFatal(err)
-			return tunnel.BenchMetrics{}, err
-		case err != nil:
-			if failures++; failures >= 10 {
-				return tunnel.BenchMetrics{}, err
-			}
-			continue
-		}
-		failures = 0
-		if r.Phase != "" {
-			d.setPhase(r.Phase)
-		}
-		if r.Done {
-			return r.Metrics, nil
-		}
-		if time.Now().After(deadline) {
-			return tunnel.BenchMetrics{}, errors.New("the measurement took too long")
-		}
+	if call() == nil {
+		return true
 	}
+	req.Report = nil
+	err := call()
+	return err == nil || errors.Is(err, errBenchPeerGone)
 }
 
 // finish keeps the report here and hands it to the other server, which then takes its end down.
-func (d *benchDriver) finish(state, msg string) {
+func (d *benchDriver) finish(state, msg, code string) {
 	d.b.mu.Lock()
 	r := &d.run.report
-	r.State, r.Error, r.Current, r.Phase = state, msg, "", ""
+	r.State, r.Error, r.ErrorCode, r.Current, r.Phase, r.LeftSeconds = state, msg, code, "", "", 0
 	r.FinishedAt = d.b.now().UnixMilli()
 	final := copyReport(*r)
 	d.b.run, d.b.last = nil, &final
 	d.b.mu.Unlock()
 	saveBenchReport(final)
-	if d.greeted.Load() && !errors.Is(d.fatalErr(), errBenchPeerGone) {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		_ = d.peer.call(ctx, BenchPeerClose, benchCloseRequest{State: state, Error: msg, Report: &final}, nil)
+	if !d.greeted.Load() || errors.Is(d.fatalErr(), errBenchPeerGone) {
+		return
+	}
+	if d.tellEnd(benchCloseRequest{State: state, Error: msg, Report: &final}) && state == BenchDone && d.inv.Allow {
+		d.b.mu.Lock()
+		d.b.partner = &benchPartner{id: d.inv.ID, peer: d.peer, self: d.self, other: d.other, until: d.b.now().Add(benchGrantFor)}
+		d.b.mu.Unlock()
 	}
 }

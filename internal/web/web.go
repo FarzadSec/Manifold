@@ -192,7 +192,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	// large backups and streams them to disk, so only its exact route suffix is
 	// exempt. Follow-up: make the limit a setting.
 	const maxRequestBodyBytes = 10 << 20 // 10 MiB
-	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB"))
+	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB", "/panel/api/tunnels/helpers/install"))
 
 	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {
@@ -517,6 +517,7 @@ func (s *Server) startTunnelJob() {
 	_, _ = s.cron.AddJob(cadenceTunnels, tunnelJob)
 	go tunnelJob.Run()
 	s.tunnelRequests.Go(func() { tunnelJob.ServeRequests(s.ctx) })
+	s.tunnelRequests.Go(func() { tunnelJob.SupplyRelays(s.ctx) })
 	s.tunnelRequests.Go(func() { service.SampleTunnelHistory(s.ctx, service.TunnelHistoryInterval) })
 }
 
