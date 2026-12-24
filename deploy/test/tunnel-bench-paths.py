@@ -276,7 +276,11 @@ def main():
             r, took = bench(origin, relay)
             show(r, took)
             bad = problems_of(r, want, rule)
-            time.sleep(3)
+            # The other server ends its side when it is told, which takes a moment on a bad path.
+            for _ in range(20):
+                time.sleep(1)
+                if not relay.must("GET", "bench/state").get("active") and [firewall(ns) for ns in ADDR] == before:
+                    break
             for ns, rules in zip(ADDR, before):
                 if firewall(ns) != rules:
                     bad.append("firewall rules left in %s: %s" % (ns, [l for l in firewall(ns) if l not in rules]))
