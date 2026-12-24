@@ -237,3 +237,32 @@ func TestGetTrafficCountsClientsPastAnOversizedOutboundFamily(t *testing.T) {
 		}
 	}
 }
+
+// Catches the first seconds of every core being thrown away as a baseline: the panel started
+// this process, so its counters began at zero, and a second reader must not see the same bytes.
+func TestAProcessIsBilledFromItsFirstByteAndOnlyOnce(t *testing.T) {
+	fake := &fakeStatsServer{rounds: [][]*statsService.Stat{
+		{stat("user>>>alice>>>traffic>>>uplink", 700), stat("inbound>>>in-1>>>traffic>>>uplink", 700)},
+		{stat("user>>>alice>>>traffic>>>uplink", 700), stat("inbound>>>in-1>>>traffic>>>uplink", 700)},
+		{stat("user>>>alice>>>traffic>>>uplink", 900), stat("inbound>>>in-1>>>traffic>>>uplink", 900)},
+	}, calls: map[string]int{}}
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer()
+	statsService.RegisterStatsServiceServer(srv, fake)
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	process := NewTestProcess(&Config{InboundConfigs: []InboundConfig{{Tag: "api", Port: lis.Addr().(*net.TCPAddr).Port}}}, "")
+
+	for i, want := range []int64{700, 0, 200} {
+		tags, clients, err := process.ReadTraffic()
+		if err != nil {
+			t.Fatalf("reading %d: %v", i+1, err)
+		}
+		if len(clients) != 1 || clients[0].Up != want || len(tags) != 1 || tags[0].Up != want {
+			t.Fatalf("reading %d: clients %+v, inbounds %+v, want %d bytes each", i+1, clients, tags, want)
+		}
+	}
+}

@@ -72,7 +72,7 @@ func NewXrayTrafficJob() *XrayTrafficJob {
 // real-time updates over WebSocket using compact delta payloads — no REST
 // fallback, scales to 10k–20k+ clients per inbound.
 func (j *XrayTrafficJob) Run() {
-	if !j.xrayService.IsXrayRunning() {
+	if !j.xrayService.HasXrayTraffic() {
 		return
 	}
 	traffics, clientTraffics, err := j.xrayService.GetXrayTraffic()

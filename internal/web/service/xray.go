@@ -1367,29 +1367,6 @@ func stripDisabledRules(routerCfg json_util.RawMessage) json_util.RawMessage {
 	return out
 }
 
-// GetXrayTraffic fetches the current traffic statistics from the running Xray process.
-func (s *XrayService) GetXrayTraffic() ([]*xray.Traffic, []*xray.ClientTraffic, error) {
-	process := currentXrayProcess()
-	if process == nil || !process.IsRunning() {
-		err := ErrXrayNotRunning
-		logger.Debug("Attempted to fetch Xray traffic, but Xray is not running:", err)
-		return nil, nil, err
-	}
-	apiPort := process.GetAPIPort()
-	if err := s.xrayAPI.Init(apiPort); err != nil {
-		logger.Debug("Failed to initialize Xray API:", err)
-		return nil, nil, err
-	}
-	defer s.xrayAPI.Close()
-
-	traffic, clientTraffic, err := s.xrayAPI.GetTraffic()
-	if err != nil {
-		logger.Debug("Failed to fetch Xray traffic:", err)
-		return nil, nil, err
-	}
-	return foldSpeedTraffic(traffic), clientTraffic, nil
-}
-
 // GetOnlineUsers returns connection-based online users (email + source IPs)
 // from the running core's online-stats API. ok=false means the API is not
 // available — xray isn't running or the core predates the online-stats RPCs —
@@ -1526,7 +1503,7 @@ func (s *XrayService) RestartXray(isForce bool) error {
 		return err
 	}
 
-	process := currentXrayProcess()
+	process, next := currentXrayProcess(), xray.NewProcess(xrayConfig)
 	if process != nil && process.IsRunning() {
 		configUnchanged := process.GetConfig().Equals(xrayConfig)
 		if !isForce && configUnchanged && !isNeedXrayRestart.Load() {
@@ -1558,7 +1535,11 @@ func (s *XrayService) RestartXray(isForce bool) error {
 		}
 		invalidateTuicRelayReadiness(process.GetConfig())
 		invalidateTuicRelayReadiness(xrayConfig)
-		_ = process.Stop()
+		// Written while the old core still serves, so the ports stay closed for less long.
+		if err := next.Prepare(); err != nil {
+			return err
+		}
+		_ = stopCore(process)
 	} else if conflicts := bindConflicts(xrayConfig, nil); len(conflicts) > 0 {
 		// Nothing is running to protect and the core is the authority on what it
 		// can bind: start it and let its own error name the port it lost.
@@ -1566,10 +1547,8 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	}
 
 	invalidateTuicRelayReadiness(xrayConfig)
-	process = xray.NewProcess(xrayConfig)
-	xrayState.replace(process)
-	s.xrayAPI.StatsLastValues = nil
-	err = process.Start()
+	xrayState.replace(next)
+	err = next.Start()
 	if err != nil {
 		return err
 	}
@@ -1581,9 +1560,9 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	return nil
 }
 
-// restartToDropClients reports whether a diff that strands clients must be
-// applied by restarting instead of through the API.
-func (s *XrayService) restartToDropClients(diff *xray.HotDiff) bool {
+// mustDropClients reports whether a diff strands connected clients whose live connections the
+// panel is asked to end.
+func (s *XrayService) mustDropClients(diff *xray.HotDiff) bool {
 	if diff == nil || !diff.DropsUsers() {
 		return false
 	}
@@ -1617,9 +1596,11 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 		persistHotConfig(process)
 		return true, nil
 	}
-	// The core's RemoveUser drops the credential only, so a disabled or deleted
-	// client needs the restart this setting asks for.
-	if s.restartToDropClients(diff) {
+	// The core's RemoveUser drops the credential only: a disabled or deleted client's live
+	// connections have to be ended too, by a restart where they cannot be reset one by one.
+	mustDrop := s.mustDropClients(diff)
+	drop, canCut := planCut(oldCfg, diff)
+	if mustDrop && !canCut {
 		logger.Info("hot apply: clients left the config, restarting to drop their live sessions")
 		return false, nil
 	}
@@ -1683,6 +1664,10 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 	balancerOverrides.reapply(process, &hotAPI, effective)
 	process.SetConfig(effective)
 	persistHotConfig(process)
+	if mustDrop && !cutClients(coreConnections{api: &hotAPI}, drop) {
+		logger.Info("hot apply: connections of clients that left the config stay open, restarting to drop them")
+		return false, relayErr
+	}
 	if relayErr != nil {
 		return false, relayErr
 	}
@@ -1804,7 +1789,7 @@ func (s *XrayService) StopXray() error {
 	logger.Debug("Attempting to stop Xray...")
 	process := currentXrayProcess()
 	if process != nil && process.IsRunning() {
-		err := process.Stop()
+		err := stopCore(process)
 		s.SyncNativeRouting()
 		return err
 	}

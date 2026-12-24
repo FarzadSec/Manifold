@@ -108,7 +108,7 @@ func TestTuicClientChurnCanApplyWithoutRestartingOtherProtocols(t *testing.T) {
 			t.Fatal(err)
 		}
 		diff, hot := xray.ComputeHotDiff(before, after)
-		if !hot || diff.Empty() || svc.restartToDropClients(diff) {
+		if !hot || diff.Empty() || svc.mustDropClients(diff) {
 			t.Fatalf("TUIC %s would restart unrelated protocols: hot=%t diff=%+v", step, hot, diff)
 		}
 		before = after

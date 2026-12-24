@@ -914,6 +914,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		if err := s.xrayService.StopXray(); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {
 			err2 = common.Combine(err2, err)
 		}
+		job.NewXrayTrafficJob().StoreStoppedTraffic()
 	}
 	// Before the bus: its Telegram notifier may sit in a send only StopBot ends.
 	if stopTgBot && s.tgbotService.IsRunning() {

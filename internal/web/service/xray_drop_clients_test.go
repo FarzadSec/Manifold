@@ -14,9 +14,9 @@ func setRestartOnClientDisable(t *testing.T, value bool) {
 	}
 }
 
-// RemoveUser drops the credential only, so a dropped client needs the restart the
-// setting asks for; an edit re-adds the email and needs none.
-func TestRestartToDropClients(t *testing.T) {
+// RemoveUser drops the credential only, so a dropped client's connections must be ended as
+// the setting asks; an edit re-adds the email and needs nothing.
+func TestMustDropClients(t *testing.T) {
 	cases := []struct {
 		name        string
 		diff        *xray.HotDiff
@@ -65,17 +65,17 @@ func TestRestartToDropClients(t *testing.T) {
 			if tc.setSetting != nil {
 				setRestartOnClientDisable(t, *tc.setSetting)
 			}
-			got := (&XrayService{}).restartToDropClients(tc.diff)
+			got := (&XrayService{}).mustDropClients(tc.diff)
 			if got != tc.wantRestart {
-				t.Fatalf("restartToDropClients = %v, want %v", got, tc.wantRestart)
+				t.Fatalf("mustDropClients = %v, want %v", got, tc.wantRestart)
 			}
 		})
 	}
 }
 
-// Every restart dropped all users' sessions to end one client's; a client the core reports offline has
-// no session left once RemoveUser drops its credential, so only a connected one needs it.
-func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
+// A client the core reports offline has no session left once RemoveUser drops its credential,
+// so only a connected one is worth touching anybody's connections for.
+func TestMustDropClientsOnlyWhileConnected(t *testing.T) {
 	dropped := &xray.HotDiff{RemovedUsers: []xray.UserOp{{Tag: "in-443", Email: "a@x"}}}
 	cases := []struct {
 		name        string
@@ -95,8 +95,8 @@ func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
 			process := useOnlineTestProcess(t)
 			process.SetOnlineAPISupport(tc.support)
 			process.RefreshLocalOnline(tc.online, nil, time.Now().UnixMilli(), onlineGracePeriodMs)
-			if got := (&XrayService{}).restartToDropClients(dropped); got != tc.wantRestart {
-				t.Fatalf("restartToDropClients = %v, want %v", got, tc.wantRestart)
+			if got := (&XrayService{}).mustDropClients(dropped); got != tc.wantRestart {
+				t.Fatalf("mustDropClients = %v, want %v", got, tc.wantRestart)
 			}
 			if got := droppedClientsNeedRestart("a@x"); got != tc.wantRestart {
 				t.Fatalf("droppedClientsNeedRestart = %v, want %v", got, tc.wantRestart)
