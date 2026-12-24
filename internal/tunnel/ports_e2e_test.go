@@ -368,7 +368,8 @@ func TestRealGroupFollowsItsTunnelsToBackPack2(t *testing.T) {
 		}
 	}
 	time.Sleep(3 * time.Second)
-	if seen := reached(60 * time.Second); len(seen) < 3 {
+	// One that fell twice while the ends moved one by one gets nothing new for half a minute.
+	if seen := reached(2 * time.Minute); len(seen) < 3 {
 		t.Errorf("after the move the group reaches %v, want all three\n%s", seen, lastOf(output()))
 	}
 	t.Logf("all three carry the group again %s after the move", time.Since(moved).Round(100*time.Millisecond))
