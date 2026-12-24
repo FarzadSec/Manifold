@@ -96,7 +96,8 @@ log "alice's speed limit holds her tunnel to it"
 check_speed_limit alice
 
 log "a second device on alice's account is refused"
-cp "$WORK/alice.ovpn" "$WORK/alice2.ovpn"
+# The two run on one machine, whose network card would name them the same device.
+{ echo "setenv UV_DEVICE another"; cat "$WORK/alice.ovpn"; } >"$WORK/alice2.ovpn"
 # openvpn exits with status 0 after an authentication failure, so only its log tells.
 ip netns exec "$CLIENT_NS" timeout 30 openvpn --config "$WORK/alice2.ovpn" >"$WORK/alice2.log" 2>&1 || true
 grep -q "AUTH_FAILED.*maximum number of devices" "$WORK/alice2.log" || fail "second device: $(tail -n 3 "$WORK/alice2.log")"
@@ -104,7 +105,7 @@ grep -q "AUTH_FAILED.*maximum number of devices" "$WORK/alice2.log" || fail "sec
 log "disabling alice cuts her session"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
 wait_until 40 "alice's client to be refused" client_gone alice
-grep -q "AUTH_FAILED" "$WORK/alice.log" || fail "alice was not refused: $(tail -n 3 "$WORK/alice.log")"
+grep -q "AUTH_FAILED.*switched off" "$WORK/alice.log" || fail "alice was not told that she is switched off: $(tail -n 3 "$WORK/alice.log")"
 
 log "bob runs out of quota and is cut off"
 connect bob
@@ -112,7 +113,7 @@ wait_connected bob
 use_traffic 40 || fail "bob: no answer through the tunnel"
 wait_until 60 "bob's account to be switched off" account_switched_off bob
 wait_until 40 "bob's client to be refused" client_gone bob
-grep -q "AUTH_FAILED" "$WORK/bob.log" || fail "bob was not refused: $(tail -n 3 "$WORK/bob.log")"
+grep -q "AUTH_FAILED.*used up its traffic" "$WORK/bob.log" || fail "bob was not told that his traffic is used up: $(tail -n 3 "$WORK/bob.log")"
 
 log "deleting the inbound stops its server"
 must_succeed "$(api POST "/panel/api/inbounds/del/$inbound_id")" "deleting the inbound"
