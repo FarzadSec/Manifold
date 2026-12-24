@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -43,17 +44,21 @@ func inboundTransports(protocol model.Protocol, streamSettings, settings string)
 	// peek at streamSettings.network to spot udp-based transports.
 	// parse errors are non-fatal: missing or weird streamSettings just
 	// keeps the default tcp bit below.
-	network := ""
-	if streamSettings != "" {
-		var ss map[string]any
-		if json.Unmarshal([]byte(streamSettings), &ss) == nil {
-			if n, _ := ss["network"].(string); n != "" {
-				network = n
-			}
-		}
+	var stream struct {
+		Method      string `json:"method"`
+		Network     string `json:"network"`
+		Security    string `json:"security"`
+		TLSSettings struct {
+			ALPN []string `json:"alpn"`
+		} `json:"tlsSettings"`
 	}
-	switch network {
-	case "kcp", "quic":
+	_ = json.Unmarshal([]byte(streamSettings), &stream)
+	// The core reads method as the newer name of network and prefers it.
+	switch network := strings.ToLower(cmp.Or(stream.Method, stream.Network)); {
+	case network == "kcp" || network == "mkcp" || network == "quic":
+		bits |= transportUDP
+	case (network == "xhttp" || network == "splithttp") && stream.Security == "tls" && slices.Equal(stream.TLSSettings.ALPN, []string{"h3"}):
+		// Offering HTTP/3 alone is what makes the core's XHTTP listen on UDP.
 		bits |= transportUDP
 	default:
 		bits |= transportTCP

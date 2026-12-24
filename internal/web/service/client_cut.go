@@ -49,15 +49,24 @@ var clientCuts struct {
 	running bool
 }
 
+// carrier is an inbound that served a client. The kernel closes what its TCP listener accepted;
+// hidden sessions, over UDP or a unix socket, end with the core alone.
+type carrier struct {
+	tag    string
+	listen netip.AddrPort
+	tcp    bool
+	hidden bool
+}
+
 // clientCutter is what a cut needs of the core and the kernel; tests substitute their own.
 type clientCutter struct {
 	online func() (users []xray.OnlineUser, supported bool, err error)
-	// served are the ports of the inbounds each client may still use.
-	served  func(emails []string) (map[string][]int, error)
+	// served are the inbounds of the core each client may still use, by tag.
+	served  func(emails []string) (map[string][]string, error)
 	traffic func() ([]*xray.ClientTraffic, error)
-	closed  func(ports []int, addresses []netip.Addr) error
-	// closedAll closes the connections of everybody on the ports.
-	closedAll func(ports []int) error
+	closed  func(listeners []netip.AddrPort, from []netip.Addr) error
+	// closedAll closes the connections of everybody the listeners accepted.
+	closedAll func(listeners []netip.AddrPort) error
 	pause     func(time.Duration)
 }
 
@@ -178,7 +187,14 @@ func newClientCutter() *clientCutter {
 	api := &xray.XrayAPI{}
 	return &clientCutter{
 		online: service.GetOnlineUsers,
-		served: portsStillServed,
+		served: func(emails []string) (map[string][]string, error) {
+			inbounds, err := servingInbounds(emails)
+			tags := map[string][]string{}
+			for _, ib := range inbounds {
+				tags[ib.Email] = append(tags[ib.Email], ib.Tag)
+			}
+			return tags, err
+		},
 		traffic: func() ([]*xray.ClientTraffic, error) {
 			process := currentXrayProcess()
 			if process == nil {
@@ -194,82 +210,107 @@ func newClientCutter() *clientCutter {
 			_, clients, err := api.GetTraffic()
 			return clients, err
 		},
-		closed: closeConnections,
-		closedAll: func(ports []int) error {
-			_, err := xray.CloseConnections(portSet(ports), nil)
-			return err
-		},
-		pause: time.Sleep,
+		closed:    closeConnections,
+		closedAll: closeEveryConnection,
+		pause:     time.Sleep,
 	}
 }
 
-// cut closes the connections of every client waiting and returns those that are connected still.
+// cut closes the connections of every client waiting and returns those whose sessions only the
+// core's end can end. Each step reaches further than the one before, the restart furthest.
 func (c *clientCutter) cut(waiting map[string][]*xray.Config) (left []string) {
-	emails := slices.Sorted(maps.Keys(waiting))
+	emails, carriers := slices.Sorted(maps.Keys(waiting)), map[string][]carrier{}
+	for email, configs := range waiting {
+		carriers[email] = carriersOf(configs, email)
+	}
 	addresses, err := c.addresses(emails)
 	if err != nil {
 		return emails
 	}
-	served, err := c.served(emails)
+	dropped, err := c.unserved(emails, carriers)
 	if err != nil {
 		return emails
 	}
-	ports := map[string][]int{}
 	for _, email := range emails {
-		ports[email] = slices.DeleteFunc(servedPorts(waiting[email], email), func(port int) bool { return slices.Contains(served[email], port) })
-		if err := c.closed(ports[email], addresses[email]); err != nil {
+		if err := c.closed(tcpListeners(carriers[email]), addresses[email]); err != nil {
 			logger.Debug("closing the connections of", email, ":", err)
 		}
 	}
-	// A client another inbound still serves is connected by right, and cannot be told apart there.
-	left = c.connected(slices.DeleteFunc(emails, func(email string) bool { return len(served[email]) > 0 }))
-	for _, hidden := range []func(ports []int) error{
-		func(ports []int) error { return c.closed(ports, tunnelEnd) },
-		c.closedAll,
-	} {
-		if len(left) == 0 {
-			return nil
+	left, seen := c.connected(dropped)
+	// What is left comes through a tunnel that ends here or a proxy that hands on its address.
+	for _, everybody := range []bool{false, true} {
+		if left, err = c.unserved(left, carriers); err != nil || len(left) == 0 {
+			return left
 		}
-		var on []int
+		var listeners []netip.AddrPort
 		for _, email := range left {
-			on = append(on, ports[email]...)
+			on := tcpListeners(carriers[email])
+			hidden := slices.ContainsFunc(carriers[email], func(of carrier) bool { return of.hidden })
+			// Closing everybody's connections would not reach this one: the core has to end.
+			if len(on) == 0 || hidden && (everybody || len(seen[email]) > 0) {
+				return left
+			}
+			listeners = append(listeners, on...)
 		}
-		slices.Sort(on)
-		if err := hidden(slices.Compact(on)); err != nil {
+		if everybody {
+			err = c.closedAll(listeners)
+		} else {
+			err = c.closed(listeners, tunnelEnd)
+		}
+		if err != nil {
 			logger.Debug("closing the connections of clients behind a tunnel or proxy:", err)
 			return left
 		}
-		left = c.connected(left)
+		left, seen = c.connected(left)
 	}
+	left, _ = c.unserved(left, carriers)
 	return left
 }
 
+// unserved returns those of emails that no inbound of the core serves any more, all of them when
+// that cannot be read, and takes the inbounds that serve a client again off its carriers.
+func (c *clientCutter) unserved(emails []string, carriers map[string][]carrier) ([]string, error) {
+	served, err := c.served(emails)
+	if err != nil {
+		return emails, err
+	}
+	var gone []string
+	for _, email := range emails {
+		carriers[email] = slices.DeleteFunc(carriers[email], func(of carrier) bool { return slices.Contains(served[email], of.tag) })
+		// A client another inbound serves is connected by right, and cannot be told apart there.
+		if len(served[email]) == 0 {
+			gone = append(gone, email)
+		}
+	}
+	return gone, nil
+}
+
 // connected returns those of emails that the core still counts online or moves traffic for, all
-// of them when it does not say.
-func (c *clientCutter) connected(emails []string) (left []string) {
+// of them when it does not say, and the addresses it counts them at.
+func (c *clientCutter) connected(emails []string) (left []string, seen map[string][]netip.Addr) {
 	if len(emails) == 0 {
-		return nil
+		return nil, nil
 	}
 	c.pause(cutSettles)
 	if _, err := c.traffic(); err != nil {
-		return emails
+		return emails, nil
 	}
 	c.pause(cutWatches)
 	moved, err := c.traffic()
 	if err != nil {
-		return emails
+		return emails, nil
 	}
-	addresses, err := c.addresses(emails)
+	seen, err = c.addresses(emails)
 	if err != nil {
-		return emails
+		return emails, nil
 	}
 	for _, email := range emails {
 		moving := slices.ContainsFunc(moved, func(t *xray.ClientTraffic) bool { return t.Email == email && t.Up+t.Down > 0 })
-		if moving || len(addresses[email]) > 0 {
+		if moving || len(seen[email]) > 0 {
 			left = append(left, email)
 		}
 	}
-	return left
+	return left, seen
 }
 
 func (c *clientCutter) addresses(emails []string) (map[string][]netip.Addr, error) {
@@ -291,43 +332,78 @@ func (c *clientCutter) addresses(emails []string) (map[string][]netip.Addr, erro
 	return out, nil
 }
 
-func portsStillServed(emails []string) (map[string][]int, error) {
-	out := map[string][]int{}
+// enginesOutsideCore serve their clients without Xray, which knows nothing of their sessions.
+var enginesOutsideCore = []model.Protocol{model.WireGuard, model.OpenVPN, model.L2TP, model.MTProto}
+
+// servingInbound is a local inbound of the core that a client may use right now.
+type servingInbound struct {
+	Email, Tag, Listen string
+	Id, Port           int
+}
+
+func servingInbounds(emails []string) ([]servingInbound, error) {
+	var out []servingInbound
 	for _, batch := range chunkStrings(emails, sqlInChunk) {
-		var rows []struct {
-			Email string
-			Port  int
-		}
-		if err := database.GetDB().Table("clients").Select("clients.email AS email, inbounds.port AS port").
+		var rows []servingInbound
+		if err := database.GetDB().Table("clients").
+			Select("clients.email AS email, inbounds.id AS id, inbounds.tag AS tag, inbounds.listen AS listen, inbounds.port AS port").
 			Joins("JOIN client_inbounds ON client_inbounds.client_id = clients.id").
 			Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
 			Joins("LEFT JOIN client_traffics ON client_traffics.email = clients.email").
 			Where("clients.email IN ? AND clients.enable = ? AND inbounds.enable = ? AND inbounds.node_id IS NULL", batch, true, true).
 			Where("client_traffics.enable = ? OR client_traffics.enable IS NULL", true).
-			Scan(&rows).Error; err != nil {
+			Where("inbounds.protocol NOT IN ?", enginesOutsideCore).
+			Order("inbounds.id").Scan(&rows).Error; err != nil {
 			return nil, err
 		}
-		for _, r := range rows {
-			out[r.Email] = append(out[r.Email], r.Port)
-		}
+		out = append(out, rows...)
 	}
 	return out, nil
 }
 
-// servedPorts are the ports of the inbounds that served a client in any of the configs.
-func servedPorts(configs []*xray.Config, email string) []int {
-	var ports []int
+// carriersOf are the inbounds that served a client in any of the configs.
+func carriersOf(configs []*xray.Config, email string) []carrier {
+	var out []carrier
 	for _, config := range configs {
 		if config == nil {
 			continue
 		}
-		for _, inbound := range config.InboundConfigs {
-			if inbound.Port > 0 && !slices.Contains(ports, inbound.Port) && inboundServes(inbound, email) {
-				ports = append(ports, inbound.Port)
+		for i := range config.InboundConfigs {
+			inbound := &config.InboundConfigs[i]
+			if !inboundServes(*inbound, email) {
+				continue
+			}
+			transports := configTransports(inbound)
+			of := carrier{tag: inbound.Tag, tcp: transports&transportTCP != 0, hidden: transports&transportUDP != 0}
+			if address, ok := listenAddress(configListen(inbound.Listen)); ok && inbound.Port > 0 {
+				of.listen = netip.AddrPortFrom(address, uint16(inbound.Port))
+			} else {
+				of.tcp, of.hidden = false, true
+			}
+			if !slices.Contains(out, of) {
+				out = append(out, of)
 			}
 		}
 	}
-	return ports
+	return out
+}
+
+func tcpListeners(carriers []carrier) (listeners []netip.AddrPort) {
+	for _, of := range carriers {
+		if of.tcp && !slices.Contains(listeners, of.listen) {
+			listeners = append(listeners, of.listen)
+		}
+	}
+	return listeners
+}
+
+// listenAddress reads an inbound's listen field, false when it is no address but a unix socket.
+func listenAddress(listen string) (netip.Addr, bool) {
+	if isAnyListen(listen) {
+		return netip.IPv4Unspecified(), true
+	}
+	address, err := netip.ParseAddr(strings.Trim(listen, "[]"))
+	return address, err == nil
 }
 
 func inboundServes(inbound xray.InboundConfig, email string) bool {
@@ -362,44 +438,40 @@ func inboundServes(inbound xray.InboundConfig, email string) bool {
 	return false
 }
 
-// closeConnections has the kernel close every TCP connection from these addresses to these local
-// ports. Others behind the same address lose theirs too, and connect again at once.
-func closeConnections(ports []int, addresses []netip.Addr) error {
-	if len(ports) == 0 || len(addresses) == 0 {
+// closeConnections has the kernel close the TCP connections these listeners accepted from these
+// addresses. Others behind the same address lose theirs too, and connect again at once.
+func closeConnections(listeners []netip.AddrPort, addresses []netip.Addr) error {
+	if len(listeners) == 0 || len(addresses) == 0 {
 		return nil
 	}
 	from := map[netip.Addr]bool{}
 	for _, a := range addresses {
 		from[a] = true
 	}
-	_, err := xray.CloseConnections(portSet(ports), from)
+	_, err := xray.CloseConnections(listeners, from)
 	return err
 }
 
-func portSet(ports []int) map[int]bool {
-	set := map[int]bool{}
-	for _, port := range ports {
-		set[port] = true
-	}
-	return set
+func closeEveryConnection(listeners []netip.AddrPort) error {
+	_, err := xray.CloseConnections(listeners, nil)
+	return err
 }
 
-// endInboundSessions closes what a local inbound that is off or gone still carries: dropping it
-// closes the core's listener and leaves every open connection running. Tests substitute their own.
+// endInboundSessions closes what a local inbound that is off or gone still carries: the core ends
+// the sessions of the UDP socket it closes, and none a TCP listener accepted. Tests substitute it.
 var endInboundSessions = func(ib *model.Inbound) {
 	process := currentXrayProcess()
 	if runtime.GOOS != "linux" || process == nil || !process.IsRunning() || ib.Port <= 0 {
 		return
 	}
-	// Another inbound may have the same port on another address.
-	listen := netip.IPv4Unspecified()
-	if ib.Listen != "" {
-		var err error
-		if listen, err = netip.ParseAddr(strings.Trim(ib.Listen, "[]")); err != nil {
-			return
-		}
+	if slices.Contains(enginesOutsideCore, ib.Protocol) || inboundTransports(ib.Protocol, ib.StreamSettings, ib.Settings)&transportTCP == 0 {
+		return
 	}
-	if _, err := xray.CloseListenerConnections(netip.AddrPortFrom(listen, uint16(ib.Port))); err != nil {
+	listen, ok := listenAddress(ib.Listen)
+	if !ok {
+		return
+	}
+	if err := closeEveryConnection([]netip.AddrPort{netip.AddrPortFrom(listen, uint16(ib.Port))}); err != nil {
 		logger.Warningf("inbound %s is off, and its open connections could not be closed: %v", ib.Tag, err)
 	}
 }

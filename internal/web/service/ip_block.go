@@ -40,11 +40,14 @@ func OwnIPBansUsable() bool {
 // BlockClientIPs drops what these addresses send to the client's inbounds for a while and
 // closes the connections they have there; the rest of the server stays open to them.
 func BlockClientIPs(email string, ips []string) error {
-	served, err := portsStillServed([]string{email})
+	inbounds, err := servingInbounds([]string{email})
 	if err != nil {
 		return err
 	}
-	ports := served[email]
+	var ports []int
+	for _, ib := range inbounds {
+		ports = append(ports, ib.Port)
+	}
 	var addresses []netip.Addr
 	for _, ip := range ips {
 		if addr, err := netip.ParseAddr(strings.Trim(ip, "[]")); err == nil {
@@ -65,7 +68,11 @@ func blockAddresses(ports []int, addresses []netip.Addr) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("nft: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	return closeConnections(ports, addresses)
+	var listeners []netip.AddrPort
+	for _, port := range ports {
+		listeners = append(listeners, netip.AddrPortFrom(netip.IPv4Unspecified(), uint16(port)))
+	}
+	return closeConnections(listeners, addresses)
 }
 
 // ipBlockTransaction adds every address and port pair; adding what is there changes nothing.

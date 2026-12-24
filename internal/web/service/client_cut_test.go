@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,9 +49,11 @@ func onlineAt(users map[string]string) []xray.OnlineUser {
 type fakeCore struct {
 	before, after map[string]string
 	moved         []string
-	served        map[string][]int
+	served        map[string][]string
 	closed        []string
-	failing       bool
+	// looked runs whenever the cut takes time to see what is left.
+	looked  func()
+	failing bool
 	// behind is the tunnel or proxy whose address the kernel sees instead of alice's own.
 	behind netip.Addr
 }
@@ -74,7 +77,7 @@ func (f *fakeCore) cutter() *clientCutter {
 			}
 			return onlineAt(f.after), true, nil
 		},
-		served: func([]string) (map[string][]int, error) { return f.served, nil },
+		served: func([]string) (map[string][]string, error) { return f.served, nil },
 		traffic: func() ([]*xray.ClientTraffic, error) {
 			var out []*xray.ClientTraffic
 			for _, email := range f.moved {
@@ -82,20 +85,25 @@ func (f *fakeCore) cutter() *clientCutter {
 			}
 			return out, nil
 		},
-		closed: func(ports []int, from []netip.Addr) error {
-			if len(ports) > 0 && len(from) > 0 {
-				slices.Sort(ports)
-				f.closed = append(f.closed, fmt.Sprint(from, " to ", ports))
+		closed: func(listeners []netip.AddrPort, from []netip.Addr) error {
+			slices.SortFunc(listeners, netip.AddrPort.Compare)
+			if len(listeners) > 0 && len(from) > 0 {
+				f.closed = append(f.closed, fmt.Sprint(from, " to ", listeners))
+				f.reach(from)
 			}
-			f.reach(from)
 			return nil
 		},
-		closedAll: func(ports []int) error {
-			f.closed = append(f.closed, fmt.Sprint("everyone on ", ports))
+		closedAll: func(listeners []netip.AddrPort) error {
+			slices.SortFunc(listeners, netip.AddrPort.Compare)
+			f.closed = append(f.closed, fmt.Sprint("everyone on ", listeners))
 			f.reach([]netip.Addr{f.behind})
 			return nil
 		},
-		pause: func(time.Duration) {},
+		pause: func(time.Duration) {
+			if f.looked != nil {
+				f.looked()
+			}
+		},
 	}
 }
 
@@ -110,23 +118,23 @@ func TestCutClosesOnlyTheClientsOwnConnections(t *testing.T) {
 		{
 			name:       "a connected client",
 			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5", "bob": "203.0.113.6"}, after: map[string]string{"bob": "203.0.113.6"}, moved: []string{"bob"}},
-			wantClosed: []string{"[203.0.113.5] to [443 8443]"},
+			wantClosed: []string{"[203.0.113.5] to [0.0.0.0:443 0.0.0.0:8443]"},
 		},
 		{
 			name:       "a client whose connections the kernel could not close",
 			core:       fakeCore{before: map[string]string{"alice": "[2001:db8::5]"}, after: map[string]string{"alice": "[2001:db8::5]"}},
-			wantClosed: []string{"[2001:db8::5] to [443 8443]", "[127.0.0.1 ::1] to [443 8443]", "everyone on [443 8443]"},
+			wantClosed: []string{"[2001:db8::5] to [0.0.0.0:443 0.0.0.0:8443]", "[127.0.0.1 ::1] to [0.0.0.0:443 0.0.0.0:8443]", "everyone on [0.0.0.0:443 0.0.0.0:8443]"},
 			wantLeft:   []string{"alice"},
 		},
 		{
 			name:       "a client that comes over loopback, which the core counts nowhere",
 			core:       fakeCore{moved: []string{"alice"}, behind: netip.MustParseAddr("127.0.0.1")},
-			wantClosed: []string{"[127.0.0.1 ::1] to [443 8443]"},
+			wantClosed: []string{"[127.0.0.1 ::1] to [0.0.0.0:443 0.0.0.0:8443]"},
 		},
 		{
 			name:       "a client whose address a proxy elsewhere passes on",
 			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5"}, after: map[string]string{"alice": "203.0.113.5"}, behind: netip.MustParseAddr("198.51.100.1")},
-			wantClosed: []string{"[203.0.113.5] to [443 8443]", "[127.0.0.1 ::1] to [443 8443]", "everyone on [443 8443]"},
+			wantClosed: []string{"[203.0.113.5] to [0.0.0.0:443 0.0.0.0:8443]", "[127.0.0.1 ::1] to [0.0.0.0:443 0.0.0.0:8443]", "everyone on [0.0.0.0:443 0.0.0.0:8443]"},
 		},
 		{
 			name: "a client that is gone already",
@@ -134,8 +142,8 @@ func TestCutClosesOnlyTheClientsOwnConnections(t *testing.T) {
 		},
 		{
 			name:       "a client taken off one of its inbounds",
-			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5"}, after: map[string]string{"alice": "203.0.113.5"}, served: map[string][]int{"alice": {443}}},
-			wantClosed: []string{"[203.0.113.5] to [8443]"},
+			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5"}, after: map[string]string{"alice": "203.0.113.5"}, served: map[string][]string{"alice": {"in-443"}}},
+			wantClosed: []string{"[203.0.113.5] to [0.0.0.0:8443]"},
 		},
 		{name: "a core that does not answer", core: fakeCore{failing: true}, wantLeft: []string{"alice"}},
 	}
@@ -149,7 +157,116 @@ func TestCutClosesOnlyTheClientsOwnConnections(t *testing.T) {
 	}
 }
 
-func TestPortsStillServedLeavesOutWhatIsSwitchedOff(t *testing.T) {
+// cutInbound serves its clients on 443 the way one of the usual pairs on that port does.
+func cutInbound(tag, listen, protocol, stream string, emails ...string) xray.InboundConfig {
+	clients, _ := json.Marshal(map[string]any{"network": "tcp,udp", "clients": []map[string]string{}})
+	if len(emails) > 0 {
+		var list []map[string]string
+		for _, email := range emails {
+			list = append(list, map[string]string{"email": email})
+		}
+		clients, _ = json.Marshal(map[string]any{"network": "tcp,udp", "clients": list})
+	}
+	address, _ := json.Marshal(listen)
+	port := 443
+	if strings.HasPrefix(listen, "/") {
+		port = 0
+	}
+	return xray.InboundConfig{Tag: tag, Listen: address, Port: port, Protocol: protocol, StreamSettings: []byte(stream), Settings: clients}
+}
+
+// TCP 443 for REALITY and UDP 443 for Hysteria 2 is the usual pair. One Hysteria client that ran
+// out reset every TCP user on 443, and was connected still.
+func TestCutLeavesTheOtherTransportsUsersAlone(t *testing.T) {
+	const tcp, hysteria, kcp, h3 = `{"network":"tcp"}`, `{"network":"hysteria"}`, `{"network":"kcp"}`, `{"network":"xhttp","security":"tls","tlsSettings":{"alpn":["h3"]}}`
+	here, home := map[string]string{"alice": "203.0.113.5"}, netip.MustParseAddr("127.0.0.1")
+	reality := cutInbound("reality", "", "vless", tcp, "bob")
+	tests := []struct {
+		name       string
+		inbounds   []xray.InboundConfig
+		core       fakeCore
+		wantClosed []string
+		wantLeft   []string
+	}{
+		{
+			name: "Hysteria 2", inbounds: []xray.InboundConfig{reality, cutInbound("hy2", "", "hysteria", hysteria, "alice")},
+			core: fakeCore{before: here, after: here}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "mKCP", inbounds: []xray.InboundConfig{reality, cutInbound("kcp", "", "vless", kcp, "alice")},
+			core: fakeCore{before: here, after: here}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "XHTTP over HTTP/3", inbounds: []xray.InboundConfig{reality, cutInbound("h3", "", "vless", h3, "alice")},
+			core: fakeCore{before: here, after: here}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "a unix socket behind a web server", inbounds: []xray.InboundConfig{reality, cutInbound("sock", "/run/xray.sock,0666", "vless", tcp, "alice")},
+			core: fakeCore{moved: []string{"alice"}}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "Hysteria 2 that ended by itself", inbounds: []xray.InboundConfig{reality, cutInbound("hy2", "", "hysteria", hysteria, "alice")},
+			core: fakeCore{before: here},
+		},
+		{
+			name: "Shadowsocks over TCP and UDP", inbounds: []xray.InboundConfig{cutInbound("ss", "", "shadowsocks", tcp, "alice", "bob")},
+			core:       fakeCore{before: here, after: here},
+			wantClosed: []string{"[203.0.113.5] to [0.0.0.0:443]"}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "REALITY and Hysteria 2 on one subscription", inbounds: []xray.InboundConfig{cutInbound("reality", "", "vless", tcp, "alice", "bob"), cutInbound("hy2", "", "hysteria", hysteria, "alice")},
+			core:       fakeCore{before: here, after: here},
+			wantClosed: []string{"[203.0.113.5] to [0.0.0.0:443]"}, wantLeft: []string{"alice"},
+		},
+		{
+			name: "both, and connected through a tunnel that ends here", inbounds: []xray.InboundConfig{cutInbound("reality", "", "vless", tcp, "alice", "bob"), cutInbound("hy2", "", "hysteria", hysteria, "alice")},
+			core:       fakeCore{moved: []string{"alice"}, behind: home},
+			wantClosed: []string{"[127.0.0.1 ::1] to [0.0.0.0:443]"},
+		},
+		{
+			name: "one of two inbounds on two addresses", inbounds: []xray.InboundConfig{cutInbound("one", "192.0.2.1", "vless", tcp, "alice"), cutInbound("two", "192.0.2.2", "vless", tcp, "bob")},
+			core:       fakeCore{before: here, after: here, behind: netip.MustParseAddr("198.51.100.1")},
+			wantClosed: []string{"[203.0.113.5] to [192.0.2.1:443]", "[127.0.0.1 ::1] to [192.0.2.1:443]", "everyone on [192.0.2.1:443]"},
+		},
+		{
+			name: "taken off mKCP and served over REALITY", inbounds: []xray.InboundConfig{cutInbound("reality", "", "vless", tcp, "alice", "bob"), cutInbound("kcp", "", "vless", kcp, "alice")},
+			core: fakeCore{before: here, after: here, served: map[string][]string{"alice": {"reality"}}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			left := tt.core.cutter().cut(map[string][]*xray.Config{"alice": {{InboundConfigs: tt.inbounds}}})
+			if !slices.Equal(left, tt.wantLeft) || !slices.Equal(tt.core.closed, tt.wantClosed) {
+				t.Fatalf("closed %q, left %q; want %q and %q", tt.core.closed, left, tt.wantClosed, tt.wantLeft)
+			}
+		})
+	}
+}
+
+// The cut takes seconds to see what is left. A client renewed meanwhile is connected by right, and
+// each further step costs everybody on its port, the last one everybody on the server.
+func TestCutStopsForAClientThatIsServedAgain(t *testing.T) {
+	config := cutConfig(t, map[int][]string{443: {"alice", "bob"}})
+	for renewedAt, wantClosed := range map[int][]string{
+		1: {"[203.0.113.5] to [0.0.0.0:443]"},
+		3: {"[203.0.113.5] to [0.0.0.0:443]", "[127.0.0.1 ::1] to [0.0.0.0:443]"},
+		5: {"[203.0.113.5] to [0.0.0.0:443]", "[127.0.0.1 ::1] to [0.0.0.0:443]", "everyone on [0.0.0.0:443]"},
+	} {
+		online := map[string]string{"alice": "203.0.113.5"}
+		core := &fakeCore{before: online, after: online}
+		looks := 0
+		core.looked = func() {
+			if looks++; looks == renewedAt {
+				core.served = map[string][]string{"alice": {"in-443"}}
+			}
+		}
+		if left := core.cutter().cut(map[string][]*xray.Config{"alice": {config}}); len(left) != 0 || !slices.Equal(core.closed, wantClosed) {
+			t.Errorf("renewed during look %d: closed %q, left %q; want %q and nobody", renewedAt, core.closed, left, wantClosed)
+		}
+	}
+}
+
+func TestServingInboundsLeavesOutWhatIsSwitchedOff(t *testing.T) {
 	setupConflictDB(t)
 	db := database.GetDB()
 	inbound := func(port int, enable bool) int {
@@ -163,6 +280,11 @@ func TestPortsStillServedLeavesOutWhatIsSwitchedOff(t *testing.T) {
 		return ib.Id
 	}
 	on, off := inbound(443, true), inbound(8443, false)
+	// Being served by an engine beside the core says nothing of the sessions the core has.
+	openvpn := inbound(1194, true)
+	if err := db.Model(&model.Inbound{}).Where("id = ?", openvpn).Update("protocol", model.OpenVPN).Error; err != nil {
+		t.Fatal(err)
+	}
 	for email, enabled := range map[string][2]bool{"alice": {true, true}, "disabled": {false, true}, "spent": {true, false}} {
 		client := model.ClientRecord{Email: email}
 		db.Create(&client)
@@ -170,15 +292,15 @@ func TestPortsStillServedLeavesOutWhatIsSwitchedOff(t *testing.T) {
 		traffic := xray.ClientTraffic{Email: email}
 		db.Create(&traffic)
 		db.Model(&traffic).Update("enable", enabled[1])
-		for _, id := range []int{on, off} {
+		for _, id := range []int{on, off, openvpn} {
 			if err := db.Create(&model.ClientInbound{ClientId: client.Id, InboundId: id}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	got, err := portsStillServed([]string{"alice", "disabled", "spent"})
-	if want := map[string][]int{"alice": {443}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("served = %v, %v; want %v", got, err, want)
+	got, err := servingInbounds([]string{"alice", "disabled", "spent"})
+	if want := []servingInbound{{Email: "alice", Tag: "in-443", Id: on, Port: 443}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("serving = %+v, %v; want %+v", got, err, want)
 	}
 }
 

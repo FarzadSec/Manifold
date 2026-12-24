@@ -88,7 +88,7 @@ func (s *SpeedService) routeLimitedUsers() {
 		Joins("LEFT JOIN client_traffics ON client_traffics.email = clients.email").
 		Where("clients.speed_limit > 0 AND clients.enable = ? AND inbounds.enable = ? AND inbounds.node_id IS NULL", true, true).
 		Where("client_traffics.enable = ? OR client_traffics.enable IS NULL", true).
-		Where("inbounds.protocol NOT IN ?", []model.Protocol{model.WireGuard, model.OpenVPN, model.L2TP, model.MTProto}).
+		Where("inbounds.protocol NOT IN ?", enginesOutsideCore).
 		Scan(&rows).Error; err != nil {
 		logger.Warning("speed limit: reading the limited users of Xray:", err)
 		return

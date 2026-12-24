@@ -354,7 +354,7 @@ jobs:
           go test -c -o build/job.test ./internal/web/job/
           { sudo XUI_SPEED_E2E=1 ./build/speedlimit.test -test.run 'TestKernel' -test.v \
             && sudo XUI_SPEED_E2E=1 XRAY_E2E_BINARY="$PWD/build/bin/xray-linux-amd64" ./build/service.test \
-              -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate|TestKernelBlocksAnAddress|TestRealCoreClientIsCut|TestRealCoreTakesANewSpeedLimit' -test.v \
+              -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate|TestKernelBlocksAnAddress|TestRealCore' -test.v \
             && sudo XRAY_E2E_BINARY="$PWD/build/bin/xray-linux-amd64" ./build/job.test -test.run 'TestRealCore' -test.v; } \
             > /tmp/speed.log 2>&1 || { tail -n 80 /tmp/speed.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/speed.log
@@ -365,7 +365,7 @@ jobs:
           go test -c -o build/xray.test ./internal/xray/
           { (cd internal/web/service && sudo XRAY_E2E_BINARY="$GITHUB_WORKSPACE/build/bin/xray-linux-amd64" "$GITHUB_WORKSPACE/build/service.test" \
               -test.run 'TestDroppedClientIsCut|TestStoppedCore' -test.v) \
-            && sudo ./build/xray.test -test.run 'TestClose(Listener)?Connections' -test.v; } > /tmp/xray-cut.log 2>&1 || { tail -n 80 /tmp/xray-cut.log; exit 1; }
+            && sudo ./build/xray.test -test.run 'TestCloseConnections' -test.v; } > /tmp/xray-cut.log 2>&1 || { tail -n 80 /tmp/xray-cut.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/xray-cut.log
           if grep -q -- '--- SKIP' /tmp/xray-cut.log; then echo "a core test was skipped"; exit 1; fi
       - name: A relay forward fits TCP to a narrower link, between real namespaces

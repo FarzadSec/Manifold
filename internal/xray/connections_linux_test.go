@@ -57,12 +57,12 @@ func TestCloseConnectionsEndsOnlyWhatItIsAskedTo(t *testing.T) {
 				t.Skipf("cannot listen on %s: %v", address, err)
 			}
 			t.Cleanup(func() { _ = listener.Close() })
-			ports := map[int]bool{listener.Addr().(*net.TCPAddr).Port: true}
+			on := []netip.AddrPort{netip.AddrPortFrom(netip.IPv4Unspecified(), listener.Addr().(*net.TCPAddr).AddrPort().Port())}
 			_, gone := dialListener(t, "127.0.0.5", listener)
 			_, other := dialListener(t, "127.0.0.6", listener)
 			_, elsewhere := dialFrom(t, "127.0.0.5", "127.0.0.1:0")
 
-			closed, err := CloseConnections(ports, map[netip.Addr]bool{netip.MustParseAddr("127.0.0.5"): true})
+			closed, err := CloseConnections(on, map[netip.Addr]bool{netip.MustParseAddr("127.0.0.5"): true})
 			if errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
 				t.Skipf("this kernel or container cannot reset connections: %v", err)
 			}
@@ -76,7 +76,7 @@ func TestCloseConnectionsEndsOnlyWhatItIsAskedTo(t *testing.T) {
 				t.Fatal("a connection of another peer or port was reset")
 			}
 			_, late := dialListener(t, "127.0.0.5", listener)
-			if closed, err := CloseConnections(ports, nil); err != nil || closed != 2 {
+			if closed, err := CloseConnections(on, nil); err != nil || closed != 2 {
 				t.Fatalf("closed %d (%v) of every peer, want 2", closed, err)
 			}
 			if !broken(other) || !broken(late) || broken(elsewhere) {
@@ -88,7 +88,7 @@ func TestCloseConnectionsEndsOnlyWhatItIsAskedTo(t *testing.T) {
 }
 
 // Two inbounds may share a port on two addresses: the one that goes off takes only its own along.
-func TestCloseListenerConnectionsLeavesTheSamePortOnAnotherAddress(t *testing.T) {
+func TestCloseConnectionsLeavesTheSamePortOnAnotherAddress(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("resetting a connection needs CAP_NET_ADMIN")
 	}
@@ -113,14 +113,14 @@ func TestCloseListenerConnectionsLeavesTheSamePortOnAnotherAddress(t *testing.T)
 	port := off.Addr().(*net.TCPAddr).AddrPort()
 	_, kept := accept(net.JoinHostPort("127.0.0.8", strconv.Itoa(int(port.Port()))))
 
-	closed, err := CloseListenerConnections(port)
+	closed, err := CloseConnections([]netip.AddrPort{port}, nil)
 	if errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
 		t.Skipf("this kernel or container cannot reset connections: %v", err)
 	}
 	if err != nil || closed != 1 || !broken(gone) || broken(kept) {
 		t.Fatalf("closed %d (%v), want the one on 127.0.0.7 alone", closed, err)
 	}
-	if closed, err := CloseListenerConnections(netip.AddrPortFrom(netip.IPv4Unspecified(), port.Port())); err != nil || closed != 1 || !broken(kept) {
+	if closed, err := CloseConnections([]netip.AddrPort{netip.AddrPortFrom(netip.IPv4Unspecified(), port.Port())}, nil); err != nil || closed != 1 || !broken(kept) {
 		t.Fatalf("closed %d (%v) on every address, want the one that was left", closed, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/netip"
+	"slices"
 
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netlink/nl"
@@ -35,19 +36,13 @@ func (r destroyRequest) Serialize() []byte {
 	return out
 }
 
-// CloseConnections resets the TCP connections accepted on these local ports from these peers,
-// from every peer when peers is nil, and returns how many there were. The listeners stay.
-func CloseConnections(ports map[int]bool, peers map[netip.Addr]bool) (int, error) {
+// CloseConnections resets the TCP connections these listeners accepted from these peers, from
+// every peer when peers is nil, and returns how many there were. The listeners stay.
+func CloseConnections(listeners []netip.AddrPort, peers map[netip.Addr]bool) (int, error) {
 	return closeWhere(func(local, peer netip.AddrPort) bool {
-		return ports[int(local.Port())] && (peers == nil || peers[peer.Addr()])
-	})
-}
-
-// CloseListenerConnections resets every TCP connection accepted on a local port, of one local
-// address unless it is the unspecified one.
-func CloseListenerConnections(listen netip.AddrPort) (int, error) {
-	return closeWhere(func(local, _ netip.AddrPort) bool {
-		return local.Port() == listen.Port() && (listen.Addr().IsUnspecified() || local.Addr() == listen.Addr().Unmap())
+		return (peers == nil || peers[peer.Addr()]) && slices.ContainsFunc(listeners, func(l netip.AddrPort) bool {
+			return local.Port() == l.Port() && (l.Addr().IsUnspecified() || local.Addr() == l.Addr().Unmap())
+		})
 	})
 }
 
