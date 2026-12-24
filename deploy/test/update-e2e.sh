@@ -19,6 +19,7 @@ source "$(dirname "$0")/vpn-e2e-lib.sh"
 
 OVPN_PORT=21294 VLESS_PORT=21295 WG_PORT=21296
 WG_CONF=/etc/wireguard/mfe2eupd.conf
+WEB_ADDR=45.45.45.2
 
 engine_cleanup() {
     pkill -f "openvpn --config $WORK/" 2>/dev/null || true
@@ -38,7 +39,7 @@ add_customer() {
 over_openvpn() { ip netns exec "$CLIENT_NS" ping -c 2 -i 0.2 -W 2 -I tun0 "$INET_ADDR"; }
 over_wireguard() { ip netns exec "$CLIENT_NS" ping -c 2 -i 0.2 -W 2 -I mfe2eupd "$INET_ADDR"; }
 over_vless() {
-    [ "$(ip netns exec "$CLIENT_NS" curl -s --max-time 5 -x socks5h://127.0.0.1:21080 "http://${INET_ADDR}:${SPEED_PORT}/" |
+    [ "$(ip netns exec "$CLIENT_NS" curl -s --max-time 5 -x socks5h://127.0.0.1:21080 "http://${WEB_ADDR}:${SPEED_PORT}/" |
         head -c 200000 | wc -c)" -eq 200000 ]
 }
 
@@ -69,7 +70,10 @@ app_reads() { curl -fsS -A "v2rayNG/1.10.5" "http://${HOST_ADDR}:${SUB_AT}$(sub_
 
 log "the version before"
 network
-start_speed_source
+# The panel's routing keeps users from private ranges, which the shared "internet" address is in.
+ip addr add 45.45.45.1/24 dev mfe2ei0
+ip netns exec "$INET_NS" ip addr add "${WEB_ADDR}/24" dev mfe2ei1
+INET_ADDR="$WEB_ADDR" start_speed_source
 if [ -z "${PANEL_URL:-}" ]; then
     BIN="$(readlink -f "$BIN")" NEW_BIN="$(readlink -f "$NEW_BIN")"
 fi
