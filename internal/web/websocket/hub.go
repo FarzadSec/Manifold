@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -24,6 +25,7 @@ const (
 	MessageTypeClientStats  MessageType = "client_stats"
 	MessageTypeClients      MessageType = "clients"
 	MessageTypeInvalidate   MessageType = "invalidate"
+	MessageTypeLive         MessageType = "live"
 	maxMessageSize                      = 10 * 1024 * 1024 // 10MB
 
 	enqueueTimeout       = 100 * time.Millisecond
@@ -47,11 +49,10 @@ type clientOp struct {
 }
 
 // NewClient builds a Client ready for hub registration.
-func NewClient(id string) *Client {
-	return &Client{
-		ID:   id,
-		Send: make(chan []byte, clientSendQueue),
-	}
+func NewClient(id string, audience Audience) *Client {
+	c := &Client{ID: id, Send: make(chan []byte, clientSendQueue)}
+	c.audience.Store(&audience)
+	return c
 }
 
 // Message is the wire format sent to clients.
@@ -66,12 +67,38 @@ type Client struct {
 	ID        string
 	Send      chan []byte
 	closeOnce sync.Once
+	audience  atomic.Pointer[Audience]
+	watch     atomic.Pointer[LiveWatch]
+}
+
+// Audience is what the connection may be sent; nothing for one never given an audience.
+func (c *Client) Audience() Audience {
+	if a := c.audience.Load(); a != nil {
+		return *a
+	}
+	return Audience{}
+}
+
+// SetAudience replaces it, after the account behind the connection changed.
+func (c *Client) SetAudience(a Audience) { c.audience.Store(&a) }
+
+// Watch is what the page behind the connection asks of the live speeds, nil for nothing.
+func (c *Client) Watch() *LiveWatch { return c.watch.Load() }
+
+// SetWatch replaces the request; nil ends it.
+func (c *Client) SetWatch(w *LiveWatch) { c.watch.Store(w.bounded()) }
+
+// outgoing is one encoded message, for every connection that may receive its type or for one.
+type outgoing struct {
+	kind MessageType
+	data []byte
+	to   *Client
 }
 
 // Hub fan-outs messages to all connected clients.
 type Hub struct {
 	clients   map[*Client]struct{}
-	broadcast chan []byte
+	broadcast chan outgoing
 	ops       chan clientOp
 	mu        sync.RWMutex
 	ctx       context.Context
@@ -86,7 +113,7 @@ func NewHub() *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Hub{
 		clients:       make(map[*Client]struct{}),
-		broadcast:     make(chan []byte, hubBroadcastQueue),
+		broadcast:     make(chan outgoing, hubBroadcastQueue),
 		ops:           make(chan clientOp, hubOpsQueue),
 		ctx:           ctx,
 		cancel:        cancel,
@@ -94,9 +121,8 @@ func NewHub() *Hub {
 	}
 }
 
-// Traffic messages carry independent partial updates from Xray, TUIC, and node
-// polling jobs. Throttling by message type would silently discard one source
-// when two jobs publish within the throttle window.
+// Traffic messages carry partial updates of two jobs, the local one and the node sync. Throttling
+// by message type would silently discard one when both publish within the throttle window.
 var throttledMessageTypes = map[MessageType]struct{}{
 	MessageTypeInbounds:    {},
 	MessageTypeOutbounds:   {},
@@ -206,24 +232,22 @@ func (h *Hub) removeClient(c *Client) {
 // route slow-client unregistrations through the unregister channel: under
 // burst load (panel restart, network blip) that channel can fill up while the
 // hub itself is the consumer, causing a self-deadlock.
-func (h *Hub) fanout(msg []byte) {
-	if msg == nil {
+func (h *Hub) fanout(msg outgoing) {
+	if msg.data == nil {
 		return
 	}
 	h.mu.RLock()
-	if len(h.clients) == 0 {
-		h.mu.RUnlock()
-		return
-	}
 	targets := make([]*Client, 0, len(h.clients))
 	for c := range h.clients {
-		targets = append(targets, c)
+		if c == msg.to || (msg.to == nil && c.Audience().receives(msg.kind)) {
+			targets = append(targets, c)
+		}
 	}
 	h.mu.RUnlock()
 
 	var dead []*Client
 	for _, c := range targets {
-		if !trySend(c, msg) {
+		if !trySend(c, msg.data) {
 			dead = append(dead, c)
 		}
 	}
@@ -287,7 +311,36 @@ func (h *Hub) Broadcast(messageType MessageType, payload any) {
 		h.broadcastInvalidate(messageType)
 		return
 	}
-	h.enqueue(data)
+	h.enqueue(outgoing{kind: messageType, data: data})
+}
+
+// SendTo queues a message for one connection alone.
+func (h *Hub) SendTo(c *Client, messageType MessageType, payload any) {
+	if h == nil || c == nil || payload == nil {
+		return
+	}
+	data, err := json.Marshal(Message{Type: messageType, Payload: payload, Time: time.Now().UnixMilli()})
+	if err != nil {
+		logger.Error("WebSocket marshal failed:", err)
+		return
+	}
+	h.enqueue(outgoing{kind: messageType, data: data, to: c})
+}
+
+// LiveWatchers are the connected pages that ask for live speeds.
+func (h *Hub) LiveWatchers() []*Client {
+	if h == nil {
+		return nil
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	var out []*Client
+	for c := range h.clients {
+		if c.Watch() != nil {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // broadcastInvalidate queues a lightweight signal telling clients to re-fetch
@@ -302,14 +355,14 @@ func (h *Hub) broadcastInvalidate(originalType MessageType) {
 		logger.Error("WebSocket invalidate marshal failed:", err)
 		return
 	}
-	h.enqueue(data)
+	h.enqueue(outgoing{kind: MessageTypeInvalidate, data: data})
 }
 
-// enqueue submits raw bytes to the broadcast channel. Dropped on backpressure
+// enqueue submits a message to the broadcast channel. Dropped on backpressure
 // (channel full for >100ms) or shutdown.
-func (h *Hub) enqueue(data []byte) {
+func (h *Hub) enqueue(msg outgoing) {
 	select {
-	case h.broadcast <- data:
+	case h.broadcast <- msg:
 	case <-time.After(enqueueTimeout):
 		logger.Warning("WebSocket broadcast channel full, dropping message")
 	case <-h.ctx.Done():

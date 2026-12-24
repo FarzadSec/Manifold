@@ -280,7 +280,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 
 	// Initialize WebSocket controller — service owns per-connection pumps,
 	// controller is HTTP-layer only (auth + upgrade).
-	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub))
+	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub, nil))
 	// Register WebSocket route with basePath (g already has basePath prefix)
 	g.GET("/ws", s.ws.HandleWebSocket)
 

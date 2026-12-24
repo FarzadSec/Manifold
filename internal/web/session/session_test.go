@@ -3,8 +3,10 @@ package session
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 
 	"github.com/gin-contrib/sessions"
@@ -73,5 +75,26 @@ func TestSetLoginUserReplacesThePreLoginCSRFToken(t *testing.T) {
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	if planted == "" || afterLogin == "" || afterLogin == planted {
 		t.Fatalf("CSRF token before login %q, after login %q; want a fresh token", planted, afterLogin)
+	}
+}
+
+// A new password or a sign-out everywhere raises the epoch; an open socket of the old one must end.
+func TestStillSignedInFollowsTheEpoch(t *testing.T) {
+	if err := database.InitDB(filepath.Join(t.TempDir(), "x.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+	user := model.User{Username: "seller", Password: "hash", LoginEpoch: 4}
+	if err := database.GetDB().Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := StillSignedIn(user.Id, 4); got == nil || got.Username != "seller" {
+		t.Fatalf("a running session gives %+v", got)
+	}
+	if got := StillSignedIn(user.Id, 3); got != nil {
+		t.Fatal("a session from before the epoch still counts")
+	}
+	if got := StillSignedIn(user.Id+100, 4); got != nil {
+		t.Fatal("an account that is gone still counts")
 	}
 }
