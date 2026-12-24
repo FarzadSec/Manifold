@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -301,7 +302,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if err != nil {
 		return err
 	}
-	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2()}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.onV2()}
 	if e.t.crafts() {
 		main.claim = e.t.Settings.Token
 	}
@@ -313,7 +314,7 @@ func (m *Manager) ensureChild(e *entry) error {
 		m.stopReturn(e)
 		return nil
 	}
-	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2()}); err != nil {
+	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2(), budget: e.t.onV2()}); err != nil {
 		return fmt.Errorf("tunnel: the client end's ports: %w", err)
 	}
 	return nil
@@ -335,6 +336,8 @@ type launch struct {
 	beside                      files
 	// fresh drops the counts a run before left, so they start with the process as the socket's do.
 	fresh bool
+	// budget holds the process to memoryBudget.
+	budget bool
 	// claim is the secret of a tunnel whose lock the process is to hold, empty for none.
 	claim string
 }
@@ -371,17 +374,17 @@ func (m *Manager) keepRunning(e *process, l launch) error {
 	if err := os.WriteFile(l.path, []byte(l.config), 0o600); err != nil {
 		return err
 	}
-	var held []*os.File
+	options := childOptions(l.budget)
 	if l.claim != "" {
 		lock, err := claimPck(l.claim)
 		if err != nil {
 			logger.Warningf("tunnel: backpack[%s] runs without its lock, which keeps BackPack 2's pck and sni off this server: %v", l.label, err)
 		} else {
 			defer lock.Close()
-			held = append(held, lock)
+			options = append(options, func(cmd *exec.Cmd) { cmd.ExtraFiles = []*os.File{lock} })
 		}
 	}
-	c, err := startChild(l.binary, l.path, l.label, held...)
+	c, err := startChild(l.binary, l.path, l.label, options...)
 	if err != nil {
 		return err
 	}

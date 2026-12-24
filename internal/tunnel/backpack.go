@@ -362,8 +362,8 @@ type child struct {
 	started time.Time
 }
 
-// startChild runs BackPack on a configuration; files are left open in it until it ends.
-func startChild(binary, configPath, label string, files ...*os.File) (*child, error) {
+// startChild runs BackPack on a configuration, with what the options add to its process.
+func startChild(binary, configPath, label string, options ...func(*exec.Cmd)) (*child, error) {
 	// BackPack runs in its config's folder, and the service's bin folder is relative to
 	// its own: given as they are, both paths would point inside the config's folder.
 	binary, err := filepath.Abs(binary)
@@ -378,8 +378,10 @@ func startChild(binary, configPath, label string, files ...*os.File) (*child, er
 	c.cmd.Dir = filepath.Dir(configPath)
 	c.cmd.Stdout = c.log
 	c.cmd.Stderr = c.log
-	c.cmd.ExtraFiles = files
 	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	for _, option := range options {
+		option(c.cmd)
+	}
 	if err := c.cmd.Start(); err != nil {
 		return nil, err
 	}
