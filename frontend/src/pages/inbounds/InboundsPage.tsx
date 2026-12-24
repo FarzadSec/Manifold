@@ -45,9 +45,9 @@ const TextModal = lazy(() => import('@/components/feedback/TextModal'));
 import type { TextModalTab } from '@/components/feedback/TextModal';
 const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
+import LiveTotal from './LiveTotal';
 import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
-import LiveTotal from './LiveTotal';
 import type { GeneralAction } from './list/types';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));

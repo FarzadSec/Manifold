@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	// The live speed is as fresh as these reports; each is one short line per session.
 	byteCountInterval = 2
 
 	// A login that never completes its handshake sends no disconnect, so its
