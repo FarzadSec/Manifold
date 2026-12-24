@@ -638,3 +638,32 @@ func TestADeadStreamCostsLittleMoreThanItsPhase(t *testing.T) {
 		}
 	}
 }
+
+// A tunnel made on the port of one just closed used to stay down for a minute: BackPack's
+// raw-socket listener finds the old connections on it and takes the port for occupied.
+func TestAPortWithConnectionsJustClosedIsNotIdle(t *testing.T) {
+	l, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The side that closes first keeps the port in TIME_WAIT.
+	_ = served.Close()
+	_, _ = io.Copy(io.Discard, c)
+	_ = c.Close()
+	_ = l.Close()
+	if PortIdle(port) {
+		t.Error("a port with a connection closed a moment ago counts as free")
+	}
+	if free := benchFreePort(t); !PortIdle(free) {
+		t.Errorf("port %d, which nothing has, does not count as free", free)
+	}
+}

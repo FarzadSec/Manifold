@@ -124,6 +124,10 @@ func TestTunnelSaveRefusesWhatAnotherUserHolds(t *testing.T) {
 			Name: "gre2", Kind: tunnel.KindGRE, Role: tunnel.RoleClient,
 			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.8", LocalIP: "10.80.0.1/29", PeerIP: "10.80.0.3"},
 		}, `overlap those of tunnel "gre"`},
+		{"a second link of a kind to the same server", TunnelRequest{
+			Name: "gre3", Kind: tunnel.KindGRE, Role: tunnel.RoleClient,
+			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.7", LocalIP: "10.80.1.2/30", PeerIP: "10.80.1.1"},
+		}, `tunnel "gre" is already the one gre link the kernel can hold to 198.51.100.7`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,6 +136,10 @@ func TestTunnelSaveRefusesWhatAnotherUserHolds(t *testing.T) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+	gre.Name, gre.Settings.LocalIP, gre.Settings.PeerIP, gre.Settings.Key = "keyed", "10.80.1.2/30", "10.80.1.1", 7
+	if _, err := s.Add(gre); err != nil {
+		t.Errorf("a GRE link told apart by its key: %v", err)
 	}
 }
 

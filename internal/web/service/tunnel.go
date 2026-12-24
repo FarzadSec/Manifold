@@ -269,6 +269,9 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 		if t.PairID != "" && other.PairID == t.PairID {
 			return common.NewErrorf("tunnel %q is already this tunnel's end on this server", other.Name)
 		}
+		if tunnel.SameLink(t, other) {
+			return common.NewErrorf("tunnel %q is already the one %s link the kernel can hold to %s", other.Name, t.Kind, t.Settings.RemoteAddr)
+		}
 		for port := range other.ListenPorts() {
 			if _, taken := ports[port]; taken {
 				return common.NewErrorf("port %d is already used by tunnel %q", port, other.Name)

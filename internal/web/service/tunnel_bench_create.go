@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
-	"net"
+	"math/rand/v2"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -247,23 +247,11 @@ func (s *TunnelService) tunnelPortFree(port int) bool {
 	if s.checkConflicts(probe) != nil {
 		return false
 	}
-	lc := net.ListenConfig{}
-	addr := ":" + strconv.Itoa(port)
-	l, err := lc.Listen(context.Background(), "tcp", addr)
-	if err != nil {
-		return false
-	}
-	_ = l.Close()
-	c, err := lc.ListenPacket(context.Background(), "udp", addr)
-	if err != nil {
-		return false
-	}
-	_ = c.Close()
-	return true
+	return tunnel.PortIdle(port)
 }
 
-// freeTunnelPorts lists ports free here, first those the test itself used: they are known
-// to cross the path and both servers' provider firewalls.
+// freeTunnelPorts lists ports free here, first those the test itself used: they are known to
+// cross the path. In no order, so that a tunnel just deleted or tested rarely had the same.
 func (s *TunnelService) freeTunnelPorts(testPort, want int) []int {
 	var out []int
 	try := func(port int) {
@@ -272,12 +260,12 @@ func (s *TunnelService) freeTunnelPorts(testPort, want int) []int {
 		}
 	}
 	if testPort > 0 {
-		for i := 1; i < tunnel.BenchPortSpan && len(out) < want; i += 2 {
-			try(testPort + i)
+		for _, slot := range rand.Perm(tunnel.BenchSlots) {
+			try(testPort + 1 + 2*slot)
 		}
 	}
 	for i := 0; i < 200 && len(out) < want; i++ {
-		try(20000 + int((time.Now().UnixNano()/1000+int64(i)*7919)%20000))
+		try(20000 + rand.IntN(20000))
 	}
 	return out
 }

@@ -133,6 +133,13 @@ func linkPlan(t Tunnel, alias string) [][]string {
 	}
 }
 
+// SameLink reports whether two kernel tunnels ask for one and the same link: the kernel has
+// room for one of a kind between two servers, unless keys tell them apart.
+func SameLink(a, b Tunnel) bool {
+	return IsKernel(a.Kind) && a.Kind == b.Kind && a.Settings.RemoteAddr == b.Settings.RemoteAddr &&
+		a.Settings.LocalAddr == b.Settings.LocalAddr && a.Settings.Key == b.Settings.Key
+}
+
 // linkFingerprint moves with everything that needs the link made again.
 func linkFingerprint(t Tunnel) string {
 	s := t.Settings

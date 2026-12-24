@@ -6,12 +6,14 @@
 Two real panels run in two network namespaces joined by deploy/test/pathimpair, which delays,
 loses, slows, cuts or blocks what crosses it, so no netem is needed. For each path the test
 must name what the path does, rank the tunnels accordingly, and pick one that works on it; the
-clean path is tested twice and must give the same first choice. Build pathimpair with
+clean path is tested twice and must give the same first choice. "crash" kills each panel in turn in
+the middle of a test and looks for what is left once it runs again. Build pathimpair with
 "go build ./deploy/test/pathimpair". Needs root, /dev/net/tun, iproute2, iptables and curl.
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +25,7 @@ ADDR = {ORIGIN: "10.231.0.1", RELAY: "10.231.0.2"}
 PORT = {ORIGIN: 20543, RELAY: 20544}
 KEYS = os.environ.get(
     "BENCH_KEYS",
-    "reverse:tcp reverse:tcpmux reverse:ws reverse:kcp reverse:quic reverse:udp l3:udp:server l3:quic:client",
+    "reverse:tcp reverse:tcpmux reverse:ws reverse:kcp reverse:quic reverse:udp l3:awg:client l3:xdi:server",
 ).split()
 PROFILE = os.environ.get("BENCH_PROFILE", "quick")
 
@@ -64,13 +66,27 @@ class Panel:
         )
         if relay:
             env["MANIFOLD_EDITION"] = "tunnel"
+        self.env, self.binary, self.root = env, binary, root
         self.base = "http://%s:%d/t" % (ADDR[ns], PORT[ns])
         subprocess.run(
             [binary, "setting", "-port", str(PORT[ns]), "-webBasePath", "/t/", "-username", "t", "-password", "t-pass-123"],
             env=env, check=True, capture_output=True,
         )
         self.log = open(os.path.join(work, ns + ".log"), "w")
-        self.proc = subprocess.Popen(["ip", "netns", "exec", ns, binary], env=env, stdout=self.log, stderr=self.log)
+        self.start()
+
+    def start(self):
+        self.proc = subprocess.Popen(["ip", "netns", "exec", self.ns, self.binary], env=self.env, stdout=self.log, stderr=self.log)
+
+    def remains(self):
+        """What a test has on this host now: links, processes, files, and every packet filter rule."""
+        links = [l.split(": ")[1] for l in run("ip", "-n", self.ns, "-o", "link", "show").splitlines() if ": mfx" in l]
+        # BackPack is given its files by the panel's folder, which names the panel it belongs to.
+        procs = [l for l in run("pgrep", "-af", "/tunnel-test/", check=False).splitlines() if self.root + "/" in l]
+        folder = os.path.join(self.root, "bin", "tunnel-test")
+        files = os.listdir(folder) if os.path.isdir(folder) else []
+        nft = run("ip", "netns", "exec", self.ns, "nft", "list", "ruleset", check=False)
+        return {"links": links, "processes": procs, "files": files, "iptables": firewall(self.ns), "nft": re.sub(r"counter packets \d+ bytes \d+", "counter", nft)}
 
     def curl(self, *args):
         p = subprocess.run(
@@ -139,6 +155,36 @@ def bench(origin, relay):
     return state["last"], time.time() - started
 
 
+def crash(origin, relay, victim):
+    """Kill -9 one panel in the middle of a test; both must be as before once it runs again."""
+    before = {p.ns: p.remains() for p in (origin, relay)}
+    link = relay.must("POST", "bench/link", {"role": "server", "url": relay.base + "/", "addr4": ADDR[RELAY], "minutes": 30})
+    origin.must("POST", "bench/start", {"code": link["code"], "profile": PROFILE, "keys": KEYS, "addr4": ADDR[ORIGIN]})
+    deadline, held = time.time() + 120, {}
+    while time.time() < deadline:
+        r, held = origin.must("GET", "bench/state").get("active") or {}, victim.remains()
+        if r.get("done", 0) >= 3 and len(held["processes"]) >= 2 and held["links"]:
+            break
+        time.sleep(0.5)
+    else:
+        return ["the test never got under way: %s" % held]
+    print("  killing %s with %d processes and links %s" % (victim.ns, len(held["processes"]), held["links"]), flush=True)
+    victim.proc.kill()
+    victim.proc.wait()
+    victim.start()
+    victim.login()
+    deadline, left = time.time() + 120, []
+    while time.time() < deadline:
+        left = ["%s %s after the crash of %s: %s" % (p.ns, what, victim.ns, now) for p in (origin, relay)
+                for what, now in p.remains().items() if now != before[p.ns][what]]
+        busy = [p.ns for p in (origin, relay) if p.must("GET", "bench/state").get("active")]
+        if not left and not busy:
+            print("  nothing is left on either server after %d s" % (120 - (deadline - time.time())), flush=True)
+            return []
+        time.sleep(1)
+    return left or ["a test is still under way on %s" % busy]
+
+
 def show(r, took):
     p = r.get("path") or {}
     print("  %s in %d s, %d MiB (at most %d); findings %s" % (r["state"], took, r["bytes"] >> 20, r["maxBytes"] >> 20, r["findings"]))
@@ -176,12 +222,12 @@ def problems_of(r, want, rule):
         out.append("%s is recommended but %s is listed first" % (best["key"], r["results"][0]["key"]))
     if best["stage"] != "full" or not best["hold"].get("state"):
         out.append("the recommendation was not measured in full and held: %s" % best)
-    udp = [k for k in rows if k in ("reverse:kcp", "reverse:quic", "reverse:udp", "l3:udp:server", "l3:udp:client", "l3:quic:server", "l3:quic:client")]
+    udp = [k for k in rows if k in ("reverse:kcp", "reverse:quic", "reverse:udp", "l3:awg:client", "l3:awg:server")]
     if rule == "udp_failed":
         out += ["%s worked over a path without UDP" % k for k in udp if rows[k]["state"] == "ok"]
-    if rule == "many_beat_one" and "reverse:tcp" in rows and "reverse:tcpmux" in rows:
-        if rows["reverse:tcp"]["loadDownMbps"] < 1.5 * rows["reverse:tcp"]["downMbps"]:
-            out.append("tcp under load carried no more than one stream: %s" % rows["reverse:tcp"])
+    # Each flow is held to 12 Mbps: what comes first must carry one stream over several of them.
+    if rule == "many_beat_one" and best["downMbps"] < 3 * 12:
+        out.append("%s is recommended and carries one stream at %s Mbps" % (best["key"], best["downMbps"]))
     if rule == "best_not_cut_unless_all" and best["hold"]["state"] == "cut":
         lasting = [x["key"] for x in ok if x["hold"].get("state") == "ok"]
         if lasting:
@@ -195,7 +241,7 @@ def main():
     if len(sys.argv) < 4 or os.geteuid() != 0:
         raise SystemExit(__doc__)
     binary, bin_dir, impair = (os.path.realpath(a) for a in sys.argv[1:4])
-    names = sys.argv[4:] or ["clean", "clean"] + [n for n in PATHS if n != "clean"]
+    names = sys.argv[4:] or ["clean", "clean", "crash"] + [n for n in PATHS if n != "clean"]
     work = tempfile.mkdtemp(prefix="mfbp.")
     panels, path, failures, first = [], None, [], {}
     try:
@@ -206,7 +252,7 @@ def main():
         origin, relay = Panel(ORIGIN, binary, bin_dir, work, False), Panel(RELAY, binary, bin_dir, work, True)
         panels = [origin, relay]
         for name in names:
-            flags, want, rule = PATHS[name]
+            flags, want, rule = PATHS["clean" if name == "crash" else name]
             print("== %s: %s" % (name, " ".join(flags)), flush=True)
             path = subprocess.Popen(
                 [impair, "-a", ORIGIN, "-b", RELAY, "-addr-a", ADDR[ORIGIN] + "/24", "-addr-b", ADDR[RELAY] + "/24", *flags],
@@ -216,6 +262,14 @@ def main():
             for p in panels:
                 if not p.token:
                     p.login()
+            if name == "crash":
+                bad = crash(origin, relay, origin) + crash(origin, relay, relay)
+                print("  %s" % ("FAIL: " + "; ".join(bad) if bad else "as expected"), flush=True)
+                failures += ["crash: " + b for b in bad]
+                path.terminate()
+                path.wait()
+                path = None
+                continue
             before = [firewall(ns) for ns in ADDR]
             r, took = bench(origin, relay)
             show(r, took)
