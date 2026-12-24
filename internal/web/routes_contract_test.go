@@ -15,6 +15,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 )
 
 /*
@@ -53,6 +54,7 @@ func newTestEngine(t *testing.T) *gin.Engine {
 	global.SetWebServer(s)
 	t.Cleanup(func() {
 		s.cancel()
+		live.Get().Rest()
 		global.SetWebServer(previous)
 	})
 

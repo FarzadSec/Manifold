@@ -951,6 +951,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 	if hub := s.wsHub.Load(); hub != nil {
 		hub.Stop()
 	}
+	live.Get().Rest()
 	if s.listener != nil {
 		// httpServer.Shutdown already closes the listener; ignore closed errors.
 		if err := s.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {

@@ -66,6 +66,8 @@ type Sampler struct {
 	running bool
 	until   time.Time
 	ready   chan struct{}
+	// rest is closed to end the run whoever watches, over once it has ended.
+	rest, over chan struct{}
 
 	latest atomic.Pointer[snapshot]
 }
@@ -107,10 +109,32 @@ func (s *Sampler) want() <-chan struct{} {
 	s.until = time.Now().Add(keepFor)
 	if !s.running {
 		s.running = true
-		s.ready = make(chan struct{})
-		common.GoRecover("live-speeds", func() { s.run(s.ready) })
+		s.ready, s.rest, s.over = make(chan struct{}), make(chan struct{}), make(chan struct{})
+		ready, rest := s.ready, s.rest
+		common.GoRecover("live-speeds", func() { s.run(ready, rest) })
 	}
 	return s.ready
+}
+
+// Rest ends the sampling and waits for it: what it reads, the database above all, is about to go.
+// The next question starts it again.
+func (s *Sampler) Rest() {
+	s.mu.Lock()
+	if !s.running {
+		s.mu.Unlock()
+		return
+	}
+	over := s.over
+	select {
+	case <-s.rest:
+	default:
+		close(s.rest)
+	}
+	s.mu.Unlock()
+	select {
+	case <-over:
+	case <-time.After(gatherFor + readTimeout):
+	}
 }
 
 // wait returns the newest picture, after the first readings when sampling had stopped.
@@ -123,7 +147,7 @@ func (s *Sampler) wait(ctx context.Context) *snapshot {
 	return s.latest.Load()
 }
 
-func (s *Sampler) run(ready chan struct{}) {
+func (s *Sampler) run(ready, rest chan struct{}) {
 	finished := false
 	defer func() {
 		// Only a panic gets here unfinished; without this the sampler would count as running for good.
@@ -151,7 +175,12 @@ func (s *Sampler) run(ready chan struct{}) {
 		if !announced {
 			every = firstEvery
 		}
-		time.Sleep(max(every-time.Since(begun), every/4))
+		select {
+		case <-time.After(max(every-time.Since(begun), every/4)):
+		case <-rest:
+			finished = s.finish(true)
+			return
+		}
 	}
 }
 
@@ -169,6 +198,7 @@ func (s *Sampler) finish(now bool) bool {
 	}
 	s.running = false
 	s.latest.Store(nil)
+	close(s.over)
 	return true
 }
 

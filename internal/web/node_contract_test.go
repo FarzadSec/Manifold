@@ -32,6 +32,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -60,6 +61,7 @@ func startContractNode(t *testing.T) *nodeUnderContract {
 	global.SetWebServer(s)
 	t.Cleanup(func() {
 		s.cancel()
+		live.Get().Rest()
 		global.SetWebServer(previous)
 	})
 	engine, err := s.initRouter()

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -393,4 +394,36 @@ func BenchmarkTickWithFiveThousandUsers(b *testing.B) {
 		size = len(data)
 	}
 	b.ReportMetric(float64(size), "bytes/frame")
+}
+
+// An open page keeps sampling alive; a panel that stops closes its database under it all the same.
+func TestRestEndsSamplingUnderAnOpenPage(t *testing.T) {
+	hub := websocket.NewHub()
+	go hub.Run()
+	t.Cleanup(hub.Stop)
+	s := testSampler(t, hub, nil, steady("xray", time.Now(), map[livespeed.Counter]livespeed.Speed{{Inbound: "in-443"}: {Down: 100_000}}))
+	dir := testDirectory()
+	var reads atomic.Int64
+	s.load = func() (*directory, error) { reads.Add(1); return dir, nil }
+	page := watch(t, hub, everything, websocket.LiveWatch{Inbounds: true})
+	s.Watch(page.client)
+	page.settled(t)
+
+	began := time.Now()
+	s.Rest()
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the end was waited for %s", took)
+	}
+	seen := reads.Load()
+	time.Sleep(sampleEvery + 200*time.Millisecond)
+	if got := reads.Load(); got != seen {
+		t.Fatalf("the database was read %d times after the rest", got-seen)
+	}
+	s.Rest()
+	s.Watch(page.client)
+	page.settled(t)
+	if reads.Load() == seen {
+		t.Fatal("the next question did not start the sampling again")
+	}
+	s.Rest()
 }
