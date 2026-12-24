@@ -200,7 +200,7 @@ func (b Balance) table() *table {
 	t.chains = append(t.chains, entry, chain{
 		name: "prerouting", head: "type nat hook prerouting priority dstnat; policy accept;",
 		rules: []string{notFromTunnel + localOnly + "jump to_members"},
-	})
+	}, staysInside(b.targets()))
 	if devices != "" {
 		if b.Masquerade {
 			t.chains = append(t.chains, chain{
