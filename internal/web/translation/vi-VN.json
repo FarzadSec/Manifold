@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE trong UDP, cho đường truyền bỏ GRE. Không mã hóa.",
         "direct_gue_ipip": "IPIP trong UDP, cho đường truyền bỏ IPIP. Không mã hóa.",
         "direct_xgre": "GRE với thiết lập mà bộ định tuyến hãng khác mong đợi. Không mã hóa."
-      }
+      },
+      "helperInstalled": "Đã cài đặt",
+      "helperRefused": "Chưa cài được tệp"
     },
     "relay": {
       "actions": {

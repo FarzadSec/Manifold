@@ -364,7 +364,7 @@ jobs:
           sudo modprobe -a fou ip_gre || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe -a fou ip_gre; }
           sudo XUI_TUNNEL_E2E=1 XUI_BACKPACK_BIN="$PWD/build/bin/backpack-linux-amd64" XUI_BACKPACK2_BIN="$PWD/build/bin/backpack2-linux-amd64" \
             XUI_E2E_INTERNET=1 CI=1 ./build/tunnel.test \
-            -test.run 'TestReal' -test.v > /tmp/tunnel-engine.log 2>&1 \
+            -test.run 'TestReal' -test.v -test.timeout 30m > /tmp/tunnel-engine.log 2>&1 \
             || { tail -n 80 /tmp/tunnel-engine.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/tunnel-engine.log
           if grep -q -- '--- SKIP' /tmp/tunnel-engine.log; then echo "a tunnel test was skipped"; exit 1; fi

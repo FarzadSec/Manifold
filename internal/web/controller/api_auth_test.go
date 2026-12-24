@@ -85,11 +85,14 @@ func newAPIAuthTestEngine(t *testing.T) (*gin.Engine, *APIController) {
 	api.POST("/tunnels/relays/add", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"reached": true})
 	})
-	for _, path := range []string{"/tunnels/groups/import", "/tunnels/groups/save"} {
+	for _, path := range []string{"/tunnels/groups/import", "/tunnels/groups/save", "/tunnels/helpers/install", "/tunnels/upgrade"} {
 		api.POST(path, func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"reached": true})
 		})
 	}
+	api.GET("/tunnels/engines", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"reached": true})
+	})
 	return engine, a
 }
 

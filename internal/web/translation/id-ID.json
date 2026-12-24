@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE di dalam UDP, untuk jalur yang membuang GRE. Tanpa enkripsi.",
         "direct_gue_ipip": "IPIP di dalam UDP, untuk jalur yang membuang IPIP. Tanpa enkripsi.",
         "direct_xgre": "GRE dengan setelan yang diharapkan router merek lain. Tanpa enkripsi."
-      }
+      },
+      "helperInstalled": "Terpasang",
+      "helperRefused": "Arsip tidak terpasang"
     },
     "relay": {
       "actions": {

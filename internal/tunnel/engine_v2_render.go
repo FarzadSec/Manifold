@@ -204,14 +204,14 @@ func renderReverseV2(t Tunnel, tr transportV2, exposes bool, port int, token str
 	if exposes {
 		b.WriteString("[server]\n")
 		if tr.managed() {
-			b.text("bind_addr", derivedLoopback(token))
+			b.text("bind_addr", derivedLoopback(token, port))
 		} else {
 			b.text("bind_addr", anyAddr(port))
 		}
 	} else {
 		b.WriteString("[client]\n")
 		if tr.managed() {
-			b.text("remote_addr", derivedLoopback(token))
+			b.text("remote_addr", derivedLoopback(token, port))
 		} else {
 			b.text("remote_addr", net.JoinHostPort(s.RemoteAddr, strconv.Itoa(port)))
 		}
@@ -450,7 +450,7 @@ func renderL3V2(t Tunnel, at endFiles) string {
 		b.spoof(s)
 	}
 	if s.Carrier == CarrierMASQUE {
-		b.text("masque_target", derivedLoopback(s.Token))
+		b.text("masque_target", derivedLoopback(s.Token, s.Port))
 		b.text("masque_server_name", tlsName(s))
 		if dials {
 			b.text("masque_ca", at.path(".crt"))

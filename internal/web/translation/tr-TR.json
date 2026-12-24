@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE'yi atan hatlar için UDP içinde GRE. Şifresiz.",
         "direct_gue_ipip": "IPIP'i atan hatlar için UDP içinde IPIP. Şifresiz.",
         "direct_xgre": "Başka üreticilerin yönlendiricilerinin beklediği ayarlarla GRE. Şifresiz."
-      }
+      },
+      "helperInstalled": "Kuruldu",
+      "helperRefused": "Arşiv kurulmadı"
     },
     "relay": {
       "actions": {

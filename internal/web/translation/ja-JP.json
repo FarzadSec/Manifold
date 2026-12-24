@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "UDP の中の GRE。GRE を捨てる経路向けです。暗号化なし。",
         "direct_gue_ipip": "UDP の中の IPIP。IPIP を捨てる経路向けです。暗号化なし。",
         "direct_xgre": "他社製ルーターが想定する設定の GRE です。暗号化なし。"
-      }
+      },
+      "helperInstalled": "インストールしました",
+      "helperRefused": "アーカイブをインストールできませんでした"
     },
     "relay": {
       "actions": {

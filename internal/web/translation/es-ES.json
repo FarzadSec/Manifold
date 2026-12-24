@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE dentro de UDP, para rutas que descartan GRE. Sin cifrado.",
         "direct_gue_ipip": "IPIP dentro de UDP, para rutas que descartan IPIP. Sin cifrado.",
         "direct_xgre": "GRE configurado como lo esperan los routers de otros fabricantes. Sin cifrado."
-      }
+      },
+      "helperInstalled": "Instalado",
+      "helperRefused": "No se instaló el archivo"
     },
     "relay": {
       "actions": {

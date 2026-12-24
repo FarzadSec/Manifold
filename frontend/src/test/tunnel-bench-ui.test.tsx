@@ -88,22 +88,23 @@ describe('tunnel test report', () => {
       <TunnelFormModal
         open
         tunnel={null}
-        draft={pickToRequest(best, 'l3-udp-client')}
+        draft={pickToRequest({ ...best, carrier: 'awg' }, 'l3-awg-client')}
         relays={[]}
         onClose={onClose}
       />,
     );
-    await waitFor(() => expect(fieldLabels()).toContain('Carrier'));
+    await waitFor(() => expect(fieldLabels()).toContain('Side that connects'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
     const [url, body] = post.mock.calls.at(-1)!;
     expect(url).toBe('/panel/api/tunnels/add');
     expect(body).toMatchObject({
-      name: 'l3-udp-client',
+      name: 'l3-awg-client',
       kind: 'l3',
       role: 'client',
       settings: {
-        carrier: 'udp',
+        engine: 2,
+        carrier: 'awg',
         dialer: 'client',
         mtu: 1360,
         remoteAddr: '198.51.100.7',

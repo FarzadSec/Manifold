@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "UDP 裡的 GRE，適合丟棄 GRE 的線路。不加密。",
         "direct_gue_ipip": "UDP 裡的 IPIP，適合丟棄 IPIP 的線路。不加密。",
         "direct_xgre": "依其他廠牌路由器習慣設定的 GRE。不加密。"
-      }
+      },
+      "helperInstalled": "已安裝",
+      "helperRefused": "壓縮檔未能安裝"
     },
     "relay": {
       "actions": {

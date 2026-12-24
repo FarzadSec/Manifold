@@ -191,7 +191,11 @@ func (a *TunnelController) installHelper(c *gin.Context) {
 		defer file.Close()
 		err = a.tunnelService.InstallHelper(c.Request.FormValue("tool"), file)
 	}
-	jsonMsg(c, I18nWeb(c, "pages.tunnels.saved"), err)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.helperRefused"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.tunnels.helperInstalled"), nil)
 }
 
 func (a *TunnelController) upgrades(c *gin.Context) {

@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE inside UDP, for paths that drop GRE. No encryption.",
         "direct_gue_ipip": "IPIP inside UDP, for paths that drop IPIP. No encryption.",
         "direct_xgre": "GRE set up the way other makers' routers expect. No encryption."
-      }
+      },
+      "helperInstalled": "Installed",
+      "helperRefused": "The archive was not installed"
     },
     "relay": {
       "actions": {

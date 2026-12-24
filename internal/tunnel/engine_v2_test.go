@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -121,7 +122,7 @@ func setupTwin(t *testing.T, name string) Tunnel {
 }
 
 func normalized2(s TunnelSettings, role string) (Tunnel, error) {
-	s.Engine, s.Port, s.Token = EngineV2, 8443, v2Token
+	s.Engine, s.Port, s.Token = EngineV2, cmp.Or(s.Port, 8443), v2Token
 	return Normalize(Tunnel{ID: 3, PairID: "aabbccddeeff", Name: "x", Kind: kindOf(s), Role: role, Enabled: true, Settings: s})
 }
 
@@ -475,5 +476,29 @@ func TestTheFormsProtocolTableIsTheEngines(t *testing.T) {
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("%s: %+v, the form's table says %+v", got[i].ID, got[i], want[i])
 		}
+	}
+}
+
+// Two HTTPS tunnels an admin gave one secret met on one loopback address: the relay's second one could
+// not listen and stayed down, while the client end said it was up.
+func TestTunnelsWithOneSecretKeepTheirInnerAddressesApart(t *testing.T) {
+	ends := func(transport string, port int) (relay, client string) {
+		mine, err := normalized2(TunnelSettings{Transport: transport, Port: port, RemoteAddr: "198.51.100.7"}, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := Normalize(Mirror(mine, "203.0.113.10"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tomlKeys(renderBackPack(other))["server.bind_addr"], tomlKeys(renderBackPack(mine))["client.remote_addr"]
+	}
+	relayA, clientA := ends(TransportXHTTP, 443)
+	relayB, clientB := ends(TransportVision, 8443)
+	if relayA == "" || relayA != clientA || relayB != clientB {
+		t.Fatalf("the ends differ: %s and %s, %s and %s", relayA, clientA, relayB, clientB)
+	}
+	if relayA == relayB {
+		t.Fatalf("both tunnels meet their helper at %s", relayA)
 	}
 }

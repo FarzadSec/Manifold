@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "‏GRE داخل UDP، للمسارات التي ترمي GRE. بلا تشفير.",
         "direct_gue_ipip": "‏IPIP داخل UDP، للمسارات التي ترمي IPIP. بلا تشفير.",
         "direct_xgre": "‏GRE بالإعدادات التي تتوقعها موجّهات الشركات الأخرى. بلا تشفير."
-      }
+      },
+      "helperInstalled": "تم التثبيت",
+      "helperRefused": "لم يُثبَّت الأرشيف"
     },
     "relay": {
       "actions": {

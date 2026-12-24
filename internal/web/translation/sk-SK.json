@@ -3336,7 +3336,9 @@
         "direct_fou_gre": "GRE vnútri UDP, pre trasy, ktoré GRE zahadzujú. Bez šifrovania.",
         "direct_gue_ipip": "IPIP vnútri UDP, pre trasy, ktoré IPIP zahadzujú. Bez šifrovania.",
         "direct_xgre": "GRE nastavené tak, ako ho čakajú smerovače iných výrobcov. Bez šifrovania."
-      }
+      },
+      "helperInstalled": "Nainštalované",
+      "helperRefused": "Archív sa nenainštaloval"
     },
     "relay": {
       "actions": {
