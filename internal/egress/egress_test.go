@@ -19,6 +19,8 @@ type fakeSystem struct {
 	calls       []call
 	forwarding  bool
 	forwarding6 bool
+	// refuse is a word nft takes in no transaction, as when the kernel lacks its module.
+	refuse string
 	// table answers "nft list table", flows is what conntrack tracks, and own is this host's addresses.
 	table string
 	flows []Flow
@@ -28,6 +30,9 @@ type fakeSystem struct {
 func (f *fakeSystem) run(stdin, name string, args ...string) (string, error) {
 	argv := strings.Join(append([]string{name}, args...), " ")
 	f.calls = append(f.calls, call{stdin: stdin, argv: argv})
+	if f.refuse != "" && strings.Contains(stdin, f.refuse) {
+		return "Could not process rule: No such file or directory", errors.New("exit status 1")
+	}
 	if argv == "iptables -w 5 -S FORWARD" {
 		return f.forward, nil
 	}

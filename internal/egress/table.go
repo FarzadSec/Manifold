@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 )
 
 // Counter is what a named nft counter has seen.
@@ -128,13 +131,45 @@ func (t *table) install() (map[string]Counter, error) {
 		other = "ip"
 	}
 	clear := dropTable(other, t.name)
-	if there && slices.Contains(have.chains, accountChain) {
-		if _, err := host.run(clear+t.update(have), "nft", "-f", "-"); err == nil {
-			return have.counters, nil
+	load := func(t *table) error {
+		if there && slices.Contains(have.chains, accountChain) {
+			if _, err := host.run(clear+t.update(have), "nft", "-f", "-"); err == nil {
+				return nil
+			}
+		}
+		if out, err := host.run(clear+t.replace(), "nft", "-f", "-"); err != nil {
+			return fmt.Errorf("%w (%s)", err, out)
+		}
+		return nil
+	}
+	err := load(t)
+	if err == nil {
+		return have.counters, nil
+	}
+	// A kernel built without nft_fib refuses the whole table for that match: a relay that forwards as
+	// widely as it did before the match is better than one that forwards nothing.
+	if wider, changed := t.withoutLocalOnly(); changed && load(wider) == nil {
+		warnNoFib.Do(func() {
+			logger.Warning("egress: port forwards also take traffic this host only routes, as nftables cannot match its own addresses here: ", err)
+		})
+		return have.counters, nil
+	}
+	return have.counters, err
+}
+
+// warnNoFib keeps a host whose kernel lacks nft_fib from logging that at every change of a table.
+var warnNoFib sync.Once
+
+// withoutLocalOnly is the table with its forwards matched by port alone; changed is false when it has none.
+func (t *table) withoutLocalOnly() (wider *table, changed bool) {
+	w := *t
+	w.chains = slices.Clone(t.chains)
+	for i, c := range w.chains {
+		w.chains[i].rules = make([]string, len(c.rules))
+		for j, r := range c.rules {
+			w.chains[i].rules[j] = strings.Replace(r, localOnly, "", 1)
+			changed = changed || w.chains[i].rules[j] != r
 		}
 	}
-	if out, err := host.run(clear+t.replace(), "nft", "-f", "-"); err != nil {
-		return have.counters, fmt.Errorf("%w (%s)", err, out)
-	}
-	return have.counters, nil
+	return &w, changed
 }

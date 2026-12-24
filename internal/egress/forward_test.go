@@ -413,3 +413,42 @@ func TestBalanceOverIPv6Targets(t *testing.T) {
 	}
 	nftCheck(t, ruleset)
 }
+
+// A kernel without nft_fib refused the whole table for the one match that needs it, and a relay that
+// forwarded before the update would have forwarded nothing after it.
+func TestForwardsGoOnWithoutTheFibModule(t *testing.T) {
+	origin := netip.MustParseAddr("10.80.0.2")
+	rules := []PortForward{{Proto: "tcp", Low: 443, High: 443}}
+	f := &fakeSystem{commands: map[string]bool{"nft": true}, refuse: "fib "}
+	useFake(t, f)
+	if err := ApplyForwards("tf3", "mft3", origin, rules, true); err != nil {
+		t.Fatal(err)
+	}
+	tx := f.written()
+	last := tx[len(tx)-1]
+	if !strings.Contains(last, "\t\tiifname != \"mft3\" jump to_target\n") || !strings.Contains(last, "\t\ttcp dport 443 dnat to 10.80.0.2:443\n") {
+		t.Fatalf("the table that was taken:\n%s", last)
+	}
+	nftCheck(t, last)
+
+	// Such a host changes its table in place as any other does, so its counters go on.
+	f.table = "table ip manifold_tf3 {\n\tcounter f_tcp_443_443_up {\n\t\tpackets 10 bytes 5000\n\t}\n\tchain count_bytes {\n\t}\n}\n"
+	if err := ApplyForwards("tf3", "mft3", origin, rules, true); err != nil {
+		t.Fatal(err)
+	}
+	if tx = f.written(); strings.Contains(tx[len(tx)-1], "delete table ip manifold_tf3\n") {
+		t.Fatalf("the table was made anew and its counters lost:\n%s", tx[len(tx)-1])
+	}
+}
+
+func TestATableRefusedForAnotherReasonIsReported(t *testing.T) {
+	f := &fakeSystem{commands: map[string]bool{"nft": true}, refuse: "dnat"}
+	useFake(t, f)
+	err := ApplyForwards("tf3", "mft3", netip.MustParseAddr("10.80.0.2"), []PortForward{{Proto: "tcp", Low: 443, High: 443}}, true)
+	if err == nil || !strings.Contains(err.Error(), "No such file or directory") {
+		t.Fatalf("error = %v, want what nft said", err)
+	}
+	if f.forwarding {
+		t.Fatal("the host went on as if the table were in place")
+	}
+}
