@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -155,5 +156,39 @@ func TestTrafficDisableNodeRestartDoesNotBlockTrafficPoll(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("AddTraffic waited on a hanging node restart")
+	}
+}
+
+// endingRuntime is a node that ends dropped clients' connections by itself.
+type endingRuntime struct {
+	fakeNodeRuntime
+	restarts atomic.Int64
+}
+
+func (*endingRuntime) EndsDroppedClients() bool { return true }
+
+func (r *endingRuntime) RestartXray(context.Context) error {
+	r.restarts.Add(1)
+	return nil
+}
+
+// Catches the restart that cut every V2Ray user of a node each time one client's quota ran out.
+func TestTrafficDisableDoesNotRestartANodeThatCutsTheClientItself(t *testing.T) {
+	setupConflictDB(t)
+	setRestartOnClientDisable(t, true)
+	nodeID, _ := setupNodeRuntime(t)
+	node := &endingRuntime{}
+	runtime.GetManager().SetRuntimeOverride(nodeID, node)
+	seedDepletedNodeClient(t, nodeID, 46315)
+	if _, _, err := (&InboundService{}).AddTraffic(nil, nil); err != nil {
+		t.Fatalf("AddTraffic: %v", err)
+	}
+	if node.updateInbound.Load() == 0 {
+		t.Fatal("the node was not told that the client is off")
+	}
+	// The restart was made on a goroutine of its own.
+	time.Sleep(200 * time.Millisecond)
+	if got := node.restarts.Load(); got != 0 {
+		t.Fatalf("the node's core was restarted %d times", got)
 	}
 }
