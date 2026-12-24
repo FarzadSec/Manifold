@@ -186,3 +186,16 @@ func TestFloodOfHandshakesIsNotOpenedOneByOne(t *testing.T) {
 		t.Fatalf("refusals = %v a second later, want %v", got, want)
 	}
 }
+
+// Every handshake that reaches the host passes the manager's lock. Where nobody is held off there
+// is nothing to find out, and an interface of 5,000 peers was read through for each of them.
+func TestHandshakeCostsNothingWhereNobodyIsHeldOff(t *testing.T) {
+	h := newKeyHouse(t)
+	h.clock.at = h.clock.at.Add(time.Minute)
+	for range 50 {
+		h.knockFrom(atOther)
+	}
+	if h.m.knockSecond.Equal(h.clock.at) {
+		t.Fatalf("%d handshakes were opened with nobody held off", h.m.knockCount)
+	}
+}
