@@ -63,7 +63,7 @@ func runTunnelCLI(args []string, out io.Writer) int {
 		if end.HasInterface() {
 			loss = fmt.Sprintf("%.0f%%", st.Loss)
 		}
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\n", v.Id, v.Name, kindName(v.Kind), v.Role, st.State,
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\n", v.Id, v.Name, kindName(end), v.Role, st.State,
 			latency, loss, common.FormatTraffic(int64(st.RxBytes)), common.FormatTraffic(int64(st.TxBytes)), forwardsText(v.Settings), st.Error)
 	}
 	_ = w.Flush()
