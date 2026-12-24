@@ -898,6 +898,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 			err2 = err
 		}
 		mtproto.GetManager().StopAll()
+		job.NewMtprotoJob().StoreStoppedTraffic()
 		openvpn.GetManager().StopAll()
 		job.NewOpenVPNJob().StoreStoppedTraffic()
 		wgquick.GetManager().StopAll()
