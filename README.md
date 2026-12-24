@@ -28,7 +28,7 @@ One control panel for several VPN protocols. A customer has one account with one
 - One client attached to several inbounds, and client groups
 - Subscription server: share links, JSON and Clash output, and pages with every location's OpenVPN and WireGuard file (`<link>/openvpn`, `<link>/wireguard`)
 - Several servers managed from one panel (nodes over mutual TLS)
-- Per-client IP limit enforced with Fail2ban
+- Per-client IP limit, enforced with nftables or Fail2ban
 - Two-factor login (TOTP), API tokens with scopes, and an OpenAPI description of the API
 - SQLite by default, PostgreSQL optional
 - Notifications through Telegram, Discord and email
