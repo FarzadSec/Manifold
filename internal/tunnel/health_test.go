@@ -153,6 +153,37 @@ func TestEchoAnswersOnlyLoopbackAndTunnelSources(t *testing.T) {
 	}
 }
 
+// A probe starts before BackPack has made the interface, so its socket took the default route's address
+// and every answer to it was lost: a new layer 3 tunnel said UDP was dead for as long as the panel ran.
+func TestUDPEchoFollowsTheRouteOnceTheTunnelIsThere(t *testing.T) {
+	loopback := netip.MustParseAddr("127.0.0.1")
+	port := freeHealthPort(t)
+	r := newEchoResponder(port)
+	t.Cleanup(r.close)
+	r.serve([]netip.Addr{loopback}, nil)
+	dst := netip.AddrPortFrom(loopback, uint16(port))
+	before, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	silent := *net.UDPAddrFromAddrPort(dst)
+	silent.Port = before.LocalAddr().(*net.UDPAddr).Port
+	stale, err := net.DialUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 3)}, &silent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = before.Close()
+	_ = stale
+	u := &udpEcho{dst: dst, conn: stale}
+	defer u.close()
+	if res := u.probe(1); !res.lost {
+		t.Fatal("the socket that answers nowhere was answered; the test proves nothing")
+	}
+	if res := u.probe(2); res.lost {
+		t.Fatal("the probe kept the socket it opened before the tunnel was there")
+	}
+}
+
 // BackPack puts a PROXY protocol header before what it carries when the tunnel asks for one;
 // the echo sends it back too, and the probe still finds its own question in the answer.
 func TestTCPEchoSeesItsQuestionBehindAProxyHeader(t *testing.T) {

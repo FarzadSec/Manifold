@@ -701,7 +701,7 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 				r.Issues = append(r.Issues, issue("info", "tunnelLocalAddr", "tunnel", t.Name, "address", t.Settings.LocalAddr))
 			}
 		}
-		if (t.Kind == tunnel.KindReverse || t.Kind == tunnel.KindL3) && !fileExists(tunnel.BackPackPath()) {
+		if (t.Kind == tunnel.KindReverse || t.Kind == tunnel.KindL3) && !fileExists(t.Binary()) {
 			r.Issues = append(r.Issues, issue("error", "backpackMissing", "tunnel", t.Name))
 		}
 	}

@@ -116,7 +116,7 @@ jobs:
           # Manifold Relay: the same program, with BackPack and none of the panel's engines.
           mkdir -p relay/manifold/bin
           cp build/manifold relay/manifold/
-          cp build/bin/backpack-linux-* relay/manifold/bin/
+          cp build/bin/backpack-linux-* build/bin/backpack2-linux-* relay/manifold/bin/
           cp install.sh manifold.sh manifold.service LICENSE NOTICE relay/manifold/
           tar -C relay -czf "manifold-relay-linux-$PLATFORM.tar.gz" manifold
           sha256sum "manifold-relay-linux-$PLATFORM.tar.gz" > "manifold-relay-linux-$PLATFORM.tar.gz.sha256"
@@ -398,6 +398,13 @@ jobs:
           systemctl is-active manifold
           sudo grep -qx MANIFOLD_EDITION=tunnel /etc/default/manifold
           sudo test -x /usr/local/manifold/bin/backpack-linux-amd64
+          sudo test -x /usr/local/manifold/bin/backpack2-linux-amd64
+          # The service may not load modules itself, so its unit does before it starts.
+          if modinfo fou >/dev/null 2>&1; then
+            sudo ip fou show || { echo "the unit did not load fou" >&2; exit 1; }
+          else
+            echo "this kernel has no fou"
+          fi
           if sudo sh -c 'ls /usr/local/manifold/bin/xray-linux-* /usr/local/manifold/bin/*.dat' 2>/dev/null; then
             echo "the relay carries the panel's engines" >&2
             exit 1

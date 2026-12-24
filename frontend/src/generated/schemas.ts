@@ -3344,6 +3344,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "dialer": {
         "type": "string"
       },
+      "engine": {
+        "description": "Engine is the BackPack release both ends run it on, 0 for a kernel link.",
+        "example": 2,
+        "type": "integer"
+      },
       "key": {
         "example": "reverse:tcpmux",
         "type": "string"
@@ -3504,6 +3509,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "downMbps": {
         "example": 412.5,
         "type": "number"
+      },
+      "engine": {
+        "description": "Engine is the BackPack release both ends run it on, 0 for a kernel link.",
+        "example": 2,
+        "type": "integer"
       },
       "error": {
         "type": "string"
@@ -5712,6 +5722,48 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "encryptedLink"
+    ],
+    "type": "object"
+  },
+  "HelperStatus": {
+    "description": "HelperStatus is one helper program as this server has it.",
+    "properties": {
+      "arch": {
+        "example": "amd64",
+        "type": "string"
+      },
+      "archive": {
+        "example": "Xray-linux-64.zip",
+        "type": "string"
+      },
+      "error": {
+        "description": "Error is why the last try to fetch it failed, with where to put the archive by hand.",
+        "type": "string"
+      },
+      "installed": {
+        "example": true,
+        "type": "boolean"
+      },
+      "tool": {
+        "example": "xray",
+        "type": "string"
+      },
+      "url": {
+        "example": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+        "type": "string"
+      },
+      "version": {
+        "example": "v26.3.27",
+        "type": "string"
+      }
+    },
+    "required": [
+      "arch",
+      "archive",
+      "installed",
+      "tool",
+      "url",
+      "version"
     ],
     "type": "object"
   },
@@ -9388,6 +9440,41 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "SpoofSettings": {
+    "description": "SpoofSettings is how the spoof carrier's packets look and which addresses they claim to come from.",
+    "properties": {
+      "peerSources": {
+        "example": [
+          "192.0.2.45"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "profile": {
+        "description": "Profile is what a packet passes for: udp, icmp, tcp, icmpv6, proto58, ipip or gre.",
+        "example": "udp",
+        "type": "string"
+      },
+      "sources": {
+        "description": "Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.",
+        "example": [
+          "192.0.2.44"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "stealth": {
+        "description": "Stealth pads every packet and varies its TTL, DSCP and source port.",
+        "example": false,
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
   "SubBalancer": {
     "description": "SubBalancer is one extra JSON-subscription config document whose members are\nthe selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.",
     "properties": {
@@ -10183,6 +10270,43 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "TunnelEngines": {
+    "description": "TunnelEngines is what this server runs its BackPack tunnels with: a panel asks it of the relays it\nmanages before it sends them a tunnel they could not run.",
+    "properties": {
+      "arch": {
+        "example": "amd64",
+        "type": "string"
+      },
+      "folder": {
+        "description": "Folder is where an admin may put a helper's archive by hand.",
+        "example": "/usr/local/manifold/bin/helpers",
+        "type": "string"
+      },
+      "helpers": {
+        "items": {
+          "$ref": "#/components/schemas/HelperStatus"
+        },
+        "type": "array"
+      },
+      "v1": {
+        "description": "V1 and V2 say whether each BackPack release is installed.",
+        "example": true,
+        "type": "boolean"
+      },
+      "v2": {
+        "example": true,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "arch",
+      "folder",
+      "helpers",
+      "v1",
+      "v2"
+    ],
+    "type": "object"
+  },
   "TunnelGroup": {
     "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover, balance or weighted; Settings holds the forwards as tunnel settings do.",
     "properties": {
@@ -10819,6 +10943,13 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "udp",
         "type": "string"
       },
+      "coverPorts": {
+        "description": "CoverPorts are chameleon's own ports for sudoku, entropy and stealth+; empty puts every cover on Port.",
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
       "dialer": {
         "description": "Dialer says which role opens a BackPack tunnel; the other one listens on Port.",
         "example": "server",
@@ -10833,6 +10964,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "Engine is the BackPack release this end runs; both ends must run the same one.",
         "example": 2,
         "type": "integer"
+      },
+      "fecAuth": {
+        "description": "FECAuth signs every packet of the error correction, so a forged one is dropped.",
+        "example": false,
+        "type": "boolean"
       },
       "fecData": {
         "description": "FECData and FECParity add parity packets to a datagram carrier; both ends must agree.",
@@ -10905,10 +11041,24 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "sni": {
+        "description": "SNI is the name the tunnel's TLS shows: the cover site of vision, the certificate's of xhttp, native and masque.",
+        "example": "www.microsoft.com",
+        "type": "string"
+      },
       "splash": {
         "description": "Splash pads the first records of each connection; it needs TLS or an encryption.",
         "example": false,
         "type": "boolean"
+      },
+      "spoof": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpoofSettings"
+          }
+        ],
+        "description": "Spoof shapes the packets of the spoof carrier.",
+        "nullable": true
       },
       "stripe": {
         "description": "Stripe is how many sockets carry one tunnel connection on tcp and tcpmux; 0 is off.",
@@ -11049,6 +11199,84 @@ export const SCHEMAS: Record<string, unknown> = {
       "peerIp",
       "port",
       "token"
+    ],
+    "type": "object"
+  },
+  "TunnelUpgrade": {
+    "description": "TunnelUpgrade is a BackPack 1 tunnel with what it would become on BackPack 2.",
+    "properties": {
+      "changes": {
+        "description": "Changes are the codes of what else changes: protocol, noInterface, newToken.",
+        "example": [
+          "protocol"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "error": {
+        "description": "Error is why it cannot be moved, \"\" when it can.",
+        "type": "string"
+      },
+      "from": {
+        "example": "l3:udp",
+        "type": "string"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "name": {
+        "example": "uk-relay",
+        "type": "string"
+      },
+      "relayId": {
+        "example": 1,
+        "type": "integer"
+      },
+      "role": {
+        "example": "client",
+        "type": "string"
+      },
+      "to": {
+        "example": "l3:awg",
+        "type": "string"
+      }
+    },
+    "required": [
+      "changes",
+      "from",
+      "id",
+      "name",
+      "relayId",
+      "role",
+      "to"
+    ],
+    "type": "object"
+  },
+  "TunnelUpgradeResult": {
+    "description": "TunnelUpgradeResult is one tunnel's move: Code is the other end's new pairing code when no managed\nrelay was there to take it.",
+    "properties": {
+      "code": {
+        "example": "manifold-tunnel://eyJ2Ijoz...",
+        "type": "string"
+      },
+      "error": {
+        "type": "string"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "name": {
+        "example": "uk-relay",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name"
     ],
     "type": "object"
   },

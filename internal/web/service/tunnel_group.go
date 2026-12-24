@@ -128,7 +128,7 @@ func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
 			return common.NewErrorf("tunnel %q is not a relay end with a tunnel address or a BackPack reverse relay end, so it cannot carry a group's ports", t.Name)
 		}
 		v4 := 1
-		if t.Kind == tunnel.KindReverse {
+		if t.MapsPorts() {
 			if err := reverseCanCarry(t, g.Forwards); err != nil {
 				return err
 			}
@@ -187,6 +187,8 @@ func reverseCanCarry(t tunnel.Tunnel, forwards []tunnel.PortForward) error {
 			return common.NewErrorf("tunnel %q is a BackPack reverse tunnel, which carries TCP and UDP but not ESP", t.Name)
 		case t.Settings.Transport == "udp" && f.Proto != tunnel.ProtoUDP:
 			return common.NewErrorf("tunnel %q uses BackPack's udp transport, which forwards UDP only, so it cannot carry TCP port %s", t.Name, f.Listen)
+		case t.TCPOnly() && f.Proto != tunnel.ProtoTCP:
+			return common.NewErrorf("tunnel %q uses BackPack's %s transport, which forwards TCP only, so it cannot carry UDP port %s", t.Name, t.Settings.Transport, f.Listen)
 		}
 	}
 	return nil

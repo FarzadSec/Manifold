@@ -1,0 +1,1224 @@
+=== reverse tcp server
+{"transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "tcp"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InRjcCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse tcp client
+{"remoteAddr":"relay.example.com","transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "tcp"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidGNwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse tcp server
+{"transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "tcp"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "tcp"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InRjcCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse tcp client
+{"remoteAddr":"relay.example.com","transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "tcp"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "tcp"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidGNwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse tcpmux server
+{"transport":"tcpmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "tcpmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InRjcG11eCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse tcpmux client
+{"remoteAddr":"relay.example.com","transport":"tcpmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "tcpmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidGNwbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse tcpmux server
+{"transport":"tcpmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "tcpmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "tcp"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InRjcG11eCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse tcpmux client
+{"remoteAddr":"relay.example.com","transport":"tcpmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "tcpmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "tcp"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidGNwbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse stealth server
+{"transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "stealth"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InN0ZWFsdGgiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwicHJveHlQcm90b2NvbCI6dHJ1ZSwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse stealth client
+{"remoteAddr":"relay.example.com","transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "stealth"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoic3RlYWx0aCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse stealth server
+{"transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "stealth"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "stealth"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InN0ZWFsdGgiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwicHJveHlQcm90b2NvbCI6dHJ1ZSwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse stealth client
+{"remoteAddr":"relay.example.com","transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "stealth"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "stealth"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoic3RlYWx0aCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse ws server
+{"transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "ws"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse ws client
+{"remoteAddr":"relay.example.com","transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "ws"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3MiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse ws server
+{"transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "ws"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "ws"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse ws client
+{"remoteAddr":"relay.example.com","transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "ws"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "ws"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3MiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse wsmux server
+{"transport":"wsmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wsmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wsmux client
+{"remoteAddr":"relay.example.com","transport":"wsmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wsmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NtdXgiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwicHJveHlQcm90b2NvbCI6dHJ1ZSwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse wsmux server
+{"transport":"wsmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wsmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "ws"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wsmux client
+{"remoteAddr":"relay.example.com","transport":"wsmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wsmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "ws"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NtdXgiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwicHJveHlQcm90b2NvbCI6dHJ1ZSwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse wss server
+{"transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wss"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzcyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse wss client
+{"remoteAddr":"relay.example.com","transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wss"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wss server
+{"transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wss"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "wss"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzcyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse wss client
+{"remoteAddr":"relay.example.com","transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wss"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "wss"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wssmux server
+{"transport":"wssmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wssmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6Indzc211eCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse wssmux client
+{"remoteAddr":"relay.example.com","transport":"wssmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wssmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NzbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wssmux server
+{"transport":"wssmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "wssmux"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "wss"
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6Indzc211eCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse wssmux client
+{"remoteAddr":"relay.example.com","transport":"wssmux","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "wssmux"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "relay.example.com:8444"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+transport = "wss"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+nodelay = true
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NzbXV4IiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse kcp server
+{"transport":"kcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "kcp"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6ImtjcCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse kcp client
+{"remoteAddr":"relay.example.com","transport":"kcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "kcp"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoia2NwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse quic server
+{"transport":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "quic"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InF1aWMiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoiY2xpZW50IiwicHJveHlQcm90b2NvbCI6dHJ1ZSwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse quic client
+{"remoteAddr":"relay.example.com","transport":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "quic"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoicXVpYyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse udp server
+{"transport":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"51820","proto":"udp"},{"listen":"4500","target":"4501","proto":"udp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "udp"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["51820=127.0.0.1:51820", "4500=127.0.0.1:4501", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InVkcCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNTE4MjAiLCJwcm90byI6InVkcCJ9LHsibGlzdGVuIjoiNDUwMCIsInRhcmdldCI6IjQ1MDEiLCJwcm90byI6InVkcCJ9XX19
+=== reverse udp client
+{"remoteAddr":"relay.example.com","transport":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"51820","proto":"udp"},{"listen":"4500","target":"4501","proto":"udp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "udp"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidWRwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI1MTgyMCIsInByb3RvIjoidWRwIn0seyJsaXN0ZW4iOiI0NTAwIiwidGFyZ2V0IjoiNDUwMSIsInByb3RvIjoidWRwIn1dfX0
+=== reverse pck server
+{"transport":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "pck"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InBjayIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse pck client
+{"remoteAddr":"relay.example.com","transport":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "pck"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoicGNrIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse xdi server
+{"transport":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8443"
+transport = "xdi"
+token = "0123456789abcdef0123456789abcdef"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+proxy_protocol = true
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InhkaSIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJwcm94eVByb3RvY29sIjp0cnVlLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse xdi client
+{"remoteAddr":"relay.example.com","transport":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","proxyProtocol":true,"forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[client]
+remote_addr = "relay.example.com:8443"
+transport = "xdi"
+token = "0123456789abcdef0123456789abcdef"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoieGRpIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsInByb3h5UHJvdG9jb2wiOnRydWUsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse tcp server
+{"remoteAddr":"2001:db8::7","transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "[2001:db8::7]:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "tcp"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[client]
+remote_addr = "[2001:db8::7]:8444"
+transport = "tcp"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsidHJhbnNwb3J0IjoidGNwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse tcp client
+{"transport":"tcp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "tcp"
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8444"
+transport = "tcp"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InRjcCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJzZXJ2ZXIiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse stealth server
+{"remoteAddr":"2001:db8::7","transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "[2001:db8::7]:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "stealth"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[client]
+remote_addr = "[2001:db8::7]:8444"
+transport = "stealth"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoic3RlYWx0aCIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJzZXJ2ZXIiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== reverse stealth client
+{"transport":"stealth","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "stealth"
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8444"
+transport = "stealth"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6InN0ZWFsdGgiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse ws server
+{"remoteAddr":"2001:db8::7","transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "[2001:db8::7]:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "ws"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[client]
+remote_addr = "[2001:db8::7]:8444"
+transport = "ws"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3MiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== reverse ws client
+{"transport":"ws","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "ws"
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8444"
+transport = "ws"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wss server
+{"remoteAddr":"2001:db8::7","transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "iran"
+addr = "[2001:db8::7]:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "wss"
+ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+accept_udp = true
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[client]
+remote_addr = "[2001:db8::7]:8444"
+transport = "wss"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoiY2xpZW50Iiwic2V0dGluZ3MiOnsidHJhbnNwb3J0Ijoid3NzIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== reverse wss client
+{"transport":"wss","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[direct]
+role = "kharej"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+transport = "wss"
+nodelay = true
+
+# Written by Manifold for tunnel 7, the client end's ports. Changes made here are overwritten.
+[server]
+bind_addr = "0.0.0.0:8444"
+transport = "wss"
+token = "943b7c14785af09c4902288df13c8bdf1cbd00657c3472ca"
+ports = ["9090=127.0.0.1:19090"]
+accept_udp = false
+proxy_protocol = false
+skip_optz = true
+nodelay = true
+web_port = 0
+log_level = "info"
+
+manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6InJldmVyc2UiLCJyb2xlIjoic2VydmVyIiwic2V0dGluZ3MiOnsicmVtb3RlQWRkciI6IjE5Mi4wLjIuOSIsInRyYW5zcG9ydCI6IndzcyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJzZXJ2ZXIiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== l3 udp server
+{"remoteAddr":"198.51.100.7","localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "198.51.100.7:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "udp"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjIvMzAiLCJwZWVySXAiOiIxMC44MC4wLjEiLCJtdHUiOjEzNjAsImNhcnJpZXIiOiJ1ZHAiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== l3 udp client
+{"localIp":"10.80.0.2/30","peerIp":"10.80.0.1","mtu":1360,"carrier":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "udp"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+mtu = 1360
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4xLzMwIiwicGVlcklwIjoiMTAuODAuMC4yIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoidWRwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 udp server
+{"localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "udp"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4yLzMwIiwicGVlcklwIjoiMTAuODAuMC4xIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoidWRwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 udp client
+{"remoteAddr":"203.0.113.10","localIp":"10.80.0.2/30","peerIp":"10.80.0.1","carrier":"udp","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "203.0.113.10:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "udp"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjEvMzAiLCJwZWVySXAiOiIxMC44MC4wLjIiLCJjYXJyaWVyIjoidWRwIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 quic server
+{"remoteAddr":"198.51.100.7","localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "198.51.100.7:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "quic"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjIvMzAiLCJwZWVySXAiOiIxMC44MC4wLjEiLCJtdHUiOjEzNjAsImNhcnJpZXIiOiJxdWljIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 quic client
+{"localIp":"10.80.0.2/30","peerIp":"10.80.0.1","mtu":1360,"carrier":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "quic"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+mtu = 1360
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4xLzMwIiwicGVlcklwIjoiMTAuODAuMC4yIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoicXVpYyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJzZXJ2ZXIiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== l3 quic server
+{"localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "quic"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4yLzMwIiwicGVlcklwIjoiMTAuODAuMC4xIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoicXVpYyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== l3 quic client
+{"remoteAddr":"203.0.113.10","localIp":"10.80.0.2/30","peerIp":"10.80.0.1","carrier":"quic","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "203.0.113.10:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "quic"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjEvMzAiLCJwZWVySXAiOiIxMC44MC4wLjIiLCJjYXJyaWVyIjoicXVpYyIsInBvcnQiOjg0NDMsInRva2VuIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJkaWFsZXIiOiJjbGllbnQiLCJmb3J3YXJkcyI6W3sibGlzdGVuIjoiNDQzIiwicHJvdG8iOiJ0Y3AifSx7Imxpc3RlbiI6IjIwNTMtMjA2MCIsInByb3RvIjoiYm90aCJ9LHsibGlzdGVuIjoiODA4MCIsInRhcmdldCI6IjgwIiwicHJvdG8iOiJ0Y3AifV0sInJldmVyc2VGb3J3YXJkcyI6W3sibGlzdGVuIjoiOTA5MCIsInRhcmdldCI6IjE5MDkwIiwicHJvdG8iOiJ0Y3AifV19fQ
+=== l3 pck server
+{"remoteAddr":"198.51.100.7","localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "198.51.100.7:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "pck"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjIvMzAiLCJwZWVySXAiOiIxMC44MC4wLjEiLCJtdHUiOjEzNjAsImNhcnJpZXIiOiJwY2siLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== l3 pck client
+{"localIp":"10.80.0.2/30","peerIp":"10.80.0.1","mtu":1360,"carrier":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "pck"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+mtu = 1360
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4xLzMwIiwicGVlcklwIjoiMTAuODAuMC4yIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoicGNrIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 pck server
+{"localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "pck"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4yLzMwIiwicGVlcklwIjoiMTAuODAuMC4xIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoicGNrIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 pck client
+{"remoteAddr":"203.0.113.10","localIp":"10.80.0.2/30","peerIp":"10.80.0.1","carrier":"pck","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "203.0.113.10:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "pck"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjEvMzAiLCJwZWVySXAiOiIxMC44MC4wLjIiLCJjYXJyaWVyIjoicGNrIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 sni server
+{"remoteAddr":"198.51.100.7","localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"sni","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "198.51.100.7:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "sni"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjIvMzAiLCJwZWVySXAiOiIxMC44MC4wLjEiLCJtdHUiOjEzNjAsImNhcnJpZXIiOiJzbmkiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== l3 sni client
+{"localIp":"10.80.0.2/30","peerIp":"10.80.0.1","mtu":1360,"carrier":"sni","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "sni"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+mtu = 1360
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4xLzMwIiwicGVlcklwIjoiMTAuODAuMC4yIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoic25pIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 sni server
+{"localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"sni","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "sni"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4yLzMwIiwicGVlcklwIjoiMTAuODAuMC4xIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoic25pIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 sni client
+{"remoteAddr":"203.0.113.10","localIp":"10.80.0.2/30","peerIp":"10.80.0.1","carrier":"sni","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "203.0.113.10:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "sni"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjEvMzAiLCJwZWVySXAiOiIxMC44MC4wLjIiLCJjYXJyaWVyIjoic25pIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 xdi server
+{"remoteAddr":"198.51.100.7","localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "198.51.100.7:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "xdi"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjIvMzAiLCJwZWVySXAiOiIxMC44MC4wLjEiLCJtdHUiOjEzNjAsImNhcnJpZXIiOiJ4ZGkiLCJwb3J0Ijo4NDQzLCJ0b2tlbiI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZGlhbGVyIjoic2VydmVyIiwiZm9yd2FyZHMiOlt7Imxpc3RlbiI6IjQ0MyIsInByb3RvIjoidGNwIn0seyJsaXN0ZW4iOiIyMDUzLTIwNjAiLCJwcm90byI6ImJvdGgifSx7Imxpc3RlbiI6IjgwODAiLCJ0YXJnZXQiOiI4MCIsInByb3RvIjoidGNwIn1dLCJyZXZlcnNlRm9yd2FyZHMiOlt7Imxpc3RlbiI6IjkwOTAiLCJ0YXJnZXQiOiIxOTA5MCIsInByb3RvIjoidGNwIn1dfX0
+=== l3 xdi client
+{"localIp":"10.80.0.2/30","peerIp":"10.80.0.1","mtu":1360,"carrier":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"server","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "xdi"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+mtu = 1360
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4xLzMwIiwicGVlcklwIjoiMTAuODAuMC4yIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoieGRpIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6InNlcnZlciIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 xdi server
+{"localIp":"10.80.0.1/30","peerIp":"10.80.0.2","mtu":1360,"carrier":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "listen"
+addr = "0.0.0.0:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "xdi"
+iface = "mfbp7"
+local_ip = "10.80.0.1/30"
+peer_ip = "10.80.0.2"
+mtu = 1360
+ports = ["443", "2053-2060", "8080=80"]
+accept_udp = true
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6ImNsaWVudCIsInNldHRpbmdzIjp7InJlbW90ZUFkZHIiOiIxOTIuMC4yLjkiLCJsb2NhbElwIjoiMTAuODAuMC4yLzMwIiwicGVlcklwIjoiMTAuODAuMC4xIiwibXR1IjoxMzYwLCJjYXJyaWVyIjoieGRpIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19
+=== l3 xdi client
+{"remoteAddr":"203.0.113.10","localIp":"10.80.0.2/30","peerIp":"10.80.0.1","carrier":"xdi","port":8443,"token":"0123456789abcdef0123456789abcdef","dialer":"client","forwards":[{"listen":"443","proto":"tcp"},{"listen":"2053-2060","proto":"both"},{"listen":"8080","target":"80","proto":"tcp"}],"reverseForwards":[{"listen":"9090","target":"19090","proto":"tcp"}]}
+# Written by Manifold for tunnel 7. Changes made here are overwritten.
+[l3]
+mode = "dial"
+addr = "203.0.113.10:8443"
+token = "0123456789abcdef0123456789abcdef"
+carrier = "xdi"
+iface = "mfbp7"
+local_ip = "10.80.0.2/30"
+peer_ip = "10.80.0.1"
+ports = ["9090=19090"]
+accept_udp = false
+
+
+manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2luZCI6ImwzIiwicm9sZSI6InNlcnZlciIsInNldHRpbmdzIjp7ImxvY2FsSXAiOiIxMC44MC4wLjEvMzAiLCJwZWVySXAiOiIxMC44MC4wLjIiLCJjYXJyaWVyIjoieGRpIiwicG9ydCI6ODQ0MywidG9rZW4iOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImRpYWxlciI6ImNsaWVudCIsImZvcndhcmRzIjpbeyJsaXN0ZW4iOiI0NDMiLCJwcm90byI6InRjcCJ9LHsibGlzdGVuIjoiMjA1My0yMDYwIiwicHJvdG8iOiJib3RoIn0seyJsaXN0ZW4iOiI4MDgwIiwidGFyZ2V0IjoiODAiLCJwcm90byI6InRjcCJ9XSwicmV2ZXJzZUZvcndhcmRzIjpbeyJsaXN0ZW4iOiI5MDkwIiwidGFyZ2V0IjoiMTkwOTAiLCJwcm90byI6InRjcCJ9XX19

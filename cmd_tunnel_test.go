@@ -37,7 +37,7 @@ func TestTunnelImportAndListWorkWithoutThePanelsPages(t *testing.T) {
 		t.Fatalf("list printed %q", out.String())
 	}
 	row := strings.Fields(lines[1])
-	want := []string{"to-origin", "BackPack-reverse", "server", "down"}
+	want := []string{"to-origin", "BackPack-1.8:reverse:tcpmux", "server", "down"}
 	for i, w := range want {
 		if i+1 >= len(row) || row[i+1] != w {
 			t.Fatalf("the imported end is listed as %q, want %v after the id", lines[1], want)

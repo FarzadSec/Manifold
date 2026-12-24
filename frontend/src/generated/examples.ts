@@ -889,6 +889,7 @@ export const EXAMPLES: Record<string, unknown> = {
   "BenchCandidate": {
     "carrier": "",
     "dialer": "",
+    "engine": 2,
     "key": "reverse:tcpmux",
     "kind": "reverse",
     "mtu": 0,
@@ -924,6 +925,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "carrier": "",
     "dialer": "",
     "downMbps": 412.5,
+    "engine": 2,
     "error": "",
     "jitterMs": 1.3,
     "key": "reverse:tcpmux",
@@ -1563,6 +1565,15 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
+  },
+  "HelperStatus": {
+    "arch": "amd64",
+    "archive": "Xray-linux-64.zip",
+    "error": "",
+    "installed": true,
+    "tool": "xray",
+    "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+    "version": "v26.3.27"
   },
   "HistoryOfSeeders": {
     "id": 0,
@@ -2536,6 +2547,16 @@ export const EXAMPLES: Record<string, unknown> = {
     "down": 1250000,
     "up": 125000
   },
+  "SpoofSettings": {
+    "peerSources": [
+      "192.0.2.45"
+    ],
+    "profile": "udp",
+    "sources": [
+      "192.0.2.44"
+    ],
+    "stealth": false
+  },
   "SubBalancer": {
     "createdAt": 1710000000000,
     "enabled": true,
@@ -2666,6 +2687,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "engine": 2,
         "error": "",
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
@@ -2709,6 +2731,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "carrier": "",
         "dialer": "",
         "downMbps": 412.5,
+        "engine": 2,
         "error": "",
         "jitterMs": 1.3,
         "key": "reverse:tcpmux",
@@ -2761,6 +2784,7 @@ export const EXAMPLES: Record<string, unknown> = {
       {
         "carrier": "",
         "dialer": "",
+        "engine": 2,
         "key": "reverse:tcpmux",
         "kind": "reverse",
         "mtu": 0,
@@ -2817,9 +2841,13 @@ export const EXAMPLES: Record<string, unknown> = {
       "role": "client",
       "settings": {
         "carrier": "udp",
+        "coverPorts": [
+          0
+        ],
         "dialer": "server",
         "encryption": "stealth",
         "engine": 2,
+        "fecAuth": false,
         "fecData": 0,
         "fecParity": 0,
         "forwards": [
@@ -2853,13 +2881,32 @@ export const EXAMPLES: Record<string, unknown> = {
             "target": "2096"
           }
         ],
+        "sni": "www.microsoft.com",
         "splash": false,
+        "spoof": null,
         "stripe": 0,
         "token": "3f9c...",
         "transport": "tcpmux",
         "ttl": 255
       }
     }
+  },
+  "TunnelEngines": {
+    "arch": "amd64",
+    "folder": "/usr/local/manifold/bin/helpers",
+    "helpers": [
+      {
+        "arch": "amd64",
+        "archive": "Xray-linux-64.zip",
+        "error": "",
+        "installed": true,
+        "tool": "xray",
+        "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+        "version": "v26.3.27"
+      }
+    ],
+    "v1": true,
+    "v2": true
   },
   "TunnelGroup": {
     "backups": [
@@ -3150,9 +3197,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -3186,7 +3237,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",
@@ -3195,9 +3248,13 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "TunnelSettings": {
     "carrier": "udp",
+    "coverPorts": [
+      0
+    ],
     "dialer": "server",
     "encryption": "stealth",
     "engine": 2,
+    "fecAuth": false,
     "fecData": 0,
     "fecParity": 0,
     "forwards": [
@@ -3231,7 +3288,9 @@ export const EXAMPLES: Record<string, unknown> = {
         "target": "2096"
       }
     ],
+    "sni": "www.microsoft.com",
     "splash": false,
+    "spoof": null,
     "stripe": 0,
     "token": "3f9c...",
     "transport": "tcpmux",
@@ -3275,6 +3334,24 @@ export const EXAMPLES: Record<string, unknown> = {
     "port": 8443,
     "token": "3f9c0e..."
   },
+  "TunnelUpgrade": {
+    "changes": [
+      "protocol"
+    ],
+    "error": "",
+    "from": "l3:udp",
+    "id": 3,
+    "name": "uk-relay",
+    "relayId": 1,
+    "role": "client",
+    "to": "l3:awg"
+  },
+  "TunnelUpgradeResult": {
+    "code": "manifold-tunnel://eyJ2Ijoz...",
+    "error": "",
+    "id": 3,
+    "name": "uk-relay"
+  },
   "TunnelView": {
     "createdAt": 1763300000000,
     "enable": true,
@@ -3286,9 +3363,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "role": "client",
     "settings": {
       "carrier": "udp",
+      "coverPorts": [
+        0
+      ],
       "dialer": "server",
       "encryption": "stealth",
       "engine": 2,
+      "fecAuth": false,
       "fecData": 0,
       "fecParity": 0,
       "forwards": [
@@ -3322,7 +3403,9 @@ export const EXAMPLES: Record<string, unknown> = {
           "target": "2096"
         }
       ],
+      "sni": "www.microsoft.com",
       "splash": false,
+      "spoof": null,
       "stripe": 0,
       "token": "3f9c...",
       "transport": "tcpmux",

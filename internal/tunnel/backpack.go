@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -30,6 +31,20 @@ var ErrNoBackPack = errors.New("tunnel: the backpack program is missing from the
 // BackPackPath is where the panel keeps the unmodified BackPack release binary.
 var BackPackPath = func() string {
 	return filepath.Join(config.GetBinFolderPath(), "backpack-linux-"+runtime.GOARCH)
+}
+
+// BackPack2Path is the v2 release beside it. v2 dropped engines that saved tunnels run on, and
+// speaks another wire, so both are kept and each tunnel names its own.
+var BackPack2Path = func() string {
+	return filepath.Join(config.GetBinFolderPath(), "backpack2-linux-"+runtime.GOARCH)
+}
+
+// Binary is the BackPack release this end runs on.
+func (t Tunnel) Binary() string {
+	if t.onV2() {
+		return BackPack2Path()
+	}
+	return BackPackPath()
 }
 
 // tomlString writes a TOML basic string; JSON's escapes are all valid there.
@@ -84,7 +99,7 @@ func acceptsUDP(forwards []PortForward) bool {
 // hasReturn reports whether a reverse tunnel carries client end ports, which BackPack
 // exposes on one side of a tunnel only: they travel through a second one, the return tunnel.
 func hasReturn(t Tunnel) bool {
-	return t.Kind == KindReverse && len(switchedOn(t.Settings.ReverseForwards)) > 0
+	return t.MapsPorts() && len(switchedOn(t.Settings.ReverseForwards)) > 0
 }
 
 // ReturnPort is where the return tunnel listens, beside the tunnel's own port.
@@ -125,11 +140,17 @@ func returnTransport(t Tunnel) (string, bool) {
 type extraPorts struct {
 	mappings []string
 	udp      bool
+	// grouped says some of them are a group's, which may need TCP where the end's own ports do not.
+	grouped bool
 }
 
 // reverseCarries says which protocols a reverse relay end forwards: the udp transport only UDP,
 // the others TCP, and UDP as well once accept_udp is on.
 func reverseCarries(t Tunnel, extra extraPorts) (tcp, udp bool) {
+	if t.onV2() {
+		x := exposureOf(t, t.Exposed(), extra, true)
+		return x.tcp, x.udp
+	}
 	if t.Settings.Transport == "udp" {
 		return false, true
 	}
@@ -142,12 +163,14 @@ func served(forwards []PortForward, extra extraPorts) ([]string, bool) {
 }
 
 // renderBackPack writes the configuration of one end, as `backpack -c` reads it.
-func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}) }
+func renderBackPack(t Tunnel) string { return renderBackPackWith(t, extraPorts{}, endFiles{}) }
 
-func renderBackPackWith(t Tunnel, extra extraPorts) string {
+func renderBackPackWith(t Tunnel, extra extraPorts, at endFiles) string {
 	s := t.Settings
 	ports, udp := served(s.Forwards, extra)
 	switch {
+	case t.onV2():
+		return renderV2(t, extra, at)
 	case t.Kind == KindL3:
 		return renderL3(t)
 	case dialerOf(t) == RoleServer:
@@ -161,6 +184,9 @@ func renderBackPackWith(t Tunnel, extra extraPorts) string {
 func renderReturn(t Tunnel) string {
 	if !hasReturn(t) {
 		return ""
+	}
+	if t.onV2() {
+		return renderReturnV2(t)
 	}
 	s := t.Settings
 	transport, _ := returnTransport(t)
@@ -287,6 +313,9 @@ type logTail struct {
 	last    string
 }
 
+// terminalColour is what BackPack colours its log with, noise in a page or a log file.
+var terminalColour = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
 func (w *logTail) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -296,7 +325,7 @@ func (w *logTail) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		if line := strings.TrimSpace(string(w.pending[:i])); line != "" {
+		if line := strings.TrimSpace(string(terminalColour.ReplaceAll(w.pending[:i], nil))); line != "" {
 			w.last = line
 			logger.Debugf("backpack[%s]: %s", w.label, line)
 		}
@@ -464,9 +493,14 @@ func (m *Manager) withReturn(e *entry, st TunnelStatus) TunnelStatus {
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports stopped: "+r.log.lastLine()
 		return st
 	}
-	snap, _ := readSnapshot(m.returnMetricsPath(e.t.ID))
-	if !linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)) && time.Since(r.started) > 45*time.Second {
+	snap, _ := linkState(e.t, m.returnConfigPath(e.t.ID))
+	switch {
+	case linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)):
+	case time.Since(r.started) > 45*time.Second:
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports is not connected"
+	case e.t.onV2():
+		// v2 answers for itself at once, so an end that is not there yet need not pass for up.
+		st.State = StateConnecting
 	}
 	return st
 }

@@ -1,5 +1,7 @@
 import type { TunnelView } from '@/generated/types';
 
+import { onV1, protocolLabel } from './protocols';
+
 export const KERNEL_KINDS = ['gre', 'gretap', 'ip6gre', 'ip6gretap', 'ipip', 'sit'] as const;
 export const REVERSE_TRANSPORTS = [
   'tcp',
@@ -32,6 +34,12 @@ export function kindLabel(kind: string): string {
   }
 }
 
+// tunnelLabel names what a tunnel runs on, as the lists show it: BackPack 2.1 · tcpmux, or GRE.
+export function tunnelLabel(t: Pick<TunnelView, 'kind' | 'settings'>): string {
+  if (isKernel(t.kind)) return kindLabel(t.kind);
+  return `BackPack ${onV1(t) ? '1.8' : '2.1'} · ${protocolLabel(t)}`;
+}
+
 export const STATE_COLORS: Record<string, string> = {
   up: '#52c41a',
   degraded: '#faad14',
@@ -60,9 +68,10 @@ export function dialerOf(kind: string, dialer: string | undefined): string {
 export function endpointOf(t: TunnelView): string {
   const s = t.settings;
   if (t.kind === 'reverse' || t.kind === 'l3') {
-    return dialerOf(t.kind, s.dialer) === t.role
-      ? `${s.remoteAddr ?? ''}:${s.port ?? ''}`
-      : `:${s.port ?? ''}`;
+    const port = s.port ? `:${s.port}` : '';
+    // BackPack 2 keeps the other server's address on an end that waits only where both ends name it.
+    const named = dialerOf(t.kind, s.dialer) === t.role || !onV1(t);
+    return named ? `${s.remoteAddr ?? ''}${port}` : port;
   }
   return s.remoteAddr ?? '';
 }

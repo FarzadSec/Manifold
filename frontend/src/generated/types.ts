@@ -8,6 +8,7 @@ export type Protocol = string;
 export type SUBControllerOption = unknown;
 export type addrFamily = number;
 export type bodyOption = unknown;
+export type files = Record<string, number[]>;
 export type hostBinding = number;
 export type infoNodeMode = number;
 export type nameSet = Record<string, unknown>;
@@ -782,6 +783,7 @@ export interface BackupTargetView {
 export interface BenchCandidate {
   carrier?: string;
   dialer?: string;
+  engine?: number;
   key: string;
   kind: string;
   mtu?: number;
@@ -819,6 +821,7 @@ export interface BenchResult {
   carrier?: string;
   dialer?: string;
   downMbps: number;
+  engine?: number;
   error?: string;
   jitterMs: number;
   key: string;
@@ -1287,6 +1290,16 @@ export interface GroupSwitch {
 
 export interface HappLinkResult {
   encryptedLink: string;
+}
+
+export interface HelperStatus {
+  arch: string;
+  archive: string;
+  error?: string;
+  installed: boolean;
+  tool: string;
+  url: string;
+  version: string;
 }
 
 export interface HistoryOfSeeders {
@@ -2080,6 +2093,13 @@ export interface Speed {
   up: number;
 }
 
+export interface SpoofSettings {
+  peerSources?: string[];
+  profile?: string;
+  sources?: string[];
+  stealth?: boolean;
+}
+
 export interface SubBalancer {
   createdAt: number;
   enabled: boolean;
@@ -2253,6 +2273,14 @@ export interface TunnelCheckRequest {
   tunnel: TunnelRequest;
 }
 
+export interface TunnelEngines {
+  arch: string;
+  folder: string;
+  helpers: HelperStatus[];
+  v1: boolean;
+  v2: boolean;
+}
+
 export interface TunnelGroup {
   backups: number[];
   createdAt: number;
@@ -2379,9 +2407,11 @@ export interface TunnelRequest {
 
 export interface TunnelSettings {
   carrier?: string;
+  coverPorts?: number[];
   dialer?: string;
   encryption?: string;
   engine?: number;
+  fecAuth?: boolean;
   fecData?: number;
   fecParity?: number;
   forwards?: PortForward[];
@@ -2397,7 +2427,9 @@ export interface TunnelSettings {
   publicAddr?: string;
   remoteAddr?: string;
   reverseForwards?: PortForward[];
+  sni?: string;
   splash?: boolean;
+  spoof?: SpoofSettings | null;
   stripe?: number;
   token?: string;
   transport?: string;
@@ -2430,6 +2462,24 @@ export interface TunnelSuggestion {
   peerIp: string;
   port: number;
   token: string;
+}
+
+export interface TunnelUpgrade {
+  changes: string[];
+  error?: string;
+  from: string;
+  id: number;
+  name: string;
+  relayId: number;
+  role: string;
+  to: string;
+}
+
+export interface TunnelUpgradeResult {
+  code?: string;
+  error?: string;
+  id: number;
+  name: string;
 }
 
 export interface TunnelView {

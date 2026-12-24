@@ -54,7 +54,7 @@ type PathStatus struct {
 	Samples []float64 `json:"samples" example:"[41.8,42.5,-1,43.1]"`
 }
 
-// process is one BackPack program kept running on a configuration.
+// process is one BackPack program kept running on a configuration and the files it names.
 type process struct {
 	config  string
 	child   *child
@@ -81,9 +81,11 @@ type entry struct {
 
 // Manager runs the tunnels of this server and watches them.
 type Manager struct {
-	mu      sync.Mutex
-	dir     string
-	binary  func() string
+	mu     sync.Mutex
+	dir    string
+	binary func() string
+	// binary2 is BackPack v2, which the ends that name it run on.
+	binary2 func() string
 	entries map[int]*entry
 	reaped  bool
 	// groups is what each group's ports were last pointed at.
@@ -114,7 +116,7 @@ func GetManager() *Manager {
 }
 
 func newManager(dir string, binary func() string) *Manager {
-	return &Manager{dir: dir, binary: binary, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-", changed: make(chan struct{}, 1)}
+	return &Manager{dir: dir, binary: binary, binary2: BackPack2Path, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-", changed: make(chan struct{}, 1)}
 }
 
 func (m *Manager) configPath(id int) string { return filepath.Join(m.dir, fmt.Sprintf("t%d.toml", id)) }
@@ -127,16 +129,13 @@ func (m *Manager) returnConfigPath(id int) string {
 	return filepath.Join(m.dir, fmt.Sprintf("t%dr.toml", id))
 }
 
-func (m *Manager) returnMetricsPath(id int) string {
-	return filepath.Join(m.dir, fmt.Sprintf("t%dr.metrics.json", id))
-}
-
 // Reconcile makes the running tunnels match desired, the panel's whole list.
 func (m *Manager) Reconcile(desired []Tunnel) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.reaped {
 		reapOrphans(m.binary(), m.dir)
+		reapOrphans(m.binary2(), m.dir)
 		m.reaped = true
 	}
 	m.present, m.looked = lookAtRules()
@@ -193,7 +192,7 @@ func (m *Manager) answerProbesLocked() {
 		if e.disabled {
 			continue
 		}
-		if t.Kind == KindReverse && t.Role == RoleClient {
+		if t.MapsPorts() && t.Role == RoleClient {
 			addrs = append(addrs, netip.AddrFrom4([4]byte{127, 0, 0, 1}))
 		}
 		local, err := netip.ParsePrefix(t.Settings.LocalIP)
@@ -261,7 +260,7 @@ func probeTargetOf(e *entry) (probeTarget, bool) {
 			return probeTarget{}, false
 		}
 		return probeTarget{icmp: peer, echo: netip.AddrPortFrom(peer, HealthPort), tcp: true, udp: true}, true
-	case t.Kind == KindReverse && t.Role == RoleServer:
+	case t.MapsPorts() && t.Role == RoleServer:
 		tcp, udp := reverseCarries(t, e.grouped)
 		return probeTarget{echo: netip.AddrPortFrom(healthListenAddr(t.ID), HealthPort), tcp: tcp, udp: udp}, true
 	}
@@ -308,11 +307,37 @@ func routeFingerprint(t Tunnel) string {
 // ensureChild keeps the end's backpack processes running on their current configurations.
 func (m *Manager) ensureChild(e *entry) error {
 	binary := m.binary()
+	if e.t.onV2() {
+		binary = m.binary2()
+	}
 	if info, err := os.Stat(binary); err != nil || info.IsDir() {
 		return ErrNoBackPack
 	}
+	for _, tool := range HelpersFor(e.t) {
+		if err := helpers.ensure(tool); err != nil {
+			return err
+		}
+	}
+	if err := checkFOU(e.t); err != nil {
+		return err
+	}
 	id := e.t.ID
-	if err := m.keepRunning(&e.process, binary, m.configPath(id), m.configFor(e), "t"+strconv.Itoa(id)); err != nil {
+	here, err := onThisServer(e.t)
+	if err != nil {
+		// A route that is gone for a moment is no reason to say of a running tunnel that it is not.
+		if e.child != nil && e.child.running() {
+			return nil
+		}
+		return err
+	}
+	e.t = here
+	rendered := m.configFor(e)
+	beside, err := certificateFiles(e.t)
+	if err != nil {
+		return err
+	}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2()}
+	if err := m.keepRunning(&e.process, main); err != nil {
 		return err
 	}
 	back := renderReturn(e.t)
@@ -320,7 +345,7 @@ func (m *Manager) ensureChild(e *entry) error {
 		m.stopReturn(e)
 		return nil
 	}
-	if err := m.keepRunning(&e.returnPath, binary, m.returnConfigPath(id), back, "t"+strconv.Itoa(id)+"r"); err != nil {
+	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2()}); err != nil {
 		return fmt.Errorf("tunnel: the client end's ports: %w", err)
 	}
 	return nil
@@ -336,9 +361,18 @@ func (m *Manager) stopReturn(e *entry) {
 	}
 }
 
-// keepRunning keeps one backpack process running on rendered, waiting longer after
-// each exit so a refused configuration does not spin.
-func (m *Manager) keepRunning(e *process, binary, path, rendered, label string) error {
+// launch is what one BackPack process is started with.
+type launch struct {
+	binary, path, config, label string
+	beside                      files
+	// fresh drops the counts a run before left, so they start with the process as the socket's do.
+	fresh bool
+}
+
+// keepRunning keeps one backpack process running on its configuration and the files beside it,
+// waiting longer after each exit so a refused configuration does not spin.
+func (m *Manager) keepRunning(e *process, l launch) error {
+	rendered := l.config + l.beside.fingerprint()
 	if e.child != nil && e.child.running() && rendered == e.config {
 		return nil
 	}
@@ -357,10 +391,17 @@ func (m *Manager) keepRunning(e *process, binary, path, rendered, label string) 
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(rendered), 0o600); err != nil {
+	base := strings.TrimSuffix(l.path, ".toml")
+	if l.fresh {
+		_ = os.Remove(base + ".metrics.json")
+	}
+	if err := l.beside.write(base); err != nil {
 		return err
 	}
-	c, err := startChild(binary, path, label)
+	if err := os.WriteFile(l.path, []byte(l.config), 0o600); err != nil {
+		return err
+	}
+	c, err := startChild(l.binary, l.path, l.label)
 	if err != nil {
 		return err
 	}
@@ -377,11 +418,16 @@ func (m *Manager) keepRunning(e *process, binary, path, rendered, label string) 
 // configFor is an end's BackPack configuration with what the panel adds: a reverse relay end
 // carries the health forward and the ports of its groups.
 func (m *Manager) configFor(e *entry) string {
-	if e.t.Kind != KindReverse || e.t.Role != RoleServer {
-		return renderBackPack(e.t)
+	base := strings.TrimSuffix(m.configPath(e.t.ID), ".toml")
+	if abs, err := filepath.Abs(base); err == nil {
+		base = abs
 	}
-	extra := extraPorts{mappings: append([]string{healthMapping(e.t.ID)}, e.grouped.mappings...), udp: e.grouped.udp}
-	return renderBackPackWith(e.t, extra)
+	at := endFiles{base: base}
+	if !e.t.MapsPorts() || e.t.Role != RoleServer {
+		return renderBackPackWith(e.t, extraPorts{}, at)
+	}
+	extra := extraPorts{mappings: append([]string{healthMapping(e.t.ID)}, e.grouped.mappings...), udp: e.grouped.udp, grouped: len(e.grouped.mappings) > 0}
+	return renderBackPackWith(e.t, extra, at)
 }
 
 func (m *Manager) teardownLocked(e *entry) {
@@ -400,8 +446,11 @@ func (m *Manager) teardownLocked(e *entry) {
 	if e.t.ID == 0 {
 		return
 	}
-	if IsKernel(e.t.Kind) {
+	switch {
+	case IsKernel(e.t.Kind):
 		removeLink(e.t.Device())
+	case e.t.onV2() && carrierV2(e.t.Settings.Carrier).kernel():
+		removeBackPackLink(e.t.Device())
 	}
 	for _, owner := range []string{forwardOwner(e.t.ID), onwardOwner(e.t.ID), countOwner(e.t.ID)} {
 		if ran || !m.looked || m.present.Has(owner, false) {
@@ -412,6 +461,7 @@ func (m *Manager) teardownLocked(e *entry) {
 		removeReplyRoute(e.t.ID)
 	}
 	_ = os.Remove(m.configPath(e.t.ID))
+	removeBeside(filepath.Join(m.dir, "t"+strconv.Itoa(e.t.ID)))
 }
 
 // sweepLocked removes links and tables of tunnels the panel no longer has,
@@ -515,9 +565,9 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 			}
 			return TunnelStatus{State: StateDown, Error: msg}
 		}
-		if snap, err := readSnapshot(m.metricsPath(t.ID)); err == nil {
+		if snap, err := linkState(t, m.configPath(t.ID)); err == nil {
 			st.Peer = snap.Peer
-			if t.Kind == KindReverse {
+			if t.MapsPorts() {
 				st.RxBytes, st.TxBytes = snap.BytesIn, snap.BytesOut
 				switch {
 				case linkedNow(snap, e.child.pid(), t.Settings.Port):
@@ -529,7 +579,7 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 				}
 				return st
 			}
-		} else if t.Kind == KindReverse {
+		} else if t.MapsPorts() {
 			st.State = StateConnecting
 			return st
 		}

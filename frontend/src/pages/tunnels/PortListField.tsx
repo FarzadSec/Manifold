@@ -13,6 +13,7 @@ import {
   inboundFamily,
   noteKey,
   portCount,
+  type PortListMore,
   type PortListResult,
 } from './portList';
 
@@ -24,10 +25,11 @@ interface PortListFieldProps {
   parsed: PortListResult;
   kind: string;
   transport: string;
+  // more is what else of the tunnel its list depends on.
+  more?: PortListMore;
   // inbounds offers this server's inbounds as presets; they are the client end's services.
   inbounds?: TunnelInboundPorts[];
   placeholder: string;
-  engine?: number;
   // notes are kept beside the list, by noteKey; without onNotes the ports show as plain tags.
   notes?: Record<string, string>;
   onNotes?: (notes: Record<string, string>) => void;
@@ -44,9 +46,9 @@ export default function PortListField({
   parsed,
   kind,
   transport,
+  more,
   inbounds,
   placeholder,
-  engine = 0,
   notes = {},
   onNotes,
 }: PortListFieldProps) {
@@ -77,7 +79,7 @@ export default function PortListField({
                       list.flatMap((ib) => ib.forwards),
                       kind,
                       transport,
-                      engine,
+                      more,
                     ),
                   ),
               },
@@ -86,16 +88,16 @@ export default function PortListField({
         ...list.map((ib) => ({
           key: `inbound-${ib.id}`,
           label: `${ib.remark || ib.tag} · ${ib.port}`,
-          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport, engine)),
+          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport, more)),
         })),
       ],
     }));
-  }, [inbounds, kind, transport, engine, onChange, t, text]);
+  }, [inbounds, kind, transport, more, onChange, t, text]);
 
   const setMenu: MenuProps['items'] = COMMON_PORT_SETS.map((set, i) => ({
     key: `set-${i}`,
     label: set.labelKey ? t(set.labelKey) : set.label,
-    onClick: () => onChange(addPorts(text, set.forwards, kind, transport, engine)),
+    onClick: () => onChange(addPorts(text, set.forwards, kind, transport, more)),
   }));
 
   const error = 'error' in parsed ? parsed.error : null;

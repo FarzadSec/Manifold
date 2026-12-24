@@ -116,7 +116,7 @@ func (g Group) Holds() []PortHold {
 // CanJoinGroup reports whether a tunnel end can carry a group's ports: a relay end with an
 // interface and an address on the far side, or a reverse relay end, which listens for them.
 func CanJoinGroup(t Tunnel) bool {
-	if mapsPorts(t) {
+	if t.MapsPorts() {
 		_, ok := groupListenAddr(t.ID)
 		return t.Role == RoleServer && ok
 	}
@@ -126,7 +126,7 @@ func CanJoinGroup(t Tunnel) bool {
 // CanCarryRelayGroup reports whether this panel's end can be named in a group it places on the
 // relay: the relay then balances over its own end of the same tunnel.
 func CanCarryRelayGroup(t Tunnel) bool {
-	return t.Role == RoleClient && (t.HasInterface() || mapsPorts(t))
+	return t.Role == RoleClient && (t.HasInterface() || t.MapsPorts())
 }
 
 // groupDevice holds an address per reverse relay end in a group. Link-local, unlike 127.0.0.0/8,
@@ -232,7 +232,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 		for _, id := range slices.Concat(g.Members, g.Backups) {
 			e := m.entries[id]
 			addr, ok := groupListenAddr(id)
-			if e == nil || e.disabled || !mapsPorts(e.t) || !CanJoinGroup(e.t) || !ok {
+			if e == nil || e.disabled || !e.t.MapsPorts() || !CanJoinGroup(e.t) || !ok {
 				continue
 			}
 			mappings, udp := groupMappings(addr, g.Forwards)
@@ -258,7 +258,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 		}
 	}
 	for id, e := range m.entries {
-		if !mapsPorts(e.t) || e.t.Role != RoleServer || e.disabled {
+		if !e.t.MapsPorts() || e.t.Role != RoleServer || e.disabled {
 			continue
 		}
 		want := served[id]

@@ -183,7 +183,7 @@ func (m *Manager) seatsLocked(run *groupRun, protos []string, statuses map[int]T
 		}
 		s := &seat{backup: i >= len(g.Members), draining: slices.Contains(g.Draining, id)}
 		s.ID = id
-		if mapsPorts(e.t) {
+		if e.t.MapsPorts() {
 			if m.groupAddrs == "-" || slices.Contains(protos, ProtoESP) {
 				continue
 			}

@@ -212,7 +212,7 @@ func (m *Manager) groupStatusLocked(run *groupRun, statuses map[int]TunnelStatus
 		if n := slices.IndexFunc(run.seats, func(s *seat) bool { return s.ID == id }); n >= 0 {
 			at = run.seats[n]
 		}
-		if at == nil && e != nil && mapsPorts(e.t) && st.Error == "" {
+		if at == nil && e != nil && e.t.MapsPorts() && st.Error == "" {
 			st.Error = m.groupAddrsErr
 		}
 		for _, proto := range protos {

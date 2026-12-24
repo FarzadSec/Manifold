@@ -25,9 +25,9 @@ RELAY_JAR="$WORK/relay-cookies"
 RELAY_TOKEN=""
 RELAY_PID=""
 ARCH="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
-# Every shape of tunnel the test builds; pck and sni pick the interface of the default
-# route, which in these namespaces is not the one between the two panels.
-KEYS='"reverse:tcpmux","reverse:ws","reverse:udp","l3:udp:server","l3:udp:client","l3:quic:client"'
+# Every shape of tunnel the test builds. A server listens for pck and sni only on its default route,
+# which on this host is not the one between the two panels, so the relay is the one to listen.
+KEYS='"reverse:tcpmux","reverse:ws","reverse:udp","reverse:pck","l3:xdi:client","l3:awg:client"'
 # A kernel without GRE, IPIP and SIT, as in some containers, can say so with EXPECT_KERNEL_LINKS=0.
 if [ "${EXPECT_KERNEL_LINKS:-1}" = 1 ]; then
     KEYS='"gre","ipip","sit","gretap",'"$KEYS"
@@ -64,7 +64,7 @@ relay_fail() {
 start_relay() {
     local user=relay password=relay-pass-123 dir="$WORK/relay"
     mkdir -p "$dir/db" "$dir/log" "$dir/bin"
-    cp "$BIN_DIR/backpack-linux-$ARCH" "$dir/bin/"
+    cp "$BIN_DIR/backpack-linux-$ARCH" "$BIN_DIR/backpack2-linux-$ARCH" "$dir/bin/"
     local env=(env MANIFOLD_DB_FOLDER="$dir/db" MANIFOLD_LOG_FOLDER="$dir/log" MANIFOLD_BIN_FOLDER="$dir/bin"
         MANIFOLD_EDITION=tunnel MANIFOLD_LOG_LEVEL=debug)
     "${env[@]}" "$BIN" setting -port "$RELAY_PORT" -webBasePath /relay/ -username "$user" -password "$password" >/dev/null
@@ -165,8 +165,8 @@ wait_until 20 "the test interfaces to go" no_test_links
 if ip netns exec "$CLIENT_NS" iptables -S INPUT | grep -q 'manifold:bench' || iptables -S INPUT | grep -q 'manifold:bench'; then
     relay_fail "a firewall still lets the test in: $(ip netns exec "$CLIENT_NS" iptables -S INPUT | grep manifold)"
 fi
-if pgrep -af "backpack-linux-$ARCH" | grep -q tunnel-test; then
-    relay_fail "a BackPack process of the test still runs: $(pgrep -af "backpack-linux-$ARCH" | grep tunnel-test)"
+if pgrep -af "backpack2?-linux-$ARCH" | grep -q tunnel-test; then
+    relay_fail "a BackPack process of the test still runs: $(pgrep -af "backpack2?-linux-$ARCH" | grep tunnel-test)"
 fi
 inv_token="$(python3 - "$code" <<'PY'
 import base64, json, sys
