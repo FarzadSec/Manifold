@@ -389,3 +389,27 @@ func TestEnablingIPv6ForwardingKeepsRouterAdvertisements(t *testing.T) {
 		t.Fatalf("accept_ra changed on a host that forwarded already: %s", got)
 	}
 }
+
+// A group of SIT links, or of links with IPv6 addresses inside, is written in the ip6 family throughout.
+func TestBalanceOverIPv6Targets(t *testing.T) {
+	f := &fakeSystem{commands: map[string]bool{"nft": true, "ip6tables": true}}
+	useFake(t, f)
+	members := []Member{
+		{ID: 1, Target: Target{Device: "mft1", Addr: netip.MustParseAddr("fd4d::2")}},
+		{ID: 2, Target: Target{Device: "mft2", Addr: netip.MustParseAddr("fd4e::2")}},
+	}
+	rules := []PortForward{{Proto: "tcp", Low: 443, High: 443, TargetLow: 2096}, {Proto: "udp", Low: 3000, High: 3001, TargetLow: 4000}, {Proto: ProtoESP}}
+	if err := ApplyBalance(Balance{Owner: "tg6", Members: members, Rules: rules, Picks: evenly(rules, members), Masquerade: true, Sticky: true}); err != nil {
+		t.Fatal(err)
+	}
+	ruleset := f.written()[0]
+	for _, want := range []string{
+		"table ip6 manifold_tg6 {", "jhash ip6 saddr mod 1024 seed 0x4d666c62 vmap", "\t\ttcp dport 443 dnat to [fd4d::2]:2096\n",
+		"\t\tudp dport 3000-3001 dnat to [fd4e::2] : udp dport map { 3000 : 4000, 3001 : 4001 }\n", "counter name ct reply ip6 saddr map { fd4d::2 :",
+	} {
+		if !strings.Contains(ruleset, want) {
+			t.Errorf("the ruleset lacks %q", want)
+		}
+	}
+	nftCheck(t, ruleset)
+}
