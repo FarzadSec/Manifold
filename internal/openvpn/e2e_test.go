@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -112,11 +113,20 @@ func startE2EClient(t *testing.T, ns, dir, name string, profile Profile) *e2eCli
 		_ = c.cmd.Wait()
 		close(c.done)
 	}()
-	t.Cleanup(func() {
+	t.Cleanup(c.quit)
+	return c
+}
+
+// quit lets the client take its device and routes along: a killed one that used the kernel's
+// data-channel offload leaves both behind, and the next client's packets follow the dead route.
+func (c *e2eClient) quit() {
+	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-c.done:
+	case <-time.After(5 * time.Second):
 		_ = c.cmd.Process.Kill()
 		<-c.done
-	})
-	return c
+	}
 }
 
 func (c *e2eClient) waitFor(t *testing.T, text string, timeout time.Duration) {
