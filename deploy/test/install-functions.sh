@@ -307,5 +307,32 @@ prune_panel_engines "$work/bin"
 check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 tunnels "
 EDITION=""
 
+# A first install tunes the kernel; an update of a server that was not tuned only says how.
+TUNED="" COMMAND=fake_manifold SYSCTL_TUNING=/nonexistent/00-manifold-tune.conf
+# shellcheck disable=SC2329 # tune_kernel calls it
+fake_manifold() { TUNED="${TUNED}[$*]"; }
+FIRST_INSTALL=1 TUNE_KERNEL=1 tune_kernel >/dev/null
+check "a first install tunes the kernel" "$TUNED" "[tune on]"
+TUNED=""
+FIRST_INSTALL=1 TUNE_KERNEL=0 tune_kernel >/dev/null
+check "--no-tune leaves it alone" "$TUNED" ""
+hint="$(info() { echo "$*"; }; FIRST_INSTALL=0 TUNE_KERNEL=1 tune_kernel)"
+check "an update changes nothing in the kernel" "$TUNED" ""
+check "and names the command" "$(grep -c 'manifold tune on' <<<"$hint")" "1"
+unset -f fake_manifold
+
+# The kernel's own L2TP is asked for where a package has it, and only when it is missing.
+ASKED="" FAKE_COMMANDS="modinfo"
+install_package() { ASKED="${ASKED}[$*]"; }
+uname() { echo 6.8.0-1-generic; }
+modinfo() { [ "${HAVE_L2TP:-0}" = 1 ]; }
+ensure_l2tp_module apt-get
+check "Ubuntu's extra modules are installed when the kernel lacks L2TP" "$ASKED" "[apt-get linux-modules-extra-6.8.0-1-generic]"
+ASKED=""
+HAVE_L2TP=1 ensure_l2tp_module apt-get
+ensure_l2tp_module dnf
+check "and not where it is there, or another distribution names it otherwise" "$ASKED" ""
+unset -f install_package uname modinfo
+
 [ "$failures" -eq 0 ] || exit 1
 echo "all installer function tests passed"

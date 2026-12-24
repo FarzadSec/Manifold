@@ -11,6 +11,8 @@ ENV_FILE=/etc/default/manifold
 LOG_DIR="${MANIFOLD_LOG_FOLDER:-/var/log/manifold}"
 GEO_DIR="${INSTALL_DIR}/bin"
 SYSCTL_DIR=/etc/sysctl.d
+MODULES_DIR=/etc/modules-load.d
+MEMINFO=/proc/meminfo
 JAIL=manifold-ipl
 MENU_DONE=100
 DB_FILE="${DATA_DIR}/manifold.db"
@@ -74,6 +76,8 @@ IP limit
   banlog                     Show the last bans
 
 Server
+  tune [on|off|status]       Set the kernel up for VPN traffic: larger socket buffers and
+                             connection table, BBR. Raises values, never lowers one; off undoes it
   bbr enable|disable         Switch TCP congestion control to BBR, or back
   geo [main|IR|RU|all]       Update Xray's geo files (update-all-geofiles: all)
 
@@ -716,6 +720,139 @@ bbr() {
     echo "TCP congestion control: $(sysctl -n net.ipv4.tcp_congestion_control)"
 }
 
+# --- tuning ---
+
+# tune_targets: "key value" for a server that carries many users. The connection table takes at
+# most about 40 MB per GB of memory; of a TCP buffer's three numbers only the last is meant.
+tune_targets() {
+    local table
+    table=$(awk '/^MemTotal:/ { n = int($2 / 1024) * 128; print (n < 65536 ? 65536 : (n > 1048576 ? 1048576 : n)) }' "$MEMINFO")
+    cat <<TARGETS
+net.core.rmem_max 16777216
+net.core.wmem_max 16777216
+net.ipv4.tcp_rmem 16777216
+net.ipv4.tcp_wmem 16777216
+net.core.netdev_max_backlog 16384
+net.core.somaxconn 4096
+net.ipv4.tcp_max_syn_backlog 8192
+net.ipv4.tcp_mtu_probing 1
+net.netfilter.nf_conntrack_max ${table:-262144}
+net.netfilter.nf_conntrack_udp_timeout_stream 180
+TARGETS
+}
+
+# read_sysctl KEY: the running kernel's value, its numbers separated by single spaces.
+read_sysctl() { sysctl -n "$1" 2>/dev/null | tr -s '\t ' ' '; }
+
+bbr_available() {
+    modprobe tcp_bbr >/dev/null 2>&1 || true
+    read_sysctl net.ipv4.tcp_available_congestion_control | grep -qw bbr
+}
+
+tune() {
+    # Applied before every other file in the folder, so whatever the admin sets elsewhere wins.
+    local conf="${SYSCTL_DIR}/00-manifold-tune.conf" modules="${MODULES_DIR}/manifold-tune.conf"
+    case "${1:-status}" in
+        on)
+            need_root
+            tune_on "$conf" "$modules"
+            ;;
+        off)
+            need_root
+            tune_off "$conf" "$modules"
+            ;;
+        status) tune_status "$conf" ;;
+        *) die "usage: manifold tune [on|off|status]" ;;
+    esac
+}
+
+# The file is its own undo: "#was KEY VALUE" lines hold what each value was before the first run.
+tune_on() {
+    local conf="$1" modules="$2" key target now was new kept="" values="" bbr_line="" refused=""
+    mkdir -p "$SYSCTL_DIR" "$MODULES_DIR"
+    # Without its module loaded early, the kernel has no connection table to size at boot.
+    modprobe nf_conntrack >/dev/null 2>&1 || true
+    while read -r key target; do
+        now=$(read_sysctl "$key") || continue
+        [ -n "$now" ] || continue
+        was=""
+        [ ! -f "$conf" ] || was=$(sed -n "s/^#was ${key} //p" "$conf")
+        new="$now"
+        if [ "${now##* }" -lt "$target" ]; then
+            new="$target"
+            [ "$now" = "${now% *}" ] || new="${now% *} ${target}"
+            if ! sysctl -w "${key}=${new}" >/dev/null 2>&1; then
+                refused="${refused} ${key}"
+                continue
+            fi
+        elif [ -z "$was" ]; then
+            continue
+        fi
+        kept="${kept}#was ${key} ${was:-$now}"$'\n'
+        values="${values}${key} = ${new}"$'\n'
+    done < <(tune_targets)
+    if [ -f "$conf" ] && grep -qx '#bbr' "$conf"; then
+        bbr_line="#bbr"$'\n'
+    elif [ "$(read_sysctl net.ipv4.tcp_congestion_control)" != bbr ] && bbr_available; then
+        bbr enable >/dev/null
+        bbr_line="#bbr"$'\n'
+    fi
+    {
+        echo "# Written by \"manifold tune on\"; \"manifold tune off\" puts back what it changed."
+        printf '%s%s%s' "$bbr_line" "$kept" "$values"
+    } >"$conf"
+    echo nf_conntrack >"$modules"
+    [ -z "$refused" ] || warn "This host does not let these be changed:${refused}"
+    info "This server is tuned for VPN traffic. Undo it with: manifold tune off"
+}
+
+tune_off() {
+    local conf="$1" modules="$2" key was set_to
+    [ -f "$conf" ] || die "this server was not tuned here"
+    while read -r _ key was; do
+        set_to=$(sed -n "s/^${key} = //p" "$conf")
+        # Somebody else's change since then is not ours to undo.
+        [ "$(read_sysctl "$key")" = "$set_to" ] || continue
+        sysctl -w "${key}=${was}" >/dev/null 2>&1 || warn "Could not put back ${key} = ${was}"
+    done < <(grep '^#was ' "$conf" || true)
+    if grep -qx '#bbr' "$conf" && [ -f "${SYSCTL_DIR}/99-bbr-manifold.conf" ]; then
+        bbr disable >/dev/null
+    fi
+    rm -f "$conf" "$modules"
+    info "The values from before the tuning are back."
+}
+
+tune_status() {
+    local conf="$1" key target now mark
+    if [ -f "$conf" ]; then
+        info "This server is tuned for VPN traffic (undo: manifold tune off)"
+    else
+        warn "This server is not tuned for VPN traffic (do it: manifold tune on)"
+    fi
+    while read -r key target; do
+        now=$(read_sysctl "$key") || continue
+        [ -n "$now" ] || continue
+        mark="${green}✓${plain}"
+        [ "${now##* }" -ge "$target" ] || mark="${yellow}!${plain}"
+        echo "${mark} ${key} = ${now}"
+    done < <(tune_targets)
+    echo "TCP congestion control: $(read_sysctl net.ipv4.tcp_congestion_control)"
+}
+
+# conntrack_state: "full|ok COUNT MAX", or nothing where no connections are tracked. From four
+# fifths on, a burst of new users is enough to fill the table.
+conntrack_state() {
+    local count max
+    count=$(read_sysctl net.netfilter.nf_conntrack_count) || return 0
+    max=$(read_sysctl net.netfilter.nf_conntrack_max) || return 0
+    [ -n "$count" ] && [ "${max:-0}" -gt 0 ] || return 0
+    if [ $((count * 5)) -ge $((max * 4)) ]; then
+        echo "full ${count} ${max}"
+    else
+        echo "ok ${count} ${max}"
+    fi
+}
+
 # --- geo files ---
 
 # update_geofiles DATASET: download Xray's geo files of one dataset into GEO_DIR.
@@ -849,7 +986,7 @@ log_menu() {
 
 # doctor: check what most often keeps the panel from being reached, with the fix for each.
 doctor() {
-    local port cert listen pid problems=0 free
+    local port cert listen pid problems=0 free state count max
     if ! systemctl is-active --quiet manifold 2>/dev/null; then
         echo "${red}✗${plain} The service is not running. Its last lines:"
         journalctl -u manifold --no-pager -n 15 2>/dev/null || true
@@ -911,6 +1048,26 @@ doctor() {
     if [ -n "$free" ] && [ "$free" -lt 51200 ]; then
         echo "${red}✗${plain} Less than 50 MB free on the disk of ${DATA_DIR}: the database cannot grow"
         problems=$((problems + 1))
+    fi
+    read -r state count max <<<"$(conntrack_state)" || true
+    case "$state" in
+        full)
+            echo "${red}✗${plain} The kernel tracks ${count} connections and has room for ${max}: once it is full, new"
+            echo "  users cannot connect and everything seems slow. Enlarge it: manifold tune on"
+            problems=$((problems + 1))
+            ;;
+        ok) echo "${green}✓${plain} The kernel tracks ${count} of at most ${max} connections" ;;
+    esac
+    if [ "$(dmesg 2>/dev/null | grep -c 'nf_conntrack: table full')" -gt 0 ]; then
+        echo "${red}✗${plain} That table has been full since the server started, and packets were dropped"
+        problems=$((problems + 1))
+    fi
+    if [ ! -f "${SYSCTL_DIR}/00-manifold-tune.conf" ]; then
+        echo "${yellow}!${plain} The kernel is not set up for VPN traffic: manifold tune on"
+    fi
+    if command -v xl2tpd >/dev/null 2>&1 && ! modinfo l2tp_ppp >/dev/null 2>&1; then
+        echo "${yellow}!${plain} This kernel cannot carry L2TP itself, so every packet goes through a program"
+        echo "  On Ubuntu: apt install linux-modules-extra-$(uname -r)"
     fi
     if run_tunnel list >"${TMPDIR:-/tmp}/manifold-tunnels.$$" 2>&1; then
         if grep -qE '[[:space:]](down|error)[[:space:]]' "${TMPDIR:-/tmp}/manifold-tunnels.$$"; then
@@ -1021,6 +1178,7 @@ remove_steers() {
 uninstall() {
     need_root
     systemctl disable --now manifold 2>/dev/null || true
+    [ ! -f "${SYSCTL_DIR}/00-manifold-tune.conf" ] || tune off || true
     rm -f /etc/systemd/system/manifold.service /usr/bin/manifold
     rm -rf "$(dirname "$UNIT_DROPIN")"
     systemctl daemon-reload
@@ -1576,6 +1734,7 @@ BBR|bbr_menu
 Update Geo Files|geo_menu
 Tunnels: state of each end|tunnel_list
 Database: SQLite or PostgreSQL|db_menu
+Tune the kernel for VPN traffic|tune_menu
 MENU
 }
 
@@ -1612,6 +1771,7 @@ Recovery (2FA, certificate, listen)|recovery_menu
 Backup & Restore|backup_menu
 BBR|bbr_menu
 Database: SQLite or PostgreSQL|db_menu
+Tune the kernel for VPN traffic|tune_menu
 MENU
 }
 
@@ -1642,6 +1802,16 @@ bbr_menu() {
     case "$choice" in
         1) bbr enable ;;
         2) bbr disable ;;
+    esac
+}
+
+tune_menu() {
+    local choice=""
+    tune status
+    read -rp "  1. Tune this server   2. Undo it   0. Back: " choice || true
+    case "$choice" in
+        1) tune on ;;
+        2) tune off ;;
     esac
 }
 
@@ -1770,6 +1940,7 @@ main() {
         version) "$BIN" -v ;;
         iplimit) iplimit "$@" ;;
         bbr) bbr "$@" ;;
+        tune) tune "$@" ;;
         geo) update_geo "$@" ;;
         update-all-geofiles) update_geo all ;;
         update) run_installer "$@" ;;

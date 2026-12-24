@@ -19,6 +19,8 @@ PANEL_USERNAME=""
 PANEL_PASSWORD=""
 START_SERVICE=1
 INSTALL_DEPS=1
+TUNE_KERNEL=1
+SYSCTL_TUNING=/etc/sysctl.d/00-manifold-tune.conf
 DEFAULT_SUB_PORT=2096
 SUB_PORT=""
 FIRST_INSTALL=0
@@ -63,6 +65,8 @@ get a certificate later with: manifold cert issue -domain NAME
   --password PASS    Panel password for a first install (default: random)
   --no-start         Install the files but do not start the service
   --no-deps          Do not install the system packages the VPN engines need
+  --no-tune          Leave the kernel's network settings alone. A first install
+                     otherwise sets them up for VPN traffic (see: manifold tune)
   --edition NAME     full (Manifold, the default) or relay (Manifold Relay;
                      "tunnel" is the same). Kept on update.
   --db NAME          Database of a first install: sqlite (the default) or
@@ -214,6 +218,7 @@ parse_args() {
             --password) PANEL_PASSWORD="${2:?--password needs a value}"; shift 2 ;;
             --no-start) START_SERVICE=0; shift ;;
             --no-deps) INSTALL_DEPS=0; shift ;;
+            --no-tune) TUNE_KERNEL=0; shift ;;
             --db) DB_TYPE="${2:?--db needs sqlite or postgres}"; shift 2 ;;
             --db-dsn) DB_DSN="${2:?--db-dsn needs a DSN}"; DB_TYPE=postgres; shift 2 ;;
             --edition)
@@ -644,6 +649,26 @@ install_dependencies() {
         echo "         OpenVPN, WireGuard and L2TP inbounds will not start until these packages are installed." >&2
     fi
     prepare_l2tp_services "${installed[*]}"
+    case " ${installed[*]} " in *" xl2tpd "*) ensure_l2tp_module "$manager" ;; esac
+}
+
+# ensure_l2tp_module MANAGER: Ubuntu keeps the module that lets the kernel carry L2TP in a
+# package of its own; without it xl2tpd relays every packet itself, which works and is slower.
+ensure_l2tp_module() {
+    [ "$1" = apt-get ] && command_exists modinfo || return 0
+    modinfo l2tp_ppp >/dev/null 2>&1 && return 0
+    install_package "$1" "linux-modules-extra-$(uname -r)" || true
+}
+
+# tune_kernel: only a first install changes the kernel's settings; an update names the command.
+tune_kernel() {
+    [ "$TUNE_KERNEL" -eq 1 ] || return 0
+    if [ "$FIRST_INSTALL" -eq 1 ]; then
+        info "Setting the kernel up for VPN traffic"
+        "$COMMAND" tune on >/dev/null || warn "the kernel could not be set up for VPN traffic; try later: manifold tune on"
+    elif [ ! -f "$SYSCTL_TUNING" ]; then
+        info "The kernel is not set up for VPN traffic yet. Do it any time, undo it any time: manifold tune on"
+    fi
 }
 
 # ensure_pg_client: a panel on PostgreSQL backs up and restores with pg_dump, pg_restore and psql.
@@ -775,6 +800,7 @@ main() {
     install_dependencies
     first_setup
     ensure_pg_client
+    tune_kernel
     if [ "$FIRST_INSTALL" -eq 1 ]; then
         info "Finding this server's public address"
         SERVER_IP=$(public_ip || true)
