@@ -1091,7 +1091,8 @@
         "reasonQuota": "流量已用完",
         "reasonDisabled": "账户已停用",
         "reasonDevices": "订阅的设备数已达上限",
-        "reasonIpLimit": "同时使用的 IP 地址过多，此地址已被临时封锁"
+        "reasonIpLimit": "同时使用的 IP 地址过多，此地址已被临时封锁",
+        "reasonIpLimitOnly": "同时使用的 IP 地址过多，但无法封锁此地址"
       },
       "limitHwid": "HWID 限制",
       "limitHwidDesc": "订阅请求最多可注册的设备数。0 = 不限制。",

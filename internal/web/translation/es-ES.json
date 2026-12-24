@@ -1091,7 +1091,8 @@
         "reasonQuota": "El tráfico estaba agotado",
         "reasonDisabled": "La cuenta estaba desactivada",
         "reasonDevices": "Se alcanzó el límite de dispositivos de la suscripción",
-        "reasonIpLimit": "Demasiadas direcciones IP a la vez; esta se bloqueó temporalmente"
+        "reasonIpLimit": "Demasiadas direcciones IP a la vez; esta se bloqueó temporalmente",
+        "reasonIpLimitOnly": "Demasiadas direcciones IP a la vez; esta no se pudo bloquear"
       },
       "limitHwid": "Límite de HWID",
       "limitHwidDesc": "Máximo de dispositivos registrados para solicitudes de suscripción. 0 = ilimitado.",

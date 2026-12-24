@@ -162,6 +162,8 @@ func TestProcessObserved_ForgetsBannedSeenWhenClientReturnsUnderLimit(t *testing
 	if got := seats.Local().Refusals(email); len(got) != 1 || got[0].Reason != seats.ReasonIPLimit || got[0].Remote != "203.0.113.1" {
 		t.Fatalf("refusals = %+v, want the address the IP limit shut out", got)
 	}
+	// From here on she comes through a proxy that no firewall of this server sees her behind.
+	j.FirewallSees = func(string, []string) []string { return nil }
 
 	// Back under the limit: no candidates, so the stale entry must be dropped here.
 	j.processObserved(map[string]map[string]int64{
@@ -177,6 +179,9 @@ func TestProcessObserved_ForgetsBannedSeenWhenClientReturnsUnderLimit(t *testing
 	}, true, true)
 	if got := banLineCount(t, email); got != 2 {
 		t.Fatalf("ban lines after the client goes over again = %d, want 2", got)
+	}
+	if got := seats.Local().Refusals(email); len(got) != 2 || got[0].Reason != seats.ReasonIPLimitOnly {
+		t.Fatalf("refusals = %+v, want the last address told as one that was not blocked", got)
 	}
 }
 

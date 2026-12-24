@@ -34,7 +34,7 @@ type ClientRefusal struct {
 	InboundID   int    `json:"-"`
 	InboundName string `json:"inboundName" example:"Germany OpenVPN"`
 	Remote      string `json:"remote" example:"203.0.113.77"`
-	Reason      string `json:"reason" validate:"oneof=userLimit login expired quota disabled devices ipLimit" example:"userLimit"`
+	Reason      string `json:"reason" validate:"oneof=userLimit login expired quota disabled devices ipLimit ipLimitOnly" example:"userLimit"`
 	First       int64  `json:"first" example:"1782388800000"`
 	Last        int64  `json:"last" example:"1782389400000"`
 	Count       int    `json:"count" example:"4"`

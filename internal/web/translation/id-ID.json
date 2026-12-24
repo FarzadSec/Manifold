@@ -1091,7 +1091,8 @@
         "reasonQuota": "Kuota lalu lintas sudah habis",
         "reasonDisabled": "Akun sedang dinonaktifkan",
         "reasonDevices": "Batas perangkat langganan tercapai",
-        "reasonIpLimit": "Terlalu banyak alamat IP sekaligus; alamat ini diblokir sementara"
+        "reasonIpLimit": "Terlalu banyak alamat IP sekaligus; alamat ini diblokir sementara",
+        "reasonIpLimitOnly": "Terlalu banyak alamat IP sekaligus; alamat ini tidak dapat diblokir"
       },
       "limitHwid": "Batas HWID",
       "limitHwidDesc": "Jumlah maksimum perangkat terdaftar untuk permintaan langganan. 0 = tidak terbatas.",

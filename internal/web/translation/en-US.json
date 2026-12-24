@@ -1091,7 +1091,8 @@
         "reasonQuota": "The traffic was used up",
         "reasonDisabled": "The account was switched off",
         "reasonDevices": "The subscription's device limit was reached",
-        "reasonIpLimit": "Too many IP addresses at once; this one was blocked for a while"
+        "reasonIpLimit": "Too many IP addresses at once; this one was blocked for a while",
+        "reasonIpLimitOnly": "Too many IP addresses at once; this one could not be blocked"
       },
       "limitHwid": "HWID Limit",
       "limitHwidDesc": "Maximum registered devices for subscription requests. 0 = unlimited.",

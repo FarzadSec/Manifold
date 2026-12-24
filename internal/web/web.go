@@ -430,7 +430,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 
 	// check client ips from log file every 10 sec
 	ipLimitJob := job.NewCheckClientIpJob()
-	ipLimitJob.Block = service.BlockClientIPs
+	ipLimitJob.Block, ipLimitJob.FirewallSees = service.BlockClientIPs, service.FirewallSees
 	_, _ = s.cron.AddJob(cadenceClientIPScan, ipLimitJob)
 
 	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, job.NewNodeHeartbeatJob())
