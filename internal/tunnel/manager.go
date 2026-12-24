@@ -341,7 +341,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if err != nil {
 		return err
 	}
-	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.onV2(), crafted: e.t.craftedPort()}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.queuesPackets(), crafted: e.t.craftedPort()}
 	if e.t.crafts() {
 		main.claim = e.t.Settings.Token
 	}
@@ -353,7 +353,7 @@ func (m *Manager) ensureChild(e *entry) error {
 		m.stopReturn(e)
 		return nil
 	}
-	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2(), budget: e.t.onV2()}); err != nil {
+	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2()}); err != nil {
 		return fmt.Errorf("tunnel: the client end's ports: %w", err)
 	}
 	return nil

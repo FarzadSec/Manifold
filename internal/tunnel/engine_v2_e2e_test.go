@@ -549,3 +549,117 @@ func TestRealPckOfBothReleasesOnOneServer(t *testing.T) {
 		})
 	}
 }
+
+// TestRealMuxedTunnelsServeACrowdBesideStalledPhones has phones stop reading in a download, as one that leaves
+// its network does, and then others come: on Setup's numbers they got nothing from kcp and half from wssmux.
+func TestRealMuxedTunnelsServeACrowdBesideStalledPhones(t *testing.T) {
+	binary := os.Getenv("XUI_BACKPACK2_BIN")
+	if binary == "" {
+		t.Skip("set XUI_BACKPACK2_BIN to a BackPack v2 release binary")
+	}
+	const stalled, others = 72, 48
+	origin, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer origin.Close()
+	go serveDownloads(origin)
+	_, target, _ := net.SplitHostPort(origin.Addr().String())
+	for i, transport := range []string{"tcpmux", "wssmux", "ledger", "kcp"} {
+		t.Run(transport, func(t *testing.T) {
+			port := 24600 + 2*i
+			relay := normalized(t, Tunnel{ID: 1, Name: "r", Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+				Engine: EngineV2, Transport: transport, Port: port, Token: v2Token, Forwards: []PortForward{{Listen: strconv.Itoa(port + 1), Target: target}},
+			}})
+			for _, end := range []Tunnel{relay, normalized(t, Mirror(relay, "127.0.0.1"))} {
+				base := filepath.Join(t.TempDir(), "t1")
+				beside, err := certificateFiles(end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := beside.write(base); err != nil {
+					t.Fatal(err)
+				}
+				config := renderBackPackWith(end, extraPorts{}, endFiles{base: base})
+				if err := os.WriteFile(base+".toml", []byte(config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				c, err := startChild(binary, base+".toml", end.Role)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.stop()
+			}
+			addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port+1))
+			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+				if err = askOrigin(addr); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("the tunnel did not come up: %v", err)
+				}
+			}
+			for range stalled {
+				c, err := net.Dial("tcp", addr)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				go func() {
+					_, _ = c.Write([]byte("d"))
+					_, _ = io.ReadFull(c, make([]byte, 64<<10))
+				}()
+			}
+			time.Sleep(5 * time.Second)
+			answers := make(chan error, others)
+			for range others {
+				go func() { answers <- askOrigin(addr) }()
+			}
+			failed := 0
+			for range others {
+				if e := <-answers; e != nil {
+					failed, err = failed+1, e
+				}
+			}
+			if failed > 0 {
+				t.Errorf("%d of %d users got nothing beside %d stalled phones: %v", failed, others, stalled, err)
+			}
+		})
+	}
+}
+
+// serveDownloads answers a connection that begins with d by a download without end, and others once.
+func serveDownloads(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer c.Close()
+			ask := make([]byte, 1)
+			if _, err := io.ReadFull(c, ask); err != nil {
+				return
+			}
+			for block := make([]byte, 32<<10); ask[0] == 'd' && err == nil; {
+				_, err = c.Write(block)
+			}
+			_, _ = c.Write([]byte("here"))
+		}()
+	}
+}
+
+// askOrigin is one short request through a tunnel, which a phone would give up on after five seconds.
+func askOrigin(addr string) error {
+	c, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Write([]byte("?")); err != nil {
+		return err
+	}
+	_, err = io.ReadFull(c, make([]byte, 4))
+	return err
+}

@@ -3534,6 +3534,7 @@
         "changes": {
           "protocol": "BackPack 2.1 nemá {from}; najbližší je {to}.",
           "noInterface": "Adresy tunela zaniknú: prechádzajú len porty a prídu na 127.0.0.1 druhého konca.",
+          "sharedBuffers": "Používatelia {to} zdieľajú niekoľko vyrovnávacích pamätí: keď veľa telefónov prestane uprostred sťahovania prijímať, môžu sa zastaviť spojenia všetkých. Ak sa to stane, vytvorte nový tunel, v ktorom sa pripája klientská strana.",
           "newToken": "Jeho tajomstvo je pre 2.1 krátke a nahradí sa."
         }
       },
