@@ -797,6 +797,10 @@ tune_on() {
         bbr enable >/dev/null
         bbr_line="#bbr"$'\n'
     fi
+    if [ -n "$refused" ] && [ -z "${values}${bbr_line}" ]; then
+        warn "This host does not let its kernel settings be changed, as in most containers. Nothing was tuned."
+        return 0
+    fi
     {
         echo "# Written by \"manifold tune on\"; \"manifold tune off\" puts back what it changed."
         printf '%s%s%s' "$bbr_line" "$kept" "$values"

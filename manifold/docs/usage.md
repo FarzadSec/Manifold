@@ -426,7 +426,7 @@ Everything the interface does goes through the HTTP API. The API Docs page lists
 
 For a sales bot, `GET /panel/api/clients/subEntries/:subId` returns the same links as `subLinks/:subId`, in the same order, each with the inbound it comes from and that inbound's app location: `{"link", "inboundId", "protocol", "locationId", "location", "countryCode", "city", "sortOrder"}`. `locationId` is 0 for an inbound in no location and `inboundId` 0 for a client's external link. A bot can then send one location's OpenVPN or WireGuard file and point to the file pages above for the rest.
 
-`GET /panel/api/server/speeds` answers the same numbers in bytes per second. Add `?email=<client>` for one user, repeated for several. The first call after a quiet time takes about three seconds. A token of the `monitor` scope may call it.
+`GET /panel/api/server/speeds` answers the same numbers in bytes per second. Add `?email=<client>` for one user, repeated for several. The first call after a quiet time takes about three seconds. A token of the `monitor` scope gets the inbounds and the total, without users.
 
 ## Certificates
 

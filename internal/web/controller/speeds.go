@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/livespeed"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
@@ -27,7 +28,12 @@ func audienceFor(actor *access.Actor) websocket.Audience {
 // speeds answers what every inbound and user the caller may read moves right now; ?email= names
 // one user and may be repeated. The first question after a quiet time takes about three seconds.
 func (a *ServerController) speeds(c *gin.Context) {
-	report := live.Get().Report(c.Request.Context(), audienceFor(access.ActorFrom(c)))
+	audience := audienceFor(access.ActorFrom(c))
+	// A monitoring tool gets the server's numbers, not the list of who buys from it.
+	if c.GetString("api_token_scope") == model.ApiScopeMonitor {
+		audience.Users = false
+	}
+	report := live.Get().Report(c.Request.Context(), audience)
 	asked := map[string]bool{}
 	for _, email := range c.QueryArray("email") {
 		if email = strings.ToLower(strings.TrimSpace(email)); email != "" {

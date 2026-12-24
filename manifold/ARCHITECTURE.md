@@ -416,7 +416,7 @@ Requirement: root, the `wireguard-tools` package and the kernel WireGuard module
 - Plans (`plans`) fill a new user's limits, length (fixed or from first use), reset, inbounds, group and name prefix or suffix.
 - The audit log (`audit_entries`) always holds sign-ins, failed and new-address sign-ins and two-factor changes; while change logging is on, every change a person makes, with secrets redacted, kept for the retention (90 days by default).
 - Pages: Admins, Roles, Plans, Audit log; the users page gains an owner column, an owner filter, change owner, a plan picker and, for main admins, an owner picker; a reseller's overview shows its allowance and users; every account has its own password and two-factor dialog.
-- `GET /panel/api/server/speeds` needs `users:read`; inbounds and totals in it need `pool:read`. An account that reads its own users only gets those. `monitor` and `node-sync` tokens may call it.
+- `GET /panel/api/server/speeds` needs `users:read`; inbounds and totals in it need `pool:read`. An account that reads its own users only gets those. `monitor` and `node-sync` tokens may call it; a `monitor` token gets no users.
 
 ### 4.7 Events and webhooks (built, 0.10.0)
 

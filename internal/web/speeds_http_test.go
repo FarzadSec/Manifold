@@ -118,6 +118,13 @@ func TestSpeedsAnswerWhatTheCallerMaySee(t *testing.T) {
 	if own := ask(sellerTok, "/server/speeds"); len(own.Users) != 1 || own.Users[0].Email != "bought" || own.Total != nil || own.Inbounds != nil {
 		t.Fatalf("the reseller got %+v, want its own user alone", own)
 	}
+	monitor, err := (&panel.ApiTokenService{}).Create("grafana", model.ApiScopeMonitor, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tool := ask(monitor.Token, "/server/speeds"); len(tool.Users) != 0 || tool.Total == nil || len(tool.Inbounds) != 2 {
+		t.Fatalf("a monitoring tool got %+v, want the inbounds and the total without a customer's name", tool)
+	}
 	if other := ask(sellerTok, "/server/speeds?email=house"); len(other.Users) != 0 {
 		t.Fatalf("the reseller read another owner's user: %+v", other)
 	}

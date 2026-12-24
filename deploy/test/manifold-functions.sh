@@ -213,7 +213,7 @@ sysctl() {
         -n) cat "$KERNEL/$2" 2>/dev/null ;;
         -w)
             key="${2%%=*}"
-            [ -e "$KERNEL/$key" ] && [ "$key" != "${REFUSED_KEY:-}" ] || return 1
+            [ -e "$KERNEL/$key" ] && [ "$key" != "${REFUSED_KEY:-}" ] && [ "${REFUSED_KEY:-}" != all ] || return 1
             printf '%s\n' "${2#*=}" >"$KERNEL/$key"
             ;;
         -p) while IFS='=' read -r key value; do
@@ -274,6 +274,14 @@ check "a value this host refuses does not stop the others" \
 check "nor is it written down as set" "$(grep -c rmem_max "$conf")" "0"
 unset REFUSED_KEY
 tune off >/dev/null
+
+# Most containers refuse all of them: saying "tuned" there would end the search for what is slow.
+fresh_kernel
+echo "reno cubic" >"$KERNEL/net.ipv4.tcp_available_congestion_control"
+REFUSED_KEY=all
+check "a host that refuses every value is not called tuned" \
+    "$(tune on 2>&1 | grep -c "is tuned") $(find "$SYSCTL_DIR" "$MODULES_DIR" -type f | wc -l)" "0 0"
+unset REFUSED_KEY
 
 # A full connection table drops new users and packets of old ones, and nothing else says so.
 fresh_kernel
