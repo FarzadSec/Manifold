@@ -17,7 +17,8 @@ import (
 )
 
 const (
-	byteCountInterval = 5
+	// The live speed is as fresh as these reports; each is one short line per session.
+	byteCountInterval = 2
 
 	// A login that never completes its handshake sends no disconnect, so its
 	// slot is given back after OpenVPN's own handshake window has passed.
@@ -34,6 +35,8 @@ type session struct {
 	closing     bool
 	authorized  time.Time
 	in, out     int64
+	// readAt is when OpenVPN last reported in and out.
+	readAt time.Time
 	// addrs are the tunnel addresses OpenVPN gave the session.
 	addrs []netip.Prefix
 }
@@ -289,6 +292,9 @@ func (c *control) recordByteCount(fields string) {
 	}
 	c.mu.Lock()
 	c.billLocked(cid, in, out)
+	if s := c.sessions[cid]; s != nil {
+		s.readAt = c.now()
+	}
 	c.mu.Unlock()
 }
 

@@ -67,6 +67,8 @@ type managed struct {
 	last         map[string]counters
 	unbilled     map[string]usage
 	online       []string
+	// readAt is when last was read from the interface.
+	readAt time.Time
 
 	// owner prefixes this interface's seats; parked peers are kept off it while their account is full.
 	owner     string
@@ -303,6 +305,7 @@ func (m *Manager) billLocked(cur *managed) {
 		return
 	}
 	cur.online = cur.online[:0]
+	cur.readAt = m.now()
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	for _, row := range lines[min(1, len(lines)):] {
 		fields := strings.Split(row, "\t")
