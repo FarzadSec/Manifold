@@ -132,6 +132,26 @@ func TestTunnelBenchDoesNotPickATunnelWhoseFlowsAreCut(t *testing.T) {
 	}
 }
 
+// Of three tunnels too close to tell apart the first of the catalogue is recommended, and it
+// was not among the two that had been held.
+func TestTunnelBenchHoldsTheOneItRecommendsOfATie(t *testing.T) {
+	_, origin, engine, _, link := newBenchPair(t)
+	engine.metrics = func(tt tunnel.Tunnel) tunnel.BenchMetrics {
+		rate := map[string]float64{"gre": 100, "gretap": 101, "ipip": 102}[nameOf(tt)]
+		return carries(rate, rate)
+	}
+	engine.hold = func(tunnel.Tunnel) tunnel.BenchHold {
+		return tunnel.BenchHold{State: tunnel.BenchHoldOK, Seconds: 12, StartMbps: 20, EndMbps: 20}
+	}
+	got := runBench(t, origin, link, "quick", "gre", "gretap", "ipip")
+	if got.Best == nil || got.Best.Key != "gre" {
+		t.Fatalf("picked %+v", got.Best)
+	}
+	if r := resultOf(t, got, "gre"); !r.Lasted() {
+		t.Errorf("the recommended tunnel was not held: %+v", r.Hold)
+	}
+}
+
 // When a filter cuts the long flows of every finalist, the next in line is measured in full
 // and held as well, instead of a cut tunnel being recommended.
 func TestTunnelBenchGoesOnToTheNextInLineWhenTheLeadersAreCut(t *testing.T) {
