@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -308,14 +309,44 @@ func closeConnections(ports []int, addresses []netip.Addr) error {
 		return nil
 	}
 	for batch := range slices.Chunk(addresses, cutAddressesAtOnce) {
-		ctx, cancel := context.WithTimeout(context.Background(), cutCommandTimeout)
-		out, err := exec.CommandContext(ctx, "ss", append([]string{"-K", "-H", "-t", "-n"}, connectionFilter(ports, batch)...)...).CombinedOutput()
-		cancel()
-		if err != nil {
-			return fmt.Errorf("ss: %w: %s", err, strings.TrimSpace(string(out)))
+		if err := killConnections(connectionFilter(ports, batch)); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func killConnections(filter []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), cutCommandTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ss", append([]string{"-K", "-H", "-t", "-n"}, filter...)...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("ss: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// endInboundSessions closes what a local inbound that is off or gone still carries: dropping it
+// closes the core's listener and leaves every open connection running. Tests substitute their own.
+var endInboundSessions = func(ib *model.Inbound) {
+	process := currentXrayProcess()
+	if runtime.GOOS != "linux" || process == nil || !process.IsRunning() || ib.Port <= 0 {
+		return
+	}
+	filter := []string{"sport", "=", fmt.Sprintf(":%d", ib.Port)}
+	// Another inbound may have the same port on another address.
+	if listen, err := netip.ParseAddr(strings.Trim(ib.Listen, "[]")); err == nil && !listen.IsUnspecified() {
+		src := listen.String()
+		if listen.Is6() {
+			src = "[" + src + "]"
+		}
+		filter = append(filter, "and", "src", src)
+	} else if ib.Listen != "" && err != nil {
+		return
+	}
+	if err := killConnections(filter); err != nil {
+		logger.Warningf("inbound %s is off, and its open connections could not be closed: %v", ib.Tag, err)
+	}
 }
 
 // connectionFilter is ss's filter for connections from any of the addresses to any of the ports.

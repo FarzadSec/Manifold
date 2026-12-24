@@ -143,6 +143,7 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 				if xray.IsMissingHandlerErr(err) {
 					err = nil
 				}
+				endInboundSessions(&plan.inbound)
 			}
 		}
 		if err != nil {
