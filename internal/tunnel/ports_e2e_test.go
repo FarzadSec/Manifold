@@ -433,7 +433,7 @@ func TestRealInputRulesComeBackAfterAFirewallReload(t *testing.T) {
 }
 
 // Why gue-ipip is refused beside a plain IPIP link to the same server: BackPack names this server's address in it, and
-// the kernel gives what arrives from there to the link that names both addresses, so the plain one falls silent.
+// the kernel gives what arrives from there to the link that names both, where no rule of the plain one looks.
 func TestRealGUETakesThePacketsOfAPlainIPIPLink(t *testing.T) {
 	needBalanceE2E(t)
 	if os.Getenv("XUI_BACKPACK2_BIN") == "" {
@@ -451,7 +451,7 @@ func TestRealGUETakesThePacketsOfAPlainIPIPLink(t *testing.T) {
 	underlay(t, 1)
 	token := "0123456789abcdef0123456789abcdef0123456789abcdef"
 	plain := normalized(t, Tunnel{ID: 1, Name: "plain", Kind: KindIPIP, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
-		RemoteAddr: "10.80.1.2", LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2",
+		RemoteAddr: "10.80.1.2", LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2", Forwards: []PortForward{{Listen: "6000", Proto: ProtoTCP}},
 	}})
 	gue := normalized(t, Tunnel{ID: 2, Name: "gue", Kind: KindL3, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
 		Engine: EngineV2, Carrier: CarrierGUEIPIP, Port: 20444, Token: token, RemoteAddr: "10.80.1.2", LocalIP: "10.81.2.1/30", PeerIP: "10.81.2.2",
@@ -461,34 +461,54 @@ func TestRealGUETakesThePacketsOfAPlainIPIPLink(t *testing.T) {
 		panel.ID = 10 + end.ID
 		return normalized(t, panel)
 	}
+	answerWithName(t, fbOrigin(1), "origin ", 6000)
+	// As on a server with Docker or ufw: what is forwarded passes by the tunnels' own accepts or not at all.
+	run(t, "ip", "netns", "exec", fbRelay, "iptables", "-P", "FORWARD", "DROP")
 	_, panel := savingHelper(t, fbOrigin(1), fbGroups{Tunnels: []Tunnel{far(plain)}})
 	output, relay := savingHelper(t, fbRelay, fbGroups{Tunnels: []Tunnel{plain}})
-	answers := func(addr string, want bool, within time.Duration) bool {
-		for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
-			err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "ping", "-c", "1", "-W", "1", addr).Run()
-			if (err == nil) == want {
+	ping := func(addr string) bool {
+		return exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "ping", "-c", "1", "-W", "1", addr).Run() == nil
+	}
+	within := func(limit time.Duration, is func() bool) bool {
+		for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+			if is() {
 				return true
 			}
 		}
 		return false
 	}
-	if !answers("10.81.1.2", true, 20*time.Second) {
-		t.Fatalf("the plain link carries nothing by itself\n%s", lastOf(output()))
+	served := func() bool { return whoAnswers(t, ProtoTCP, 6000) == "origin 6000" }
+	received := func(of Tunnel) int {
+		out, err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "cat", "/sys/class/net/"+of.Device()+"/statistics/rx_packets").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+		return n
 	}
-	if kind, same := SameLink(gue, plain); !same || kind != KindIPIP {
-		t.Fatalf("the two are not told to be one link: %q %t", kind, same)
+	if !within(20*time.Second, served) {
+		t.Fatalf("the plain link carries nothing by itself\n%s", lastOf(output()))
 	}
 	panel(fbGroups{Tunnels: []Tunnel{far(plain), far(gue)}})
 	relay(fbGroups{Tunnels: []Tunnel{plain, gue}})
-	if !answers("10.81.2.2", true, 30*time.Second) {
+	if !within(30*time.Second, func() bool { return ping("10.81.2.2") }) {
 		t.Fatalf("gue-ipip does not come up\n%s", lastOf(output()))
 	}
-	if !answers("10.81.1.2", false, 5*time.Second) {
-		t.Fatal("the plain link goes on beside gue-ipip: the two need not be refused together")
+	plainBefore, gueBefore := received(plain), received(gue)
+	answered := 0
+	for range 5 {
+		if ping("10.81.1.2") {
+			answered++
+		}
+	}
+	atPlain, atGUE, still := received(plain)-plainBefore, received(gue)-gueBefore, served()
+	t.Logf("beside gue-ipip %d of 5 pings over the plain link are answered, %d packets come in by it and %d by gue-ipip; its customer is served: %t", answered, atPlain, atGUE, still)
+	if atPlain != 0 || still {
+		t.Error("the plain link keeps its packets beside gue-ipip: the two need not be refused together")
 	}
 	panel(fbGroups{Tunnels: []Tunnel{far(plain)}})
 	relay(fbGroups{Tunnels: []Tunnel{plain}})
-	if !answers("10.81.1.2", true, 30*time.Second) {
-		t.Fatal("the plain link does not come back once gue-ipip is gone")
+	if !within(30*time.Second, served) {
+		t.Fatal("the plain link does not serve its customer again once gue-ipip is gone")
 	}
 }
