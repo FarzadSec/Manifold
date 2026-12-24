@@ -131,8 +131,8 @@ type SpoofSettings struct {
 	// Stealth pads every packet and varies its TTL, DSCP and source port.
 	Stealth bool `json:"stealth,omitempty" example:"false"`
 	// Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.
-	Sources     []string `json:"sources,omitempty" example:"192.0.2.44"`
-	PeerSources []string `json:"peerSources,omitempty" example:"192.0.2.45"`
+	Sources     []string `json:"sources,omitempty" example:"[\"192.0.2.44\"]"`
+	PeerSources []string `json:"peerSources,omitempty" example:"[\"192.0.2.45\"]"`
 }
 
 // PortForward is one port, or range, one end exposes and sends to the other: the server

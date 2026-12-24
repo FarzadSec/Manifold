@@ -2230,9 +2230,13 @@ export const EXAMPLES: Record<string, unknown> = {
     "value": ""
   },
   "SpoofSettings": {
-    "peerSources": "192.0.2.45",
+    "peerSources": [
+      "192.0.2.45"
+    ],
     "profile": "udp",
-    "sources": "192.0.2.44",
+    "sources": [
+      "192.0.2.44"
+    ],
     "stealth": false
   },
   "SubBalancer": {

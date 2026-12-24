@@ -10,6 +10,7 @@ interface PortListCase {
   name: string;
   kind?: string;
   transport?: string;
+  engine?: number;
   text: string;
   forwards?: PortForward[];
   canonical?: string;
@@ -38,7 +39,7 @@ const asGo = (rows: PortForward[]) => rows.map((f) => (f.proto === 'esp' ? { pro
 describe('the port list the tunnel form reads, held to the Go parser', () => {
   for (const tc of cases) {
     it(tc.name, () => {
-      const got = parsePortList(tc.text, tc.kind ?? '', tc.transport ?? '');
+      const got = parsePortList(tc.text, tc.kind ?? '', tc.transport ?? '', { engine: tc.engine });
       if (tc.error) {
         expect(got).toEqual({
           error: { key: tc.errorKey, params: tc.errorParams },

@@ -175,6 +175,9 @@ func TestTunnelScopeReachesOnlyTunnelEnds(t *testing.T) {
 	}{
 		{http.MethodPost, "/panel/api/tunnels/import", http.StatusOK},
 		{http.MethodPost, "/panel/api/tunnels/groups/import", http.StatusOK},
+		{http.MethodGet, "/panel/api/tunnels/engines", http.StatusOK},
+		{http.MethodPost, "/panel/api/tunnels/helpers/install", http.StatusOK},
+		{http.MethodPost, "/panel/api/tunnels/upgrade", http.StatusForbidden},
 		{http.MethodPost, "/panel/api/tunnels/groups/save", http.StatusForbidden},
 		{http.MethodPost, "/panel/api/tunnels/relays/add", http.StatusForbidden},
 		{http.MethodPost, "/panel/api/server/updatePanel", http.StatusForbidden},

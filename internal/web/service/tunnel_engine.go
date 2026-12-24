@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -112,15 +113,18 @@ func (s *TunnelService) nameForNative(t *tunnel.TunnelSettings, role string) {
 	}
 }
 
-// upgradeOf works out what one stored tunnel becomes on BackPack 2.
-func (s *TunnelService) upgradeOf(row *model.TunnelEnd) (tunnel.Tunnel, []string, error) {
+// upgradeOf works out what one stored tunnel becomes on BackPack 2. public finds this server's address,
+// which takes a while where nothing answers, so it is asked once for all the tunnels that need it.
+func (s *TunnelService) upgradeOf(row *model.TunnelEnd, public func() string) (tunnel.Tunnel, []string, error) {
 	t, err := tunnelFromRow(row)
 	if err != nil {
 		return t, nil, err
 	}
-	addr, err := s.addressFor(t, "")
-	if err != nil && t.ReachedByOther() {
-		return t, nil, err
+	addr := t.Settings.PublicAddr
+	if addr == "" && t.ReachedByOther() {
+		if addr = public(); addr == "" {
+			return t, nil, errNoPublicAddress
+		}
 	}
 	if addr == "" {
 		addr = "192.0.2.1"
@@ -140,13 +144,14 @@ func (s *TunnelService) Upgrades() ([]TunnelUpgrade, error) {
 		return nil, err
 	}
 	out := []TunnelUpgrade{}
+	public := sync.OnceValue(s.PublicAddress)
 	for i := range rows {
 		t, err := tunnelFromRow(&rows[i])
 		if err != nil || !t.OnV1() {
 			continue
 		}
 		u := TunnelUpgrade{Id: t.ID, Name: t.Name, Role: t.Role, From: t.Protocol(), RelayId: rows[i].RelayId, Changes: []string{}}
-		moved, changes, err := s.upgradeOf(&rows[i])
+		moved, changes, err := s.upgradeOf(&rows[i], public)
 		if err != nil {
 			u.Error = err.Error()
 		} else {
@@ -167,6 +172,7 @@ func (s *TunnelService) Upgrade(ids []int) ([]TunnelUpgradeResult, error) {
 	}
 	out := []TunnelUpgradeResult{}
 	relays := map[int]error{}
+	public := sync.OnceValue(s.PublicAddress)
 	for i := range rows {
 		row := &rows[i]
 		if len(ids) > 0 && !slices.Contains(ids, row.Id) {
@@ -181,7 +187,7 @@ func (s *TunnelService) Upgrade(ids []int) ([]TunnelUpgradeResult, error) {
 		res := TunnelUpgradeResult{Id: row.Id, Name: row.Name}
 		code, err := "", relays[row.RelayId]
 		if err == nil {
-			code, err = s.upgradeOne(row)
+			code, err = s.upgradeOne(row, public)
 		}
 		if res.Code = code; err != nil {
 			res.Error = err.Error()
@@ -193,8 +199,8 @@ func (s *TunnelService) Upgrade(ids []int) ([]TunnelUpgradeResult, error) {
 }
 
 // upgradeOne moves one tunnel, and returns the other end's code when an admin has to carry it.
-func (s *TunnelService) upgradeOne(row *model.TunnelEnd) (string, error) {
-	moved, _, err := s.upgradeOf(row)
+func (s *TunnelService) upgradeOne(row *model.TunnelEnd, public func() string) (string, error) {
+	moved, _, err := s.upgradeOf(row, public)
 	if err != nil {
 		return "", err
 	}
@@ -208,8 +214,8 @@ func (s *TunnelService) upgradeOne(row *model.TunnelEnd) (string, error) {
 		}
 		return "", nil
 	}
-	addr, err := s.addressFor(moved, "")
-	if err != nil && moved.ReachedByOther() {
+	addr, err := s.addressIfReached(moved)
+	if err != nil {
 		return "", err
 	}
 	code, err := tunnel.PairingCode(moved, addr)

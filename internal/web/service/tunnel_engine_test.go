@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -180,5 +181,40 @@ func TestRelaysAreHandedTheHelpersTheirEndsRun(t *testing.T) {
 	s.supplyRelays(t.Context(), settled)
 	if slices.ContainsFunc(relay.calls, func(call string) bool { return strings.Contains(call, "/tunnels/") }) {
 		t.Fatalf("a supplied relay is asked again every round: %v", relay.calls)
+	}
+}
+
+// A panel that could not find its own public address could set up no tunnel on its relay, not even one
+// its own end dials; and each tunnel of the list looked again, until the request ran out of time.
+func TestAServerThatCannotFindItsAddressStillMovesTunnelsItDials(t *testing.T) {
+	s := initTunnelDB(t)
+	defer stubPublicIPv4(t, "")()
+	looked := 0
+	found := lookupPublicIPv4
+	lookupPublicIPv4 = func() string { looked++; return found() }
+	relay := &fakeRelay{engines: &TunnelEngines{V1: true, V2: true}}
+	row := relayNamed(t, s, relay)
+	for i, st := range []tunnel.TunnelSettings{
+		{Transport: "tcpmux", RemoteAddr: "198.51.100.7"},
+		{Carrier: "udp", Dialer: tunnel.RoleServer, LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1"},
+		{Carrier: "xdi", Dialer: tunnel.RoleServer, LocalIP: "10.80.0.6/30", PeerIP: "10.80.0.5"},
+	} {
+		if _, err := s.Add(clientEnd("t"+strconv.Itoa(i), 8443+i*2, row.Id, st)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.GetDB().Exec(`UPDATE tunnel_ends SET settings = REPLACE(settings, '203.0.113.10', '')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Upgrades()
+	if err != nil || len(list) != 3 || list[0].Error != "" || list[1].Error == "" || list[2].Error == "" {
+		t.Fatalf("offered %+v %v", list, err)
+	}
+	if looked != 1 {
+		t.Fatalf("looked for the address %d times", looked)
+	}
+	results, err := s.Upgrade([]int{list[0].Id})
+	if err != nil || len(results) != 1 || results[0].Error != "" {
+		t.Fatalf("the tunnel this server dials: %+v %v", results, err)
 	}
 }

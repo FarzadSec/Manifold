@@ -412,6 +412,8 @@ func (s *TunnelService) PublicAddress() string {
 	return KnownPublicIPv4()
 }
 
+var errNoPublicAddress = errors.New("this server's public address could not be found; enter it in the tunnel")
+
 func (s *TunnelService) addressFor(t tunnel.Tunnel, requested string) (string, error) {
 	addr := strings.TrimSpace(requested)
 	if addr == "" {
@@ -421,9 +423,18 @@ func (s *TunnelService) addressFor(t tunnel.Tunnel, requested string) (string, e
 		addr = s.PublicAddress()
 	}
 	if addr == "" {
-		return "", common.NewError("this server's public address could not be found; enter it in the tunnel")
+		return "", errNoPublicAddress
 	}
 	return addr, nil
+}
+
+// addressIfReached is addressFor where the other end has to reach this server; an end that dials needs
+// no address of its own, so a server that cannot find its own can still set such a tunnel up.
+func (s *TunnelService) addressIfReached(t tunnel.Tunnel) (string, error) {
+	if !t.ReachedByOther() {
+		return t.Settings.PublicAddr, nil
+	}
+	return s.addressFor(t, "")
 }
 
 // Pairing returns the code that makes another panel this tunnel's other end.
@@ -641,7 +652,7 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 }
 
 func (s *TunnelService) pushTo(relayID int, t tunnel.Tunnel) error {
-	addr, err := s.addressFor(t, "")
+	addr, err := s.addressIfReached(t)
 	if err != nil {
 		return err
 	}

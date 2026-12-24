@@ -8,6 +8,7 @@ import type {
   TunnelView,
 } from '@/generated/types';
 import { activeMembers } from '@/pages/tunnels/groupMembers';
+import { mapsPorts, onV1, protocolId, protocolLabel, protocolOf } from '@/pages/tunnels/protocols';
 import { isKernel } from '@/pages/tunnels/tunnelInfo';
 
 export type Health = 'up' | 'degraded' | 'down' | 'connecting' | 'disabled';
@@ -111,6 +112,7 @@ export function peerHostOf(t: TunnelView): string {
 }
 
 export function edgeLabel(t: TunnelView): string {
+  if (!isKernel(t.kind) && !onV1(t)) return protocolLabel(t);
   if (t.kind === 'reverse') return (t.settings.transport || 'reverse').toUpperCase();
   if (t.kind === 'l3') return `L3 · ${(t.settings.carrier || 'udp').toUpperCase()}`;
   return t.kind.toUpperCase();
@@ -201,6 +203,11 @@ function exposed(t: TunnelView): PortForward[] {
 function carrierPort(t: TunnelView): { port: number; proto: string } | null {
   const s = t.settings;
   if (!s.port) return null;
+  const v2 = onV1(t) ? undefined : protocolOf(protocolId(t));
+  if (v2) {
+    const waits = v2.bothAddrs || (s.dialer !== t.role && !isKernel(t.kind));
+    return v2.listens && waits ? { port: s.port, proto: v2.listens } : null;
+  }
   if (t.kind === 'reverse' && t.role === 'server') {
     return {
       port: s.port,
@@ -226,7 +233,7 @@ function forwardProto(f: PortForward): string {
 function forwardTarget(t: TunnelView, f: PortForward): string {
   const port = f.target || f.listen;
   if (forwardProto(f) === 'esp') return hostOf(t.settings.peerIp) || t.name;
-  const host = isKernel(t.kind) || t.kind === 'l3' ? hostOf(t.settings.peerIp) : '';
+  const host = mapsPorts(t) ? '' : hostOf(t.settings.peerIp);
   return host ? `${host}:${port}` : `:${port}`;
 }
 

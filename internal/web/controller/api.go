@@ -202,6 +202,8 @@ var tunnelScopeAllow = map[string]map[string]struct{}{
 	"/tunnels/withdraw":        {http.MethodPost: {}},
 	"/tunnels/list":            {http.MethodGet: {}},
 	"/tunnels/status":          {http.MethodGet: {}},
+	"/tunnels/engines":         {http.MethodGet: {}},
+	"/tunnels/helpers/install": {http.MethodPost: {}},
 	"/tunnels/groups/import":   {http.MethodPost: {}},
 	"/tunnels/groups/withdraw": {http.MethodPost: {}},
 }

@@ -3,6 +3,7 @@ import { Space, Tag, Tooltip, Typography } from 'antd';
 
 import { useRelayEndsQuery } from '@/api/queries/useTunnelsQuery';
 import type { PathStatus, TunnelStatus, TunnelView } from '@/generated/types';
+import { mapsPorts } from './protocols';
 import { STATE_COLORS } from './tunnelInfo';
 
 const TAG_COLORS: Record<string, string> = {
@@ -122,7 +123,7 @@ function RelayMeasured({ tunnel }: { tunnel: TunnelView }) {
 
 export function TunnelQuality({ tunnel, spark = true }: { tunnel: TunnelView; spark?: boolean }) {
   const { t } = useTranslation();
-  if (tunnel.kind === 'reverse' && tunnel.role === 'client' && tunnel.enable) {
+  if (mapsPorts(tunnel) && tunnel.role === 'client' && tunnel.enable) {
     if (tunnel.relayId > 0) return <RelayMeasured tunnel={tunnel} />;
     return <Typography.Text type="secondary">{t('pages.tunnels.measuredOnRelay')}</Typography.Text>;
   }

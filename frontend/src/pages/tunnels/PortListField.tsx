@@ -21,6 +21,7 @@ interface PortListFieldProps {
   parsed: PortListResult;
   kind: string;
   transport: string;
+  engine: number;
   // inbounds offers this server's inbounds as presets; they are the client end's services.
   inbounds?: TunnelInboundPorts[];
   placeholder: string;
@@ -47,6 +48,7 @@ export default function PortListField({
   parsed,
   kind,
   transport,
+  engine,
   inbounds,
   placeholder,
 }: PortListFieldProps) {
@@ -77,6 +79,7 @@ export default function PortListField({
                       list.flatMap((ib) => ib.forwards),
                       kind,
                       transport,
+                      engine,
                     ),
                   ),
               },
@@ -85,16 +88,16 @@ export default function PortListField({
         ...list.map((ib) => ({
           key: `inbound-${ib.id}`,
           label: `${ib.remark || ib.tag} · ${ib.port}`,
-          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport)),
+          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport, engine)),
         })),
       ],
     }));
-  }, [inbounds, kind, transport, onChange, t, text]);
+  }, [inbounds, kind, transport, engine, onChange, t, text]);
 
   const setMenu: MenuProps['items'] = COMMON_PORT_SETS.map((set, i) => ({
     key: `set-${i}`,
     label: set.labelKey ? t(set.labelKey) : set.label,
-    onClick: () => onChange(addPorts(text, set.forwards, kind, transport)),
+    onClick: () => onChange(addPorts(text, set.forwards, kind, transport, engine)),
   }));
 
   const error = 'error' in parsed ? parsed.error : null;

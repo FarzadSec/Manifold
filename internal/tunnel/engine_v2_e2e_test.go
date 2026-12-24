@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -395,6 +396,16 @@ func TestRealV2TunnelsCarryTCPAndUDP(t *testing.T) {
 		helperDir = t.TempDir()
 	}
 	t.Setenv("XUI_HELPERS_DIR", helperDir)
+	// The namespaces reach nothing but each other, so what they run beside BackPack is fetched here.
+	store := &helperStore{dir: func() string { return helperDir }, arch: runtime.GOARCH, get: httpGet, fetching: map[string]bool{}, failed: map[string]helperFailure{}}
+	for _, tool := range []string{HelperSingBox, HelperNaive, HelperXray} {
+		if !store.installed(tool) {
+			store.fetch(tool)
+		}
+		if failed := store.failed[tool].err; failed != nil && os.Getenv("CI") != "" {
+			t.Fatal(failed)
+		}
+	}
 	for _, c := range v2Cases() {
 		t.Run(c.name, func(t *testing.T) {
 			if mod := needsModule(c.settings); mod != "" && exec.Command("modprobe", mod).Run() != nil {
@@ -404,6 +415,11 @@ func TestRealV2TunnelsCarryTCPAndUDP(t *testing.T) {
 				t.Skipf("this kernel has no %s", mod)
 			}
 			relay, panel := v2Ends(t, c)
+			for _, tool := range append(HelpersFor(relay.Tunnel), HelpersFor(panel.Tunnel)...) {
+				if !store.installed(tool) {
+					t.Skipf("%s could not be fetched", tool)
+				}
+			}
 			nsRelay, nsPanel := namespacePair(t, c.second)
 			if relay.Cover != "" {
 				namesIn(t, nsRelay, "127.0.0.1 "+relay.Cover)

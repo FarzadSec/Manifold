@@ -8620,7 +8620,9 @@ export const SCHEMAS: Record<string, unknown> = {
     "description": "SpoofSettings is how the spoof carrier's packets look and which addresses they claim to come from.",
     "properties": {
       "peerSources": {
-        "example": "192.0.2.45",
+        "example": [
+          "192.0.2.45"
+        ],
         "items": {
           "type": "string"
         },
@@ -8633,7 +8635,9 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "sources": {
         "description": "Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.",
-        "example": "192.0.2.44",
+        "example": [
+          "192.0.2.44"
+        ],
         "items": {
           "type": "string"
         },

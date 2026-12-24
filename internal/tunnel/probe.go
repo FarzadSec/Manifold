@@ -229,6 +229,7 @@ func (u *udpEcho) probe(seq int) result {
 		var timeout net.Error
 		switch {
 		case errors.As(err, &timeout) && timeout.Timeout():
+			u.reroute()
 			return result{lost: true}
 		case err != nil:
 			u.close()
@@ -237,6 +238,21 @@ func (u *udpEcho) probe(seq int) result {
 			return result{rtt: time.Since(sent)}
 		}
 	}
+}
+
+// reroute replaces a socket opened before the tunnel's interface was there: it keeps the source
+// address of the default route, to which no answer comes back through the tunnel.
+func (u *udpEcho) reroute() {
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(u.dst))
+	if err != nil {
+		return
+	}
+	if c.LocalAddr().(*net.UDPAddr).IP.Equal(u.conn.LocalAddr().(*net.UDPAddr).IP) {
+		_ = c.Close()
+		return
+	}
+	u.close()
+	u.conn = c
 }
 
 func (u *udpEcho) close() {

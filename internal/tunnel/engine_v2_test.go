@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -410,6 +411,69 @@ func TestAV2EndIsBoundToTheAddressItIsReachedAt(t *testing.T) {
 		}
 		if _, err := onThisServer(end); err == nil {
 			t.Errorf("%s on a server without the route or address it needs was given a file", s.Carrier)
+		}
+	}
+}
+
+// formProtocol is one row of testdata/protocols-v2.json, which the form's own table in
+// frontend/src/pages/tunnels/protocols.ts is held to as well.
+type formProtocol struct {
+	ID          string   `json:"id"`
+	Dialer      string   `json:"dialer"`
+	Usual       string   `json:"usual"`
+	BothAddrs   bool     `json:"bothAddrs"`
+	Listens     string   `json:"listens"`
+	Encryptions []string `json:"encryptions"`
+	Splash      bool     `json:"splash"`
+	TLS         bool     `json:"tls"`
+	Stripe      bool     `json:"stripe"`
+	Proxy       bool     `json:"proxy"`
+	FEC         bool     `json:"fec"`
+	TCPOnly     bool     `json:"tcpOnly"`
+	Helpers     []string `json:"helpers"`
+	Interface   bool     `json:"interface"`
+	MTU         []int    `json:"mtu"`
+}
+
+// The form offers a protocol and its options from a table of its own: one that named an option the
+// server refuses, or left a protocol out, would only show when an admin saved it.
+func TestTheFormsProtocolTableIsTheEngines(t *testing.T) {
+	raw, err := os.ReadFile("testdata/protocols-v2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []formProtocol
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	var got []formProtocol
+	for _, tr := range transportsV2 {
+		p := formProtocol{
+			ID: KindReverse + ":" + tr.name, Dialer: RoleClient, Listens: tr.listens, Encryptions: tr.encryptions,
+			Splash: tr.splash, TLS: tr.tls, Stripe: tr.stripe, Proxy: tr.proxy, FEC: tr.name == "kcp",
+			TCPOnly: (Tunnel{Kind: KindReverse, Settings: TunnelSettings{Engine: EngineV2, Transport: tr.name}}).TCPOnly(),
+		}
+		if tr.managed() {
+			p.Helpers = tr.helpers[:]
+		}
+		got = append(got, p)
+	}
+	for _, c := range carriersV2 {
+		p := formProtocol{
+			ID: KindL3 + ":" + c.name, Dialer: c.dialer, Usual: c.usual, BothAddrs: c.bothAddrs, Listens: c.listens, FEC: c.datagram,
+			Interface: (Tunnel{Kind: KindL3, Settings: TunnelSettings{Engine: EngineV2, Carrier: c.name}}).HasInterface(),
+		}
+		if p.Interface {
+			p.MTU = c.mtuRange[:]
+		}
+		got = append(got, p)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("%d protocols, the table has %d", len(got), len(want))
+	}
+	for i := range got {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Errorf("%s: %+v, the form's table says %+v", got[i].ID, got[i], want[i])
 		}
 	}
 }

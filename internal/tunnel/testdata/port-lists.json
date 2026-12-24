@@ -221,6 +221,24 @@
     "errorParams": {}
   },
   {
+    "name": "UDP alone over BackPack v2",
+    "kind": "reverse",
+    "transport": "tcpmux",
+    "engine": 2,
+    "text": "443, 53/udp",
+    "forwards": [
+      {
+        "listen": "443",
+        "proto": "tcp"
+      },
+      {
+        "listen": "53",
+        "proto": "udp"
+      }
+    ],
+    "canonical": "443, 53/udp"
+  },
+  {
     "name": "ESP over BackPack",
     "kind": "l3",
     "text": "500/both, esp",
