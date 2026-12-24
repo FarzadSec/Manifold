@@ -259,6 +259,11 @@ func removeBenchLink(dev string) {
 // RemoveBenchLeftovers takes down what a test that never finished left behind: its
 // links, the BackPack processes running on its configurations, and the configurations.
 func RemoveBenchLeftovers(dir string, binaries ...string) {
+	if abs, err := filepath.Abs(dir); err == nil {
+		for _, binary := range binaries {
+			reapOrphans(binary, abs)
+		}
+	}
 	if out, err := host.run("ip", "-o", "link", "show"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			fields := strings.Fields(line)
@@ -269,11 +274,6 @@ func RemoveBenchLeftovers(dir string, binaries ...string) {
 			if benchLinkPattern.MatchString(name) {
 				removeBenchLink(name)
 			}
-		}
-	}
-	if abs, err := filepath.Abs(dir); err == nil {
-		for _, binary := range binaries {
-			reapOrphans(binary, abs)
 		}
 	}
 	_ = os.RemoveAll(dir)

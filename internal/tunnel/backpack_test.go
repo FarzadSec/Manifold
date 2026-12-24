@@ -126,6 +126,58 @@ func TestReapOrphansHelper(t *testing.T) {
 	time.Sleep(30 * time.Second)
 }
 
+// TestOrphanPanelHelper stands in for a panel that starts a child and is then killed.
+func TestOrphanPanelHelper(t *testing.T) {
+	program := os.Getenv("XUI_ORPHAN_HELPER")
+	if program == "" {
+		t.Skip("started by TestAnOrphanCleansUpBeforeItIsReplaced")
+	}
+	if _, err := startChild(program, filepath.Join(filepath.Dir(program), "tunnels", "t1.toml"), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(30 * time.Second)
+}
+
+// BackPack takes its firewall rules away when it is stopped. With the panel killed nobody
+// read its log any more, so its first line ended it on the spot and the rules stayed.
+func TestAnOrphanCleansUpBeforeItIsReplaced(t *testing.T) {
+	dir := t.TempDir()
+	tunnels := filepath.Join(dir, "tunnels")
+	if err := os.Mkdir(tunnels, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(dir, "backpack")
+	script := "#!/bin/sh\nout=" + tunnels + "\n" +
+		"trap 'echo stopping; sleep 0.3; echo > $out/cleaned; exit 0' TERM\necho > $out/up\nwhile :; do sleep 0.1; done\n"
+	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	panel := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestOrphanPanelHelper$")
+	panel.Env = append(os.Environ(), "XUI_ORPHAN_HELPER="+program)
+	if err := panel.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(tunnels, name))
+		return err == nil
+	}
+	for start := time.Now(); !exists("up"); time.Sleep(20 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the child did not start")
+		}
+	}
+	_ = panel.Process.Kill()
+	_ = panel.Wait()
+	shell, err := filepath.EvalSymlinks("/bin/sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reapOrphans(shell, tunnels)
+	if !exists("cleaned") {
+		t.Error("the leftover process was not left to clean up before others are started")
+	}
+}
+
 // The service's bin folder is relative to its working directory, while /proc names the
 // running program by its absolute path.
 func TestReapOrphansFindsAProcessByARelativeBinFolder(t *testing.T) {

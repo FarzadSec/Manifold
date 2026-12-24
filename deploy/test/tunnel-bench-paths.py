@@ -85,8 +85,10 @@ class Panel:
         procs = [l for l in run("pgrep", "-af", "/tunnel-test/", check=False).splitlines() if self.root + "/" in l]
         folder = os.path.join(self.root, "bin", "tunnel-test")
         files = os.listdir(folder) if os.path.isdir(folder) else []
-        nft = run("ip", "netns", "exec", self.ns, "nft", "list", "ruleset", check=False)
-        return {"links": links, "processes": procs, "files": files, "iptables": firewall(self.ns), "nft": re.sub(r"counter packets \d+ bytes \d+", "counter", nft)}
+        # A table without rules, which iptables leaves behind it, does nothing.
+        nft = [l.strip() for l in run("ip", "netns", "exec", self.ns, "nft", "list", "ruleset", check=False).splitlines()
+               if l.strip() not in ("", "}") and not l.strip().startswith(("table ", "chain ", "type "))]
+        return {"links": links, "processes": procs, "files": files, "iptables": firewall(self.ns), "nft": [re.sub(r"counter packets \d+ bytes \d+", "counter", l) for l in nft]}
 
     def curl(self, *args):
         p = subprocess.run(
@@ -179,7 +181,7 @@ def crash(origin, relay, victim):
                 for what, now in p.remains().items() if now != before[p.ns][what]]
         busy = [p.ns for p in (origin, relay) if p.must("GET", "bench/state").get("active")]
         if not left and not busy:
-            print("  nothing is left on either server after %d s" % (120 - (deadline - time.time())), flush=True)
+            print("  nothing is left on either server %d s after it was started again" % (120 - (deadline - time.time())), flush=True)
             return []
         time.sleep(1)
     return left or ["a test is still under way on %s" % busy]
