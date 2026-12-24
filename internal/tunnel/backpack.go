@@ -329,6 +329,9 @@ type logTail struct {
 	label   string
 	pending []byte
 	last    string
+	// fault is the last line it called an error, and when.
+	fault   string
+	faultAt time.Time
 }
 
 // terminalColour is what BackPack colours its log with, noise in a page or a log file.
@@ -345,6 +348,9 @@ func (w *logTail) Write(p []byte) (int, error) {
 		}
 		if line := strings.TrimSpace(string(terminalColour.ReplaceAll(w.pending[:i], nil))); line != "" {
 			w.last = line
+			if _, what, found := strings.Cut(line, "[ERROR] "); found {
+				w.fault, w.faultAt = what, time.Now()
+			}
 			logger.Debugf("backpack[%s]: %s", w.label, line)
 		}
 		w.pending = w.pending[i+1:]
@@ -358,6 +364,16 @@ func (w *logTail) lastLine() string {
 	return w.last
 }
 
+// recentFault is what the child last called an error, if that was within a minute.
+func (w *logTail) recentFault() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if time.Since(w.faultAt) > time.Minute {
+		return ""
+	}
+	return w.fault
+}
+
 // child is one running backpack process.
 type child struct {
 	cmd     *exec.Cmd
@@ -367,7 +383,8 @@ type child struct {
 	started time.Time
 }
 
-func startChild(binary, configPath, label string) (*child, error) {
+// startChild runs BackPack on a configuration, with what the options add to its process.
+func startChild(binary, configPath, label string, options ...func(*exec.Cmd)) (*child, error) {
 	// BackPack runs in its config's folder, and the service's bin folder is relative to
 	// its own: given as they are, both paths would point inside the config's folder.
 	binary, err := filepath.Abs(binary)
@@ -383,6 +400,9 @@ func startChild(binary, configPath, label string) (*child, error) {
 	c.cmd.Stdout = c.log
 	c.cmd.Stderr = c.log
 	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	for _, option := range options {
+		option(c.cmd)
+	}
 	if err := c.cmd.Start(); err != nil {
 		return nil, err
 	}

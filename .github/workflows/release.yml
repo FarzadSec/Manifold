@@ -253,6 +253,9 @@ jobs:
       - name: The tunnel test from the installed service to a relay beside it
         run: sudo env $INSTALLED_PANEL deploy/test/tunnel-bench-e2e.sh /usr/local/manifold/manifold /usr/local/manifold/bin
 
+      - name: HTTPS tunnels of the installed service, with the programs they run beside BackPack
+        run: sudo env $INSTALLED_PANEL deploy/test/tunnel-https-e2e.sh /usr/local/manifold/manifold /usr/local/manifold/bin
+
       # The pages are the same on every system, so one of the three opens them.
       - uses: actions/setup-node@v7
         if: matrix.os == 'ubuntu-26.04'

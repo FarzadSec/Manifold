@@ -184,7 +184,7 @@ func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
 	if err := writeBenchConfig(t, e.config); err != nil {
 		return nil, err
 	}
-	if e.child, err = startChild(binary, e.config, t.DevName); err != nil {
+	if e.child, err = startChild(binary, e.config, t.DevName, childOptions(t.onV2())...); err != nil {
 		_ = os.Remove(e.config)
 		return nil, err
 	}
