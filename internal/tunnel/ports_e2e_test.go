@@ -368,8 +368,127 @@ func TestRealGroupFollowsItsTunnelsToBackPack2(t *testing.T) {
 		}
 	}
 	time.Sleep(3 * time.Second)
-	if seen := reached(60 * time.Second); len(seen) < 3 {
+	// One that fell twice while the ends moved one by one gets nothing new for half a minute.
+	if seen := reached(2 * time.Minute); len(seen) < 3 {
 		t.Errorf("after the move the group reaches %v, want all three\n%s", seen, lastOf(output()))
 	}
 	t.Logf("all three carry the group again %s after the move", time.Since(moved).Round(100*time.Millisecond))
+}
+
+// ufw and firewalld write their INPUT chain anew when they are reloaded. A relay that lets in only what it is told
+// then lost the tunnel's own port, the groups' and the health checks, and got them back when the panel restarted.
+func TestRealInputRulesComeBackAfterAFirewallReload(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" {
+		t.Skip("set XUI_BACKPACK2_BIN to the BackPack 2 release binary")
+	}
+	buildBalanceNet(t, 2)
+	groupDeviceOrStandIn(t)
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef"
+	var ends []Tunnel
+	for i, s := range []TunnelSettings{
+		{Engine: EngineV2, Transport: "tcpmux", PeerAddr: "10.80.1.2"},
+		{Engine: EngineV2, Carrier: CarrierXDI, Dialer: RoleServer, RemoteAddr: "10.80.2.2", LocalIP: "10.81.2.1/30", PeerIP: "10.81.2.2"},
+	} {
+		underlay(t, i+1)
+		s.Port, s.Token = 20444+i, token
+		ends = append(ends, normalized(t, Tunnel{ID: i + 1, Name: fmt.Sprintf("t%d", i+1), Kind: kindOf(s), Role: RoleServer, Enabled: true, Settings: s}))
+	}
+	output := helperProcess(t, fbRelay, fbGroups{Tunnels: ends, Groups: []Group{
+		{ID: 1, Name: "g", Mode: ModeBalance, Members: []int{1, 2}, Enabled: true, Forwards: []PortForward{{Listen: "443", Proto: ProtoBoth}}},
+	}})
+	inputs := func() []string {
+		out, err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "iptables", "-S", "INPUT").CombinedOutput()
+		if err != nil {
+			t.Fatalf("iptables: %v %s", err, out)
+		}
+		var ours []string
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, "manifold:") {
+				ours = append(ours, line)
+			}
+		}
+		slices.Sort(ours)
+		return ours
+	}
+	var before []string
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		all := strings.Join(inputs(), "\n")
+		if strings.Contains(all, "manifold:tp1") && strings.Contains(all, "manifold:tg1") && strings.Contains(all, "manifold:tunnelhealth") {
+			before = inputs()
+			break
+		}
+	}
+	if len(before) == 0 {
+		t.Fatalf("not all three are let in: %v\n%s", inputs(), lastOf(output()))
+	}
+	run(t, "ip", "netns", "exec", fbRelay, "iptables", "-F", "INPUT")
+	var after []string
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline) && !slices.Equal(after, before); time.Sleep(500 * time.Millisecond) {
+		after = inputs()
+	}
+	if !slices.Equal(after, before) {
+		t.Fatalf("40 s after the reload the relay lets in\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
+	}
+}
+
+// Why gue-ipip is refused beside a plain IPIP link to the same server: BackPack names this server's address in it, and
+// the kernel gives what arrives from there to the link that names both addresses, so the plain one falls silent.
+func TestRealGUETakesThePacketsOfAPlainIPIPLink(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" {
+		t.Skip("set XUI_BACKPACK2_BIN to the BackPack 2 release binary")
+	}
+	for _, mod := range []string{"ipip", "fou"} {
+		if out, err := exec.CommandContext(context.Background(), "modprobe", mod).CombinedOutput(); err != nil {
+			if os.Getenv("CI") != "" {
+				t.Fatalf("this kernel has no %s: %s", mod, out)
+			}
+			t.Skipf("this kernel has no %s", mod)
+		}
+	}
+	buildBalanceNet(t, 1)
+	underlay(t, 1)
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef"
+	plain := normalized(t, Tunnel{ID: 1, Name: "plain", Kind: KindIPIP, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		RemoteAddr: "10.80.1.2", LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2",
+	}})
+	gue := normalized(t, Tunnel{ID: 2, Name: "gue", Kind: KindL3, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		Engine: EngineV2, Carrier: CarrierGUEIPIP, Port: 20444, Token: token, RemoteAddr: "10.80.1.2", LocalIP: "10.81.2.1/30", PeerIP: "10.81.2.2",
+	}})
+	far := func(end Tunnel) Tunnel {
+		panel := Mirror(end, "10.80.1.1")
+		panel.ID = 10 + end.ID
+		return normalized(t, panel)
+	}
+	_, panel := savingHelper(t, fbOrigin(1), fbGroups{Tunnels: []Tunnel{far(plain)}})
+	output, relay := savingHelper(t, fbRelay, fbGroups{Tunnels: []Tunnel{plain}})
+	answers := func(addr string, want bool, within time.Duration) bool {
+		for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+			err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "ping", "-c", "1", "-W", "1", addr).Run()
+			if (err == nil) == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !answers("10.81.1.2", true, 20*time.Second) {
+		t.Fatalf("the plain link carries nothing by itself\n%s", lastOf(output()))
+	}
+	if kind, same := SameLink(gue, plain); !same || kind != KindIPIP {
+		t.Fatalf("the two are not told to be one link: %q %t", kind, same)
+	}
+	panel(fbGroups{Tunnels: []Tunnel{far(plain), far(gue)}})
+	relay(fbGroups{Tunnels: []Tunnel{plain, gue}})
+	if !answers("10.81.2.2", true, 30*time.Second) {
+		t.Fatalf("gue-ipip does not come up\n%s", lastOf(output()))
+	}
+	if !answers("10.81.1.2", false, 5*time.Second) {
+		t.Fatal("the plain link goes on beside gue-ipip: the two need not be refused together")
+	}
+	panel(fbGroups{Tunnels: []Tunnel{far(plain)}})
+	relay(fbGroups{Tunnels: []Tunnel{plain}})
+	if !answers("10.81.1.2", true, 30*time.Second) {
+		t.Fatal("the plain link does not come back once gue-ipip is gone")
+	}
 }

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 )
 
@@ -32,12 +34,30 @@ func endFault(err error, where, kind string) *benchFault {
 	switch {
 	case strings.Contains(text, "Unknown device type"):
 		return &benchFault{tunnel.BenchSkipped, tunnel.BenchNoKernel, where, "the kernel has no " + kind + " support"}
-	case strings.Contains(text, "File exists"):
+	case strings.Contains(text, "File exists") || strings.Contains(text, errBenchLinkInUse.Error()):
 		return &benchFault{tunnel.BenchSkipped, tunnel.BenchLinkExists, where, "a " + kind + " link to the other server exists already"}
 	case errors.Is(err, tunnel.ErrNoBackPack) || strings.Contains(text, tunnel.ErrNoBackPack.Error()):
 		return &benchFault{tunnel.BenchSkipped, tunnel.BenchNoBackPack, where, "BackPack is missing"}
 	}
 	return &benchFault{tunnel.BenchFailed, tunnel.BenchRefused, where, text}
+}
+
+var errBenchLinkInUse = errors.New("a tunnel in use here has this link to the other server")
+
+// linkInUse refuses a test's end that would get the packets of a tunnel of this server's own.
+func linkInUse(end tunnel.Tunnel) error {
+	var rows []model.TunnelEnd
+	if err := database.GetDB().Where("enable = ?", true).Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		if t, err := tunnelFromRow(&rows[i]); err == nil {
+			if _, same := tunnel.SameLink(end, t); same {
+				return errBenchLinkInUse
+			}
+		}
+	}
+	return nil
 }
 
 func usesBackPack(c tunnel.BenchCandidate) bool { return !tunnel.IsKernel(c.Kind) }
@@ -93,6 +113,9 @@ func (d *benchDriver) startEnds(ctx context.Context, c tunnel.BenchCandidate, se
 	}
 	if err != nil {
 		return refuse(&benchFault{tunnel.BenchFailed, tunnel.BenchRefused, d.role, err.Error()})
+	}
+	if err := linkInUse(mine); err != nil {
+		return refuse(endFault(err, d.role, c.Kind))
 	}
 	req := benchEndRequest{Op: "start", Slot: n, Key: c.Key, Tuning: c.BenchTuning, PairID: pairID, Token: token}
 	if err := d.peer.call(ctx, BenchPeerEnd, req, nil); err != nil {

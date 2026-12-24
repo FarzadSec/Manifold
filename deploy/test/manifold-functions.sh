@@ -45,6 +45,7 @@ mkdir -p "$work/net/mft4" "$work/net/mft9" "$work/net/gre1"
 echo "manifold-tunnel:0123abcd" >"$work/net/mft4/ifalias"
 echo "made by hand" >"$work/net/mft9/ifalias"
 echo "manifold-tunnel:feed" >"$work/net/gre1/ifalias"
+mkdir -p "$work/net/mfgroups"
 IP_CALLS="" NFT_CALLS=""
 ip() {
     case "$*" in
@@ -54,14 +55,40 @@ ip() {
 }
 nft() {
     case "$*" in
-        "list tables") printf 'table ip manifold_tf4\ntable inet manifold_tr4\ntable ip manifold_ovpn1\n' ;;
+        "list tables") printf 'table ip manifold_tf4\ntable ip6 manifold_tg2\ntable inet manifold_tc4\ntable ip manifold_th4\ntable inet manifold_tr4\ntable ip manifold_ovpn1\ntable inet filter\ntable ip my_manifold_tf4\ntable ip manifold_\ntable ip manifold_my_own\n' ;;
         *) NFT_CALLS="${NFT_CALLS}[$*]" ;;
     esac
 }
 remove_tunnels "$work/net"
-check "only the panel's tunnel links and rules are removed" "$IP_CALLS" "[link del dev mft4][rule del pref 10004]"
-check "only the tunnel tables are removed" "$NFT_CALLS" "[delete table ip manifold_tf4][delete table inet manifold_tr4]"
-unset -f ip nft
+check "only the panel's tunnel links and rules are removed" "$IP_CALLS" "[link del dev mfgroups][link del dev mft4][rule del pref 10004]"
+
+# A group's table goes on sending its ports to tunnels that are gone, and its accepts keep a hole in the firewall.
+IPT_CALLS=""
+iptables() {
+    case "$*" in
+        "-w 5 -S INPUT") printf '%s\n' '-P INPUT DROP' \
+            '-A INPUT -s 10.80.1.2/32 -p tcp -m tcp --dport 20444 -m comment --comment "manifold:tp1" -j ACCEPT' \
+            '-A INPUT -d 169.254.64.1/32 -m comment --comment manifold:tg2 -j ACCEPT' \
+            '-A INPUT -p tcp -m tcp --dport 22 -m comment --comment "manifold: ssh, by hand" -j ACCEPT' \
+            '-A INPUT -p tcp -m tcp --dport 80 -m comment --comment "not manifold:tg2" -j ACCEPT' \
+            '-A INPUT -p tcp -m tcp --dport 443 -j ACCEPT' ;;
+        "-w 5 -S FORWARD") printf '%s\n' '-P FORWARD DROP' '-A FORWARD -o mft4 -m comment --comment "manifold:tf4" -j ACCEPT' '-A FORWARD -i docker0 -j ACCEPT' ;;
+        *) IPT_CALLS="${IPT_CALLS}[$*]" ;;
+    esac
+}
+ip6tables() {
+    case "$*" in
+        "-w 5 -S INPUT") printf '%s\n' '-A INPUT -s fd00::2/128 -p udp -m udp --dport 61990 -m comment --comment "manifold:tunnelhealth" -j ACCEPT' ;;
+        "-w 5 -S FORWARD") printf '%s\n' '-P FORWARD ACCEPT' ;;
+        *) IPT_CALLS="${IPT_CALLS}6[$*]" ;;
+    esac
+}
+remove_rules
+check "every table of the panel is removed and no other" "$NFT_CALLS" \
+    "[delete table ip manifold_tf4][delete table ip6 manifold_tg2][delete table inet manifold_tc4][delete table ip manifold_th4][delete table inet manifold_tr4][delete table ip manifold_ovpn1]"
+check "every accept the panel tagged is removed and no other" "$IPT_CALLS" \
+    "[-w 5 -D INPUT -s 10.80.1.2/32 -p tcp -m tcp --dport 20444 -m comment --comment manifold:tp1 -j ACCEPT][-w 5 -D INPUT -d 169.254.64.1/32 -m comment --comment manifold:tg2 -j ACCEPT][-w 5 -D FORWARD -o mft4 -m comment --comment manifold:tf4 -j ACCEPT]6[-w 5 -D INPUT -s fd00::2/128 -p udp -m udp --dport 61990 -m comment --comment manifold:tunnelhealth -j ACCEPT]"
+unset -f ip nft iptables ip6tables
 
 # Tunnel traffic that routing rules steer into Xray leaves a table, a rule and a local route.
 IP_CALLS="" NFT_CALLS=""

@@ -234,7 +234,7 @@ func groupOwner(id int) string { return fmt.Sprintf("tg%d", id) }
 
 // applyGroupForwards and removeGroupForwards change the relay's rules; tests replace them.
 var (
-	applyGroupForwards  = egress.ApplyBalance
+	applyGroupForwards  = egress.InstallBalance
 	forgetGroupFlows    = egress.ForgetFlows
 	removeGroupForwards = func(owner string) {
 		egress.RemoveTables(owner)

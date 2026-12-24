@@ -21,6 +21,15 @@ type groupCalls struct {
 	sets    []egress.Balance
 	// cut is what was let go: protocol and address.
 	cut []string
+	// settled counts how often every connection of the host was read, and whileReading runs meanwhile.
+	settled      int
+	whileReading func()
+}
+
+func (c *groupCalls) reading() {
+	if c.whileReading != nil {
+		c.whileReading()
+	}
 }
 
 // picksOf writes where a set sends each protocol: tcp>1,2 udp>2.
@@ -38,15 +47,19 @@ func fakeGroupRules(t *testing.T) *groupCalls {
 	t.Helper()
 	calls := &groupCalls{}
 	prevApply, prevRemove, prevForget := applyGroupForwards, removeGroupForwards, forgetGroupFlows
-	applyGroupForwards = func(b egress.Balance) error {
+	applyGroupForwards = func(b egress.Balance) (func(), error) {
 		calls.applied = append(calls.applied, b.Owner+" "+picksOf(b))
 		calls.sets = append(calls.sets, b)
-		return nil
+		return func() {
+			calls.settled++
+			calls.reading()
+		}, nil
 	}
 	forgetGroupFlows = func(rules []egress.PortForward, gone []netip.Addr) int {
 		for _, a := range gone {
 			calls.cut = append(calls.cut, rules[0].Proto+" "+a.String())
 		}
+		calls.reading()
 		return len(gone)
 	}
 	removeGroupForwards = func(owner string) { calls.removed = append(calls.removed, owner) }
@@ -294,6 +307,44 @@ func TestWeightsAreTheAdminsInTheOrderOfTheMembers(t *testing.T) {
 		if _, err := NormalizeGroup(Group{Name: "w", Mode: ModeWeighted, Members: []int{1, 2, 3}, Weights: bad, Forwards: []PortForward{{Listen: "443"}}}); err == nil {
 			t.Errorf("weights %v for three tunnels were taken", bad)
 		}
+	}
+}
+
+// A relay with 200,000 connections took half a second to read them, two times a minute, because the measured
+// weights had moved a little; and whoever asked how the tunnels do, or a failover, waited for it.
+func TestAGroupReadsTheConnectionsOnlyWhenItsPortsOrTunnelsChange(t *testing.T) {
+	calls := fakeGroupRules(t)
+	m := newManager(t.TempDir(), func() string { return "" })
+	m.entries = map[int]*entry{1: relayEnd(1, true), 2: relayEnd(2, true), 3: relayEnd(3, true)}
+	calls.whileReading = func() {
+		answered := make(chan struct{})
+		go func() { m.Statuses(); close(answered) }()
+		select {
+		case <-answered:
+		case <-time.After(2 * time.Second):
+			t.Error("the manager is held while the connections are read")
+		}
+	}
+	g := Group{ID: 6, Name: "w", Mode: ModeWeighted, Members: []int{1, 2}, Weights: []int{70, 30}, Forwards: []PortForward{{Listen: "443", Proto: ProtoTCP}}, Enabled: true}
+	for _, step := range []struct {
+		name             string
+		change           func()
+		applied, settled int
+	}{
+		{"a new group", func() {}, 1, 1},
+		{"other weights", func() { g.Weights = []int{69, 31} }, 2, 1},
+		{"another port", func() { g.Forwards = []PortForward{{Listen: "8443", Proto: ProtoTCP}} }, 3, 2},
+		{"another tunnel", func() { g.Members = []int{1, 3} }, 4, 3},
+		{"rules a reload flushed", func() { m.present, m.looked = presentTables(t), true; m.missGroupsLocked() }, 5, 4},
+	} {
+		step.change()
+		m.ReconcileGroups([]Group{g})
+		if len(calls.applied) != step.applied || calls.settled != step.settled {
+			t.Fatalf("after %s the rules were written %d times and the connections read %d times, want %d and %d", step.name, len(calls.applied), calls.settled, step.applied, step.settled)
+		}
+	}
+	if m.CutGroupMember(6, 1) != 1 {
+		t.Fatal("nothing was cut of a tunnel the admin empties")
 	}
 }
 

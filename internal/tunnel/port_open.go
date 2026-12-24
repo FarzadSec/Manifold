@@ -48,7 +48,7 @@ func (m *Manager) openPeersLocked() {
 		}
 	}
 	for id, o := range want {
-		if key := fmt.Sprint(o); key != m.peersOpen[id] {
+		if key := fmt.Sprint(o); key != m.peersOpen[id] || (m.looked && !m.present.Opened(tunnelInputOwner(id), o)) {
 			m.peersOpen[id] = key
 			if err := openHealthInput(tunnelInputOwner(id), o); err != nil {
 				logger.Warning("tunnel ", id, ": letting the other server through the firewall: ", err)

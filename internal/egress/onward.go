@@ -121,12 +121,29 @@ func CountPorts(owner string, rules []PortForward) error {
 // all, and nothing else tells the panel that its forwards are gone.
 type Present struct {
 	tables  map[string]bool
-	accepts map[string]bool
+	accepts map[string]int
+	// inputs counts the INPUT accepts of each tag, by the tool that lists them; nil when it is not known.
+	inputs map[string]map[string]int
 }
 
 // Has reports whether the owner's table is there and, when it needs them, its FORWARD accepts.
 func (p Present) Has(owner string, accepts bool) bool {
-	return p.tables[tableName(owner)] && (!accepts || p.accepts == nil || p.accepts[forwardTag(owner)])
+	return p.tables[tableName(owner)] && (!accepts || p.accepts == nil || p.accepts[forwardTag(owner)] > 0)
+}
+
+// Accepting reports whether the owner's INPUT accepts for IPv4 are there, as many as it has.
+func (p Present) Accepting(owner string, rules int) bool {
+	return p.inputs == nil || p.inputs["iptables"][forwardTag(owner)] >= rules
+}
+
+// Opened reports whether what OpenInput let in for the owner is still let in.
+func (p Present) Opened(owner string, o InputOpening) bool {
+	for tool, tags := range p.inputs {
+		if tags[forwardTag(owner)] < len(o.rules(tool)) {
+			return false
+		}
+	}
+	return true
 }
 
 // Owners lists the owners with a prefix that have a table.
@@ -160,23 +177,34 @@ func Look() (p Present, ok bool) {
 	if !host.has("iptables") {
 		return p, true
 	}
-	accepts := map[string]bool{}
+	p.accepts, p.inputs = map[string]int{}, map[string]map[string]int{}
 	for _, tool := range []string{"iptables", "ip6tables"} {
 		if !host.has(tool) {
 			continue
 		}
-		listing, err := host.run("", tool, "-w", "5", "-S", "FORWARD")
-		if err != nil {
+		forward, ferr := host.run("", tool, "-w", "5", "-S", "FORWARD")
+		input, ierr := host.run("", tool, "-w", "5", "-S", "INPUT")
+		if ferr != nil || ierr != nil {
+			p.accepts, p.inputs = nil, nil
 			return p, true
 		}
-		for _, field := range strings.Fields(listing) {
-			if tag := strings.Trim(field, `"`); strings.HasPrefix(tag, forwardTag("")) {
-				accepts[tag] = true
-			}
+		for tag, n := range tagsIn(forward) {
+			p.accepts[tag] += n
+		}
+		p.inputs[tool] = tagsIn(input)
+	}
+	return p, true
+}
+
+// tagsIn counts the rules of a listing by the tag this package gave them.
+func tagsIn(listing string) map[string]int {
+	tags := map[string]int{}
+	for _, field := range strings.Fields(listing) {
+		if tag := strings.Trim(field, `"`); strings.HasPrefix(tag, forwardTag("")) {
+			tags[tag]++
 		}
 	}
-	p.accepts = accepts
-	return p, true
+	return tags
 }
 
 // PresentOf is a Present with these tables and nothing known of the firewall.

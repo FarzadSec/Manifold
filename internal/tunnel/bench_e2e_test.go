@@ -22,6 +22,9 @@ type benchHelperSpec struct {
 	Dir    string
 	Binary string
 	Plan   BenchPlan
+	// Key and Port are not in a plan's JSON: the relay of a real test knows them and works out the rest.
+	Key  []byte
+	Port int
 	// From and Base open the relay's firewall to the origin for the run, as the panel does.
 	From string
 	Base int
@@ -48,6 +51,11 @@ func TestBenchRelayHelper(t *testing.T) {
 		m.Error = "relay end: " + err.Error()
 	} else {
 		defer end.Stop()
+		spec.Plan.Key = spec.Key
+		spec.Plan.Dial, spec.Plan.Echo = BenchTarget(spec.End, spec.Port)
+		if spec.End.HasInterface() {
+			spec.Plan.Dev = spec.End.Device()
+		}
 		m = Measure(context.Background(), spec.Plan, nil)
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(m)
@@ -75,9 +83,9 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 		run(t, "ip", "netns", "exec", relayNS, tool, "-P", "INPUT", "DROP")
 	}
 	net4, net6 := netip.MustParsePrefix("10.79.9.0/24"), netip.MustParsePrefix("fd4d:5454:9::/64")
-	key := []byte("an end-to-end key for the bench test")
+	secret := []byte("an end-to-end key for the bench test")
 	const base = 46100
-	srv, err := ListenBench(base, key, func(a, _ netip.Addr) bool { return a.IsLoopback() || net4.Contains(a) || net6.Contains(a) })
+	srv, err := ListenBench(base, secret, func(a, _ netip.Addr) bool { return a.IsLoopback() || net4.Contains(a) || net6.Contains(a) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +115,9 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(end.Stop)
-			dial, echo := BenchTarget(theirs, slot.BenchPort)
-			spec, _ := json.Marshal(benchHelperSpec{End: theirs, Dir: t.TempDir(), Binary: binary, From: origin.Addr4, Base: base, Plan: BenchPlan{
-				Dial: dial, Echo: echo, Key: []byte("an end-to-end key for the bench test"), Setup: 30 * time.Second,
-				Phase: time.Second, Cap: 16 << 20, Streams: 2,
+			_, echo := BenchTarget(theirs, slot.BenchPort)
+			spec, _ := json.Marshal(benchHelperSpec{End: theirs, Dir: t.TempDir(), Binary: binary, From: origin.Addr4, Base: base, Key: secret, Port: slot.BenchPort, Plan: BenchPlan{
+				Setup: 30 * time.Second, Phase: time.Second, Cap: 16 << 20, Streams: 2,
 			}})
 			self, _ := os.Executable()
 			helper := exec.CommandContext(context.Background(), "ip", "netns", "exec", relayNS, self, "-test.run", "^TestBenchRelayHelper$")

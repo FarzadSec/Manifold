@@ -412,3 +412,32 @@ func TestTunnelBenchSaysHowLongIsLeftAndHowMuchItMayMove(t *testing.T) {
 		}
 	}
 }
+
+// BackPack's gue-ipip is an ipip link that names both addresses, and the kernel gives it what arrives for the
+// tunnel customers are on, which names one: testing it cut that tunnel for as long as the test had it up.
+func TestTunnelBenchLeavesALinkInUseAlone(t *testing.T) {
+	for where, peer := range map[string]string{tunnel.RoleClient: "198.51.100.7", tunnel.RoleServer: "203.0.113.10"} {
+		t.Run("in use on the "+where, func(t *testing.T) {
+			_, origin, relayEngine, originEngine, link := newBenchPair(t)
+			if _, err := (&TunnelService{}).Add(TunnelRequest{Name: "in use", Kind: tunnel.KindIPIP, Role: where, Enable: true, Settings: tunnel.TunnelSettings{
+				RemoteAddr: peer, LocalIP: "10.90.0.1/30", PeerIP: "10.90.0.2",
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			got := runBench(t, origin, link, "quick", "l3:gue-ipip:server", "reverse:tcpmux")
+			r := resultOf(t, got, "l3:gue-ipip:server")
+			var made []string
+			for _, end := range append(relayEngine.started, originEngine.started...) {
+				if end.Settings.Carrier == tunnel.CarrierGUEIPIP && end.Role == where {
+					made = append(made, end.Role)
+				}
+			}
+			if r.State != tunnel.BenchSkipped || r.Reason != tunnel.BenchLinkExists || r.Where != where || len(made) > 0 {
+				t.Fatalf("gue-ipip is %s for %q on %q, made on %v", r.State, r.Reason, r.Where, made)
+			}
+			if r := resultOf(t, got, "reverse:tcpmux"); r.State != tunnel.BenchOK {
+				t.Fatalf("the others are not tested: %+v", r)
+			}
+		})
+	}
+}
