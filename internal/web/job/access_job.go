@@ -7,7 +7,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
-// ResellerJob keeps every reseller inside its allowance, once a minute.
+// ResellerJob keeps every reseller inside its allowance.
 type ResellerJob struct {
 	resellerService service.ResellerService
 	inboundService  service.InboundService
