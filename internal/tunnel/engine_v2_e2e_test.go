@@ -28,6 +28,8 @@ import (
 // e2eEnd is one end of a tunnel as a process in its own network namespace runs it.
 type e2eEnd struct {
 	Tunnel Tunnel
+	// Beside are tunnels that run with it, for whom the end checks nothing.
+	Beside []Tunnel
 	Dir    string
 	// Serve are ports this end answers on for the other to reach through the tunnel.
 	Serve []int
@@ -70,13 +72,13 @@ func TestTunnelEndProcess(t *testing.T) {
 	if end.Cover != "" {
 		serveCover(t, end.Cover)
 	}
-	m := newManager(end.Dir, func() string { return "" })
+	m := newManager(end.Dir, func() string { return os.Getenv("XUI_BACKPACK_BIN") })
 	defer m.RemoveAll()
 	stop := make(chan struct{})
 	go func() { _, _ = io.Copy(io.Discard, os.Stdin); close(stop) }()
 	if len(end.Check) == 0 {
 		for {
-			m.Reconcile([]Tunnel{end.Tunnel})
+			m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
 			select {
 			case <-stop:
 				return
@@ -92,7 +94,7 @@ func TestTunnelEndProcess(t *testing.T) {
 		case <-stop:
 			return
 		case <-time.After(time.Second):
-			m.Reconcile([]Tunnel{end.Tunnel})
+			m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
 		}
 	}
 }
@@ -119,9 +121,11 @@ func runChecks(m *Manager, end e2eEnd) e2eReport {
 	started := time.Now()
 	var r e2eReport
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
-		m.Reconcile([]Tunnel{end.Tunnel})
-		if st := m.Statuses(); len(st) == 1 {
-			r.Status = st[0]
+		m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
+		for _, st := range m.Statuses() {
+			if st.ID == end.Tunnel.ID {
+				r.Status = st
+			}
 		}
 		if r.Status.State == StateUp && r.Status.Error == "" {
 			break
@@ -509,4 +513,39 @@ func kindOf(s TunnelSettings) string {
 		return KindL3
 	}
 	return KindReverse
+}
+
+// TestRealPckOfBothReleasesOnOneServer has a 1.8.5 pck tunnel run on both servers while a 2.1 one comes
+// up beside it and carries traffic, and the other way round.
+func TestRealPckOfBothReleasesOnOneServer(t *testing.T) {
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" || os.Getenv("XUI_BACKPACK_BIN") == "" {
+		t.Skip("set XUI_BACKPACK_BIN and XUI_BACKPACK2_BIN to the two releases' binaries, as root")
+	}
+	old := normalized(t, Tunnel{ID: 7, Name: "old", Kind: KindL3, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		Carrier: CarrierPCK, Port: 20600, Token: "the-secret-of-the-old-one", RemoteAddr: "192.0.2.2", LocalIP: "10.80.9.1/30", PeerIP: "10.80.9.2",
+		Forwards: []PortForward{{Listen: "5000", Target: "7000", Proto: ProtoBoth}},
+	}})
+	oldPanel := normalized(t, Mirror(old, "192.0.2.1"))
+	oldPanel.ID = 8
+	relay, panel := v2Ends(t, v2Case{settings: TunnelSettings{Transport: "pck"}})
+	relay.Beside, panel.Beside = []Tunnel{old}, []Tunnel{oldPanel}
+	relay.Tunnel.Settings.Forwards[0].Listen = "5001"
+	for i := range relay.Check {
+		relay.Check[i].Port = 5001
+	}
+	for name, judged := range map[string]e2eEnd{
+		"2.1 beside 1.8.5": relay,
+		"1.8.5 beside 2.1": {Tunnel: old, Beside: []Tunnel{relay.Tunnel}, Dir: relay.Dir, Check: []e2eCheck{{5000, ProtoTCP}, {5000, ProtoUDP}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			nsRelay, nsPanel := namespacePair(t, false)
+			_, _, stopPanel := startE2EEnd(t, nsPanel, panel)
+			defer stopPanel()
+			_, out, stopRelay := startE2EEnd(t, nsRelay, judged)
+			defer stopRelay()
+			if r := readReport(t, out); r.Status.State != StateUp || len(r.Errors) > 0 {
+				t.Errorf("state %s %q, %v (last log line %q)", r.Status.State, r.Status.Error, r.Errors, r.Log)
+			}
+		})
+	}
 }

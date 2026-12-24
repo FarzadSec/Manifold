@@ -302,6 +302,9 @@ func (m *Manager) ensureChild(e *entry) error {
 		return err
 	}
 	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2()}
+	if e.t.crafts() {
+		main.claim = e.t.Settings.Token
+	}
 	if err := m.keepRunning(&e.process, main); err != nil {
 		return err
 	}
@@ -332,6 +335,8 @@ type launch struct {
 	beside                      files
 	// fresh drops the counts a run before left, so they start with the process as the socket's do.
 	fresh bool
+	// claim is the secret of a tunnel whose lock the process is to hold, empty for none.
+	claim string
 }
 
 // keepRunning keeps one backpack process running on its configuration and the files beside it,
@@ -366,7 +371,17 @@ func (m *Manager) keepRunning(e *process, l launch) error {
 	if err := os.WriteFile(l.path, []byte(l.config), 0o600); err != nil {
 		return err
 	}
-	c, err := startChild(l.binary, l.path, l.label)
+	var held []*os.File
+	if l.claim != "" {
+		lock, err := claimPck(l.claim)
+		if err != nil {
+			logger.Warningf("tunnel: backpack[%s] runs without its lock, which keeps BackPack 2's pck and sni off this server: %v", l.label, err)
+		} else {
+			defer lock.Close()
+			held = append(held, lock)
+		}
+	}
+	c, err := startChild(l.binary, l.path, l.label, held...)
 	if err != nil {
 		return err
 	}
@@ -523,7 +538,7 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 				case time.Since(e.child.started) < 30*time.Second:
 					st.State = StateConnecting
 				default:
-					st.State = StateDown
+					st.State, st.Error = StateDown, e.child.log.recentFault()
 				}
 				return st
 			}
@@ -540,6 +555,11 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 	st.Paths, st.State, st.LatencyMs, st.Loss = paths, best.State, best.LatencyMs, best.Loss
 	if len(silent) > 0 {
 		st.Error = silentHint(silent)
+	}
+	if st.State == StateDown && e.child != nil {
+		if why := e.child.log.recentFault(); why != "" {
+			st.Error = why
+		}
 	}
 	return st
 }
