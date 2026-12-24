@@ -112,14 +112,14 @@ check "the service has no running process" "$(listens)" "no"
 unset -f systemctl ss
 
 command_exists() { case " $FAKE_COMMANDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl"
+FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl xz"
 check "missing packages are named" "$(missing_dependencies)" "iptables"
 FAKE_COMMANDS="iptables pppd"
-check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan"
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl"
+check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan xz"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl xz"
 check "nothing to install when every command exists" "$(missing_dependencies)" ""
 # A second IKE daemon would take ports 500 and 4500 from the one an admin already runs.
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec xz"
 check "an IPsec service of another kind is not joined by a second one" "$(missing_dependencies)" ""
 
 # A relay of the tunnel edition needs no VPN engine, only links and netfilter.
@@ -128,7 +128,7 @@ EDITION=tunnel
 set_edition
 check "the tunnel edition is recorded for the service" "$(cat "$ENV_FILE")" "MANIFOLD_EDITION=tunnel"
 FAKE_COMMANDS="iptables"
-check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2"
+check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2 xz"
 EDITION=""
 set_edition
 check "an update without --edition keeps the edition" "$(installed_edition)" "tunnel"
@@ -140,7 +140,7 @@ EDITION=""
 
 # Debian and Ubuntu ship strongSwan in pieces; everywhere else it is one package.
 check "apt gets the strongSwan daemon and swanctl by their own names" \
-    "$(packages_for apt-get openvpn strongswan ppp)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp"
+    "$(packages_for apt-get openvpn strongswan ppp xz)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp xz-utils"
 check "other package managers get the names as they are" "$(packages_for dnf openvpn strongswan ppp)" "openvpn strongswan ppp"
 
 # The services of freshly installed L2TP packages: xl2tpd's own would take the
@@ -158,7 +158,7 @@ check "services that were already there are left as they are" "$SYSTEMCTL_CALLS"
 
 # One package a distribution does not have must not keep the others out, and
 # only what really was installed gets its service set up.
-FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd"
+FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd xz"
 APT_CALLS=""
 apt-get() {
     [ "$1" = install ] || return 0

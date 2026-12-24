@@ -10,6 +10,9 @@ EnvironmentFile=-/etc/default/manifold
 Environment="XRAY_VMESS_AEAD_FORCED=false"
 Type=simple
 WorkingDirectory=/usr/local/manifold/
+# The service may not load kernel modules, and nothing else loads fou by itself, which carries GRE
+# and IPIP tunnels inside UDP. "+" runs this outside the sandbox; a kernel without it is no fault.
+ExecStartPre=-+/sbin/modprobe -q fou
 ExecStart=/usr/local/manifold/manifold
 ExecReload=/bin/kill -USR1 $MAINPID
 Restart=on-failure

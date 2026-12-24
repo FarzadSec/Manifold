@@ -678,7 +678,7 @@ func checkFOU(t Tunnel) error {
 		return nil
 	}
 	if out, err := host.run("ip", "fou", "show"); err != nil {
-		return fmt.Errorf("tunnel: %s needs the kernel module fou; run \"modprobe fou\" on this server, and \"echo fou > /etc/modules-load.d/manifold-fou.conf\" to keep it after a restart (%s)", t.Settings.Carrier, out)
+		return fmt.Errorf("tunnel: %s needs the kernel module fou, which is not loaded on this server; run \"modprobe fou\", and where the kernel has none, as some cloud kernels, install linux-modules-extra-$(uname -r) or choose another protocol (%s)", t.Settings.Carrier, out)
 	}
 	return nil
 }

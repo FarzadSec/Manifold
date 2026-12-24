@@ -399,6 +399,12 @@ jobs:
           sudo grep -qx MANIFOLD_EDITION=tunnel /etc/default/manifold
           sudo test -x /usr/local/manifold/bin/backpack-linux-amd64
           sudo test -x /usr/local/manifold/bin/backpack2-linux-amd64
+          # The service may not load modules itself, so its unit does before it starts.
+          if modinfo fou >/dev/null 2>&1; then
+            sudo ip fou show || { echo "the unit did not load fou" >&2; exit 1; }
+          else
+            echo "this kernel has no fou"
+          fi
           if sudo sh -c 'ls /usr/local/manifold/bin/xray-linux-* /usr/local/manifold/bin/*.dat' 2>/dev/null; then
             echo "the relay carries the panel's engines" >&2
             exit 1
