@@ -34,11 +34,12 @@ function ProtocolTag({ protocol }: { protocol: string }) {
   return <Tag color="blue">{PROTOCOL_NAMES[protocol] ?? protocol.toUpperCase()}</Tag>;
 }
 
-function Fact({ label, value }: { label: string; value: ReactNode }) {
+// Addresses read left to right in every language; a date follows the page.
+function Fact({ label, value, ltr = false }: { label: string; value: ReactNode; ltr?: boolean }) {
   if (!value) return null;
   return (
     <span>
-      {label}: <bdi dir="ltr">{value}</bdi>
+      {label}: {ltr ? <bdi dir="ltr">{value}</bdi> : value}
     </span>
   );
 }
@@ -88,8 +89,8 @@ export default function ClientConnections({
                 label={t('pages.clients.connections.since')}
                 value={formatDate(session.since)}
               />
-              <Fact label={t('pages.clients.connections.from')} value={session.remote} />
-              <Fact label={t('pages.clients.connections.tunnel')} value={session.address} />
+              <Fact label={t('pages.clients.connections.from')} value={session.remote} ltr />
+              <Fact label={t('pages.clients.connections.tunnel')} value={session.address} ltr />
             </div>
           </div>
           {canDisconnect && (
@@ -126,7 +127,7 @@ export default function ClientConnections({
                     value={formatDate(refusal.last)}
                   />
                   <Fact label={t('pages.clients.connections.attempts')} value={refusal.count} />
-                  <Fact label={t('pages.clients.connections.from')} value={refusal.remote} />
+                  <Fact label={t('pages.clients.connections.from')} value={refusal.remote} ltr />
                 </div>
               </div>
             </div>

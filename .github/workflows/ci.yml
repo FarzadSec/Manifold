@@ -348,7 +348,7 @@ jobs:
           go test -c -o build/service.test ./internal/web/service/
           { sudo XUI_SPEED_E2E=1 ./build/speedlimit.test -test.run 'TestKernel' -test.v \
             && sudo XUI_SPEED_E2E=1 XRAY_E2E_BINARY="$PWD/build/bin/xray-linux-amd64" ./build/service.test \
-              -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate|TestKernelBlocksAnAddress|TestRealCoreClientIsCut' -test.v; } \
+              -test.run 'TestSpeedLimitedXrayUserIsHeldToItsRate|TestKernelBlocksAnAddress|TestRealCoreClientIsCut|TestRealCoreTakesANewSpeedLimit' -test.v; } \
             > /tmp/speed.log 2>&1 || { tail -n 80 /tmp/speed.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/speed.log
           if grep -q -- '--- SKIP' /tmp/speed.log; then echo "a speed test was skipped"; exit 1; fi

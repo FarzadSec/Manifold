@@ -2,8 +2,11 @@ package service
 
 import (
 	"net/netip"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -116,5 +119,71 @@ func TestSyncRoutesUsersWhoseLimitTheCoreDoesNotKnow(t *testing.T) {
 		if got := applied - before; got != map[bool]int{true: 1}[step.routes] {
 			t.Errorf("%s: the core's routes were rebuilt %d times", step.name, got)
 		}
+	}
+}
+
+// The panel's own config in a real core: the marked route is there within one sync, and the
+// process that serves everybody else is the same one.
+func TestRealCoreTakesANewSpeedLimitWithoutARestart(t *testing.T) {
+	bin := os.Getenv("XRAY_E2E_BINARY")
+	if bin == "" {
+		t.Skip("set XRAY_E2E_BINARY to an xray core, its geo files beside it")
+	}
+	setupConflictDB(t)
+	binDir := t.TempDir()
+	for _, file := range []string{filepath.Base(bin), "geoip.dat", "geosite.dat"} {
+		if err := os.Symlink(filepath.Join(filepath.Dir(bin), file), filepath.Join(binDir, file)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("XUI_BIN_FOLDER", binDir)
+	port := freeLoopbackPort(t)
+	settings := `{"clients":[{"email":"alice","password":"pw-alice","enable":true}],"fallbacks":[]}`
+	seedInboundConflict(t, "trojan-speed", "127.0.0.1", port, model.Trojan, `{"network":"tcp","security":"none"}`, settings)
+	ib := loadInboundByTag(t, "trojan-speed")
+	clients, err := (&InboundService{}).GetClients(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&ClientService{}).SyncInbound(nil, ib.Id, clients); err != nil {
+		t.Fatal(err)
+	}
+	seedClientTraffic(t, ib.Id, "alice", true)
+
+	previous := coreLimitedUsers
+	coreLimitedUsers = nil
+	t.Cleanup(func() { coreLimitedUsers = previous })
+	t.Cleanup(SetXrayProcessForTest(nil))
+	if err := (&XrayService{}).RestartXray(true); err != nil {
+		t.Fatal(err)
+	}
+	process := currentXrayProcess()
+	t.Cleanup(func() { _ = process.Stop() })
+	for deadline := time.Now().Add(10 * time.Second); process.GetAPIPort() == 0 || process.GetUptime() < 1; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the core did not come up")
+		}
+	}
+
+	if err := database.GetDB().Model(&model.ClientRecord{}).Where("email = ?", "alice").Update("speed_limit", 10).Error; err != nil {
+		t.Fatal(err)
+	}
+	(&SpeedService{}).routeLimitedUsers()
+	if currentXrayProcess() != process || !process.IsRunning() {
+		t.Fatal("the core was restarted for one user's speed limit")
+	}
+	api := xray.XrayAPI{}
+	if err := api.Init(process.GetAPIPort()); err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	record, err := (&ClientService{}).GetRecordByEmail(nil, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The core refuses a second outbound of a name, and only one it has.
+	tag := speedCopyTag(record.Id, "direct")
+	if err := api.AddOutbound([]byte(`{"tag":"` + tag + `","protocol":"freedom"}`)); err == nil {
+		t.Fatalf("the running core has no outbound %s", tag)
 	}
 }

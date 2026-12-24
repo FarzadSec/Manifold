@@ -102,6 +102,15 @@ log "a second device on alice's account is refused"
 ip netns exec "$CLIENT_NS" timeout 30 openvpn --config "$WORK/alice2.ovpn" >"$WORK/alice2.log" 2>&1 || true
 grep -q "AUTH_FAILED.*maximum number of devices" "$WORK/alice2.log" || fail "second device: $(tail -n 3 "$WORK/alice2.log")"
 
+log "an admin sees who holds alice's seat and why the other was refused, and ends the session"
+limits="$(api GET /panel/api/clients/limits/alice)"
+[ "$(field "$limits" '[r["obj"]["users"], [x["reason"] for x in r["obj"]["refusals"]]]')" = "[1, ['userLimit']]" ] \
+    || fail "alice's limits: $limits"
+must_succeed "$(api POST /panel/api/clients/disconnect/alice "$(field "$limits" 'json.dumps({k: r["obj"]["connections"][0][k] for k in ("id", "node")})')")" "ending alice's session"
+wait_until 20 "alice's client to be told to stop" client_gone alice
+connect alice
+wait_connected alice
+
 log "disabling alice cuts her session"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
 wait_until 40 "alice's client to be refused" client_gone alice
