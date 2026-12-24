@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -476,6 +477,24 @@ func TestReverseRelayEndsJoinAGroupBesideAKernelLink(t *testing.T) {
 	if picksOf(last) != "tcp>1,4 udp>1,4" || !last.Members[1].Local || last.Members[1].Addr.String() != "169.254.64.4" {
 		t.Fatalf("applied %+v, want the link and the reverse end's group address last", last)
 	}
+
+	// Without the interface the group cannot reach the reverse end: it says so and goes on over the link.
+	applied := len(calls.applied)
+	prevAddrs := applyGroupAddrs
+	applyGroupAddrs = func([]netip.Addr) error { return errors.New("no dummy interfaces here") }
+	m.groupAddrs = "-"
+	m.ReconcileGroups([]Group{g})
+	st := m.GroupStatuses()[0]
+	if calls.last() != "tg3 tcp>1 udp>1" || len(calls.applied) != applied+1 || st.Error != "no dummy interfaces here" || st.Members[1].Protocols[0].Reason != "unfit" {
+		t.Fatalf("without the group interface: applied %v, status %+v", calls.applied, st)
+	}
+	alone := g
+	alone.Members = []int{4}
+	m.ReconcileGroups([]Group{alone})
+	if len(m.GroupStatuses()) != 1 || strings.Join(calls.removed, " ") != "tg3" {
+		t.Fatalf("a group with no tunnel to run on: status %+v, removed %v", m.GroupStatuses(), calls.removed)
+	}
+	calls.removed, applyGroupAddrs = nil, prevAddrs
 
 	m.ReconcileGroups(nil)
 	if calls.addrs != "[]" || strings.Join(calls.removed, " ") != "tg3" {

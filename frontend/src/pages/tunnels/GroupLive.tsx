@@ -123,8 +123,9 @@ export default function GroupLive({ group, live, nameOf, onDrain }: GroupLivePro
   };
   const list = (ids: number[]) => (ids.length ? ids.map(named).join(', ') : '-');
 
+  // The row sits in a table wider than a phone: its text wraps to the screen, not to the table.
   return (
-    <Flex vertical gap={12}>
+    <Flex vertical gap={12} style={{ whiteSpace: 'normal', maxWidth: 'calc(100vw - 88px)' }}>
       {live.error && <Alert type="error" showIcon title={live.error} />}
       {narrow > 0 && (
         <Alert

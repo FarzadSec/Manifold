@@ -368,10 +368,9 @@ func (m *Manager) ReconcileGroups(groups []Group) {
 			run = &groupRun{began: now, health: map[int]map[string]*standing{}, picks: map[string][]egress.Share{}, weigher: weigher{}}
 		}
 		run.group = g
-		if m.runGroupLocked(run, statuses, now) {
-			wanted[g.ID] = true
-			m.groups[g.ID] = run
-		}
+		m.runGroupLocked(run, statuses, now)
+		wanted[g.ID] = true
+		m.groups[g.ID] = run
 	}
 	for id := range m.groups {
 		if !wanted[id] {
@@ -390,14 +389,18 @@ func (m *Manager) dropStrayGroupsLocked(groups []Group) {
 	}
 }
 
-// runGroupLocked applies one group and reports whether it has a tunnel to run on.
-func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, now time.Time) bool {
+// runGroupLocked applies one group; one without a tunnel to run on has no rules.
+func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, now time.Time) {
 	g := run.group
 	protos := groupProtocols(g.Forwards)
 	seats := m.seatsLocked(run, protos, statuses, now)
 	run.seats = seats
 	if len(seats) == 0 || len(protos) == 0 {
-		return false
+		if run.applied != "" {
+			removeGroupForwards(groupOwner(g.ID))
+		}
+		run.applied, run.picks = "", map[string][]egress.Share{}
+		return
 	}
 	if g.Mode == ModeWeighted && len(g.Weights) == 0 {
 		run.weigher.observe(m.observations(seats, protos, statuses), now)
@@ -405,7 +408,7 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 	fresh := run.applied == "" && len(run.switches) == 0
 	if fresh && m.looked && m.present.Has(groupOwner(g.ID), false) && now.Sub(run.began) < groupSettle && !settled(seats, protos) {
 		// The rules of the panel that ran before still serve; its choice stands until the echoes are back.
-		return true
+		return
 	}
 	picks := map[string][]egress.Share{}
 	live := map[string]bool{}
@@ -432,7 +435,7 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 				logger.Warning("tunnel group ", g.ID, " (", g.Name, "): ", err)
 			}
 			run.applied, run.err = "", err.Error()
-			return true
+			return
 		}
 		run.applied, run.err = key, ""
 	}
@@ -456,7 +459,6 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 		run.known = append(run.known, s.ID)
 	}
 	m.cutDeadLocked(run, protos, live)
-	return true
 }
 
 // settled reports whether every tunnel of a group was measured for each of its protocols.

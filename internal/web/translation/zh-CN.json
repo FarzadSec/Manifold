@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} 在该协议上无应答)",
           "drained": "({tunnel} 正在排空)",
           "undrained": "({tunnel} 重新启用)",
-          "recovered": "({tunnel} 恢复应答)",
+          "recovered": "({tunnel} 有应答)",
           "none": "(没有隧道应答)"
         }
       },

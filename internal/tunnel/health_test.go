@@ -213,6 +213,8 @@ func TestAnOutageThatEndedIsNotLoss(t *testing.T) {
 		{"down now", ".........xxx", StateDown, 25},
 		{"down again after it came back", "...xxx..xxx", StateDown, 54.5},
 		{"one lost of the first four", "...x", StateUp, 25},
+		{"two lost before any answered", "xx", StateConnecting, 100},
+		{"three lost before any answered", "xxx", StateDown, 100},
 		{"lossy without an outage", "..x.xx.x..xx", StateDegraded, 50},
 		{"lossy since it came back", "xxxx.x.xx.xx.", StateDegraded, 55.6},
 	} {

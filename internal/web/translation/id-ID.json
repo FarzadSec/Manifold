@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} tidak menjawab lewat protokol ini)",
           "drained": "({tunnel} sedang dikosongkan)",
           "undrained": "({tunnel} dipakai lagi)",
-          "recovered": "({tunnel} menjawab lagi)",
+          "recovered": "({tunnel} menjawab)",
           "none": "(tak ada tunnel menjawab)"
         }
       },

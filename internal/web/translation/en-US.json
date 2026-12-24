@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} does not answer over this protocol)",
           "drained": "({tunnel} is being emptied)",
           "undrained": "({tunnel} was taken back in)",
-          "recovered": "({tunnel} answers again)",
+          "recovered": "({tunnel} answers)",
           "none": "(no tunnel answers)"
         }
       },

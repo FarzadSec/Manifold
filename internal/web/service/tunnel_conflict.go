@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -75,8 +76,12 @@ type heldPort struct {
 	name   string
 }
 
-// tunnelListeners are the ports programs of this server wait on; tests replace it.
-var tunnelListeners = tunnel.Listeners
+// tunnelListeners are the ports programs of this server wait on, programOf who one of them is; tests
+// replace both.
+var (
+	tunnelListeners = tunnel.Listeners
+	programOf       = tunnel.Listener.Program
+)
 
 // portClaim is what a tunnel or group wants to listen on.
 type portClaim struct {
@@ -151,6 +156,10 @@ func listening(claim portClaim) []tunnel.Listener {
 	return slices.DeleteFunc(tunnelListeners(), func(l tunnel.Listener) bool {
 		hold := tunnel.PortHold{Low: l.Port, High: l.Port, Proto: l.Proto}
 		mine := slices.ContainsFunc(claim.had, func(h tunnel.PortHold) bool { return h.Meets(hold) })
+		if !mine && slices.ContainsFunc(claim.had, func(h tunnel.PortHold) bool { return h.Low <= l.Port && l.Port <= h.High }) {
+			// BackPack opens all its ports for UDP once a group it is in needs UDP on one.
+			mine = strings.HasPrefix(programOf(l), "backpack")
+		}
 		// A socket this server opened to ask something, as a DNS query's, is gone before the save is.
 		passing := l.Proto == tunnel.ProtoUDP && l.Port >= ephemeral
 		return mine || passing || l.Own() || (l.Addr.IsLoopback() && !claim.binds)
@@ -176,7 +185,7 @@ func (s *TunnelService) portConflict(claim portClaim) (*TunnelPortConflict, erro
 		}
 		for _, l := range programs {
 			if want.Meets(tunnel.PortHold{Low: l.Port, High: l.Port, Proto: l.Proto}) {
-				return &TunnelPortConflict{Port: l.Port, Proto: l.Proto, Holder: heldByProgram, Name: l.Program()}
+				return &TunnelPortConflict{Port: l.Port, Proto: l.Proto, Holder: heldByProgram, Name: programOf(l)}
 			}
 		}
 		return nil

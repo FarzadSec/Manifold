@@ -212,6 +212,9 @@ func (m *Manager) groupStatusLocked(run *groupRun, statuses map[int]TunnelStatus
 		if n := slices.IndexFunc(run.seats, func(s *seat) bool { return s.ID == id }); n >= 0 {
 			at = run.seats[n]
 		}
+		if at == nil && e != nil && mapsPorts(e.t) && st.Error == "" {
+			st.Error = m.groupAddrsErr
+		}
 		for _, proto := range protos {
 			row.Protocols = append(row.Protocols, run.memberPath(proto, at, end, e == nil || e.disabled))
 		}

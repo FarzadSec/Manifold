@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} bu protokolde yanıt vermiyor)",
           "drained": "({tunnel} boşaltılıyor)",
           "undrained": "({tunnel} yeniden kullanıma alındı)",
-          "recovered": "({tunnel} yeniden yanıt veriyor)",
+          "recovered": "({tunnel} yanıt veriyor)",
           "none": "(hiçbir tünel yanıt vermiyor)"
         }
       },

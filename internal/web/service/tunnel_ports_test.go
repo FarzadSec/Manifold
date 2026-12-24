@@ -190,6 +190,19 @@ func TestAPortIsRefusedOnlyForWhatReallyHoldsIt(t *testing.T) {
 	if got.Error != "" || !got.Restarts {
 		t.Fatalf("editing the tunnel says %+v, want no conflict and a restart of its BackPack", got)
 	}
+	// A group had BackPack open the tunnel's ports for UDP too, which the tunnel's own list does not say.
+	program := "backpack-linux-"
+	prevProgram := programOf
+	programOf = func(tunnel.Listener) string { return program }
+	t.Cleanup(func() { programOf = prevProgram })
+	tunnelListeners = func() []tunnel.Listener { return []tunnel.Listener{{Proto: "udp", Addr: any4, Port: 7000}} }
+	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000/both"}); got.Error != "" {
+		t.Fatalf("the tunnel's own BackPack is in its way: %s", got.Error)
+	}
+	program = "dnsmasq"
+	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000/both"}); got.Conflict == nil || got.Conflict.Name != "dnsmasq" {
+		t.Fatalf("another program on the port's UDP side: %+v", got)
+	}
 	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000"}); got.Restarts {
 		t.Fatal("the same ports are said to restart BackPack")
 	}

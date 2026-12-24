@@ -249,10 +249,12 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 	slices.SortFunc(addrs, func(a, b netip.Addr) int { return a.Compare(b) })
 	if key := fmt.Sprint(addrs); key != m.groupAddrs {
 		if err := applyGroupAddrs(addrs); err != nil {
-			logger.Warning("tunnel groups: ", err)
-			m.groupAddrs = "-"
+			if m.groupAddrsErr != err.Error() {
+				logger.Warning("tunnel groups: ", err)
+			}
+			m.groupAddrs, m.groupAddrsErr = "-", err.Error()
 		} else {
-			m.groupAddrs = key
+			m.groupAddrs, m.groupAddrsErr = key, ""
 		}
 	}
 	for id, e := range m.entries {

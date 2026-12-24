@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} はこのプロトコルで応答なし)",
           "drained": "({tunnel} を排出中)",
           "undrained": "({tunnel} を再使用)",
-          "recovered": "({tunnel} が再び応答)",
+          "recovered": "({tunnel} が応答)",
           "none": "(どのトンネルも応答なし)"
         }
       },

@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} cez tento protokol neodpovedá)",
           "drained": "({tunnel} sa vyprázdňuje)",
           "undrained": "({tunnel} bol vrátený späť)",
-          "recovered": "({tunnel} znova odpovedá)",
+          "recovered": "({tunnel} odpovedá)",
           "none": "(žiadny tunel neodpovedá)"
         }
       },

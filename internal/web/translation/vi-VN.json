@@ -3108,7 +3108,7 @@
           "silent": "({tunnel} không phản hồi qua giao thức này)",
           "drained": "({tunnel} đang được làm trống)",
           "undrained": "({tunnel} được dùng lại)",
-          "recovered": "({tunnel} phản hồi trở lại)",
+          "recovered": "({tunnel} có phản hồi)",
           "none": "(không đường hầm nào phản hồi)"
         }
       },

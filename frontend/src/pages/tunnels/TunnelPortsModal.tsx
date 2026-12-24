@@ -18,6 +18,7 @@ import { DeleteOutlined, ThunderboltOutlined } from '@ant-design/icons';
 
 import { keys } from '@/api/queryKeys';
 import { useTunnelPortsQuery } from '@/api/queries/useTunnelsQuery';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type {
   PortCheck,
   PortForward,
@@ -103,6 +104,7 @@ function CheckTags({ row }: { row: TunnelPort }) {
 export default function TunnelPortsModal({ tunnel, onClose, onSaved }: TunnelPortsModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { isMobile } = useMediaQuery();
   const [side, setSide] = useState<Side>('server');
   const [text, setText] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -225,6 +227,7 @@ export default function TunnelPortsModal({ tunnel, onClose, onSaved }: TunnelPor
     >
       <Segmented
         block
+        vertical={isMobile}
         style={{ marginBottom: 12 }}
         value={side}
         onChange={(v) => {

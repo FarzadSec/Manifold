@@ -3108,7 +3108,7 @@
           "silent": "(لا يستجيب {tunnel} عبر هذا البروتوكول)",
           "drained": "(يجري إفراغ {tunnel})",
           "undrained": "(أُعيد {tunnel})",
-          "recovered": "(عاد {tunnel} إلى الرد)",
+          "recovered": "({tunnel} يستجيب)",
           "none": "(لا نفق يستجيب)"
         }
       },

@@ -96,6 +96,8 @@ type Manager struct {
 	changed chan struct{}
 	// healthInput and groupAddrs are what the firewall and the group interface were last given.
 	healthInput, groupAddrs string
+	// groupAddrsErr is why the group interface could not be given its addresses.
+	groupAddrsErr string
 }
 
 var (

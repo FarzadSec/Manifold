@@ -420,7 +420,7 @@ func (s *TunnelService) GroupsLive() ([]TunnelGroupLive, error) {
 // RelayGroupsLive reads, from one relay, how the groups that run there are doing.
 func (s *TunnelService) RelayGroupsLive(relayID int) ([]TunnelGroupLive, error) {
 	out := []TunnelGroupLive{}
-	return out, relayGroupCallError(s.relayCall(relayID, http.MethodGet, "groups/status", nil, &out))
+	return out, s.relayCall(relayID, http.MethodGet, "groups/status", nil, &out)
 }
 
 // TunnelGroupDrain takes one tunnel of a group out for new connections, or back in.

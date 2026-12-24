@@ -613,3 +613,83 @@ func TestRealPortsOfAProgramAreCounted(t *testing.T) {
 		t.Fatalf("read %d bytes; counted %+v", read, seen)
 	}
 }
+
+// rulesOf027 are the tables a panel before 0.28 wrote, for a tunnel's own port and for a group's.
+const rulesOf027 = `table ip manifold_tf1 {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname != "mfb1" udp dport 1001 dnat to 10.80.1.2:1001
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "mfb1" masquerade
+	}
+	chain clamp_mss {
+		type filter hook forward priority mangle; policy accept;
+		oifname "mfb1" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu
+	}
+}
+table ip manifold_tg1 {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname != { "mfb1", "mfb2" } udp dport 1002 dnat to numgen inc mod 2 map { 0 : 10.80.1.2, 1 : 10.80.2.2 }
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname { "mfb1", "mfb2" } masquerade
+	}
+	chain clamp_mss {
+		type filter hook forward priority mangle; policy accept;
+		oifname { "mfb1", "mfb2" } tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu
+	}
+}
+`
+
+// An update replaces the rules of the panel before it while users are on them.
+func TestRealUpdateTakesOverAnOlderPanelsRulesWithoutCuttingAnyone(t *testing.T) {
+	needEgressE2E(t)
+	a := balanceNet(t, 4)
+	for n := 1; n <= 2; n++ {
+		a.answerUDP(t, n, 1001, 1002)
+	}
+	closedFirewall(t)
+	if out, err := host.run(rulesOf027, "nft", "-f", "-"); err != nil {
+		t.Fatalf("%v (%s)", err, out)
+	}
+	if err := host.enableIPv4Forwarding(); err != nil {
+		t.Fatal(err)
+	}
+	for _, dev := range []string{"mfb1", "mfb2"} {
+		for _, match := range acceptThrough(dev) {
+			args := append(append([]string{"-I", "FORWARD", "1"}, match...), "-m", "comment", "--comment", "manifold:tg1", "-j", "ACCEPT")
+			if out, err := host.run("", "iptables", args...); err != nil {
+				t.Fatalf("%v (%s)", err, out)
+			}
+		}
+	}
+	users := []*steady{startSteady(t, 0, 1001), startSteady(t, 1, 1002), startSteady(t, 2, 1002)}
+	time.Sleep(300 * time.Millisecond)
+	var before []int
+	for _, u := range users {
+		_, origin := u.state()
+		before = append(before, origin)
+		u.reset()
+	}
+	if before[0] != 1 || before[1]+before[2] != 3 {
+		t.Fatalf("over the older rules the users are on origins %v", before)
+	}
+	to := balTarget(1)
+	if err := ApplyForwards("tf1", to.Device, to.Addr, udpPorts(1001), true); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, balanced(udpPorts(1002), false, Share{1, 1}, Share{2, 1}))
+	time.Sleep(300 * time.Millisecond)
+	for i, u := range users {
+		if gap, origin := u.state(); gap > 100*time.Millisecond || origin != before[i] {
+			t.Errorf("user %d was silent for %s and went from origin %d to %d", i, gap, before[i], origin)
+		}
+	}
+	if use, ok := ReadUse("tg1", "ip"); !ok || use.Members[1].Down == 0 || use.Members[2].Down == 0 {
+		t.Errorf("the connections that were there are not counted: %+v", use.Members)
+	}
+}
