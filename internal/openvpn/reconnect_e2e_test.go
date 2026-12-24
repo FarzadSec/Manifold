@@ -14,13 +14,17 @@ import (
 )
 
 // crash ends the client the way a phone that lost its network does: without a word to the server.
-func (c *e2eClient) crash(t *testing.T, config string) {
+func (c *e2eClient) crash(t *testing.T, ns, config string) {
 	t.Helper()
 	_ = quiet("pkill", "-KILL", "-f", config)
 	select {
 	case <-c.done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the client survived a kill")
+	}
+	// Where the kernel carries the tunnel, its device and routes outlive the process.
+	for _, device := range []string{"tun0", "tun1"} {
+		_ = quiet("ip", "-n", ns, "link", "del", device)
 	}
 }
 
@@ -81,7 +85,7 @@ func TestRealServerTellsAReturningDeviceFromASecondOne(t *testing.T) {
 	first := startE2EClient(t, clientNS, baseDir, "first", plain)
 	first.within(t, 20*time.Second)
 	time.Sleep(3 * time.Second)
-	first.crash(t, baseDir+"/first.ovpn")
+	first.crash(t, clientNS, baseDir+"/first.ovpn")
 	second := startE2EClient(t, clientNS, baseDir, "second", plain)
 	t.Logf("a device without a name was back after %s", second.within(t, 28*time.Second))
 
@@ -104,7 +108,7 @@ func TestRealServerTellsAReturningDeviceFromASecondOne(t *testing.T) {
 	second.waitExit(t, 10*time.Second)
 	third := startE2EClient(t, clientNS, baseDir, "third", named)
 	t.Logf("after a goodbye the next connection took %s", third.within(t, 20*time.Second))
-	third.crash(t, baseDir+"/third.ovpn")
+	third.crash(t, clientNS, baseDir+"/third.ovpn")
 	fourth := startE2EClient(t, clientNS, baseDir, "fourth", named)
 	if took := fourth.within(t, 20*time.Second); took > 5*time.Second {
 		t.Fatalf("a named device needed %s to get its own seat back", took)
