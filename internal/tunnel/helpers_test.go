@@ -71,18 +71,24 @@ func xzipped(t *testing.T, raw []byte) []byte {
 func pinHelper(t *testing.T, tool, name, folder string, archive []byte, members ...string) *helperStore {
 	t.Helper()
 	was := helperPins[tool]
-	t.Cleanup(func() { helperPins[tool] = was })
 	sum := sha256.Sum256(archive)
 	helperPins[tool] = helperPin{repo: "a/b", version: "v1", members: members, assets: map[string]helperAsset{
 		"amd64": {name: name, folder: folder, sha256: hex.EncodeToString(sum[:])},
 	}}
 	dir := filepath.Join(t.TempDir(), "helpers")
-	return &helperStore{
+	h := &helperStore{
 		dir: func() string { return dir }, arch: "amd64", fetching: map[string]bool{}, failed: map[string]helperFailure{},
 		get: func(context.Context, string) (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader(archive)), nil
 		},
 	}
+	// A fetch ends under the store's lock, with a last look at the pin.
+	t.Cleanup(func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		helperPins[tool] = was
+	})
+	return h
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
