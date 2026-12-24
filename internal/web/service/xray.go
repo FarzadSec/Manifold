@@ -1489,6 +1489,21 @@ func (s *XrayService) TestRoute(req xray.RouteTestRequest) (*xray.RouteTestResul
 func (s *XrayService) RestartXray(isForce bool) error {
 	lock.Lock()
 	defer lock.Unlock()
+	return s.restartLocked(isForce)
+}
+
+// replaceCore restarts the core to end every session of process, unless another restart or the
+// admin stopped it meanwhile. RestartXray(false) finds the config applied and leaves it running.
+func (s *XrayService) replaceCore(process *xray.Process) error {
+	lock.Lock()
+	defer lock.Unlock()
+	if currentXrayProcess() != process || !process.IsRunning() || isManuallyStopped.Load() {
+		return nil
+	}
+	return s.restartLocked(true)
+}
+
+func (s *XrayService) restartLocked(isForce bool) error {
 	logger.Debug("restart Xray, force:", isForce)
 	if !isForce && isManuallyStopped.Load() {
 		return nil
@@ -1662,13 +1677,11 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 	balancerOverrides.reapply(process, &hotAPI, effective)
 	process.SetConfig(effective)
 	persistHotConfig(process)
-	if endClientsOf(oldCfg, diff.DroppedEmails()) {
-		s.SetToNeedRestart()
-	}
+	onlyRestartEnds := endClientsOf(oldCfg, diff.DroppedEmails())
 	if relayErr != nil {
 		return false, relayErr
 	}
-	return true, nil
+	return !onlyRestartEnds, nil
 }
 
 func applyXrayHotDiff(hotAPI *xray.XrayAPI, diff *xray.HotDiff) bool {

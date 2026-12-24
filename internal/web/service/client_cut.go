@@ -26,15 +26,26 @@ const (
 	cutSettles = 1500 * time.Millisecond
 	// A client the core counts nowhere, as behind a loopback tunnel, shows by its traffic.
 	cutWatches = 3 * time.Second
+	// A bulk change asks for its clients one by one; they go together.
+	cutGathers = 200 * time.Millisecond
+	// A restart the core refused, for a port that is taken say, is tried again after this.
+	cutRetries = 30 * time.Second
 )
 
 // tunnelEnd is where a tunnel that ends on this host hands its connections over from.
 var tunnelEnd = []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1}), netip.IPv6Loopback()}
 
-// clientCuts are the clients whose sessions are to be ended, with the configs that served them.
+// droppedClient is what may still carry a client's sessions: the core that dropped it, and the
+// configs that core served it with.
+type droppedClient struct {
+	process *xray.Process
+	configs []*xray.Config
+}
+
+// clientCuts are the clients whose sessions are to be ended.
 var clientCuts struct {
 	sync.Mutex
-	waiting map[string][]*xray.Config
+	waiting map[string]droppedClient
 	running bool
 }
 
@@ -103,12 +114,18 @@ func requestClientCut(config *xray.Config, emails []string) {
 	clientCuts.Lock()
 	defer clientCuts.Unlock()
 	if clientCuts.waiting == nil {
-		clientCuts.waiting = map[string][]*xray.Config{}
+		clientCuts.waiting = map[string]droppedClient{}
 	}
+	process := currentXrayProcess()
 	for _, email := range emails {
-		if !slices.Contains(clientCuts.waiting[email], config) {
-			clientCuts.waiting[email] = append(clientCuts.waiting[email], config)
+		dropped := clientCuts.waiting[email]
+		if dropped.process != process {
+			dropped = droppedClient{process: process}
 		}
+		if !slices.Contains(dropped.configs, config) {
+			dropped.configs = append(dropped.configs, config)
+		}
+		clientCuts.waiting[email] = dropped
 	}
 	if !clientCuts.running {
 		clientCuts.running = true
@@ -117,29 +134,41 @@ func requestClientCut(config *xray.Config, emails []string) {
 }
 
 func runClientCuts() {
-	for {
-		// A bulk change asks for its clients one by one; they go together.
-		time.Sleep(200 * time.Millisecond)
+	for wait := cutGathers; ; {
+		time.Sleep(wait)
+		wait = cutGathers
+		process := currentXrayProcess()
 		clientCuts.Lock()
-		waiting := clientCuts.waiting
-		clientCuts.waiting = nil
-		if len(waiting) == 0 {
+		if len(clientCuts.waiting) == 0 {
 			clientCuts.running = false
 			clientCuts.Unlock()
 			return
 		}
+		waiting := map[string][]*xray.Config{}
+		for email, dropped := range clientCuts.waiting {
+			// A core that was replaced since took the client's sessions with it.
+			if dropped.process == process {
+				waiting[email] = dropped.configs
+			}
+		}
+		clientCuts.waiting = nil
 		clientCuts.Unlock()
-		process := currentXrayProcess()
-		if process == nil || !process.IsRunning() {
+		if len(waiting) == 0 || process == nil || !process.IsRunning() {
 			continue
 		}
 		left := newClientCutter().cut(waiting)
-		// Replaced meanwhile, the core that served them is gone and their sessions with it.
-		if len(left) > 0 && currentXrayProcess() == process {
-			logger.Infof("restarting Xray to end the sessions of %d client(s) that could not be closed one by one", len(left))
-			service := XrayService{}
-			service.SetToNeedRestart()
-			service.ApplyPendingRestart()
+		if len(left) == 0 {
+			continue
+		}
+		logger.Infof("restarting Xray to end the sessions of %d client(s) that could not be closed one by one", len(left))
+		if err := (&XrayService{}).replaceCore(process); err != nil {
+			logger.Warningf("the sessions of %d dropped client(s) go on, Xray could not be restarted: %v", len(left), err)
+			wait = cutRetries
+			for _, email := range left {
+				for _, config := range waiting[email] {
+					requestClientCut(config, []string{email})
+				}
+			}
 		}
 	}
 }
