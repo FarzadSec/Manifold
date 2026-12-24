@@ -12,6 +12,7 @@ import (
 )
 
 func TestServerStopWhenXrayNotRunningSucceeds(t *testing.T) {
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	s := NewServer(nil)
 	if err := s.Stop(); err != nil {
@@ -20,6 +21,7 @@ func TestServerStopWhenXrayNotRunningSucceeds(t *testing.T) {
 }
 
 func TestServerStopPanelOnlyWithPreclosedListenerSucceeds(t *testing.T) {
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	s := NewServer(nil)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
