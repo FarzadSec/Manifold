@@ -1,6 +1,8 @@
 package service
 
 import (
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -73,8 +75,22 @@ func TestRestartToDropClients(t *testing.T) {
 	}
 }
 
-// Every restart dropped all users' sessions to end one client's; a client the core reports offline has
-// no session left once RemoveUser drops its credential, so only a connected one needs it.
+// holdClientCuts keeps cuts from being made until the test ends.
+func holdClientCuts(t *testing.T) {
+	t.Helper()
+	clientCuts.Lock()
+	clientCuts.running, clientCuts.waiting = true, nil
+	clientCuts.Unlock()
+	t.Cleanup(func() {
+		clientCuts.Lock()
+		clientCuts.running, clientCuts.waiting = false, nil
+		clientCuts.Unlock()
+	})
+}
+
+// Every restart dropped all users' sessions to end one client's. A client the core reports offline has
+// none left once its credential is gone, and a connected one's are closed one by one where the core
+// says where it connects from.
 func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
 	dropped := &xray.HotDiff{RemovedUsers: []xray.UserOp{{Tag: "in-443", Email: "a@x"}}}
 	cases := []struct {
@@ -82,11 +98,12 @@ func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
 		support     xray.OnlineAPISupport
 		online      []string
 		wantRestart bool
+		wantCut     []string
 	}{
-		{"dropped client offline", xray.OnlineAPISupported, []string{"b@x"}, false},
-		{"dropped client connected", xray.OnlineAPISupported, []string{"b@x", "a@x"}, true},
-		{"core without connection stats", xray.OnlineAPIUnsupported, nil, true},
-		{"stats not probed yet", xray.OnlineAPIUnknown, nil, true},
+		{"dropped client offline", xray.OnlineAPISupported, []string{"b@x"}, false, nil},
+		{"dropped client connected", xray.OnlineAPISupported, []string{"b@x", "a@x"}, false, []string{"a@x"}},
+		{"core without connection stats", xray.OnlineAPIUnsupported, nil, true, nil},
+		{"stats not probed yet", xray.OnlineAPIUnknown, nil, true, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,8 +115,15 @@ func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
 			if got := (&XrayService{}).restartToDropClients(dropped); got != tc.wantRestart {
 				t.Fatalf("restartToDropClients = %v, want %v", got, tc.wantRestart)
 			}
-			if got := droppedClientsNeedRestart("a@x"); got != tc.wantRestart {
-				t.Fatalf("droppedClientsNeedRestart = %v, want %v", got, tc.wantRestart)
+			// The queue is held, so the cut asked for stays to be read.
+			holdClientCuts(t)
+			if got := endClientsOf(nil, []string{"a@x"}); got != tc.wantRestart {
+				t.Fatalf("endClientsOf = %v, want %v", got, tc.wantRestart)
+			}
+			clientCuts.Lock()
+			defer clientCuts.Unlock()
+			if got := slices.Sorted(maps.Keys(clientCuts.waiting)); !slices.Equal(got, tc.wantCut) {
+				t.Fatalf("clients to cut = %v, want %v", got, tc.wantCut)
 			}
 		})
 	}

@@ -1581,8 +1581,8 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	return nil
 }
 
-// restartToDropClients reports whether a diff that strands clients must be
-// applied by restarting instead of through the API.
+// restartToDropClients reports whether a diff that strands clients must be applied by
+// restarting instead of through the API: their sessions cannot be ended one by one.
 func (s *XrayService) restartToDropClients(diff *xray.HotDiff) bool {
 	if diff == nil || !diff.DropsUsers() {
 		return false
@@ -1592,7 +1592,7 @@ func (s *XrayService) restartToDropClients(diff *xray.HotDiff) bool {
 		logger.Warning("get RestartXrayOnClientDisable failed:", err)
 		return false
 	}
-	return restart && clientsConnected(diff.DroppedEmails())
+	return restart && !canCutClients(currentXrayProcess()) && len(connectedClients(diff.DroppedEmails())) > 0
 }
 
 // tryHotApply reconciles the running core with newCfg over gRPC; false means restart, while a TUIC
@@ -1617,8 +1617,8 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 		persistHotConfig(process)
 		return true, nil
 	}
-	// The core's RemoveUser drops the credential only, so a disabled or deleted
-	// client needs the restart this setting asks for.
+	// The core's RemoveUser drops the credential only: a disabled or deleted client's sessions
+	// are ended after it, or by the restart this setting is named for.
 	if s.restartToDropClients(diff) {
 		logger.Info("hot apply: clients left the config, restarting to drop their live sessions")
 		return false, nil
@@ -1683,6 +1683,9 @@ func (s *XrayService) tryHotApply(process *xray.Process, newCfg *xray.Config) (a
 	balancerOverrides.reapply(process, &hotAPI, effective)
 	process.SetConfig(effective)
 	persistHotConfig(process)
+	if endClientsOf(oldCfg, diff.DroppedEmails()) {
+		s.SetToNeedRestart()
+	}
 	if relayErr != nil {
 		return false, relayErr
 	}

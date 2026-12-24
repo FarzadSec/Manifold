@@ -150,6 +150,13 @@ func (r *Remote) recordCaps(h http.Header) {
 	}
 }
 
+// EndsDroppedClients reports whether the node itself ends the sessions of clients it drops.
+func (r *Remote) EndsDroppedClients() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Contains(r.caps, wirecodec.CapClientCut)
+}
+
 // requireAmneziaWGKernel refuses to push a kernel-mode AmneziaWG inbound to a
 // node that would drop the flag and silently serve it on the embedded datapath.
 func (r *Remote) requireAmneziaWGKernel(ctx context.Context, ib *model.Inbound) error {

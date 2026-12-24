@@ -40,7 +40,6 @@ type NodeTrafficSyncJob struct {
 	nodeService    service.NodeService
 	inboundService service.InboundService
 	settingService service.SettingService
-	xrayService    service.XrayService
 	running        sync.Mutex
 	structural     atomicBool
 	ipSyncMu       sync.Mutex
@@ -134,21 +133,14 @@ func (j *NodeTrafficSyncJob) Run() {
 	}
 	wg.Wait()
 
-	_, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
+	needRestart, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
 	if err != nil {
 		logger.Warning("node traffic sync: depletion check failed:", err)
 	}
+	// Never forced: a client only nodes serve leaves the local config unchanged, and a node
+	// deciding when this tick disables clients must not decide when local users drop.
+	followDisabledClients(needRestart, clientsDisabled)
 	if clientsDisabled {
-		if restartOnDisable, settingErr := j.settingService.GetRestartXrayOnClientDisable(); settingErr == nil && restartOnDisable {
-			// Not forced: a client only nodes serve leaves the local config unchanged, and a node
-			// deciding when this tick disables clients must not decide when local users drop.
-			if err := j.xrayService.RestartXray(false); err != nil {
-				logger.Warning("node traffic sync: restart xray after disabling clients failed:", err)
-				j.xrayService.SetToNeedRestart()
-			}
-		} else if settingErr != nil {
-			logger.Warning("node traffic sync: get RestartXrayOnClientDisable failed:", settingErr)
-		}
 		j.structural.set()
 	}
 

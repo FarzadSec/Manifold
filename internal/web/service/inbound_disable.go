@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -170,7 +171,9 @@ func (s *InboundService) disableInvalidClients(tx *gorm.DB, mutationBatch *traff
 				oldInbound: *oldInbound, newInbound: *inbound,
 			})
 			mutationBatch.addNode(*inbound.NodeID)
-			disabledNodeIDs[*inbound.NodeID] = struct{}{}
+			if s.nodeCoreServes(inbound, slices.Collect(maps.Keys(emails))) {
+				disabledNodeIDs[*inbound.NodeID] = struct{}{}
+			}
 			continue
 		}
 		for email := range emails {
@@ -212,6 +215,16 @@ func (s *InboundService) disableInvalidClients(tx *gorm.DB, mutationBatch *traff
 	}
 
 	return false, count, nodeIDs, nil
+}
+
+// nodeCoreServes reports whether a node's core may have a live session of these clients: its
+// restart ends everyone's, so neither an engine beside the core nor an offline client is a reason.
+func (s *InboundService) nodeCoreServes(inbound *model.Inbound, emails []string) bool {
+	if isNativeProtocol(inbound.Protocol) || servedOutsideXray(inbound.Protocol) {
+		return false
+	}
+	process := currentXrayProcess()
+	return process == nil || process.NodeServesAny(*inbound.NodeID, emails)
 }
 
 // markClientsDisabledInSettings flips client.enable=false in the inbound's

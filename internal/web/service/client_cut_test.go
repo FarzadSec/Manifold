@@ -1,0 +1,385 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+)
+
+func cutConfig(t *testing.T, ports map[int][]string) *xray.Config {
+	t.Helper()
+	config := &xray.Config{}
+	for port, emails := range ports {
+		clients := []map[string]string{}
+		for _, email := range emails {
+			clients = append(clients, map[string]string{"email": email})
+		}
+		settings, _ := json.Marshal(map[string]any{"clients": clients})
+		config.InboundConfigs = append(config.InboundConfigs, xray.InboundConfig{Port: port, Tag: fmt.Sprint("in-", port), Settings: settings})
+	}
+	return config
+}
+
+func onlineAt(users map[string]string) []xray.OnlineUser {
+	var out []xray.OnlineUser
+	for email, ip := range users {
+		out = append(out, xray.OnlineUser{Email: email, IPs: []xray.OnlineIP{{IP: ip}}})
+	}
+	return out
+}
+
+// fakeCore answers what a cut asks: who is online before and after it, and whose bytes moved.
+type fakeCore struct {
+	before, after map[string]string
+	moved         []string
+	served        map[string][]int
+	closed        []string
+	failing       bool
+}
+
+func (f *fakeCore) cutter() *clientCutter {
+	looks := 0
+	return &clientCutter{
+		online: func() ([]xray.OnlineUser, bool, error) {
+			if f.failing {
+				return nil, false, errors.New("no answer")
+			}
+			if looks++; looks == 1 {
+				return onlineAt(f.before), true, nil
+			}
+			return onlineAt(f.after), true, nil
+		},
+		served: func([]string) (map[string][]int, error) { return f.served, nil },
+		traffic: func() ([]*xray.ClientTraffic, error) {
+			var out []*xray.ClientTraffic
+			for _, email := range f.moved {
+				out = append(out, &xray.ClientTraffic{Email: email, Down: 1})
+			}
+			return out, nil
+		},
+		closed: func(ports []int, from []netip.Addr) error {
+			if len(ports) > 0 && len(from) > 0 {
+				slices.Sort(ports)
+				f.closed = append(f.closed, fmt.Sprint(from, " to ", ports))
+			}
+			return nil
+		},
+		pause: func(time.Duration) {},
+	}
+}
+
+func TestCutClosesOnlyTheClientsOwnConnections(t *testing.T) {
+	config := cutConfig(t, map[int][]string{443: {"alice", "bob"}, 8443: {"alice"}, 2053: {"bob"}})
+	tests := []struct {
+		name       string
+		core       fakeCore
+		wantClosed []string
+		wantLeft   []string
+	}{
+		{
+			name:       "a connected client",
+			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5", "bob": "203.0.113.6"}, after: map[string]string{"bob": "203.0.113.6"}, moved: []string{"bob"}},
+			wantClosed: []string{"[203.0.113.5] to [443 8443]"},
+		},
+		{
+			name:       "a client whose connections the kernel could not close",
+			core:       fakeCore{before: map[string]string{"alice": "[2001:db8::5]"}, after: map[string]string{"alice": "[2001:db8::5]"}},
+			wantClosed: []string{"[2001:db8::5] to [443 8443]"},
+			wantLeft:   []string{"alice"},
+		},
+		{
+			name:     "a client that comes over loopback, which the core counts nowhere",
+			core:     fakeCore{moved: []string{"alice"}},
+			wantLeft: []string{"alice"},
+		},
+		{
+			name: "a client that is gone already",
+			core: fakeCore{},
+		},
+		{
+			name:       "a client taken off one of its inbounds",
+			core:       fakeCore{before: map[string]string{"alice": "203.0.113.5"}, after: map[string]string{"alice": "203.0.113.5"}, served: map[string][]int{"alice": {443}}},
+			wantClosed: []string{"[203.0.113.5] to [8443]"},
+		},
+		{name: "a core that does not answer", core: fakeCore{failing: true}, wantLeft: []string{"alice"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			left := tt.core.cutter().cut(map[string][]*xray.Config{"alice": {config}})
+			if !slices.Equal(left, tt.wantLeft) || !slices.Equal(tt.core.closed, tt.wantClosed) {
+				t.Fatalf("closed %v, left %v; want %v and %v", tt.core.closed, left, tt.wantClosed, tt.wantLeft)
+			}
+		})
+	}
+}
+
+func TestPortsStillServedLeavesOutWhatIsSwitchedOff(t *testing.T) {
+	setupConflictDB(t)
+	db := database.GetDB()
+	inbound := func(port int, enable bool) int {
+		ib := model.Inbound{Port: port, Tag: fmt.Sprint("in-", port), Protocol: model.VLESS, Enable: true}
+		if err := db.Create(&ib).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(&ib).Update("enable", enable).Error; err != nil {
+			t.Fatal(err)
+		}
+		return ib.Id
+	}
+	on, off := inbound(443, true), inbound(8443, false)
+	for email, enabled := range map[string][2]bool{"alice": {true, true}, "disabled": {false, true}, "spent": {true, false}} {
+		client := model.ClientRecord{Email: email}
+		db.Create(&client)
+		db.Model(&client).Update("enable", enabled[0])
+		traffic := xray.ClientTraffic{Email: email}
+		db.Create(&traffic)
+		db.Model(&traffic).Update("enable", enabled[1])
+		for _, id := range []int{on, off} {
+			if err := db.Create(&model.ClientInbound{ClientId: client.Id, InboundId: id}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	got, err := portsStillServed([]string{"alice", "disabled", "spent"})
+	if want := map[string][]int{"alice": {443}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("served = %v, %v; want %v", got, err, want)
+	}
+}
+
+// Both ends of a real core: the client whose credential went loses its download while another
+// client's, on the same inbound, goes on in the same process.
+func TestRealCoreClientIsCutWithoutARestart(t *testing.T) {
+	bin := os.Getenv("XRAY_E2E_BINARY")
+	if bin == "" {
+		t.Skip("set XRAY_E2E_BINARY to an xray core to cut a client's sessions in it")
+	}
+	setupConflictDB(t)
+	binDir := t.TempDir()
+	if err := os.Symlink(bin, filepath.Join(binDir, xray.GetBinaryName())); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XUI_BIN_FOLDER", binDir)
+	apiPort, port := freeLoopbackPort(t), freeLoopbackPort(t)
+	account := func(email string) map[string]any {
+		return map[string]any{"password": "pw-" + email, "email": email, "level": 0}
+	}
+	config := &xray.Config{
+		LogConfig:       mustJSON(t, map[string]any{"loglevel": "warning"}),
+		RouterConfig:    mustJSON(t, map[string]any{"rules": []any{map[string]any{"type": "field", "inboundTag": []string{"api"}, "outboundTag": "api"}}}),
+		OutboundConfigs: mustJSON(t, []any{map[string]any{"tag": "direct", "protocol": "freedom", "settings": map[string]any{"finalRules": []any{map[string]any{"action": "allow"}}}}}),
+		Policy:          mustJSON(t, map[string]any{"levels": map[string]any{"0": map[string]any{"statsUserUplink": true, "statsUserDownlink": true, "statsUserOnline": true}}}),
+		Stats:           mustJSON(t, map[string]any{}),
+		API:             mustJSON(t, map[string]any{"tag": "api", "services": []string{"HandlerService", "StatsService"}}),
+		InboundConfigs: []xray.InboundConfig{
+			{Listen: mustJSON(t, "127.0.0.1"), Port: apiPort, Protocol: "tunnel", Tag: "api", Settings: mustJSON(t, map[string]any{"rewriteAddress": "127.0.0.1"})},
+			{Listen: mustJSON(t, "0.0.0.0"), Port: port, Protocol: "trojan", Tag: "in", Settings: mustJSON(t, map[string]any{"clients": []any{account("alice"), account("bob")}})},
+		},
+	}
+	process := xray.NewTestProcess(config, filepath.Join(binDir, "config.json"))
+	if err := process.Start(); err != nil {
+		t.Fatalf("start xray: %v", err)
+	}
+	t.Cleanup(func() { _ = process.Stop() })
+	t.Cleanup(SetXrayProcessForTest(process))
+
+	source := startSpeedSource(t, 0)
+	// Each from an address of its own: the core leaves 127.0.0.1 out of its count.
+	alice, bob := trojanDownload(t, port, "127.0.0.2", "pw-alice", source), trojanDownload(t, port, "127.0.0.3", "pw-bob", source)
+	service := &XrayService{}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if users, ok, err := service.GetOnlineUsers(); err == nil && ok && len(users) == 2 {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("online users = %+v, %v, %v", users, ok, err)
+		}
+	}
+
+	api := xray.XrayAPI{}
+	if err := api.Init(apiPort); err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	if err := api.RemoveUser("in", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if !alice.moves(t) {
+		t.Fatal("the session ended with the credential: nothing is left to cut")
+	}
+	if left := newClientCutter().cut(map[string][]*xray.Config{"alice": {config}}); len(left) != 0 {
+		t.Fatalf("still connected: %v", left)
+	}
+	if alice.moves(t) {
+		t.Fatal("alice's download goes on after the cut")
+	}
+	if !bob.moves(t) {
+		t.Fatal("bob's download was cut with alice's")
+	}
+}
+
+type download struct{ conn net.Conn }
+
+// moves reports whether anything arrives, past what was already on its way.
+func (d download) moves(t *testing.T) bool {
+	t.Helper()
+	buffer := make([]byte, 256*1024)
+	_ = d.conn.SetReadDeadline(time.Now().Add(time.Second))
+	var got int
+	for {
+		n, err := d.conn.Read(buffer)
+		got += n
+		if err != nil {
+			var timeout net.Error
+			return errors.As(err, &timeout) && timeout.Timeout() && got > 0
+		}
+	}
+}
+
+func trojanDownload(t *testing.T, port int, from, password, target string) download {
+	t.Helper()
+	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}, Timeout: 5 * time.Second}
+	var conn net.Conn
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if conn, err = dialer.DialContext(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	at := netip.MustParseAddrPort(target)
+	address := at.Addr().As4()
+	request := []byte(fmt.Sprintf("%x\r\n\x01\x01", sha256.Sum224([]byte(password))))
+	request = append(request, address[:]...)
+	request = append(request, byte(at.Port()>>8), byte(at.Port()))
+	if _, err := conn.Write(append(request, "\r\nhello"...)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, 1024)); err != nil {
+		t.Fatalf("no download from %s: %v", from, err)
+	}
+	return download{conn}
+}
+
+// quotaSpender is a client on a VLESS inbound whose core counts it as connected, with one byte
+// of its quota left, and a local runtime that takes the core's calls.
+func quotaSpender(t *testing.T) string {
+	t.Helper()
+	setupConflictDB(t)
+	mgr := runtime.NewManager(runtime.LocalDeps{APIPort: func() int { return 0 }})
+	mgr.SetLocalRuntimeOverride(&fakeNodeRuntime{})
+	runtime.SetManager(mgr)
+	t.Cleanup(func() { runtime.SetManager(nil) })
+	seedInboundConflict(t, "vless-shared", "", 46321, model.VLESS, `{"network":"tcp"}`, `{"clients":[{"email":"shared","enable":true}]}`)
+	ib := loadInboundByTag(t, "vless-shared")
+	clients, err := (&InboundService{}).GetClients(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&ClientService{}).SyncInbound(nil, ib.Id, clients); err != nil {
+		t.Fatal(err)
+	}
+	seedClientTraffic(t, ib.Id, "shared", true)
+	if err := database.GetDB().Model(&xray.ClientTraffic{}).Where("email = ?", "shared").
+		Updates(map[string]any{"up": 99, "total": 100}).Error; err != nil {
+		t.Fatal(err)
+	}
+	process := useOnlineTestProcess(t)
+	process.SetOnlineAPISupport(xray.OnlineAPISupported)
+	process.RefreshLocalOnline([]string{"shared"}, nil, time.Now().UnixMilli(), onlineGracePeriodMs)
+	return "shared"
+}
+
+// A plan is one quota over every protocol. Spent on OpenVPN or WireGuard, it used to leave the
+// client's open V2Ray connections running for as long as they lasted.
+func TestQuotaSpentOnAnotherEngineEndsTheCoresSessionsToo(t *testing.T) {
+	email := quotaSpender(t)
+	holdClientCuts(t)
+	needRestart, disabled, err := (&InboundService{}).AddTraffic(nil, []*xray.ClientTraffic{{Email: email, Down: 1}})
+	if err != nil || !disabled || needRestart {
+		t.Fatalf("AddTraffic: restart %v, disabled %v, %v", needRestart, disabled, err)
+	}
+	clientCuts.Lock()
+	defer clientCuts.Unlock()
+	if _, asked := clientCuts.waiting[email]; !asked {
+		t.Fatalf("clients to cut = %v, want %s", clientCuts.waiting, email)
+	}
+}
+
+type countingRestartRuntime struct {
+	fakeNodeRuntime
+	restarts chan struct{}
+	ends     bool
+}
+
+func (c *countingRestartRuntime) RestartXray(context.Context) error {
+	c.restarts <- struct{}{}
+	return nil
+}
+
+func (c *countingRestartRuntime) EndsDroppedClients() bool { return c.ends }
+
+// Every client of a node that ran out, on whatever protocol and connected or not, used to
+// restart that node's core and drop all of its users.
+func TestNodeCoreIsRestartedOnlyForAClientItServes(t *testing.T) {
+	tests := []struct {
+		name     string
+		protocol model.Protocol
+		online   []string
+		ends     bool
+		want     int
+	}{
+		{name: "connected to the core of an older node", protocol: model.VLESS, online: []string{"spent"}, want: 1},
+		{name: "not connected", protocol: model.VLESS, online: []string{"other"}},
+		{name: "on WireGuard", protocol: model.WireGuard, online: []string{"spent"}},
+		{name: "on a node that ends the sessions itself", protocol: model.VLESS, online: []string{"spent"}, ends: true},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupConflictDB(t)
+			setRestartOnClientDisable(t, true)
+			nodeID, _ := setupNodeRuntime(t)
+			node := &countingRestartRuntime{restarts: make(chan struct{}, 4), ends: tt.ends}
+			runtime.GetManager().SetRuntimeOverride(nodeID, node)
+			ib := nodeInbound(t, nodeID, 46330+i, []model.Client{{Email: "spent", Enable: true}})
+			if err := database.GetDB().Model(ib).Update("protocol", tt.protocol).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := database.GetDB().Create(&xray.ClientTraffic{InboundId: ib.Id, Email: "spent", Enable: true, Up: 100, Total: 100}).Error; err != nil {
+				t.Fatal(err)
+			}
+			useOnlineTestProcess(t).SetNodeOnlineTree(nodeID, map[string][]string{"guid": tt.online})
+			if _, disabled, err := (&InboundService{}).AddTraffic(nil, nil); err != nil || !disabled {
+				t.Fatalf("AddTraffic: disabled %v, %v", disabled, err)
+			}
+			restarts := 0
+			for done := false; !done; {
+				select {
+				case <-node.restarts:
+					restarts++
+				case <-time.After(300 * time.Millisecond):
+					done = true
+				}
+			}
+			if restarts != tt.want {
+				t.Fatalf("%d restarts of the node's core, want %d", restarts, tt.want)
+			}
+		})
+	}
+}

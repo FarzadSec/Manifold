@@ -2356,9 +2356,16 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 					runningInbound, _ = s.buildRunningInbound(tx, &running)
 				}
 				postCommitApply = func() {
-					if runningInbound != nil && applyInboundUserOps(rt, runningInbound, runtimeInbound) {
-						logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
-						return
+					if runningInbound != nil {
+						// Whichever way the change is applied, the core goes on serving who left it.
+						defer func() {
+							dropped := xray.DroppedClients(runningInbound.GenXrayInboundConfig(), runtimeInbound.GenXrayInboundConfig())
+							needRestart = endDroppedClients(dropped...) || needRestart
+						}()
+						if applyInboundUserOps(rt, runningInbound, runtimeInbound) {
+							logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
+							return
+						}
 					}
 					if err2 := rt.DelInbound(context.Background(), &oldSnapshot); err2 == nil {
 						logger.Debug("Old inbound deleted on", rt.Name(), ":", tag)
