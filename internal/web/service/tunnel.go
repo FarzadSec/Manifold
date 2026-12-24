@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -291,7 +292,15 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 	if conflict != nil {
 		return conflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	port := t.CraftedListen()
+	had := slices.ContainsFunc(claim.had, func(h tunnel.PortHold) bool { return h.Low <= port && port <= h.High })
+	if port != 0 && !had && !tunnel.PortIdle(port) {
+		return common.NewErrorf("port %d has connections that ended a moment ago, beside which this protocol does not start; take another port, or save again in a minute", port)
+	}
+	return nil
 }
 
 func (s *TunnelService) save(row *model.TunnelEnd, t tunnel.Tunnel, relayID int) error {
