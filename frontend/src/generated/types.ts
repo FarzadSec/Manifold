@@ -138,6 +138,7 @@ export interface AdminView {
 }
 
 export interface AllSetting {
+  appBrowser: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
@@ -336,6 +337,7 @@ export interface AllSetting {
 }
 
 export interface AllSettingView {
+  appBrowser: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
@@ -595,6 +597,15 @@ export interface AppAccount {
   username: string;
 }
 
+export interface AppBrowserProxy {
+  host: string;
+  locationId?: number | null;
+  name: string;
+  password: string;
+  port: number;
+  username: string;
+}
+
 export interface AppConfig {
   link: string;
   locationId?: number | null;
@@ -649,6 +660,7 @@ export interface AppProfile {
   account: AppAccount;
   announce?: string;
   apiMirrors?: string[];
+  browser: AppBrowserProxy[];
   configs: AppConfig[];
   locations: AppPlace[];
   notices: AppNotice[];

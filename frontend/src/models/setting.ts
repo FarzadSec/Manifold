@@ -47,6 +47,7 @@ export class AllSetting {
   appMirrors = '';
   appRenewUrl = '';
   appStats = false;
+  appBrowser = true;
   subJsonAutoDetect = false;
   subJsonAlwaysArray = false;
   subJsonUserAgentRegex = '';

@@ -333,7 +333,7 @@ func (c *clientCutter) addresses(emails []string) (map[string][]netip.Addr, erro
 }
 
 // enginesOutsideCore serve their clients without Xray, which knows nothing of their sessions.
-var enginesOutsideCore = []model.Protocol{model.WireGuard, model.OpenVPN, model.L2TP, model.MTProto}
+var enginesOutsideCore = []model.Protocol{model.WireGuard, model.OpenVPN, model.L2TP, model.MTProto, model.Browser}
 
 // servingInbound is a local inbound of the core that a client may use right now.
 type servingInbound struct {

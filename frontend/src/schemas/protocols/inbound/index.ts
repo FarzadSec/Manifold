@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AmneziawgInboundSettingsSchema } from './amneziawg';
 import { HttpInboundSettingsSchema } from './http';
 import { HysteriaInboundSettingsSchema } from './hysteria';
+import { BrowserInboundSettingsSchema } from './browser';
 import { L2tpInboundSettingsSchema } from './l2tp';
 import { MasqueInboundSettingsSchema } from './masque';
 import { MixedInboundSettingsSchema } from './mixed';
@@ -20,6 +21,7 @@ import { WireguardInboundSettingsSchema } from './wireguard';
 export * from './amneziawg';
 export * from './http';
 export * from './hysteria';
+export * from './browser';
 export * from './l2tp';
 export * from './masque';
 export * from './mixed';
@@ -56,5 +58,6 @@ export const InboundSettingsSchema = z.discriminatedUnion('protocol', [
   z.object({ protocol: z.literal('masque'), settings: MasqueInboundSettingsSchema }),
   z.object({ protocol: z.literal('openvpn'), settings: OpenvpnInboundSettingsSchema }),
   z.object({ protocol: z.literal('l2tp'), settings: L2tpInboundSettingsSchema }),
+  z.object({ protocol: z.literal('browser'), settings: BrowserInboundSettingsSchema }),
 ]);
 export type InboundSettings = z.infer<typeof InboundSettingsSchema>;

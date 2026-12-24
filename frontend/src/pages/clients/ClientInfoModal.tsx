@@ -58,6 +58,7 @@ const INBOUND_PROTOCOL_COLORS: Record<string, string> = {
   tuic: 'orange',
   openvpn: 'gold',
   l2tp: 'green',
+  browser: 'cyan',
 };
 
 const INBOUND_CHIP_LIMIT = 1;

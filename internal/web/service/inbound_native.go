@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
@@ -107,6 +109,62 @@ func openvpnTransport(settings string) transportBits {
 		return transportTCP
 	}
 	return transportUDP
+}
+
+// DesiredBrowserInstances returns the proxies this panel should be running: its
+// own enabled browser inbounds, without the accounts a limit switched off.
+func (s *InboundService) DesiredBrowserInstances() ([]browserproxy.Instance, error) {
+	db := database.GetDB()
+	var inbounds []*model.Inbound
+	err := db.Model(model.Inbound{}).
+		Where("protocol = ? AND enable = ? AND node_id IS NULL", model.Browser, true).
+		Order("id").
+		Find(&inbounds).Error
+	if err != nil || len(inbounds) == 0 {
+		return nil, err
+	}
+	instances := make([]browserproxy.Instance, 0, len(inbounds))
+	var emails []string
+	for _, ib := range inbounds {
+		inst, ok := browserproxy.InstanceFromInbound(ib)
+		if !ok {
+			continue
+		}
+		instances = append(instances, inst)
+		for _, user := range inst.Users {
+			emails = append(emails, user.Name)
+		}
+	}
+	disabled, err := trafficDisabledEmails(db, emails)
+	if err != nil {
+		return nil, err
+	}
+	for i := range instances {
+		instances[i].Users = slices.DeleteFunc(instances[i].Users, func(user browserproxy.User) bool {
+			_, off := disabled[user.Name]
+			return off
+		})
+	}
+	return instances, nil
+}
+
+// prepareBrowserInbound completes and validates a browser inbound before it is stored. A node has
+// its certificate files itself, so only this server's are looked into.
+func prepareBrowserInbound(inbound *model.Inbound) error {
+	if inbound.Protocol != model.Browser {
+		return nil
+	}
+	settings, server, err := browserproxy.NormalizeSettings(inbound.Settings)
+	if err != nil {
+		return common.NewError(err.Error())
+	}
+	inbound.Settings = settings
+	if inbound.NodeID == nil && inbound.Enable {
+		if err := server.CheckCertificate(); err != nil {
+			return common.NewError(err.Error())
+		}
+	}
+	return nil
 }
 
 // DesiredL2TPInstances returns the server this panel should be running: its
@@ -309,6 +367,7 @@ func (s *InboundService) NativeEngines() []EngineStatus {
 	return []EngineStatus{
 		{Protocol: model.OpenVPN, Installed: openvpnErr == nil, Package: "openvpn", Failures: engineFailures(openvpn.GetManager().Failures())},
 		{Protocol: model.WireGuard, Installed: wgquick.GetManager().Available(), Package: "wireguard-tools", Failures: engineFailures(wgquick.GetManager().Failures())},
+		{Protocol: model.Browser, Installed: true, Failures: engineFailures(browserproxy.GetManager().Failures())},
 		{Protocol: model.L2TP, Installed: len(l2tp.MissingPrograms(true)) == 0, Package: "xl2tpd, ppp, strongswan", Failures: engineFailures(l2tp.GetManager().Failures())},
 	}
 }

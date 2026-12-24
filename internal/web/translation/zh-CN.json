@@ -984,6 +984,13 @@
         "pskInvalid": "请使用 8 到 64 个字母、数字或 ! @ # $ % ^ & * ( ) _ + = . , : ; ~ - 字符。",
         "dnsTooMany": "L2TP 最多向设备下发两个 DNS 服务器。"
       },
+      "browser": {
+        "intro": "浏览器自行使用的 HTTPS 代理：配合 DT Connect 扩展，只有浏览器走 VPN，无需安装应用。用户在扩展中用订阅链接登录。应用访问开启时，所有用户都会自动获得此入站（设置 → 应用）。",
+        "domain": "域名",
+        "domainHint": "浏览器连接的地址。它必须指向本服务器或其前面的中继，证书也必须签发给该名称。",
+        "domainInvalid": "请输入类似 de.example.com 的域名，不带 https://",
+        "certMissing": "浏览器只接受带有效证书的代理。请从证书库中选择，或填写证书文件路径。"
+      },
       "unlink": "与副本解除关联",
       "unlinkConfirmTitle": "将“{remark}”与其副本解除关联？",
       "unlinkConfirmContent": "它保留自己的设置和用户，但它与其他副本的修改将不再互相同步。",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "应用中“续费”按钮跳转的地址,例如您的销售机器人:https://t.me/your_bot?start=renew。",
         "statsEnable": "连接统计",
         "statsEnableDesc": "应用在不附带账户和设备的情况下发送连接尝试的结果(协议、位置、网络、耗时、错误码),以便查看连接在哪里失败。",
+        "browser": "所有用户可用浏览器扩展",
+        "browserDesc": "无论套餐如何，新老用户都会自动加入 Browser 入站。流量、到期时间和用户数限制同样计算在内。",
         "fragment": "TLS 分片",
         "fragmentDesc": "应用将此位置 V2Ray 配置的 TLS hello 拆成小片发送,可在部分网络中绕过基于 SNI 的过滤。",
         "stats": {

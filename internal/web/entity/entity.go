@@ -98,6 +98,7 @@ type AllSetting struct {
 	AppMirrors             string `json:"appMirrors" form:"appMirrors"`
 	AppRenewUrl            string `json:"appRenewUrl" form:"appRenewUrl"`
 	AppStats               bool   `json:"appStats" form:"appStats"`
+	AppBrowser             bool   `json:"appBrowser" form:"appBrowser"`
 	SubJsonAutoDetect      bool   `json:"subJsonAutoDetect" form:"subJsonAutoDetect"`
 	SubJsonAlwaysArray     bool   `json:"subJsonAlwaysArray" form:"subJsonAlwaysArray"`
 	SubJsonUserAgentRegex  string `json:"subJsonUserAgentRegex" form:"subJsonUserAgentRegex"`

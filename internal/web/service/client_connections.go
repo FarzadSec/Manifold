@@ -145,7 +145,7 @@ func sessionNodes(clientID int) ([]model.Node, error) {
 	serving := database.GetDB().Table("inbounds").Select("inbounds.node_id").
 		Joins("JOIN client_inbounds ON client_inbounds.inbound_id = inbounds.id").
 		Where("client_inbounds.client_id = ? AND inbounds.node_id IS NOT NULL", clientID).
-		Where("inbounds.protocol IN ?", []model.Protocol{model.OpenVPN, model.L2TP, model.WireGuard})
+		Where("inbounds.protocol IN ?", []model.Protocol{model.OpenVPN, model.L2TP, model.WireGuard, model.Browser})
 	err := database.GetDB().Select("id", "name").Where("enable = ? AND id IN (?)", true, serving).Order("id").Find(&nodes).Error
 	return nodes, err
 }

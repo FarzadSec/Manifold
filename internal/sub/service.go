@@ -55,6 +55,8 @@ type SubService struct {
 	// signedInApp renders for the app API: the app has no password to prompt for,
 	// so OpenVPN profiles carry the login even when the server asks apps to prompt.
 	signedInApp bool
+	// appDevice is the signed-in device, for the logins made for one device alone.
+	appDevice string
 	// omitServerDescription drops the ?serverDescription= tail, which only Happ
 	// and INCY read; other clients show it in the node name (#7105).
 	omitServerDescription bool
@@ -1104,6 +1106,7 @@ var linkBuilders = map[model.Protocol]func(*SubService, *model.Inbound, string) 
 	model.TUIC:        (*SubService).genTuicLink,
 	model.OpenVPN:     (*SubService).genOpenVPNLink,
 	model.L2TP:        (*SubService).genL2TPLink,
+	model.Browser:     (*SubService).genBrowserLink,
 }
 
 // subscriptionProtocols is what a subscription looks up: every protocol with a

@@ -31,7 +31,7 @@ func inboundTransports(protocol model.Protocol, streamSettings, settings string)
 	switch protocol {
 	case model.Hysteria, model.WireGuard, model.AmneziaWG, model.TUIC, model.L2TP:
 		return transportUDP
-	case model.MTProto:
+	case model.MTProto, model.Browser:
 		return transportTCP
 	case model.OpenVPN:
 		return openvpnTransport(settings)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/eventbus"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
@@ -326,6 +327,8 @@ const (
 	cadenceSeatWatch     = "@every 2s"
 	cadenceSeatSync      = "@every 2s"
 	cadenceL2TP          = "@every 10s"
+	cadenceBrowser       = "@every 10s"
+	cadenceBrowserAccess = "@every 30s"
 	cadenceTunnels       = "@every 15s"
 	cadenceResellers     = "@every 5s"
 	cadenceSpeedLimit    = "@every 5s"
@@ -402,7 +405,12 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	l2tpJob := job.NewL2TPJob()
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
-	_, _ = s.cron.AddJob(cadenceSeatWatch, job.NewQuotaWatchJob(openvpnJob, wireguardJob, l2tpJob))
+	browserproxy.SetUnserved(service.UnservedAccount)
+	browserJob := job.NewBrowserJob()
+	_, _ = s.cron.AddJob(cadenceBrowser, browserJob)
+	go browserJob.Run()
+	_, _ = s.cron.AddJob(cadenceBrowserAccess, job.NewBrowserAccessJob())
+	_, _ = s.cron.AddJob(cadenceSeatWatch, job.NewQuotaWatchJob(openvpnJob, wireguardJob, l2tpJob, browserJob))
 
 	_, _ = s.cron.AddJob(cadenceResellers, job.NewResellerJob())
 
@@ -919,6 +927,8 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		job.NewWireGuardJob().StoreStoppedTraffic()
 		l2tp.GetManager().StopAll()
 		job.NewL2TPJob().StoreStoppedTraffic()
+		browserproxy.GetManager().StopAll()
+		job.NewBrowserJob().StoreStoppedTraffic()
 		tunnel.GetManager().StopAll()
 		amneziawgnet.GetManager().StopAll()
 		job.NewAmneziaWGJob().FlushKernelTraffic()

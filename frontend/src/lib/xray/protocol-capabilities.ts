@@ -31,6 +31,7 @@ const NATIVE_ENGINE_PROTOCOLS: readonly string[] = [
   Protocols.OPENVPN,
   Protocols.WIREGUARD,
   Protocols.L2TP,
+  Protocols.BROWSER,
 ];
 
 export function hasNativeEngine(protocol: string): boolean {
@@ -115,21 +116,22 @@ export function canEnableStream(values: { protocol: string }): boolean {
 // These are served by a process or interface of their own, not by Xray, so
 // the Xray sniffing block does not apply. Every other inbound supports it.
 export function canEnableSniffing(values: { protocol: string }): boolean {
-  return !['mtproto', 'amneziawg', 'tuic', 'openvpn', 'wireguard', 'l2tp'].includes(
+  return !['mtproto', 'amneziawg', 'tuic', 'openvpn', 'wireguard', 'l2tp', 'browser'].includes(
     values.protocol,
   );
 }
 
 // The IP limit counts the addresses Xray and kernel AmneziaWG report; these engines report none.
 export function countsClientIps(protocol: string): boolean {
-  return !['mtproto', 'tuic', 'openvpn', 'wireguard', 'l2tp'].includes(protocol);
+  return !['mtproto', 'tuic', 'openvpn', 'wireguard', 'l2tp', 'browser'].includes(protocol);
 }
 
-// The user limit's seat ledger: OpenVPN and L2TP refuse a login, WireGuard holds a full account's peers off.
+// The user limit's seat ledger: OpenVPN, L2TP and the browser proxy refuse a login, WireGuard holds a full account's peers off.
 export function countsClientSessions(protocol: string): boolean {
   return (
     protocol === Protocols.OPENVPN ||
     protocol === Protocols.L2TP ||
+    protocol === Protocols.BROWSER ||
     protocol === Protocols.WIREGUARD
   );
 }

@@ -14,6 +14,7 @@ import type {
   ShadowsocksClient,
   ShadowsocksInboundSettings,
 } from '@/schemas/protocols/inbound/shadowsocks';
+import type { BrowserInboundSettings } from '@/schemas/protocols/inbound/browser';
 import type { L2tpInboundSettings } from '@/schemas/protocols/inbound/l2tp';
 import type { OpenvpnInboundSettings } from '@/schemas/protocols/inbound/openvpn';
 import type { TrojanClient, TrojanInboundSettings } from '@/schemas/protocols/inbound/trojan';
@@ -419,6 +420,10 @@ export function createDefaultL2tpInboundSettings(): L2tpInboundSettings {
   };
 }
 
+export function createDefaultBrowserInboundSettings(): BrowserInboundSettings {
+  return { server: { domain: '', certificateFile: '', keyFile: '' }, clients: [] };
+}
+
 // Protocol-aware dispatch over every inbound-settings factory. Mirrors
 // the legacy `Inbound.Settings.getSettings(protocol)` dispatcher, but
 // returns a plain Zod-parsable object instead of a class instance.
@@ -440,7 +445,8 @@ export type AnyInboundSettings =
   | TuicInboundSettings
   | MasqueInboundSettings
   | OpenvpnInboundSettings
-  | L2tpInboundSettings;
+  | L2tpInboundSettings
+  | BrowserInboundSettings;
 
 export function createDefaultInboundSettings(protocol: string): AnyInboundSettings | null {
   switch (protocol) {
@@ -476,6 +482,8 @@ export function createDefaultInboundSettings(protocol: string): AnyInboundSettin
       return createDefaultOpenvpnInboundSettings();
     case 'l2tp':
       return createDefaultL2tpInboundSettings();
+    case 'browser':
+      return createDefaultBrowserInboundSettings();
     default:
       return null;
   }

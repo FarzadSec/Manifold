@@ -9,6 +9,7 @@ const PROTOCOL_NAMES: Record<string, string> = {
   amneziawg: 'AmneziaWG',
   tuic: 'TUIC',
   l2tp: 'L2TP',
+  browser: 'Browser',
   mtproto: 'MTProto',
   masque: 'MASQUE',
   http: 'HTTP',

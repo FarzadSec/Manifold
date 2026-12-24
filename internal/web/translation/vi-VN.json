@@ -984,6 +984,13 @@
         "pskInvalid": "Dùng từ 8 đến 64 chữ cái, chữ số hoặc các ký tự ! @ # $ % ^ & * ( ) _ + = . , : ; ~ -",
         "dnsTooMany": "L2TP chỉ cấp cho thiết bị tối đa hai máy chủ DNS."
       },
+      "browser": {
+        "intro": "Proxy HTTPS mà trình duyệt tự dùng: với tiện ích DT Connect, chỉ trình duyệt đi qua VPN, không cần ứng dụng. Người dùng đăng nhập ở đó bằng liên kết đăng ký. Khi quyền truy cập ứng dụng đang bật, mọi người dùng tự động nhận inbound này (Cài đặt → Ứng dụng).",
+        "domain": "Tên miền",
+        "domainHint": "Địa chỉ mà trình duyệt kết nối tới. Nó phải trỏ về máy chủ này hoặc relay phía trước, và chứng chỉ phải dành cho tên này.",
+        "domainInvalid": "Nhập tên miền như de.example.com, không có https://",
+        "certMissing": "Trình duyệt chỉ chấp nhận proxy có chứng chỉ hợp lệ. Chọn một chứng chỉ trong kho hoặc nhập tệp của nó."
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "Nơi nút Gia hạn của ứng dụng dẫn tới, ví dụ bot bán hàng: https://t.me/your_bot?start=renew.",
         "statsEnable": "Thống kê kết nối",
         "statsEnableDesc": "Ứng dụng gửi kết quả các lần thử kết nối (giao thức, vị trí, mạng, thời gian, mã lỗi) mà không kèm tài khoản hay thiết bị, để thấy kết nối thất bại ở đâu.",
+        "browser": "Tiện ích trình duyệt cho mọi người dùng",
+        "browserDesc": "Mọi người dùng, mới hay cũ, tự động được thêm vào các inbound Browser, bất kể gói nào. Lưu lượng, hạn dùng và giới hạn người dùng cũng được tính ở đó.",
         "fragment": "Phân mảnh TLS",
         "fragmentDesc": "Ứng dụng chia TLS hello của cấu hình V2Ray ở vị trí này thành các mảnh nhỏ, giúp vượt lọc dựa trên SNI ở một số mạng.",
         "stats": {

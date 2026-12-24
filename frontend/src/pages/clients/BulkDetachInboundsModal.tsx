@@ -20,6 +20,7 @@ const MULTI_USER_PROTOCOLS = new Set([
   'masque',
   'openvpn',
   'l2tp',
+  'browser',
 ]);
 
 interface BulkDetachInboundsModalProps {

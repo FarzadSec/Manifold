@@ -1,6 +1,7 @@
 package job
 
 import (
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/openvpn"
@@ -20,10 +21,10 @@ type QuotaWatchJob struct {
 	left     func(unbilled map[string]int64) (map[string]int64, error)
 }
 
-func NewQuotaWatchJob(openvpnJob *OpenVPNJob, wireguardJob *WireGuardJob, l2tpJob *L2TPJob) *QuotaWatchJob {
+func NewQuotaWatchJob(openvpnJob *OpenVPNJob, wireguardJob *WireGuardJob, l2tpJob *L2TPJob, browserJob *BrowserJob) *QuotaWatchJob {
 	return &QuotaWatchJob{
-		unbilled: []func() map[string]int64{openvpn.GetManager().Unbilled, wgquick.GetManager().Unbilled, l2tp.GetManager().Unbilled},
-		store:    []func(){openvpnJob.StoreStoppedTraffic, wireguardJob.StoreStoppedTraffic, l2tpJob.StoreStoppedTraffic},
+		unbilled: []func() map[string]int64{openvpn.GetManager().Unbilled, wgquick.GetManager().Unbilled, l2tp.GetManager().Unbilled, browserproxy.GetManager().Unbilled},
+		store:    []func(){openvpnJob.StoreStoppedTraffic, wireguardJob.StoreStoppedTraffic, l2tpJob.StoreStoppedTraffic, browserJob.StoreStoppedTraffic},
 		look:     openvpn.GetManager().Look,
 		left:     (&service.InboundService{}).QuotaLeft,
 	}

@@ -111,6 +111,7 @@ var defaultValueMap = map[string]string{
 	"appMirrors":                  "",
 	"appRenewUrl":                 "",
 	"appStats":                    "false",
+	"appBrowser":                  "true",
 	"subJsonAutoDetect":           "false",
 	"subJsonAlwaysArray":          "false",
 	"subJsonUserAgentRegex":       "",
@@ -934,6 +935,11 @@ func (s *SettingService) GetAppRenewUrl() (string, error) {
 // GetAppStats says whether apps may send the results of their connect attempts.
 func (s *SettingService) GetAppStats() (bool, error) {
 	return s.getBool("appStats")
+}
+
+// GetAppBrowser says whether every user is given the browser inbounds, whatever their plan holds.
+func (s *SettingService) GetAppBrowser() (bool, error) {
+	return s.getBool("appBrowser")
 }
 
 func (s *SettingService) GetSubJsonEnable() (bool, error) {

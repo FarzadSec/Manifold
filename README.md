@@ -2,7 +2,7 @@
 
 One control panel for several VPN protocols. A customer has one account with one quota and one expiry date, and that account works on every protocol the server offers.
 
-**Status:** version 0.28. The panel, its four protocol families, nodes, resellers and plans, and tunnels to relays are complete and installable.
+**Status:** version 0.29. The panel, its five protocol families, nodes, resellers and plans, and tunnels to relays are complete and installable.
 
 ## Protocols
 
@@ -12,6 +12,7 @@ One control panel for several VPN protocols. A customer has one account with one
 | OpenVPN (UDP or TCP, login by username and password) | Working since 0.2 |
 | WireGuard (standard kernel WireGuard, `wg-quick`) | Working since 0.3 |
 | L2TP/IPsec (the VPN type built into Windows, macOS and iOS) | Working since 0.4 |
+| Browser (an HTTPS proxy the DT Connect extension uses without the app) | Working since 0.29 |
 
 ## What works today
 
@@ -20,6 +21,7 @@ One control panel for several VPN protocols. A customer has one account with one
 - WireGuard inbounds: each is an interface of the server in `/etc/wireguard`, with a `.conf` and QR code per client, usage read from the interface, and clients taken off it when they are disabled, expired or out of quota
 - Taking over a WireGuard server that already runs, WGDashboard's included: users keep their configs, names and usage
 - L2TP/IPsec inbounds: the panel runs the L2TP server and hands strongSwan its IPsec side; a customer types four values into the device's own VPN settings and needs no app. Usage is counted per account, and quota, expiry and the device limit cut a session
+- Browser inbounds: the DT Connect extension signs in with the subscription link and puts only the browser on the VPN, under the same quota, expiry, speed and user limit, for every user whatever plan they have
 - OpenVPN profiles set by the admin: MTU, ciphers, split tunnelling, `tls-crypt`, `tls-auth` or no control channel key, extra profile lines, and certificates issued with a chosen key type or brought in
 - Tunnels to a relay: kernel links (GRE, GRETAP, IP6GRE, IP6GRETAP, IPIP, SIT) and the tunnels of BackPack 2.1 (TCP, WebSocket, HTTPS look-alikes, KCP, QUIC, raw packets, AmneziaWG, MASQUE and more), with the relay's forwarded ports, their state on the overview, pairing codes, and relays set up by this panel itself
 - A tunnel test between two servers: every tunnel built in turn and measured over TCP and UDP, the best tuned and held under load, then all of them ranked by score with a button that creates each with the settings it was measured with

@@ -82,6 +82,7 @@ const MULTI_CLIENT_PROTOCOLS = new Set([
   'masque',
   'openvpn',
   'l2tp',
+  'browser',
 ]);
 
 const CLIENT_FORM_MODAL_Z_INDEX = 1000;

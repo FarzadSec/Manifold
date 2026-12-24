@@ -22,6 +22,7 @@ import (
 type AppService struct {
 	settingService SettingService
 	clientService  ClientService
+	inboundService InboundService
 }
 
 var (

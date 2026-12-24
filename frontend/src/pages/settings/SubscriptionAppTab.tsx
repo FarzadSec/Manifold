@@ -256,6 +256,17 @@ export default function SubscriptionAppTab({ allSetting, updateSetting }: Subscr
           onChange={(appStats) => updateSetting({ appStats })}
         />
       </SettingListItem>
+      <SettingListItem
+        paddings="small"
+        title={t('pages.settings.app.browser')}
+        description={t('pages.settings.app.browserDesc')}
+      >
+        <Switch
+          aria-label={t('pages.settings.app.browser')}
+          checked={allSetting.appBrowser}
+          onChange={(appBrowser) => updateSetting({ appBrowser })}
+        />
+      </SettingListItem>
       <Alert
         type="info"
         showIcon
