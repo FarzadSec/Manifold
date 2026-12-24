@@ -53,6 +53,7 @@ type server struct {
 	sessions map[sessionKey]*session
 	limits   map[string]*limits
 	ended    map[sessionKey]time.Time
+	left     map[sessionKey]time.Time
 	// departed sessions still owe what they used since the last collection.
 	departed []*session
 }
@@ -72,7 +73,7 @@ func start(inst Instance, ledger *seats.Ledger) (*server, error) {
 	}
 	s := &server{
 		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, done: make(chan struct{}),
-		users: map[string]User{}, sessions: map[sessionKey]*session{}, limits: map[string]*limits{}, ended: map[sessionKey]time.Time{},
+		users: map[string]User{}, sessions: map[sessionKey]*session{}, limits: map[string]*limits{}, ended: map[sessionKey]time.Time{}, left: map[sessionKey]time.Time{},
 	}
 	s.setUsers(inst.Users)
 	s.plain = &httputil.ReverseProxy{
@@ -180,7 +181,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	reason := seats.ReasonLogin
 	var sess *session
 	if ok {
-		sess, reason = s.enter(name, secret, remoteOf(r), conn, true)
+		sess, reason = s.enter(name, secret, remoteOf(r), conn, toPass)
 	}
 	switch {
 	case reason == seats.ReasonLogin:
@@ -223,7 +224,11 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, conn *rawConn) {
 		http.NotFound(w, r)
 		return
 	}
-	sess, reason := s.enter(name, secret, remoteOf(r), conn, r.Method == http.MethodPost)
+	why := toAsk
+	if r.Method == http.MethodPost {
+		why = toTake
+	}
+	sess, reason := s.enter(name, secret, remoteOf(r), conn, why)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	switch {
@@ -237,9 +242,7 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, conn *rawConn) {
 		Error string `json:"error,omitempty"`
 	}{reason == "", reason})
 	if r.Method == http.MethodDelete && sess != nil {
-		_ = http.NewResponseController(w).Flush()
-		// The answer goes out before its connection is closed with the others.
-		time.AfterFunc(200*time.Millisecond, func() { s.cut(sess, false) })
+		s.finish(sess, false, true)
 	}
 }
 

@@ -1,8 +1,20 @@
 # Manifold — Architecture and Roadmap
 
-Version 0.28 · 2026-12-24 · Status: P0, OpenVPN, WireGuard, L2TP/IPsec, tunnels, full backups, the access model, limits and usage, subscriptions, nodes, shared ports, scheduled backups, webhooks, monitoring, the certificate store, importers, tunnel groups, the addon groundwork, the 3x-ui style installer and management menu, Manifold Relay, the app API and the tunnel test delivered; see 8.1 to 8.27 for what they leave open
+Version 0.29 · 2026-12-24 · Status: P0, OpenVPN, WireGuard, L2TP/IPsec, tunnels, full backups, the access model, limits and usage, subscriptions, nodes, shared ports, scheduled backups, webhooks, monitoring, the certificate store, importers, tunnel groups, the addon groundwork, the 3x-ui style installer and management menu, Manifold Relay, the app API, the tunnel test and browser inbounds delivered; see 8.1 to 8.28 for what they leave open
 
 Decision log:
+
+- 2026-12-24 — A browser alone gets an inbound of its own (`browser`), an HTTPS proxy. An extension can point the browser at a proxy and at nothing else: it opens no sockets, so WireGuard, OpenVPN and the V2Ray protocols are out of its reach. Of the proxies a browser dials, only HTTPS hides what passes and carries a login
+
+- 2026-12-24 — The proxy is Go code in the panel (`internal/browserproxy`), not Xray. Xray's `http` inbound speaks HTTP/1.1, where a browser opens at most 32 connections to a proxy and a page with many slow requests stalls; it takes no user without a restart; and its MASQUE inbound is CONNECT-IP, which no browser speaks. The panel's proxy speaks HTTP/2, so all tabs share one connection
+
+- 2026-12-24 — A device's proxy login is made from the account's password and the device with HMAC, and is given only in the app profile. It is not the account's password, since an extension's storage is easier to read than an app's, and two devices of an account can be told apart, which the user limit needs. Nothing new is stored: a new password ends every device's login
+
+- 2026-12-24 — The extension asks the proxy for a seat before it sends the browser there (`POST /.well-known/browser-proxy` on the proxy itself). A proxy can only answer a page with 403 or 407, which a browser shows as an error page or a login window; asked beforehand, it says "used up" or "connected elsewhere" in words
+
+- 2026-12-24 — Every user gets the Browser inbounds by itself while app access is on (`appBrowser`, on by default), whatever plan they hold. The owner's customers hold V2Ray, WireGuard or OpenVPN plans, and none of those carries over to a browser: an inbound to be attached by hand would have left the extension empty for all of them
+
+- 2026-12-24 — The proxy reaches nothing on the server or in a private network, and not port 25. It dials from the server itself, so without that rule a customer's browser would reach the panel, a cloud provider's metadata address and every service that trusts the machine it runs on. The address is checked after the name is resolved, on the very address that is dialled
 
 - 2026-12-24 — BackPack 2.1.0 is shipped beside 1.8.5, not in its place. The two do not speak to each other on any transport, so replacing the program would have cut every tunnel whose two servers are not updated in the same minute. Each end names its release (`engine`, 0 for 1.8.5 and 2 for 2.1); a row without one runs exactly the file it ran before, held to files made with the old code (`testdata/backpack-v1.txt`). 1.8.5 leaves the package once no tunnel needs it
 
@@ -680,6 +692,17 @@ This is the contract Mirza Bot will sync against.
 - `manifold tune` (`manifold.sh`): files `/etc/sysctl.d/00-manifold-tune.conf` (values, and `#was` lines for the undo) and `/etc/modules-load.d/manifold-tune.conf` (`nf_conntrack`, so its size can be set at boot). The table's size follows the memory, 65,536 to 1,048,576 entries. `manifold uninstall` undoes it. `manifold doctor` shows how full the connection table is, whether it ever overflowed, a host that is not tuned, and a kernel without `l2tp_ppp`.
 - `manifold.service`: `LimitNOFILE`, `TasksMax`, `OOMPolicy`, `After=strongswan`.
 
+### 4.30 Browser inbounds (built, 0.29.0)
+
+- `internal/browserproxy`: one `http.Server` per inbound, HTTP/1.1 and HTTP/2 over TLS, CONNECT and plain requests. Settings are `{"server": {"domain", "certificateFile", "keyFile"}, "clients": []}`; a save checks that the certificate is for the domain, and the files are read again when they change.
+- Logins: username is the client's email, password `DeviceLogin(account password, device)`. `/.well-known/browser-proxy` on the inbound's own name takes `POST` (claim a seat), `GET` (ask how it stands) and `DELETE` (leave), and answers a refusal with `login`, `expired`, `quota`, `disabled`, `userLimit` or `ended`. Without a login every path is a 404.
+- Seats: a browser is one connection of the ledger (`internal/seats`), whose device is the login's. A pinged HTTP/2 connection keeps the seat; without one it is freed after 10 s of silence. `Hold.Moved` tells an engine that the same device sits somewhere else now, which is not an admin's disconnect.
+- Traffic is counted per login on the browser's side and booked by `BrowserJob` every 10 s; what is left at a stop is handed over like the other engines'. The speed limit is a token bucket per account in the proxy, since `manifold_speed` tells users apart by tunnel address and a browser has none. It is a budget beside the one of the other engines.
+- Routing: a rule that names the inbound's tag sends its connections through a loopback inbound of Xray, `~route~<tag>`; without a rule the proxy dials by itself.
+- `BrowserAccessJob` (30 s) attaches the users who lack one to every enabled Browser inbound, while `appEnable` and `appBrowser` are on. The app profile carries `browser: [{locationId, name, host, port, username, password}]`; no subscription body, link or file does.
+- Nodes: capability `browser`. An older node is refused such an inbound with a clear message.
+- `deploy/test/browser-e2e.sh` runs a real panel, or the installed service, with curl in the browser's place in a namespace of its own.
+
 ## 5. Gap analysis
 
 "3x-ui today" was checked against the source on 2026-11-14.
@@ -691,6 +714,7 @@ This is the contract Mirza Bot will sync against.
 | AmneziaWG | Present | Not wanted | No longer offered for new inbounds (0.3.0) |
 | OpenVPN | Absent | User, NX | Built in 0.2.0 (4.4) |
 | L2TP/IPsec | Absent | User | Built in 0.4.0 (4.5) |
+| A browser on the VPN by itself, through an extension | Absent | User | Built in 0.29.0 (4.30) |
 | Multi-node over mTLS, node health | Present | NX | Extend to new engines |
 | Roles, admins, resellers, ownership, ledger | Absent | NX | Built in 0.6.0 (4.6) |
 | Plans | Absent | NX | Built in 0.6.0 |
@@ -846,6 +870,13 @@ Build verification: the workspace this plan is written from cannot reach the Go 
 - SSH install downloads the installer from GitHub on the server; a server that cannot reach GitHub needs the package copied by hand (`install.sh --package`).
 - Node templates (one configuration applied to many nodes) are not built; a node's inbounds are created on it from the master as before.
 - Live connections per node are still not listed (see 8.7).
+
+### 8.28 Open items after browser inbounds (0.29.0)
+
+- Checked with Chrome on Linux against a real panel, and with curl against the installed service. No customer's browser has used it on a filtered line yet; what a filter makes of an HTTPS proxy on a foreign address is not known, and a relay with a tunnel in front of it is the answer the panel has.
+- UDP is not carried. CONNECT-UDP would let QUIC and calls through, but Chrome uses it for no proxy an extension sets.
+- The browser's own requests (updates, translation lists) go around an extension's proxy in Chrome. Nothing an extension can do changes that.
+- A speed limit is one budget for a user's browsers and another for the rest of the user's connections on the same server.
 
 ### 8.27 Open items after BackPack 2.1 (0.28.0)
 

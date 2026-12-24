@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Alert, Form, Input } from 'antd';
+import { Alert, Form, Input, Typography } from 'antd';
 import { useFormContext } from 'react-hook-form';
 
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
@@ -22,6 +22,11 @@ export default function BrowserFields() {
       />
       <Form.Item label=" ">
         <StoreCertPicker
+          empty={
+            <Typography.Text type="secondary">
+              {t('pages.inbounds.browser.certMissing')}
+            </Typography.Text>
+          }
           onPick={(certFile, keyFile, domains) => {
             set('certificateFile', certFile);
             set('keyFile', keyFile);

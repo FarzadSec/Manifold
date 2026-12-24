@@ -30,6 +30,7 @@ on:
       - "internal/openvpn/**"
       - "internal/wgquick/**"
       - "internal/l2tp/**"
+      - "internal/browserproxy/**"
       - "internal/egress/**"
       - "internal/tunnel/**"
       - "internal/config/product_version"
@@ -249,6 +250,9 @@ jobs:
           if sudo modinfo l2tp_ppp >/dev/null 2>&1; then kernel_l2tp=1; fi
           echo "kernel $(uname -r), L2TP sessions in the kernel: $kernel_l2tp"
           sudo env $INSTALLED_PANEL EXPECT_KERNEL_L2TP="$kernel_l2tp" deploy/test/l2tp-e2e.sh /usr/local/manifold/manifold
+
+      - name: Browsers against the installed service
+        run: sudo env $INSTALLED_PANEL deploy/test/browser-e2e.sh /usr/local/manifold/manifold
 
       - name: The tunnel test from the installed service to a relay beside it
         run: sudo env $INSTALLED_PANEL deploy/test/tunnel-bench-e2e.sh /usr/local/manifold/manifold /usr/local/manifold/bin

@@ -1,6 +1,6 @@
 # Using Manifold
 
-This guide covers what the panel does today. Sections for L2TP and resellers are added here as each phase lands.
+This guide covers what the panel does today.
 
 ## Sign in
 
@@ -37,9 +37,9 @@ A client whose quota is used up or whose expiry date has passed stops working on
 
 ## Limits on a client
 
-- **Speed limit** caps a client in Mbps, in each direction, on every engine: Xray (VLESS, VMess, Trojan, Shadowsocks, Hysteria and the embedded AmneziaWG and TUIC that ride it), OpenVPN, L2TP and WireGuard. It applies on each server separately: 20 Mbps lets the client use 20 Mbps on every server it is connected to. All of a client's connections on one server share the one budget, and a change reaches connections that are already open within a few seconds. A limit set for a V2Ray user applies to new connections within about 10 seconds; those that are already open keep their speed until the app opens new ones, which it does all the time. Changing a limit that was already there reaches open connections too.
+- **Speed limit** caps a client in Mbps, in each direction, on every engine: Xray (VLESS, VMess, Trojan, Shadowsocks, Hysteria and the embedded AmneziaWG and TUIC that ride it), OpenVPN, L2TP, WireGuard and browsers. It applies on each server separately: 20 Mbps lets the client use 20 Mbps on every server it is connected to. All of a client's connections on one server share the one budget, except that browsers have a budget of their own, and a change reaches connections that are already open within a few seconds. A limit set for a V2Ray user applies to new connections within about 10 seconds; those that are already open keep their speed until the app opens new ones, which it does all the time. Changing a limit that was already there reaches open connections too.
 - **IP limit** is the number of simultaneous addresses on Xray inbounds. The panel enforces it with nftables: the oldest surplus address is shut out of the client's inbounds for ten minutes. If you installed the Fail2ban jail (`manifold iplimit install`), Fail2ban does it instead, for the time you set there. Addresses of your own relays, tunnels and nodes are never counted, nor is an address that three or more clients use at once, since everybody behind a relay without **Keep each user's address** arrives from it: there the IP limit has no effect. Behind the shared port or as a fallback, the address is blocked at the public port, so it also loses the other services on that port for ten minutes. Behind a CDN, or a proxy that hands on the customer's address, the server's firewall sees only the proxy: the limit counts but cannot block, and the client's window says "could not be blocked". All IPv6 addresses of one /64 network count as one device. **If you had set IP limits on a server without Fail2ban, they were not enforced until now; they are from this version on.** Look through them before you update, or set them to 0.
-- **User limit** is the number of connections an account may hold at once, counted together over OpenVPN, L2TP and WireGuard on every inbound and every node (see Several servers). Lowering it cuts the newest connections. A customer whose phone changed networks is let back in after about 15 to 25 seconds, once the panel has made sure that the old connection is dead; an app that gives up after a few seconds and dials again, after about 15 to 30. Another person is refused while the first is connected. Two devices that use the same WireGuard key at the same location are not told apart, and neither is blocked. The form shows each limit only when the user is on an inbound that enforces it.
+- **User limit** is the number of connections an account may hold at once, counted together over OpenVPN, L2TP, WireGuard and browsers on every inbound and every node (see Several servers). Lowering it cuts the newest connections. A customer whose phone changed networks is let back in after about 15 to 25 seconds, once the panel has made sure that the old connection is dead; an app that gives up after a few seconds and dials again, after about 15 to 30. Another person is refused while the first is connected. Two devices that use the same WireGuard key at the same location are not told apart, and neither is blocked. The form shows each limit only when the user is on an inbound that enforces it.
 - **Device limit (HWID)**: a new device takes the place of one that was not seen for 30 days, and an app that was installed again takes the place of its former self after 48 hours. You can still remove a device by hand at any time.
 - Plans carry a speed limit too, copied onto every user created from them.
 - **Usage** (the chart icon on a client) draws its traffic over the last 24 hours, 7 or 30 days, or a whole month in the panel's calendar, and splits it per server. **CSV** downloads both. Hours are kept for a month and days for 400 days, in the panel's time zone.
@@ -47,7 +47,7 @@ A client whose quota is used up or whose expiry date has passed stops working on
 - **Customer details** in the client form keeps Telegram, email, phone, Bale, Soroush Plus and Rubika, which the search box finds and exports carry, plus any field of your own, which is only kept.
 - With users ticked, **Adjust** also sets their speed, IP and user limits to one value (empty leaves them), **Download CSV** lists them with their subscription links, and **Download config pack** zips a folder per user with its subscription link, its share links, and the `.ovpn` and WireGuard `.conf` files apps open. **Download CSV of all users** and **Delete expired users…** (expired more than N days ago, 30 by default; not-started and auto-renewing users are kept) are in the ⋯ menu. A reseller exports only its own users, and every export is written to the audit log.
 
-**Who is connected, and why was somebody refused?** Open a client's information (the eye or info button). Beside each limit you see how much of it is in use. **Connections** lists the OpenVPN, L2TP and WireGuard sessions on every server: the inbound, since when, from which address. **Disconnect** ends one; the account stays on, so an app that reconnects by itself may come back. To keep somebody out, switch the client off or change its password. **Refused in the last 24 hours** says why a connection was turned away: the user limit, a wrong password, an expired or used-up account, the device limit or the IP limit. The list is kept in memory and starts empty after a restart of the panel. Resellers see this for their own users.
+**Who is connected, and why was somebody refused?** Open a client's information (the eye or info button). Beside each limit you see how much of it is in use. **Connections** lists the OpenVPN, L2TP, WireGuard and browser sessions on every server: the inbound, since when, from which address. **Disconnect** ends one; the account stays on, so an app that reconnects by itself may come back. To keep somebody out, switch the client off or change its password. **Refused in the last 24 hours** says why a connection was turned away: the user limit, a wrong password, an expired or used-up account, the device limit or the IP limit. The list is kept in memory and starts empty after a restart of the panel. Resellers see this for their own users.
 
 The speed and IP limits need the `nftables` package, which Ubuntu installs by default. The speed limit does not reach traffic a routing script decides, and Xray traffic that leaves through a WireGuard outbound such as WARP is limited on its way there, through a loopback hop the panel adds.
 
@@ -204,6 +204,28 @@ If the server itself sits behind NAT, as with cloud providers that map a public 
 
 Not supported yet: IPv6 inside the tunnel, logins that use certificates instead of the shared key, and a key per customer (every device of one inbound shares one). Routing rules reach L2TP inbounds as described for OpenVPN.
 
+## Browser (the DT Connect extension by itself)
+
+A Browser inbound is an HTTPS proxy that web browsers dial by themselves. With it the DT Connect extension for Chrome, Edge, Brave and Firefox is a VPN of its own: the customer signs in there with the subscription link and only the browser goes through the VPN, without the app and without touching the rest of the computer. A browser can dial nothing else on its own, so V2Ray, WireGuard and OpenVPN inbounds do not serve it.
+
+**Create the inbound**, one for each location:
+
+1. Point a domain at the server, or at the relay in front of it, such as `de.example.com`.
+2. Get a certificate for that name under **Certificates**. Behind a relay or on a second server use DNS-01, which does not need the name to lead to this server.
+3. On the Inbounds page choose the protocol `browser` and a free TCP port. 443 passes the most networks; 8443 or 2053 do as well. Enter the domain and pick the certificate **From the certificate store**. The panel refuses a certificate that is not for the domain.
+4. Open the port in the firewall. For a relay, add it to a tunnel's forwards like any other TCP port.
+5. Under **Settings → App → Locations** put the inbound in its location. One in no location shows under its own remark.
+
+For an inbound on a node, the certificate's files must be on that node, at the same path: pick the node under the certificate's **Copy to nodes**.
+
+**Who can use it.** With **App access** on, **Browser extension for every user** (Settings → App, on by default) adds every user to the Browser inbounds within half a minute, whatever plan they bought, new users and those that exist. Switch it off to choose the users yourself. The inbound is in no subscription, link or file: only the extension is told of it, with a login of its own for each device.
+
+**Limits.** Traffic, expiry, the speed limit and the user limit count as on every other protocol. A browser holds one seat of the user limit however many tabs it has open, and moving to another location keeps that seat. A browser that is closed without disconnecting frees its seat after about 15 seconds. Signing in takes a slot of the device limit, like the app. The extension tells the customer why it was refused: used up, expired, disabled, or connected elsewhere.
+
+**What it does not carry.** An HTTPS proxy carries web pages, downloads and video over TCP. UDP does not go through it, so the extension stops a browser's WebRTC from going around it: calls in a web page fall back to TCP or do not connect. The proxy never connects to the server's own or private addresses, nor to port 25. Someone who opens its address without a login finds an empty web server. Routing rules reach Browser inbounds as described for OpenVPN.
+
+**While the panel is stopped the proxy is down**, as for OpenVPN. The extension then holds the browser's traffic back instead of letting it out without the VPN, and connects again by itself.
+
 ## Tunnels
 
 A tunnel joins this server to a relay: users connect to the relay, and the relay forwards their ports through the tunnel to this server. Users' configs then name the relay, so this server can be moved, or its IP blocked and changed, without handing anyone a new config.
@@ -349,6 +371,7 @@ The subscription server is on by default and listens on its own port (2096). Its
 - A device signed in to the app takes a slot of the client's **device limit** (HWID), the same limit the link's other apps share, so a customer on iOS who uses Streisand or Happ and a customer on Windows who uses the app are counted alike. App devices appear in the client's device list with their name and system; removing one there signs it out of the app. Changing the subscription link or the client's name signs out every device.
 - The app shows the account's usage, expiry and devices, and every configuration of the subscription by server: Xray protocols (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, WireGuard) come with the Xray outbound to run, OpenVPN with its profile and L2TP with its account.
 - **Locations** are the places the app offers, such as Germany: a name, a two-letter country code for the flag, a city and a timezone, which the app can give the device while it is connected. Link to a location every inbound that serves that place, on any protocol and any server; an inbound serves one location at most. **What serves where** lists every inbound with its location, and a location chosen there moves the inbound. An inbound in no location is still used by the app's quick connect. An upgrade turns each server that had a location into a location holding that server's inbounds.
+- **Browser extension for every user** lets the DT Connect extension work without the app; see [Browser](#browser-the-dt-connect-extension-by-itself). It does nothing until there is a Browser inbound.
 
 **Settings → App notices** publishes news, changes and important announcements to every signed-in app. Write the text (in Persian: the app always shows it right to left, in a Persian font, whatever language the customer uses), pick a level and press **Publish**:
 
@@ -371,7 +394,7 @@ Install Manifold on each additional server, create an API token there, and add t
 
 Update each node with `manifold update` on that node, or with **Update over SSH** in the node's menu, which runs the same updater over SSH. The update action on the Nodes page is refused by every node: a panel never downloads or runs an updater itself.
 
-**User limit across servers.** Every two seconds the main panel asks each node which OpenVPN, L2TP and WireGuard connections it holds and tells it how many each account holds elsewhere, so a single-user account connected in one location is refused in every other. When two devices get in on two servers in the same instant, the newer is cut. A node that has not heard from the main panel for 30 seconds counts its own connections only. Each node must run this version or later; an older node's connections are not counted.
+**User limit across servers.** Every two seconds the main panel asks each node which OpenVPN, L2TP, WireGuard and browser connections it holds and tells it how many each account holds elsewhere, so a single-user account connected in one location is refused in every other. When two devices get in on two servers in the same instant, the newer is cut. A node that has not heard from the main panel for 30 seconds counts its own connections only. Each node must run this version or later; an older node's connections are not counted.
 
 **Reach through a proxy** (node form) connects the panel to the node through an http, https or socks5 proxy, such as `socks5://127.0.0.1:1080`, instead of directly. It replaces **Connection outbound**, which goes through one of the panel's own Xray outbounds.
 
@@ -488,7 +511,7 @@ A node on an older version shows its inbounds' speeds, up to 20 seconds late, an
 
 The overview opens with the business side: active users, who is online, who expires within a day, who is out of traffic, today's traffic and how many nodes answer. A failing backup target or webhook deliveries given up show as a warning under the tiles.
 
-If an inbound of WireGuard, OpenVPN or L2TP cannot start, the Inbounds page says which one and why, and when the panel tries again. Typical reasons are a port another program holds and a missing package. The panel keeps trying, at growing intervals of up to a minute.
+If an inbound of WireGuard, OpenVPN, L2TP or Browser cannot start, the Inbounds page says which one and why, and when the panel tries again. Typical reasons are a port another program holds, a missing package and a certificate that cannot be read. The panel keeps trying, at growing intervals of up to a minute.
 
 For Prometheus, create an API token (Settings → API tokens) with `stats:read` and scrape `/panel/api/metrics` with it:
 

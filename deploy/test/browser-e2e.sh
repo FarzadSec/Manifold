@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# End-to-end check of browser inbounds: a real panel and the HTTPS proxy it
+# runs, with curl in the browser's place in a network namespace of its own.
+#
+#   sudo deploy/test/browser-e2e.sh /path/to/manifold [/path/to/bin-folder]
+#
+# The optional bin folder holds the Xray binary and data files the panel runs;
+# without it the check of routing rules is left out. Needs root, openssl, nft,
+# iproute2, curl and python3. It uses port 21199/tcp besides what vpn-e2e-lib.sh uses.
+set -euo pipefail
+
+BIN="$(readlink -f "${1:?usage: browser-e2e.sh /path/to/manifold [/path/to/bin-folder]}")"
+XRAY_DIR="${2:-}"
+ENGINE_LOG_WORD=browser
+# shellcheck source=deploy/test/vpn-e2e-lib.sh
+source "$(dirname "$0")/vpn-e2e-lib.sh"
+
+PROXY_PORT=21199
+SITE_PORT=8098
+SITE_PID=""
+SITE="http://${INET_ADDR}:${SITE_PORT}"
+SECOND_ADDR=192.168.251.3
+
+engine_cleanup() { [ -z "$SITE_PID" ] || kill "$SITE_PID" 2>/dev/null || true; }
+
+password_of() { field "$(api GET "/panel/api/clients/get/$1")" 'r["obj"]["client"]["password"]'; }
+
+# browse ACCOUNT PASSWORD URL [CURL OPTION...]: fetch a page as a browser with this login would.
+browse() {
+    local account="$1" password="$2" url="$3"
+    shift 3
+    ip netns exec "$CLIENT_NS" curl -sS --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" \
+        --proxy-cacert "$WORK/cert.pem" --proxy-user "$account:$password" "$@" "$url"
+}
+
+# refusal ACCOUNT PASSWORD [CURL OPTION...]: the proxy's answer to a tunnel, such as 403.
+refusal() {
+    local account="$1" password="$2"
+    shift 2
+    browse "$account" "$password" "$SITE/small" --proxytunnel -o /dev/null -w '%{http_connect}' "$@" 2>/dev/null || true
+}
+
+is_refused_with() { [ "$(refusal "$2" "$3")" = "$1" ]; }
+
+passes() { [ "$(browse "$1" "$2" "$SITE/small" --proxytunnel)" = "hello" ]; }
+
+log "network"
+network
+ip netns exec "$CLIENT_NS" ip addr add "$SECOND_ADDR/24" dev mfe2ec1
+log "a site on the internet"
+mkdir -p "$WORK/site"
+printf hello >"$WORK/site/small"
+head -c 1000000 /dev/zero >"$WORK/site/large"
+ip netns exec "$INET_NS" python3 -m http.server "$SITE_PORT" --bind "$INET_ADDR" --directory "$WORK/site" >/dev/null 2>&1 &
+SITE_PID=$!
+log "panel"
+start_panel
+
+log "inbound and accounts"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$WORK/key.pem" -out "$WORK/cert.pem" \
+    -days 2 -subj "/CN=browser e2e" -addext "subjectAltName=IP:${HOST_ADDR}" 2>/dev/null
+settings() { printf '{"server": {"domain": "%s", "certificateFile": "%s", "keyFile": "%s"}, "clients": []}' "$1" "$WORK/cert.pem" "$WORK/key.pem"; }
+refused="$(api POST /panel/api/inbounds/add "$(python3 -c 'import json, sys; print(json.dumps({"remark": "e2e", "enable": True, "port": int(sys.argv[1]), "protocol": "browser", "settings": sys.argv[2]}))' "$PROXY_PORT" "$(settings de.example.com)")")"
+[ "$(field "$refused" 'r["success"]')" = "False" ] || fail "an inbound was saved with a certificate that is not for its domain"
+inbound_id="$(add_inbound browser "$PROXY_PORT" "$(settings "$HOST_ADDR")")"
+add_client alice 0 "$inbound_id" 1
+add_client bob 60000 "$inbound_id" 0
+alice="$(password_of alice)"
+bob="$(password_of bob)"
+wait_until 30 "the proxy to let alice in" passes alice "$alice"
+
+log "alice browses over HTTP/1.1 and HTTP/2, plain and in a tunnel, and is billed"
+versions=(--compressed)
+# curl speaks HTTP/2 to a proxy since 8.1; older systems leave that half to the panel's own tests.
+if [[ "$(curl --help all)" == *--proxy-http2* ]]; then versions+=(--proxy-http2); fi
+for version in "${versions[@]}"; do
+    [ "$(browse alice "$alice" "$SITE/small" "$version")" = "hello" ] || fail "a plain page with $version"
+    [ "$(browse alice "$alice" "$SITE/large" "$version" --proxytunnel | wc -c)" = 1000000 ] || fail "a tunnel with $version"
+done
+billed() { [ "$(field "$(api GET /panel/api/clients/traffic/alice)" "r['obj']['down'] >= 1000000 and r['obj']['up'] > 0")" = "True" ]; }
+wait_until 40 "alice's traffic to be stored" billed
+
+log "what alice uses right before the panel stops is billed"
+sleep 12
+read -r _ before <<<"$(used_by alice)"
+browse alice "$alice" "$SITE/large" --proxytunnel -o /dev/null
+restart_panel
+read -r _ after <<<"$(used_by alice)"
+used=$((after - before))
+{ [ "$used" -ge 1000000 ] && [ "$used" -le 1010000 ]; } || fail "alice took 1000000 bytes before the restart and was billed $used"
+wait_until 30 "the proxy to be back" passes alice "$alice"
+
+log "a stranger, a wrong password, and the server's own services"
+[ "$(refusal alice wrong)" = 407 ] || fail "a wrong password: $(refusal alice wrong)"
+[ "$(ip netns exec "$CLIENT_NS" curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/cert.pem" "https://${HOST_ADDR}:${PROXY_PORT}/")" = 404 ] || fail "a visitor does not find an ordinary web server"
+for inside in "http://127.0.0.1:${PANEL_PORT}/" "http://${HOST_ADDR}:${PANEL_PORT}/" "http://localhost:${PANEL_PORT}/" "http://169.254.169.254/"; do
+    answer="$(browse alice "$alice" "$inside" --proxytunnel -o /dev/null -w '%{http_connect}' 2>/dev/null || true)"
+    [ "$answer" = 403 ] || fail "$inside through the proxy: $answer"
+done
+
+log "alice's speed limit holds her browser to it"
+download_mbps() {
+    local bytes_per_second
+    bytes_per_second="$(browse alice "$alice" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 3 -w '%{speed_download}' 2>/dev/null || true)"
+    python3 -c 'import sys; print(int(float(sys.argv[1] or 0) * 8 / 1e6))' "${bytes_per_second:-0}"
+}
+check_speed_limit alice
+
+log "a second device on alice's account is refused, and let in once the first is gone"
+browse alice "$alice" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 60 2>/dev/null &
+first=$!
+holds() { [ "$(field "$(api GET /panel/api/clients/limits/alice)" 'len(r["obj"]["connections"])')" = 1 ]; }
+wait_until 15 "alice's seat to be taken" holds
+[ "$(refusal alice "$alice" --interface "$SECOND_ADDR")" = 403 ] || fail "a second device: $(refusal alice "$alice" --interface "$SECOND_ADDR")"
+pkill -P "$first" || true
+wait "$first" 2>/dev/null || true
+second_passes() { [ "$(browse alice "$alice" "$SITE/small" --proxytunnel --interface "$SECOND_ADDR")" = "hello" ]; }
+wait_until 40 "the second device to be let in" second_passes
+
+if [ -n "$XRAY_DIR" ] || [ -n "${PANEL_URL:-}" ]; then
+    log "a routing rule on the inbound sends browsers through Xray"
+    tag="$(field "$(api GET "/panel/api/inbounds/get/$inbound_id")" 'r["obj"]["tag"]')"
+    template() {
+        field "$(curl -fsS -b "$JAR" -c "$JAR" -X POST -H "X-CSRF-Token: $TOKEN" "$BASE/panel/api/xray/")" 'json.dumps(json.loads(r["obj"])["xraySetting"]) if isinstance(r["obj"], str) else json.dumps(r["obj"]["xraySetting"])'
+    }
+    save_template() {
+        must_succeed "$(curl -fsS -b "$JAR" -c "$JAR" -X POST -H "X-CSRF-Token: $TOKEN" --data-urlencode "xraySetting=$1" "$BASE/panel/api/xray/update")" "saving the routing"
+    }
+    original="$(template)"
+    save_template "$(python3 - "$original" "$tag" <<'PY'
+import json, sys
+template = json.loads(sys.argv[1])
+if isinstance(template, str):
+    template = json.loads(template)
+template["routing"]["rules"].insert(0, {"type": "field", "inboundTag": [sys.argv[2]], "outboundTag": "blocked"})
+print(json.dumps(template))
+PY
+)"
+    is_shut() { ! passes alice "$alice"; }
+    wait_until 40 "Xray to take the browsers' traffic" is_shut
+    save_template "$original"
+    wait_until 40 "the browsers to go out directly again" passes alice "$alice"
+fi
+
+log "disabling alice shuts her out, and tells her browser why"
+must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
+wait_until 40 "alice to be refused" is_refused_with 403 alice "$alice"
+why="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "alice:$alice" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
+[ "$(field "$why" 'r["error"]')" = disabled ] || fail "alice is told: $why"
+
+log "bob runs out of quota and is cut off"
+browse bob "$bob" "$SITE/large" --proxytunnel -o /dev/null || true
+wait_until 60 "bob's account to be switched off" account_switched_off bob
+wait_until 40 "bob to be refused" is_refused_with 403 bob "$bob"
+
+log "all good"

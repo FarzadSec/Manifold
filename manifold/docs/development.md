@@ -48,6 +48,7 @@ sudo XUI_WIREGUARD_E2E=1 /tmp/wgquick.test -test.run TestRealInterfaceAndPeer -t
 sudo deploy/test/wireguard-e2e.sh build/manifold build/bin                            # panel, interface, peers, takeover
 
 sudo deploy/test/l2tp-e2e.sh build/manifold build/bin                                 # panel, xl2tpd, pppd, IPsec, a client behind NAT
+sudo deploy/test/browser-e2e.sh build/manifold build/bin                              # panel, its HTTPS proxy, curl in the browser's place
 ```
 
 Each starts a real server and real clients in a network namespace of their own; the three scripts share `deploy/test/vpn-e2e-lib.sh`. Without its `XUI_…_E2E` variable an engine test is skipped, so a green `make test-go` does not mean it ran. On a kernel without the WireGuard module `wg-quick` falls back to `wireguard-go` if it is installed; the commands the panel runs are the same, but only a run on the module, as in CI, exercises the kernel.

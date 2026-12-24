@@ -18,10 +18,14 @@ const (
 	// seat is heard as often as the ledger expects of a device that speaks unasked.
 	pingAfter, pingPatience = 8 * time.Second, 10 * time.Second
 	sweepEvery              = 2 * time.Second
-	// A browser may close its connection while nothing is open; its seat waits this long for the next.
-	quietFor = 45 * time.Second
+	// A living browser keeps a connection open, which the pings hold up. Without one its seat waits this
+	// long for the next: through a change of networks, but not for a browser that was closed.
+	quietFor = 10 * time.Second
 	// endedFor keeps a device an admin disconnected from coming back with its very next request.
 	endedFor = time.Minute
+	// leftFor outlasts what a browser remembers of a login by itself: until it is taken up again, one
+	// that signed off is asked for, so that a browser given another account does not go on with it.
+	leftFor = 24 * time.Hour
 	// A connection that has not signed in by then is no browser of ours.
 	strangerFor = 30 * time.Second
 )
@@ -107,9 +111,17 @@ func (s *server) userLocked(account string) (User, bool) {
 	return user, ok
 }
 
-// enter lets a login in and returns its session, or why not. With take false it only answers whether
-// the account is served, and a login without a session gets none.
-func (s *server) enter(name, secret, remote string, conn *rawConn, take bool) (*session, string) {
+// purpose is what a login is given for.
+type purpose int
+
+const (
+	toAsk  purpose = iota // whether the account is served; a login without a session gets none
+	toPass                // a request of the browser's
+	toTake                // its extension taking the seat, which also takes a login up again
+)
+
+// enter lets a login in and returns its session, or why not.
+func (s *server) enter(name, secret, remote string, conn *rawConn, why purpose) (*session, string) {
 	l, tagged := parseLogin(name, secret)
 	s.mu.Lock()
 	user, ok := s.userLocked(l.account)
@@ -135,15 +147,22 @@ func (s *server) enter(name, secret, remote string, conn *rawConn, take bool) (*
 	if sess != nil {
 		s.attachLocked(conn, sess)
 	}
-	ended := time.Now().Before(s.ended[key])
+	now := time.Now()
+	ended := now.Before(s.ended[key])
+	if why == toTake {
+		delete(s.left, key)
+	}
+	left := now.Before(s.left[key])
 	s.mu.Unlock()
 	switch {
 	case sess != nil:
 		return sess, ""
 	case ended:
 		return nil, reasonEnded
-	case !take:
+	case why == toAsk:
 		return nil, ""
+	case left:
+		return nil, seats.ReasonLogin
 	}
 	return s.begin(key, user, l.device, remote, conn)
 }
@@ -166,9 +185,10 @@ func (s *server) begin(key sessionKey, user User, device, remote string, conn *r
 
 	hold := seats.Hold{
 		ID: sess.seat, Account: user.Name, Protocol: Protocol, Inbound: s.id, Device: device, Remote: remote, Speaks: true,
-		Look: func() { s.hear(sess) },
-		Kick: func() { s.cut(sess, false) },
-		End:  func() { s.cut(sess, true) },
+		Look:  func() { s.hear(sess) },
+		Kick:  func() { s.cut(sess, false) },
+		End:   func() { s.cut(sess, true) },
+		Moved: func() { s.cut(sess, false) },
 	}
 	if !s.seats.Take(hold, user.MaxSessions, 0) {
 		s.seats.Claim(hold, user.MaxSessions)
@@ -212,15 +232,29 @@ func (s *server) gone(conn *rawConn) {
 
 // cut ends a session and closes what it has open. With for good, as when an admin disconnects it,
 // its browser is kept out for a while: it would be back with its next request otherwise.
-func (s *server) cut(sess *session, forGood bool) {
+func (s *server) cut(sess *session, forGood bool) { s.finish(sess, forGood, false) }
+
+// finish is cut, which with leaving is at the browser's own word.
+func (s *server) finish(sess *session, forGood, leaving bool) {
 	s.mu.Lock()
 	conns := s.forgetLocked(sess)
+	if leaving {
+		s.left[sess.key] = time.Now().Add(leftFor)
+	}
 	if forGood {
 		s.ended[sess.key] = time.Now().Add(endedFor)
 	}
 	s.mu.Unlock()
-	for _, conn := range conns {
-		_ = conn.Close()
+	hangUp := func() {
+		for _, conn := range conns {
+			_ = conn.Close()
+		}
+	}
+	if leaving {
+		// The answer goes out before its connection is closed with the others.
+		time.AfterFunc(200*time.Millisecond, hangUp)
+	} else {
+		hangUp()
 	}
 	s.seats.Release(sess.seat)
 }
@@ -277,9 +311,11 @@ func (s *server) sweep(now time.Time) {
 			left = append(left, sess)
 		}
 	}
-	for key, until := range s.ended {
-		if now.After(until) {
-			delete(s.ended, key)
+	for _, marks := range []map[sessionKey]time.Time{s.ended, s.left} {
+		for key, until := range marks {
+			if now.After(until) {
+				delete(marks, key)
+			}
 		}
 	}
 	s.mu.Unlock()

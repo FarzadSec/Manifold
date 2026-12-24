@@ -368,10 +368,36 @@ func TestUserLimitCountsBrowsers(t *testing.T) {
 	if status, _ := laptop.ask(t, http.MethodDelete, SelfPath); status != http.StatusOK {
 		t.Fatalf("leaving got %d", status)
 	}
+	eventually(t, "its login is asked for again", func() bool { return device("laptop").connect(t, site).status == http.StatusProxyAuthRequired })
 	eventually(t, "the seat is free", func() bool {
 		status, _ := phone.ask(t, http.MethodPost, SelfPath)
 		return status == http.StatusOK
 	})
+}
+
+func TestABrowserMovesBetweenPlacesOnItsOneSeat(t *testing.T) {
+	r := newRig(t, User{Name: "dana", Password: "secret", MaxSessions: 1})
+	second := *r
+	second.inst.Id, second.inst.Tag, second.inst.Port = 8, "in-8", freePort(t)
+	second.addr = net.JoinHostPort("127.0.0.1", itoa(second.inst.Port))
+	if err := r.m.Ensure(second.inst); err != nil {
+		t.Fatal(err)
+	}
+	site := echo(t)
+	name, secret := DeviceLogin("dana", "secret", "laptop")
+	// There, back, and there again: leaving a place must not shut the browser out of it.
+	for i, place := range []*rig{r, &second, r, &second} {
+		b := place.browser(t, name, secret)
+		if status, body := b.ask(t, http.MethodPost, SelfPath); status != http.StatusOK {
+			t.Fatalf("move %d: %d %s", i, status, body)
+		}
+		if s := b.connect(t, site); s.status != http.StatusOK {
+			t.Fatalf("move %d: a tunnel got %d", i, s.status)
+		}
+		if held := r.m.seats.Seats("dana"); len(held) != 1 || held[0].Inbound != place.inst.Id {
+			t.Fatalf("move %d: seats %+v", i, held)
+		}
+	}
 }
 
 func TestDisconnectedByAdminStaysOut(t *testing.T) {

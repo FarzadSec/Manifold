@@ -346,6 +346,9 @@ jobs:
       - name: L2TP inbound end to end, with a client that connects through IPsec
         if: ${{ !cancelled() }}
         run: sudo deploy/test/l2tp-e2e.sh build/manifold build/bin
+      - name: Browser inbound end to end, with curl in the browser's place
+        if: ${{ !cancelled() }}
+        run: sudo deploy/test/browser-e2e.sh build/manifold build/bin
       - name: Speed limit, address block and client cut on a real kernel and a real core
         if: ${{ !cancelled() }}
         run: |
@@ -470,7 +473,7 @@ jobs:
         run: |
           shellcheck -x --severity=style install.sh manifold.sh DockerInit.sh DockerEntrypoint.sh \
             deploy/test/install-functions.sh deploy/test/manifold-functions.sh \
-            deploy/test/openvpn-e2e.sh deploy/test/wireguard-e2e.sh deploy/test/l2tp-e2e.sh deploy/test/tunnel-https-e2e.sh deploy/test/update-e2e.sh
+            deploy/test/openvpn-e2e.sh deploy/test/wireguard-e2e.sh deploy/test/l2tp-e2e.sh deploy/test/browser-e2e.sh deploy/test/tunnel-https-e2e.sh deploy/test/update-e2e.sh
       - name: Installer function tests
         run: bash deploy/test/install-functions.sh
       - name: Management command function tests

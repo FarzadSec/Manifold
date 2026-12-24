@@ -1,5 +1,5 @@
-// Package seats counts each account's connections on this server across OpenVPN, L2TP and
-// WireGuard, so one user limit holds over every protocol and inbound at once.
+// Package seats counts each account's connections on this server across OpenVPN, L2TP, WireGuard
+// and the browser proxy, so one user limit holds over every protocol and inbound at once.
 package seats
 
 import (
@@ -49,6 +49,8 @@ type Hold struct {
 	Kick func()
 	// End cuts it for good, at an admin's word; without it Kick does.
 	End func()
+	// Moved cuts it because the same device connected anew, here or elsewhere; without it End does.
+	Moved func()
 }
 
 type entry struct {
@@ -58,6 +60,7 @@ type entry struct {
 	look   func()
 	kick   func()
 	end    func()
+	moved  func()
 	// The device's last sign of life came between sure and heard, two readings of its counters.
 	sure, heard time.Time
 	// spoke is set by the first sign of life after settled, when the seat was given or confirmed.
@@ -220,7 +223,7 @@ func (l *Ledger) admitLocked(h Hold, limit int, pending time.Duration) (bool, []
 			ID: h.ID, Account: h.Account, Protocol: h.Protocol, Inbound: h.Inbound, Device: h.Device, Remote: h.Remote,
 			Since: now, Limit: max(limit, 0),
 		},
-		speaks: h.Speaks, look: h.Look, kick: h.Kick, end: h.End, sure: now, heard: now, settled: now,
+		speaks: h.Speaks, look: h.Look, kick: h.Kick, end: h.End, moved: h.Moved, sure: now, heard: now, settled: now,
 	}
 	if pending > 0 {
 		e.lapse = now.Add(pending)
@@ -235,7 +238,11 @@ func (l *Ledger) admitLocked(h Hold, limit int, pending time.Duration) (bool, []
 func replace(cut []*entry, h Hold) {
 	for _, e := range cut {
 		if h.Device != "" && e.seat.Device == h.Device {
-			e.finish()
+			if e.moved != nil {
+				e.moved()
+			} else {
+				e.finish()
+			}
 		} else {
 			kick([]*entry{e})
 		}
@@ -302,7 +309,7 @@ func (l *Ledger) Move(from string, h Hold, address string) bool {
 	e.seat.Remote = h.Remote
 	e.lapse, e.seat.Pending = time.Time{}, false
 	e.sure, e.heard, e.settled, e.spoke = l.now(), l.now(), l.now(), false
-	e.speaks, e.look, e.kick, e.end = h.Speaks, h.Look, h.Kick, h.End
+	e.speaks, e.look, e.kick, e.end, e.moved = h.Speaks, h.Look, h.Kick, h.End, h.Moved
 	l.putLocked(e)
 	return true
 }

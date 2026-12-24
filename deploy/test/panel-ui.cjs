@@ -1,14 +1,18 @@
-// What an admin sees: creates an OpenVPN, a WireGuard and an L2TP inbound and a
-// client through the panel's own forms in a real browser, then requires the
+// What an admin sees: creates an OpenVPN, a WireGuard, an L2TP and a Browser
+// inbound and a client through the panel's own forms in a real browser, then requires the
 // client's windows and its subscription page to show something to hand out for
 // each. The API alone passing says nothing about this.
 //
 //   PANEL_URL=http://host:port/path PANEL_USER=… PANEL_PASSWORD=… node deploy/test/panel-ui.cjs
 //
 // Needs frontend/node_modules (npm ci) with a Chromium for Playwright, and the
-// three engines' programs on the panel's server. Run from the repository root.
+// three engines' programs on the panel's server. Run there, from the repository
+// root: the Browser inbound gets a certificate made by openssl in a file.
 // It also makes and withdraws a tunnel test link on the Tunnels page.
+const { execFileSync } = require('child_process');
+const fs = require('fs');
 const { createRequire } = require('module');
+const os = require('os');
 const path = require('path');
 
 const { chromium } = createRequire(path.join(__dirname, '../../frontend/'))('playwright');
@@ -17,11 +21,23 @@ const BASE = (process.env.PANEL_URL || '').replace(/\/$/, '');
 const USER = process.env.PANEL_USER;
 const PASSWORD = process.env.PANEL_PASSWORD;
 const CLIENT = 'ui-client';
+const DOMAIN = 'ui.example.com';
+
+function certificateFields() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-ui-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const [cert, key] = ['fullchain.pem', 'privkey.pem'].map((name) => path.join(dir, name));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+    '-keyout', key, '-out', cert, '-days', '2', '-subj', `/CN=${DOMAIN}`, '-addext', `subjectAltName=DNS:${DOMAIN}`], { stdio: 'ignore' });
+  return { Domain: DOMAIN, 'Public Key': cert, 'Private Key': key };
+}
+
 const INBOUNDS = [
   { remark: 'ui-ovpn', protocol: 'openvpn', port: '21390' },
   { remark: 'ui-wg', protocol: 'wireguard', port: '51990' },
   // The form fixes the port of an L2TP inbound itself.
   { remark: 'ui-l2tp', protocol: 'l2tp' },
+  { remark: 'ui-browser', protocol: 'browser', port: '21391', fields: certificateFields },
 ];
 const HANDED_OUT = ['OpenVPN profile', 'WireGuard config', 'L2TP account', `Username: ${CLIENT}`];
 
@@ -70,6 +86,11 @@ async function shows(what, locator, texts) {
     await field('Remark').locator('input').fill(inbound.remark);
     await field('Protocol').locator('select').selectOption(inbound.protocol);
     if (inbound.port) await field('Port').locator('input').fill(inbound.port);
+    if (inbound.fields) {
+      await dialog().locator('[role=tab]:has-text("Protocol")').click();
+      for (const [label, value] of Object.entries(inbound.fields())) await field(label).locator('input').fill(value);
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    }
     await saved(page, '/panel/api/inbounds/add', () => dialog().locator('button:has-text("Create")').click());
     await page.waitForSelector(`tr:has-text("${inbound.remark}")`);
     console.log(`== the form created the ${inbound.protocol} inbound`);
