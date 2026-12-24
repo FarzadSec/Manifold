@@ -685,7 +685,7 @@ ensure_pg_client() {
 
 # port_from_settings reads the panel port out of "manifold setting -show".
 port_from_settings() {
-    awk -F': *' '$1 == "port" { print $2; exit }'
+    awk -F': *' '$1 == "port" && !found { print $2; found = 1 }'
 }
 
 # service_listens_on PORT: the service's own process holds the port.
