@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestNewClient_HasBufferedSendChannel(t *testing.T) {
-	c := NewClient("client-1")
+	c := NewClient("client-1", FullAudience)
 	if c.ID != "client-1" {
 		t.Fatalf("ID = %q, want client-1", c.ID)
 	}
@@ -34,8 +34,8 @@ func TestHub_NilReceiver_DoesNotPanic(t *testing.T) {
 		t.Fatal("nil hub GetClientCount should return 0")
 	}
 	h.Broadcast(MessageTypeStatus, "anything")
-	h.Register(NewClient("x"))
-	h.Unregister(NewClient("x"))
+	h.Register(NewClient("x", FullAudience))
+	h.Unregister(NewClient("x", FullAudience))
 	h.Stop()
 }
 
@@ -58,7 +58,7 @@ func TestHub_BroadcastDropsNilPayload(t *testing.T) {
 	defer h.Stop()
 	go h.Run()
 
-	c := NewClient("c1")
+	c := NewClient("c1", FullAudience)
 	h.Register(c)
 	waitClientCount(t, h, 1)
 
@@ -76,7 +76,7 @@ func TestHub_BroadcastDeliversToClient(t *testing.T) {
 	defer h.Stop()
 	go h.Run()
 
-	c := NewClient("c1")
+	c := NewClient("c1", FullAudience)
 	h.Register(c)
 	waitClientCount(t, h, 1)
 
@@ -128,7 +128,7 @@ func TestHub_UnregisterClosesSendAndDecrementsCount(t *testing.T) {
 	defer h.Stop()
 	go h.Run()
 
-	c := NewClient("c1")
+	c := NewClient("c1", FullAudience)
 	h.Register(c)
 	waitClientCount(t, h, 1)
 
@@ -149,8 +149,8 @@ func TestHub_StopClosesAllClients(t *testing.T) {
 	h := NewHub()
 	go h.Run()
 
-	c1 := NewClient("c1")
-	c2 := NewClient("c2")
+	c1 := NewClient("c1", FullAudience)
+	c2 := NewClient("c2", FullAudience)
 	h.Register(c1)
 	h.Register(c2)
 	waitClientCount(t, h, 2)
@@ -234,6 +234,7 @@ func TestHub_FanoutEvictsSlowClient(t *testing.T) {
 	go h.Run()
 
 	slow := &Client{ID: "slow", Send: make(chan []byte, 1)}
+	slow.SetAudience(FullAudience)
 	slow.Send <- []byte("buffer-already-full")
 	h.Register(slow)
 	waitClientCount(t, h, 1)
@@ -265,7 +266,7 @@ func TestHub_ConcurrentRegisterUnregister(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			c := NewClient("c")
+			c := NewClient("c", FullAudience)
 			h.Register(c)
 			h.Unregister(c)
 		}(i)

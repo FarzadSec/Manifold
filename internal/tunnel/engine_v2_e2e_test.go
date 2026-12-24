@@ -7,15 +7,18 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,9 +28,13 @@ import (
 // e2eEnd is one end of a tunnel as a process in its own network namespace runs it.
 type e2eEnd struct {
 	Tunnel Tunnel
+	// Beside are tunnels that run with it, for whom the end checks nothing.
+	Beside []Tunnel
 	Dir    string
 	// Serve are ports this end answers on for the other to reach through the tunnel.
 	Serve []int
+	// Cover makes this end answer as the site of that name whose TLS vision borrows.
+	Cover string
 	// Check are ports of this end that lead through the tunnel to the other's service.
 	Check []e2eCheck
 }
@@ -62,13 +69,16 @@ func TestTunnelEndProcess(t *testing.T) {
 	for _, port := range end.Serve {
 		serveEcho(t, port)
 	}
-	m := newManager(end.Dir, func() string { return "" })
+	if end.Cover != "" {
+		serveCover(t, end.Cover)
+	}
+	m := newManager(end.Dir, func() string { return os.Getenv("XUI_BACKPACK_BIN") })
 	defer m.RemoveAll()
 	stop := make(chan struct{})
 	go func() { _, _ = io.Copy(io.Discard, os.Stdin); close(stop) }()
 	if len(end.Check) == 0 {
 		for {
-			m.Reconcile([]Tunnel{end.Tunnel})
+			m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
 			select {
 			case <-stop:
 				return
@@ -79,16 +89,43 @@ func TestTunnelEndProcess(t *testing.T) {
 	report := runChecks(m, end)
 	out, _ := json.Marshal(report)
 	fmt.Println("REPORT " + string(out))
-	<-stop
+	for {
+		select {
+		case <-stop:
+			return
+		case <-time.After(time.Second):
+			m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
+		}
+	}
+}
+
+// serveCover is a site with TLS 1.3 and HTTP/2, which is all REALITY asks of one.
+func serveCover(t *testing.T, name string) {
+	t.Helper()
+	cert, key, err := derivedCertificate("a site of the test's own", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.X509KeyPair(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := tls.Listen("tcp", "127.0.0.1:443", &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = (&http.Server{ReadHeaderTimeout: time.Second}).Serve(l) }()
 }
 
 func runChecks(m *Manager, end e2eEnd) e2eReport {
 	started := time.Now()
 	var r e2eReport
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
-		m.Reconcile([]Tunnel{end.Tunnel})
-		if st := m.Statuses(); len(st) == 1 {
-			r.Status = st[0]
+		m.Reconcile(append([]Tunnel{end.Tunnel}, end.Beside...))
+		for _, st := range m.Statuses() {
+			if st.ID == end.Tunnel.ID {
+				r.Status = st
+			}
 		}
 		if r.Status.State == StateUp && r.Status.Error == "" {
 			break
@@ -133,8 +170,13 @@ func serveEcho(t *testing.T, port int) {
 			}
 			go func() {
 				defer c.Close()
+				in := bufio.NewReader(c)
+				// A PROXY protocol v2 header is twelve fixed bytes, two of kind and two of length.
+				if head, err := in.Peek(16); err == nil && string(head[:12]) == "\r\n\r\n\x00\r\nQUIT\n" {
+					_, _ = in.Discard(16 + int(head[14])<<8 + int(head[15]))
+				}
 				buf := make([]byte, streamBytes)
-				if _, err := io.ReadFull(c, buf); err != nil {
+				if _, err := io.ReadFull(in, buf); err != nil {
 					return
 				}
 				sum := sha256.Sum256(buf)
@@ -205,7 +247,7 @@ func checkUDP(addr string) error {
 }
 
 // namespacePair is two servers joined by one link: the relay at 192.0.2.1 and the panel at 192.0.2.2.
-func namespacePair(t *testing.T) (relay, panel string) {
+func namespacePair(t *testing.T, second bool) (relay, panel string) {
 	t.Helper()
 	tag := "bpv2-" + strconv.Itoa(os.Getpid())
 	relay, panel = tag+"r", tag+"p"
@@ -225,7 +267,27 @@ func namespacePair(t *testing.T) (relay, panel string) {
 		run("-n", ns, "link", "set", "v0", "up")
 		run("-n", ns, "link", "set", "lo", "up")
 	}
+	if second {
+		run("-n", panel, "link", "add", "out0", "type", "veth", "peer", "name", "out1")
+		run("-n", panel, "addr", "add", "10.99.0.1/24", "dev", "out0")
+		run("-n", panel, "link", "set", "out0", "up")
+		run("-n", panel, "link", "set", "out1", "up")
+		run("-n", panel, "route", "add", "default", "via", "10.99.0.2", "dev", "out0")
+	}
 	return relay, panel
+}
+
+// namesIn gives a namespace a hosts file of its own, which ip netns exec puts in place of the system's.
+func namesIn(t *testing.T, ns, line string) {
+	t.Helper()
+	dir := filepath.Join("/etc/netns", ns)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.WriteFile(filepath.Join(dir, "hosts"), []byte("127.0.0.1 localhost\n"+line+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func startE2EEnd(t *testing.T, ns string, end e2eEnd) (stdin io.WriteCloser, out *bufio.Scanner, stop func()) {
@@ -262,7 +324,8 @@ type v2Case struct {
 	settings TunnelSettings
 	// noUDP marks a transport that carries TCP alone, back the client end's ports as well.
 	noUDP, back bool
-	helper      bool
+	// second has the panel's default route on another interface than the one it is reached at.
+	second bool
 }
 
 func v2Cases() []v2Case {
@@ -276,9 +339,7 @@ func v2Cases() []v2Case {
 	}
 	for _, tr := range transportsV2 {
 		reverse(tr.name, func(c *v2Case) {
-			c.helper = tr.managed()
 			c.noUDP = tr.managed()
-			c.settings.ProxyProtocol = false
 		})
 	}
 	reverse("tcp", func(c *v2Case) {
@@ -307,7 +368,12 @@ func v2Cases() []v2Case {
 		cases = append(cases, v2Case{name: "direct " + c.name, settings: s, back: true})
 	}
 	fec := TunnelSettings{Carrier: CarrierXDI, LocalIP: "10.80.0.1/30", PeerIP: "10.80.0.2", Dialer: RoleClient, FECData: 10, FECParity: 3, FECAuth: true}
+	second := TunnelSettings{Carrier: CarrierSNI, LocalIP: "10.80.0.1/30", PeerIP: "10.80.0.2"}
+	cases = append(cases, v2Case{name: "direct sni to a server's second address", settings: second, back: true, second: true})
 	cases = append(cases, v2Case{name: "direct xdi dialled by the client end, with error correction", settings: fec})
+	for _, tr := range []string{"tcp", "kcp", TransportXHTTP} {
+		cases = append(cases, v2Case{name: tr + " with the user's address", settings: TunnelSettings{Transport: tr, ProxyProtocol: true}, noUDP: true})
+	}
 	return cases
 }
 
@@ -334,6 +400,16 @@ func TestRealV2TunnelsCarryTCPAndUDP(t *testing.T) {
 		helperDir = t.TempDir()
 	}
 	t.Setenv("XUI_HELPERS_DIR", helperDir)
+	// The namespaces reach nothing but each other, so what they run beside BackPack is fetched here.
+	store := &helperStore{dir: func() string { return helperDir }, arch: runtime.GOARCH, get: httpGet, fetching: map[string]bool{}, failed: map[string]helperFailure{}}
+	for _, tool := range []string{HelperSingBox, HelperNaive, HelperXray} {
+		if !store.installed(tool) {
+			store.fetch(tool)
+		}
+		if failed := store.failed[tool].err; failed != nil && os.Getenv("CI") != "" {
+			t.Fatal(failed)
+		}
+	}
 	for _, c := range v2Cases() {
 		t.Run(c.name, func(t *testing.T) {
 			if mod := needsModule(c.settings); mod != "" && exec.Command("modprobe", mod).Run() != nil {
@@ -342,21 +418,31 @@ func TestRealV2TunnelsCarryTCPAndUDP(t *testing.T) {
 				}
 				t.Skipf("this kernel has no %s", mod)
 			}
-			if c.settings.Transport == TransportVision && os.Getenv("XUI_E2E_INTERNET") == "" {
-				t.Log("vision borrows a site's TLS, which a namespace without a way out cannot reach")
-				return
-			}
 			relay, panel := v2Ends(t, c)
-			nsRelay, nsPanel := namespacePair(t)
-			_, _, stopPanel := startE2EEnd(t, nsPanel, panel)
-			defer stopPanel()
-			_, out, stopRelay := startE2EEnd(t, nsRelay, relay)
-			defer stopRelay()
-			relayReport := readReport(t, out)
-			if relayReport.Status.State != StateUp || len(relayReport.Errors) > 0 {
-				t.Errorf("the relay's ports: state %s %q, %v (last log line %q)", relayReport.Status.State, relayReport.Status.Error, relayReport.Errors, relayReport.Log)
+			for _, tool := range append(HelpersFor(relay.Tunnel), HelpersFor(panel.Tunnel)...) {
+				if !store.installed(tool) {
+					t.Skipf("%s could not be fetched", tool)
+				}
 			}
-			t.Logf("up after %s, %.1f ms, paths %d", relayReport.Took.Round(time.Millisecond), relayReport.Status.LatencyMs, len(relayReport.Status.Paths))
+			nsRelay, nsPanel := namespacePair(t, c.second)
+			if relay.Cover != "" {
+				namesIn(t, nsRelay, "127.0.0.1 "+relay.Cover)
+			}
+			_, panelOut, stopPanel := startE2EEnd(t, nsPanel, panel)
+			defer stopPanel()
+			_, relayOut, stopRelay := startE2EEnd(t, nsRelay, relay)
+			defer stopRelay()
+			ends := map[string]*bufio.Scanner{"relay": relayOut}
+			if len(panel.Check) > 0 {
+				ends["client end"] = panelOut
+			}
+			for name, out := range ends {
+				r := readReport(t, out)
+				if r.Status.State != StateUp || len(r.Errors) > 0 {
+					t.Errorf("the %s's ports: state %s %q, %v (last log line %q)", name, r.Status.State, r.Status.Error, r.Errors, r.Log)
+				}
+				t.Logf("%s up after %s, %.1f ms, paths %d, %q", name, r.Took.Round(time.Millisecond), r.Status.LatencyMs, len(r.Status.Paths), r.Status.Error)
+			}
 		})
 	}
 }
@@ -398,7 +484,11 @@ func v2Ends(t *testing.T, c v2Case) (relay, panel e2eEnd) {
 		s.ReverseForwards = []PortForward{{Listen: "6000", Target: "8000", Proto: ProtoBoth}}
 	}
 	end := normalized(t, Tunnel{ID: 1, Name: "e2e", Kind: kindOf(s), Role: RoleServer, Enabled: true, Settings: s})
-	other := normalized(t, Mirror(end, "192.0.2.1"))
+	other := Mirror(end, "192.0.2.1")
+	if c.second {
+		other.Settings.LocalAddr = "192.0.2.2"
+	}
+	other = normalized(t, other)
 	other.ID = 2
 	relay = e2eEnd{Tunnel: end, Dir: filepath.Join(t.TempDir(), "relay")}
 	panel = e2eEnd{Tunnel: other, Dir: filepath.Join(t.TempDir(), "panel"), Serve: []int{7000}}
@@ -408,6 +498,13 @@ func v2Ends(t *testing.T, c v2Case) (relay, panel e2eEnd) {
 	if !c.noUDP {
 		relay.Check = append(relay.Check, e2eCheck{5000, ProtoUDP})
 	}
+	if c.back {
+		relay.Serve = []int{8000}
+		panel.Check = []e2eCheck{{6000, ProtoTCP}, {6000, ProtoUDP}}
+	}
+	if s.Transport == TransportVision {
+		relay.Cover = end.Settings.SNI
+	}
 	return relay, panel
 }
 
@@ -416,4 +513,39 @@ func kindOf(s TunnelSettings) string {
 		return KindL3
 	}
 	return KindReverse
+}
+
+// TestRealPckOfBothReleasesOnOneServer has a 1.8.5 pck tunnel run on both servers while a 2.1 one comes
+// up beside it and carries traffic, and the other way round.
+func TestRealPckOfBothReleasesOnOneServer(t *testing.T) {
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" || os.Getenv("XUI_BACKPACK_BIN") == "" {
+		t.Skip("set XUI_BACKPACK_BIN and XUI_BACKPACK2_BIN to the two releases' binaries, as root")
+	}
+	old := normalized(t, Tunnel{ID: 7, Name: "old", Kind: KindL3, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		Carrier: CarrierPCK, Port: 20600, Token: "the-secret-of-the-old-one", RemoteAddr: "192.0.2.2", LocalIP: "10.80.9.1/30", PeerIP: "10.80.9.2",
+		Forwards: []PortForward{{Listen: "5000", Target: "7000", Proto: ProtoBoth}},
+	}})
+	oldPanel := normalized(t, Mirror(old, "192.0.2.1"))
+	oldPanel.ID = 8
+	relay, panel := v2Ends(t, v2Case{settings: TunnelSettings{Transport: "pck"}})
+	relay.Beside, panel.Beside = []Tunnel{old}, []Tunnel{oldPanel}
+	relay.Tunnel.Settings.Forwards[0].Listen = "5001"
+	for i := range relay.Check {
+		relay.Check[i].Port = 5001
+	}
+	for name, judged := range map[string]e2eEnd{
+		"2.1 beside 1.8.5": relay,
+		"1.8.5 beside 2.1": {Tunnel: old, Beside: []Tunnel{relay.Tunnel}, Dir: relay.Dir, Check: []e2eCheck{{5000, ProtoTCP}, {5000, ProtoUDP}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			nsRelay, nsPanel := namespacePair(t, false)
+			_, _, stopPanel := startE2EEnd(t, nsPanel, panel)
+			defer stopPanel()
+			_, out, stopRelay := startE2EEnd(t, nsRelay, judged)
+			defer stopRelay()
+			if r := readReport(t, out); r.Status.State != StateUp || len(r.Errors) > 0 {
+				t.Errorf("state %s %q, %v (last log line %q)", r.Status.State, r.Status.Error, r.Errors, r.Log)
+			}
+		})
+	}
 }

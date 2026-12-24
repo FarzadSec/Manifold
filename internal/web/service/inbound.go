@@ -40,6 +40,9 @@ type InboundService struct {
 	// FromNodeSync marks a master push: the row was validated where the operator
 	// acted, and a node that refuses it only falls out of sync.
 	FromNodeSync bool
+	// EndsDropped is the master's word, in place of this node's setting, that the sessions of
+	// clients a push drops are to end.
+	EndsDropped bool
 }
 
 func normalizeTrafficResetDay(day int) int {
@@ -1694,6 +1697,7 @@ func (s *InboundService) delInbound(id int) (bool, func(), error) {
 							logger.Warning("DelInbound on", rt.Name(), "failed after commit:", err1)
 							needRestart = true
 						}
+						endInboundSessions(&ib)
 					}
 				} else {
 					needRestart = true
@@ -1980,6 +1984,7 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 		needRestart = true
 	}
 	if !enable {
+		endInboundSessions(inbound)
 		return needRestart, nil
 	}
 
@@ -2356,14 +2361,24 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 					runningInbound, _ = s.buildRunningInbound(tx, &running)
 				}
 				postCommitApply = func() {
-					if runningInbound != nil && applyInboundUserOps(rt, runningInbound, runtimeInbound) {
-						logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
-						return
+					if runningInbound != nil {
+						// Whichever way the change is applied, the core goes on serving who left it.
+						defer func() {
+							dropped := xray.DroppedClients(runningInbound.GenXrayInboundConfig(), runtimeInbound.GenXrayInboundConfig())
+							needRestart = s.endPushedOff(dropped) || needRestart
+						}()
+						if applyInboundUserOps(rt, runningInbound, runtimeInbound) {
+							logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
+							return
+						}
 					}
 					if err2 := rt.DelInbound(context.Background(), &oldSnapshot); err2 == nil {
 						logger.Debug("Old inbound deleted on", rt.Name(), ":", tag)
 					}
 					if runtimeInbound == nil {
+						if running.Enable && !inbound.Enable {
+							endInboundSessions(&oldSnapshot)
+						}
 						return
 					}
 					if err2 := rt.AddInbound(context.Background(), runtimeInbound); err2 == nil {

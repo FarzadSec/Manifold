@@ -253,6 +253,9 @@ jobs:
       - name: The tunnel test from the installed service to a relay beside it
         run: sudo env $INSTALLED_PANEL deploy/test/tunnel-bench-e2e.sh /usr/local/manifold/manifold /usr/local/manifold/bin
 
+      - name: HTTPS tunnels of the installed service, with the programs they run beside BackPack
+        run: sudo env $INSTALLED_PANEL deploy/test/tunnel-https-e2e.sh /usr/local/manifold/manifold /usr/local/manifold/bin
+
       # The pages are the same on every system, so one of the three opens them.
       - uses: actions/setup-node@v7
         if: matrix.os == 'ubuntu-26.04'
@@ -399,6 +402,12 @@ jobs:
           sudo grep -qx MANIFOLD_EDITION=tunnel /etc/default/manifold
           sudo test -x /usr/local/manifold/bin/backpack-linux-amd64
           sudo test -x /usr/local/manifold/bin/backpack2-linux-amd64
+          # The service may not load modules itself, so its unit does before it starts.
+          if modinfo fou >/dev/null 2>&1; then
+            sudo ip fou show || { echo "the unit did not load fou" >&2; exit 1; }
+          else
+            echo "this kernel has no fou"
+          fi
           if sudo sh -c 'ls /usr/local/manifold/bin/xray-linux-* /usr/local/manifold/bin/*.dat' 2>/dev/null; then
             echo "the relay carries the panel's engines" >&2
             exit 1

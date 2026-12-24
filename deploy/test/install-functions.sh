@@ -112,14 +112,14 @@ check "the service has no running process" "$(listens)" "no"
 unset -f systemctl ss
 
 command_exists() { case " $FAKE_COMMANDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl"
+FAKE_COMMANDS="openvpn nft wg-quick xl2tpd pppd swanctl xz"
 check "missing packages are named" "$(missing_dependencies)" "iptables"
 FAKE_COMMANDS="iptables pppd"
-check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan"
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl"
+check "a command is named by the package that brings it" "$(missing_dependencies)" "openvpn nftables wireguard-tools xl2tpd strongswan xz"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd swanctl xz"
 check "nothing to install when every command exists" "$(missing_dependencies)" ""
 # A second IKE daemon would take ports 500 and 4500 from the one an admin already runs.
-FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec"
+FAKE_COMMANDS="openvpn nft iptables wg-quick xl2tpd pppd ipsec xz"
 check "an IPsec service of another kind is not joined by a second one" "$(missing_dependencies)" ""
 
 # A relay of the tunnel edition needs no VPN engine, only links and netfilter.
@@ -128,7 +128,7 @@ EDITION=tunnel
 set_edition
 check "the tunnel edition is recorded for the service" "$(cat "$ENV_FILE")" "MANIFOLD_EDITION=tunnel"
 FAKE_COMMANDS="iptables"
-check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2"
+check "a relay installs only what tunnels need" "$(missing_dependencies)" "nftables iproute2 xz"
 EDITION=""
 set_edition
 check "an update without --edition keeps the edition" "$(installed_edition)" "tunnel"
@@ -140,7 +140,7 @@ EDITION=""
 
 # Debian and Ubuntu ship strongSwan in pieces; everywhere else it is one package.
 check "apt gets the strongSwan daemon and swanctl by their own names" \
-    "$(packages_for apt-get openvpn strongswan ppp)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp"
+    "$(packages_for apt-get openvpn strongswan ppp xz)" "openvpn strongswan-swanctl charon-systemd libstrongswan-standard-plugins ppp xz-utils"
 check "other package managers get the names as they are" "$(packages_for dnf openvpn strongswan ppp)" "openvpn strongswan ppp"
 
 # The services of freshly installed L2TP packages: xl2tpd's own would take the
@@ -158,7 +158,7 @@ check "services that were already there are left as they are" "$SYSTEMCTL_CALLS"
 
 # One package a distribution does not have must not keep the others out, and
 # only what really was installed gets its service set up.
-FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd"
+FAKE_COMMANDS="apt-get openvpn nft iptables wg-quick pppd xz"
 APT_CALLS=""
 apt-get() {
     [ "$1" = install ] || return 0
@@ -306,6 +306,44 @@ mkdir -p "$work/bin/tunnels"
 prune_panel_engines "$work/bin"
 check "a relay keeps BackPack and its tunnels" "$(cd "$work/bin" && printf '%s ' *)" "backpack-linux-amd64 backpack2-linux-amd64 tunnels "
 EDITION=""
+
+# A first install tunes the kernel; an update of a server that was not tuned only says how.
+TUNED="" COMMAND=fake_manifold SYSCTL_TUNING=/nonexistent/00-manifold-tune.conf
+# shellcheck disable=SC2329 # tune_kernel calls it
+fake_manifold() { TUNED="${TUNED}[$*]"; }
+FIRST_INSTALL=1 TUNE_KERNEL=1 tune_kernel >/dev/null
+check "a first install tunes the kernel" "$TUNED" "[tune on]"
+TUNED=""
+FIRST_INSTALL=1 TUNE_KERNEL=0 tune_kernel >/dev/null
+check "--no-tune leaves it alone" "$TUNED" ""
+hint="$(info() { echo "$*"; }; FIRST_INSTALL=0 TUNE_KERNEL=1 tune_kernel)"
+check "an update changes nothing in the kernel" "$TUNED" ""
+check "and names the command" "$(grep -c 'manifold tune on' <<<"$hint")" "1"
+unset -f fake_manifold
+
+# IP limits that never took effect start to: said once, on the update that brings it, and only there.
+IPLIMIT_JAIL="$work/no-jail"
+told() { EDITION="${2:-full}" say_what_changed "$1" 2>&1 | grep -c "IP limits are enforced"; }
+check "an update from before 0.28.0 says that IP limits take effect" "$(told 0.27.0)" "1"
+check "also from 0.9.0, which is older than 0.28.0" "$(told 0.9.0)" "1"
+check "an update from 0.28.0 on does not" "$(told 0.28.0 || true)$(told 0.30.1 || true)" "00"
+check "nor a first install" "$(told "" || true)" "0"
+check "nor a relay, which has no users" "$(told 0.27.0 tunnel || true)" "0"
+touch "$IPLIMIT_JAIL"
+check "nor a server whose Fail2ban enforced them all along" "$(told 0.27.0 || true)" "0"
+
+# The kernel's own L2TP is asked for where a package has it, and only when it is missing.
+ASKED="" FAKE_COMMANDS="modinfo"
+install_package() { ASKED="${ASKED}[$*]"; }
+uname() { echo 6.8.0-1-generic; }
+modinfo() { [ "${HAVE_L2TP:-0}" = 1 ]; }
+ensure_l2tp_module apt-get
+check "Ubuntu's extra modules are installed when the kernel lacks L2TP" "$ASKED" "[apt-get linux-modules-extra-6.8.0-1-generic]"
+ASKED=""
+HAVE_L2TP=1 ensure_l2tp_module apt-get
+ensure_l2tp_module dnf
+check "and not where it is there, or another distribution names it otherwise" "$ASKED" ""
+unset -f install_package uname modinfo
 
 [ "$failures" -eq 0 ] || exit 1
 echo "all installer function tests passed"

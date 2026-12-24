@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/egress"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 )
 
 // The link alias marks a link as the panel's and records what it was made from;
@@ -166,25 +167,26 @@ func linkFingerprint(t Tunnel) string {
 
 func sysNet(dev, file string) string { return filepath.Join("/sys/class/net", dev, file) }
 
-// ensureLink makes the link unless one with the same fingerprint is already up.
-func ensureLink(t Tunnel) error {
+// ensureLink makes the link unless one with the same fingerprint is already up, and says when it did:
+// the kernel dropped every route through the old one with it.
+func ensureLink(t Tunnel) (made bool, err error) {
 	// Resolved once: the fingerprint and the plan must name the same MTU.
 	t.Settings.MTU = t.mtu()
 	dev := t.Device()
 	want := aliasPrefix + linkFingerprint(t)
 	if alias, err := host.read(sysNet(dev, "ifalias")); err == nil && alias == want {
 		if state, _ := host.read(sysNet(dev, "flags")); linkUp(state) {
-			return nil
+			return false, nil
 		}
 	}
 	_, _ = host.run("ip", "link", "del", "dev", dev)
 	for _, args := range linkPlan(t, want) {
 		if out, err := host.run("ip", args...); err != nil {
 			_, _ = host.run("ip", "link", "del", "dev", dev)
-			return fmt.Errorf("tunnel: ip %s: %w (%s)", strings.Join(args, " "), err, out)
+			return true, fmt.Errorf("tunnel: ip %s: %w (%s)", strings.Join(args, " "), err, out)
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // linkUp reads IFF_UP from /sys/class/net/<dev>/flags.
@@ -231,29 +233,62 @@ func panelLinks() map[int]string {
 func forwardOwner(id int) string { return fmt.Sprintf("tf%d", id) }
 func replyOwner(id int) string   { return fmt.Sprintf("tr%d", id) }
 
+// onwardOwner holds the ports that go on from the far end to machines behind it, countOwner the
+// counters of the ports BackPack itself listens on.
+func onwardOwner(id int) string { return fmt.Sprintf("th%d", id) }
+func countOwner(id int) string  { return fmt.Sprintf("tc%d", id) }
+
 // Replies to what came in through a tunnel leave by a routing table of its own.
 func replyMark(id int) uint32 { return 0x4d460000 | uint32(id&0xffff) }
 func replyTable(id int) int   { return 20000 + id }
 func replyPref(id int) int    { return 10000 + id%20000 }
 
-// portForwards turns the forwards an end exposes into its DNAT rules.
+// portForwards turns the forwards an end exposes into its DNAT rules. A port for a machine behind
+// the far end crosses under its own number, and the far end sends it on.
 func portForwards(forwards []PortForward) []egress.PortForward {
 	var rules []egress.PortForward
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoESP {
 			rules = append(rules, egress.PortForward{Proto: egress.ProtoESP})
 			continue
 		}
 		listen, _ := parsePorts(f.Listen)
 		target := listen.low
-		if f.Target != "" {
+		if f.Target != "" && f.Host == "" {
 			r, _ := parsePorts(f.Target)
 			target = r.low
 		}
-		for _, proto := range []string{ProtoTCP, ProtoUDP} {
-			if f.Proto == proto || f.Proto == ProtoBoth {
-				rules = append(rules, egress.PortForward{Proto: proto, Low: listen.low, High: listen.high, TargetLow: target})
-			}
+		for _, proto := range protosOf(f) {
+			rules = append(rules, egress.PortForward{Proto: proto, Low: listen.low, High: listen.high, TargetLow: target})
+		}
+	}
+	return rules
+}
+
+func protosOf(f PortForward) []string {
+	if f.Proto == ProtoBoth {
+		return []string{ProtoTCP, ProtoUDP}
+	}
+	return []string{f.Proto}
+}
+
+// onwards are the other end's forwards that this end sends on to machines behind it.
+func onwards(t Tunnel) []egress.Onward {
+	other := t
+	other.Role = Opposite(t.Role)
+	var rules []egress.Onward
+	for _, f := range other.Exposed() {
+		at, err := netip.ParseAddr(f.Host)
+		if err != nil {
+			continue
+		}
+		listen, _ := parsePorts(f.Listen)
+		target := listen
+		if f.Target != "" {
+			target, _ = parsePorts(f.Target)
+		}
+		for _, proto := range protosOf(f) {
+			rules = append(rules, egress.Onward{Host: at, PortForward: egress.PortForward{Proto: proto, Low: listen.low, High: listen.high, TargetLow: target.low}})
 		}
 	}
 	return rules
@@ -263,6 +298,9 @@ func portForwards(forwards []PortForward) []egress.PortForward {
 var (
 	applyPortForwards = egress.ApplyForwards
 	applyReplyMark    = egress.ApplyReplyMark
+	applyOnward       = egress.ApplyOnward
+	countPorts        = egress.CountPorts
+	lookAtRules       = egress.Look
 )
 
 // applyRouting gives a kernel link what its role needs beyond the link itself: each end
@@ -286,6 +324,49 @@ func applyRouting(t Tunnel) error {
 		return applyReplyRoute(t, peer)
 	}
 	removeReplyRoute(t.ID)
+	return nil
+}
+
+// ruleKey moves with the rules an end's forwards make and nothing else, so a note changes nothing.
+func ruleKey(parts ...any) string { return fmt.Sprintf("%+v", parts) }
+
+// applyBeside installs what an end's ports need beside its link or BackPack: the ports it sends on
+// to machines behind it, and counters for those BackPack listens on, which carry on without them.
+func (e *entry) applyBeside(present egress.Present, seen bool) error {
+	t := e.t
+	onward := onwards(t)
+	if !t.HasInterface() {
+		onward = nil
+	}
+	key := ruleKey(t.Device(), onward)
+	switch {
+	case len(onward) == 0:
+		if e.onwardKey != "" {
+			egress.RemoveTables(onwardOwner(t.ID))
+		}
+		e.onwardKey = ""
+	case key != e.onwardKey || (seen && !present.Has(onwardOwner(t.ID), true)):
+		if err := applyOnward(onwardOwner(t.ID), t.Device(), onward); err != nil {
+			return err
+		}
+		e.onwardKey = key
+	}
+	if IsKernel(t.Kind) {
+		return nil
+	}
+	counted := portForwards(t.Exposed())
+	switch key := ruleKey(counted); {
+	case len(counted) == 0:
+		if e.countKey != "" {
+			egress.RemoveTables(countOwner(t.ID))
+		}
+		e.countKey = ""
+	case key != e.countKey || (seen && !present.Has(countOwner(t.ID), false)):
+		if err := countPorts(countOwner(t.ID), counted); err != nil {
+			logger.Debug("tunnel ", t.ID, " (", t.Name, "): its ports are not counted: ", err)
+		}
+		e.countKey = key
+	}
 	return nil
 }
 

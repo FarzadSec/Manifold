@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -63,30 +64,50 @@ func tomlList(items []string) string {
 }
 
 // mappings renders forwards in BackPack's port syntax; reverse and direct tunnels name the
-// loopback of the far end, a layer-3 one leaves the host to mean the peer.
+// loopback of the far end, or the machine behind it, a layer-3 one leaves the host to mean the peer.
 func mappings(forwards []PortForward, loopback bool) []string {
 	out := make([]string, 0, len(forwards))
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		target := f.Listen
 		if f.Target != "" {
 			target = f.Target
 		}
 		switch {
-		case loopback && strings.Contains(target, "-"):
-			out = append(out, f.Listen+"="+target)
+		case loopback && f.Host == "" && target == f.Listen && strings.Contains(target, "-"):
+			out = append(out, f.Listen)
 		case loopback:
-			out = append(out, f.Listen+"=127.0.0.1:"+target)
-		case f.Target != "":
+			out = append(out, eachPort("", f, target)...)
+		case f.Host == "" && f.Target != "":
 			out = append(out, f.Listen+"="+target)
 		default:
+			// For another machine the port crosses as it is: the far end sends it on from there.
 			out = append(out, f.Listen)
 		}
 	}
 	return out
 }
 
+// eachPort names every port of a forward, on one address or on all, with its own target: BackPack hands
+// the text after the = to the client end as it is, and v2 stops at a range on an address.
+func eachPort(on string, f PortForward, target string) []string {
+	from, err := parsePorts(f.Listen)
+	to, terr := parsePorts(target)
+	if err != nil || terr != nil {
+		return nil
+	}
+	host := f.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	out := make([]string, 0, from.high-from.low+1)
+	for i := range from.high - from.low + 1 {
+		out = append(out, on+strconv.Itoa(from.low+i)+"="+hostPort(host, strconv.Itoa(to.low+i)))
+	}
+	return out
+}
+
 func acceptsUDP(forwards []PortForward) bool {
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoBoth || f.Proto == ProtoUDP {
 			return true
 		}
@@ -97,8 +118,11 @@ func acceptsUDP(forwards []PortForward) bool {
 // hasReturn reports whether a reverse tunnel carries client end ports, which BackPack
 // exposes on one side of a tunnel only: they travel through a second one, the return tunnel.
 func hasReturn(t Tunnel) bool {
-	return t.MapsPorts() && len(t.Settings.ReverseForwards) > 0
+	return t.MapsPorts() && len(switchedOn(t.Settings.ReverseForwards)) > 0
 }
+
+// HasReturn reports whether a tunnel's client end ports need the second tunnel.
+func (t Tunnel) HasReturn() bool { return hasReturn(t) }
 
 // ReturnPort is where the return tunnel listens, beside the tunnel's own port.
 func ReturnPort(port int) int {
@@ -134,12 +158,10 @@ func returnTransport(t Tunnel) (string, bool) {
 	return "", false
 }
 
-// extraPorts are mappings a relay end serves beside its own forwards, and whether they need UDP.
+// extraPorts are mappings a relay end serves beside its own forwards, and what they carry.
 type extraPorts struct {
 	mappings []string
-	udp      bool
-	// grouped says some of them are a group's, which may need TCP where the end's own ports do not.
-	grouped bool
+	tcp, udp bool
 }
 
 // reverseCarries says which protocols a reverse relay end forwards: the udp transport only UDP,
@@ -309,7 +331,13 @@ type logTail struct {
 	label   string
 	pending []byte
 	last    string
+	// fault is the last line it called an error, and when.
+	fault   string
+	faultAt time.Time
 }
+
+// terminalColour is what BackPack colours its log with, noise in a page or a log file.
+var terminalColour = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func (w *logTail) Write(p []byte) (int, error) {
 	w.mu.Lock()
@@ -320,8 +348,11 @@ func (w *logTail) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		if line := strings.TrimSpace(string(w.pending[:i])); line != "" {
+		if line := strings.TrimSpace(string(terminalColour.ReplaceAll(w.pending[:i], nil))); line != "" {
 			w.last = line
+			if _, what, found := strings.Cut(line, "[ERROR] "); found {
+				w.fault, w.faultAt = what, time.Now()
+			}
 			logger.Debugf("backpack[%s]: %s", w.label, line)
 		}
 		w.pending = w.pending[i+1:]
@@ -335,6 +366,16 @@ func (w *logTail) lastLine() string {
 	return w.last
 }
 
+// recentFault is what the child last called an error, if that was within a minute.
+func (w *logTail) recentFault() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if time.Since(w.faultAt) > time.Minute {
+		return ""
+	}
+	return w.fault
+}
+
 // child is one running backpack process.
 type child struct {
 	cmd     *exec.Cmd
@@ -346,7 +387,8 @@ type child struct {
 	crafted int
 }
 
-func startChild(binary, configPath, label string) (*child, error) {
+// startChild runs BackPack on a configuration, with what the options add to its process.
+func startChild(binary, configPath, label string, options ...func(*exec.Cmd)) (*child, error) {
 	// BackPack runs in its config's folder, and the service's bin folder is relative to
 	// its own: given as they are, both paths would point inside the config's folder.
 	binary, err := filepath.Abs(binary)
@@ -368,6 +410,9 @@ func startChild(binary, configPath, label string) (*child, error) {
 	// there and then, before it takes its firewall rules and links away.
 	c.cmd.ExtraFiles = []*os.File{out}
 	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	for _, option := range options {
+		option(c.cmd)
+	}
 	err = c.cmd.Start()
 	_ = in.Close()
 	if err != nil {
@@ -529,8 +574,13 @@ func (m *Manager) withReturn(e *entry, st TunnelStatus) TunnelStatus {
 		return st
 	}
 	snap, _ := linkState(e.t, m.returnConfigPath(e.t.ID))
-	if !linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)) && time.Since(r.started) > 45*time.Second {
+	switch {
+	case linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)):
+	case time.Since(r.started) > 45*time.Second:
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports is not connected"
+	case e.t.onV2():
+		// v2 answers for itself at once, so an end that is not there yet need not pass for up.
+		st.State = StateConnecting
 	}
 	return st
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -148,6 +147,8 @@ type managed struct {
 type Manager struct {
 	mu    sync.Mutex
 	procs map[int]*managed
+	// owed is what stopped processes had counted and the next collection hands over.
+	owed []Traffic
 	// swept records that the one-time startup cleanup of orphaned mtg
 	// processes (survivors of a previous x-ui run) has already run.
 	swept bool
@@ -330,8 +331,7 @@ func (m *Manager) ensureLocked(inst Instance) error {
 			logger.Warningf("mtproto: live secret update unavailable for inbound %d, restarting", inst.Id)
 			fallthrough
 		case ensureRestart:
-			_ = cur.proc.Stop()
-			delete(m.procs, inst.Id)
+			m.stopLocked(inst.Id)
 		}
 	}
 	apiPort, err := FreeLocalPort()
@@ -367,9 +367,8 @@ func (m *Manager) ensureLocked(inst Instance) error {
 func (m *Manager) Remove(id int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cur, ok := m.procs[id]; ok {
-		_ = cur.proc.Stop()
-		delete(m.procs, id)
+	if _, ok := m.procs[id]; ok {
+		m.stopLocked(id)
 		_ = os.Remove(configPathForID(id))
 		logger.Infof("mtproto: stopped mtg for inbound %d", id)
 	}
@@ -386,10 +385,9 @@ func (m *Manager) Reconcile(desired []Instance) {
 	for _, inst := range desired {
 		want[inst.Id] = struct{}{}
 	}
-	for id, cur := range m.procs {
+	for id := range m.procs {
 		if _, ok := want[id]; !ok {
-			_ = cur.proc.Stop()
-			delete(m.procs, id)
+			m.stopLocked(id)
 			_ = os.Remove(configPathForID(id))
 		}
 	}
@@ -404,73 +402,75 @@ func (m *Manager) Reconcile(desired []Instance) {
 func (m *Manager) StopAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for id, cur := range m.procs {
-		_ = cur.proc.Stop()
+	for id := range m.procs {
+		m.stopLocked(id)
 		_ = os.Remove(configPathForID(id))
-		delete(m.procs, id)
 	}
+}
+
+// stopLocked stops a process and keeps what its counters, which end with it, still held.
+func (m *Manager) stopLocked(id int) {
+	cur := m.procs[id]
+	delete(m.procs, id)
+	if cur.proc.IsRunning() {
+		if users, ok := scrapeStats(cur.apiPort, cur.apiToken); ok {
+			m.owed = append(m.owed, cur.charge(users)...)
+		}
+	}
+	_ = cur.proc.Stop()
+}
+
+// charge returns what each client's counters grew by. They start at zero with the process, and
+// again with a client that was taken out and put back.
+func (cur *managed) charge(users map[string]statsUser) []Traffic {
+	var out []Traffic
+	next := make(map[string]clientCounters, len(users))
+	for email, u := range users {
+		now, before := clientCounters{up: u.BytesIn, down: u.BytesOut}, cur.last[email]
+		next[email] = now
+		if now.up < before.up || now.down < before.down {
+			before = clientCounters{}
+		}
+		if now != before {
+			out = append(out, Traffic{Tag: cur.tag, Email: email, Up: now.up - before.up, Down: now.down - before.down})
+		}
+	}
+	cur.last = next
+	return out
 }
 
 // CollectTraffic scrapes each running mtg /stats endpoint and returns the
 // per-client byte deltas since the previous scrape, plus the emails of clients
 // with at least one live connection.
 func (m *Manager) CollectTraffic() ([]Traffic, []string) {
-	type snap struct {
-		id       int
-		apiPort  int
-		apiToken string
-		tag      string
-		last     map[string]clientCounters
-	}
 	m.mu.Lock()
-	snaps := make([]snap, 0, len(m.procs))
+	out := m.owed
+	m.owed = nil
+	running := make(map[int]*managed, len(m.procs))
 	for id, cur := range m.procs {
-		if cur.proc == nil || !cur.proc.IsRunning() {
-			continue
+		if cur.proc != nil && cur.proc.IsRunning() {
+			running[id] = cur
 		}
-		lastCopy := make(map[string]clientCounters, len(cur.last))
-		maps.Copy(lastCopy, cur.last)
-		snaps = append(snaps, snap{id: id, apiPort: cur.apiPort, apiToken: cur.apiToken, tag: cur.tag, last: lastCopy})
 	}
 	m.mu.Unlock()
 
-	var out []Traffic
 	var online []string
-	for _, s := range snaps {
-		users, ok := scrapeStats(s.apiPort, s.apiToken)
+	for id, cur := range running {
+		users, ok := scrapeStats(cur.apiPort, cur.apiToken)
 		if !ok {
 			continue
 		}
-		newLast := make(map[string]clientCounters, len(users))
+		m.mu.Lock()
+		// One stopped meanwhile was charged by its stop, further than this reading goes.
+		if m.procs[id] == cur {
+			out = append(out, cur.charge(users)...)
+		}
+		m.mu.Unlock()
 		for email, u := range users {
-			up := u.BytesIn
-			down := u.BytesOut
-			newLast[email] = clientCounters{up: up, down: down}
 			if u.Connections > 0 {
 				online = append(online, email)
 			}
-			prev, had := s.last[email]
-			if !had {
-				continue
-			}
-			du := up - prev.up
-			dd := down - prev.down
-			if du < 0 {
-				du = 0
-			}
-			if dd < 0 {
-				dd = 0
-			}
-			if du > 0 || dd > 0 {
-				out = append(out, Traffic{Tag: s.tag, Email: email, Up: du, Down: dd})
-			}
 		}
-
-		m.mu.Lock()
-		if cur, ok := m.procs[s.id]; ok {
-			cur.last = newLast
-		}
-		m.mu.Unlock()
 	}
 	return out, online
 }

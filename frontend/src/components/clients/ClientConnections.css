@@ -1,0 +1,27 @@
+.client-connection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.client-connection-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.client-connection-body > div:first-child {
+  overflow-wrap: anywhere;
+}
+
+.client-connection-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+}

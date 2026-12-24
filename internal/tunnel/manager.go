@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -75,6 +76,8 @@ type entry struct {
 	disabled   bool
 	// grouped is what a reverse relay end serves for the groups it is in.
 	grouped extraPorts
+	// onwardKey and countKey are what applyBeside last installed.
+	onwardKey, countKey string
 }
 
 // Manager runs the tunnels of this server and watches them.
@@ -87,10 +90,17 @@ type Manager struct {
 	entries map[int]*entry
 	reaped  bool
 	// groups is what each group's ports were last pointed at.
-	groups map[int]string
+	groups map[int]*groupRun
 	health *echoResponder
+	// present is what the host held of these rules at the last reconcile; looked is false when it cannot say.
+	present egress.Present
+	looked  bool
+	// changed tells the service that a tunnel's state moved, so that its groups are looked at now.
+	changed chan struct{}
 	// healthInput and groupAddrs are what the firewall and the group interface were last given.
 	healthInput, groupAddrs string
+	// groupAddrsErr is why the group interface could not be given its addresses.
+	groupAddrsErr string
 	// peersOpen is what the firewall lets in for each tunnel that names the other server.
 	peersOpen map[int]string
 }
@@ -109,7 +119,7 @@ func GetManager() *Manager {
 }
 
 func newManager(dir string, binary func() string) *Manager {
-	return &Manager{dir: dir, binary: binary, binary2: BackPack2Path, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-"}
+	return &Manager{dir: dir, binary: binary, binary2: BackPack2Path, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-", changed: make(chan struct{}, 1)}
 }
 
 func (m *Manager) configPath(id int) string { return filepath.Join(m.dir, fmt.Sprintf("t%d.toml", id)) }
@@ -131,6 +141,8 @@ func (m *Manager) Reconcile(desired []Tunnel) {
 		reapOrphans(m.binary2(), m.dir)
 		m.reaped = true
 	}
+	m.present, m.looked = lookAtRules()
+	m.missGroupsLocked()
 	wanted := map[int]bool{}
 	for _, t := range desired {
 		wanted[t.ID] = true
@@ -216,10 +228,11 @@ func (m *Manager) answerProbesLocked() {
 func (m *Manager) applyLocked(e *entry) error {
 	t := e.t
 	if IsKernel(t.Kind) {
-		if err := ensureLink(t); err != nil {
+		made, err := ensureLink(t)
+		if err != nil {
 			return err
 		}
-		if fp := routeFingerprint(t); fp != e.routeFP {
+		if fp := routeFingerprint(t); made || fp != e.routeFP || m.rulesGone(t) {
 			if err := applyRouting(t); err != nil {
 				return err
 			}
@@ -228,12 +241,15 @@ func (m *Manager) applyLocked(e *entry) error {
 	} else if err := m.ensureChild(e); err != nil {
 		return err
 	}
+	if err := e.applyBeside(m.present, m.looked); err != nil {
+		return err
+	}
 	if t.HasInterface() {
 		if _, err := netip.ParseAddr(t.Settings.PeerIP); err != nil {
 			return err
 		}
 	}
-	e.ensureProber()
+	m.ensureProber(e)
 	return nil
 }
 
@@ -255,19 +271,39 @@ func probeTargetOf(e *entry) (probeTarget, bool) {
 	return probeTarget{}, false
 }
 
-func (e *entry) ensureProber() {
+// poke has the service look at the groups again now, from any goroutine.
+func (m *Manager) poke() {
+	select {
+	case m.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Changed delivers when a tunnel's state moved since it was last read.
+func (m *Manager) Changed() <-chan struct{} { return m.changed }
+
+func (m *Manager) ensureProber(e *entry) {
 	target, ok := probeTargetOf(e)
 	if e.prober != nil && (!ok || e.prober.target != target) {
 		e.prober.stop()
 		e.prober = nil
 	}
 	if ok && e.prober == nil {
-		e.prober = startProber(target)
+		e.prober = startProber(target, m.poke)
 	}
 }
 
+// rulesGone reports whether a kernel link's rules are no longer in the host, as after a firewall reload.
+func (m *Manager) rulesGone(t Tunnel) bool {
+	if !m.looked {
+		return false
+	}
+	return (len(t.Exposed()) > 0 && !m.present.Has(forwardOwner(t.ID), true)) ||
+		(t.Role == RoleClient && t.Settings.NAT == NATPreserve && !m.present.Has(replyOwner(t.ID), false))
+}
+
 func routeFingerprint(t Tunnel) string {
-	raw, _ := json.Marshal([]any{t.Role, t.Settings.PeerIP, t.Settings.NAT, t.Exposed(), t.Device()})
+	raw, _ := json.Marshal([]any{t.Role, t.Settings.PeerIP, t.Settings.NAT, portForwards(t.Exposed()), t.Device()})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -290,16 +326,24 @@ func (m *Manager) ensureChild(e *entry) error {
 		return err
 	}
 	id := e.t.ID
-	var err error
-	if e.t, err = withLocalAddr(e.t); err != nil {
+	here, err := onThisServer(e.t)
+	if err != nil {
+		// A route that is gone for a moment is no reason to say of a running tunnel that it is not.
+		if e.child != nil && e.child.running() {
+			return nil
+		}
 		return err
 	}
+	e.t = here
 	rendered := m.configFor(e)
 	beside, err := certificateFiles(e.t)
 	if err != nil {
 		return err
 	}
-	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), crafted: e.t.craftedPort()}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.onV2(), crafted: e.t.craftedPort()}
+	if e.t.crafts() {
+		main.claim = e.t.Settings.Token
+	}
 	if err := m.keepRunning(&e.process, main); err != nil {
 		return err
 	}
@@ -308,7 +352,7 @@ func (m *Manager) ensureChild(e *entry) error {
 		m.stopReturn(e)
 		return nil
 	}
-	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2()}); err != nil {
+	if err := m.keepRunning(&e.returnPath, launch{binary: binary, path: m.returnConfigPath(id), config: back, label: "t" + strconv.Itoa(id) + "r", fresh: e.t.onV2(), budget: e.t.onV2()}); err != nil {
 		return fmt.Errorf("tunnel: the client end's ports: %w", err)
 	}
 	return nil
@@ -330,6 +374,10 @@ type launch struct {
 	beside                      files
 	// fresh drops the counts a run before left, so they start with the process as the socket's do.
 	fresh bool
+	// budget holds the process to memoryBudget.
+	budget bool
+	// claim is the secret of a tunnel whose lock the process is to hold, empty for none.
+	claim string
 	// crafted is the end's craftedPort.
 	crafted int
 }
@@ -366,12 +414,26 @@ func (m *Manager) keepRunning(e *process, l launch) error {
 	if err := os.WriteFile(l.path, []byte(l.config), 0o600); err != nil {
 		return err
 	}
-	c, err := startChild(l.binary, l.path, l.label)
+	options := childOptions(l.budget)
+	if l.claim != "" {
+		lock, err := claimPck(l.claim)
+		if err != nil {
+			logger.Warningf("tunnel: backpack[%s] runs without its lock, which keeps BackPack 2's pck and sni off this server: %v", l.label, err)
+		} else {
+			defer lock.Close()
+			options = append(options, func(cmd *exec.Cmd) { cmd.ExtraFiles = append(cmd.ExtraFiles, lock) })
+		}
+	}
+	c, err := startChild(l.binary, l.path, l.label, options...)
 	if err != nil {
 		return err
 	}
 	c.crafted = l.crafted
 	e.child, e.config = c, rendered
+	go func() {
+		<-c.done
+		m.poke()
+	}()
 	e.exits++
 	e.retryAt = time.Now().Add(min(time.Duration(e.exits)*5*time.Second, time.Minute))
 	return nil
@@ -388,7 +450,8 @@ func (m *Manager) configFor(e *entry) string {
 	if !e.t.MapsPorts() || e.t.Role != RoleServer {
 		return renderBackPackWith(e.t, extraPorts{}, at)
 	}
-	extra := extraPorts{mappings: append([]string{healthMapping(e.t.ID)}, e.grouped.mappings...), udp: e.grouped.udp, grouped: len(e.grouped.mappings) > 0}
+	extra := e.grouped
+	extra.mappings = append([]string{healthMapping(e.t.ID)}, extra.mappings...)
 	return renderBackPackWith(e.t, extra, at)
 }
 
@@ -402,7 +465,9 @@ func (m *Manager) teardownLocked(e *entry) {
 		e.child = nil
 	}
 	m.stopReturn(e)
-	e.config, e.routeFP, e.err = "", "", nil
+	// A tunnel that is off is torn down at every reconcile: only the first has rules to withdraw.
+	ran := e.routeFP != "" || e.onwardKey != "" || e.countKey != ""
+	e.config, e.routeFP, e.onwardKey, e.countKey, e.err = "", "", "", "", nil
 	if e.t.ID == 0 {
 		return
 	}
@@ -412,8 +477,14 @@ func (m *Manager) teardownLocked(e *entry) {
 	case e.t.onV2() && carrierV2(e.t.Settings.Carrier).kernel():
 		removeBackPackLink(e.t.Device())
 	}
-	egress.RemoveTables(forwardOwner(e.t.ID))
-	removeReplyRoute(e.t.ID)
+	for _, owner := range []string{forwardOwner(e.t.ID), onwardOwner(e.t.ID), countOwner(e.t.ID)} {
+		if ran || !m.looked || m.present.Has(owner, false) {
+			egress.RemoveTables(owner)
+		}
+	}
+	if ran || !m.looked || m.present.Has(replyOwner(e.t.ID), false) {
+		removeReplyRoute(e.t.ID)
+	}
 	_ = os.Remove(m.configPath(e.t.ID))
 	removeBeside(filepath.Join(m.dir, "t"+strconv.Itoa(e.t.ID)))
 }
@@ -426,8 +497,8 @@ func (m *Manager) sweepLocked(wanted map[int]bool) {
 			_, _ = host.run("ip", "link", "del", "dev", dev)
 		}
 	}
-	for _, prefix := range []string{"tf", "tr"} {
-		for _, owner := range egress.Tables(prefix) {
+	for _, prefix := range []string{"tf", "tr", "th", "tc"} {
+		for _, owner := range m.present.Owners(prefix) {
 			id, err := strconv.Atoi(strings.TrimPrefix(owner, prefix))
 			if err == nil && !wanted[id] {
 				egress.RemoveTables(owner)
@@ -466,7 +537,12 @@ func (m *Manager) RemoveAll() {
 		m.teardownLocked(e)
 		delete(m.entries, id)
 	}
+	m.present, m.looked = lookAtRules()
 	m.sweepLocked(map[int]bool{})
+	for _, owner := range m.present.Owners("tg") {
+		removeGroupForwards(owner)
+	}
+	m.groups = nil
 	m.health.close()
 	closeHealthInput(healthInputOwner)
 	m.healthInput = "-"
@@ -524,7 +600,7 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 				case time.Since(e.child.started) < 30*time.Second:
 					st.State = StateConnecting
 				default:
-					st.State = StateDown
+					st.State, st.Error = StateDown, e.child.log.recentFault()
 				}
 				return st
 			}
@@ -541,6 +617,11 @@ func (m *Manager) statusLocked(e *entry) TunnelStatus {
 	st.Paths, st.State, st.LatencyMs, st.Loss = paths, best.State, best.LatencyMs, best.Loss
 	if len(silent) > 0 {
 		st.Error = silentHint(silent)
+	}
+	if st.State == StateDown && e.child != nil {
+		if why := e.child.log.recentFault(); why != "" {
+			st.Error = why
+		}
 	}
 	return st
 }

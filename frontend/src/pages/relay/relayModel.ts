@@ -8,6 +8,7 @@ import type {
   TunnelView,
 } from '@/generated/types';
 import { activeMembers } from '@/pages/tunnels/groupMembers';
+import { mapsPorts, onV1, protocolId, protocolLabel, protocolOf } from '@/pages/tunnels/protocols';
 import { isKernel } from '@/pages/tunnels/tunnelInfo';
 
 export type Health = 'up' | 'degraded' | 'down' | 'connecting' | 'disabled';
@@ -111,6 +112,7 @@ export function peerHostOf(t: TunnelView): string {
 }
 
 export function edgeLabel(t: TunnelView): string {
+  if (!isKernel(t.kind) && !onV1(t)) return protocolLabel(t);
   if (t.kind === 'reverse') return (t.settings.transport || 'reverse').toUpperCase();
   if (t.kind === 'l3') return `L3 · ${(t.settings.carrier || 'udp').toUpperCase()}`;
   return t.kind.toUpperCase();
@@ -169,7 +171,13 @@ export function buildTopology(tunnels: TunnelView[], groups: TunnelGroupView[]):
       group,
       peerKeys,
       active: group.enable
-        ? activeMembers(group.mode, group.members, group.backups ?? [], tunnels)
+        ? activeMembers(
+            group.mode,
+            group.members,
+            group.backups ?? [],
+            tunnels,
+            group.draining ?? [],
+          )
         : [],
     });
   }
@@ -195,12 +203,18 @@ export interface PortRow {
 // Exposed mirrors tunnel.Tunnel.Exposed: a server end listens on its forwards, a client end on its
 // reverse forwards.
 function exposed(t: TunnelView): PortForward[] {
-  return (t.role === 'server' ? t.settings.forwards : t.settings.reverseForwards) ?? [];
+  const all = (t.role === 'server' ? t.settings.forwards : t.settings.reverseForwards) ?? [];
+  return all.filter((f) => !f.off);
 }
 
 function carrierPort(t: TunnelView): { port: number; proto: string } | null {
   const s = t.settings;
   if (!s.port) return null;
+  const v2 = onV1(t) ? undefined : protocolOf(protocolId(t));
+  if (v2) {
+    const waits = v2.bothAddrs || (s.dialer !== t.role && !isKernel(t.kind));
+    return v2.listens && waits ? { port: s.port, proto: v2.listens } : null;
+  }
   if (t.kind === 'reverse' && t.role === 'server') {
     return {
       port: s.port,
@@ -226,7 +240,8 @@ function forwardProto(f: PortForward): string {
 function forwardTarget(t: TunnelView, f: PortForward): string {
   const port = f.target || f.listen;
   if (forwardProto(f) === 'esp') return hostOf(t.settings.peerIp) || t.name;
-  const host = isKernel(t.kind) || t.kind === 'l3' ? hostOf(t.settings.peerIp) : '';
+  if (f.host) return f.host.includes(':') ? `[${f.host}]:${port}` : `${f.host}:${port}`;
+  const host = mapsPorts(t) ? '' : hostOf(t.settings.peerIp);
   return host ? `${host}:${port}` : `:${port}`;
 }
 
@@ -234,7 +249,7 @@ function forwardTarget(t: TunnelView, f: PortForward): string {
 export function groupHealth(g: TunnelGroupView, tunnels: TunnelView[]): Health {
   if (!g.enable) return 'disabled';
   const byId = new Map(tunnels.map((t) => [t.id, t]));
-  const active = activeMembers(g.mode, g.members, g.backups ?? [], tunnels)
+  const active = activeMembers(g.mode, g.members, g.backups ?? [], tunnels, g.draining ?? [])
     .map((id) => byId.get(id))
     .filter((t): t is TunnelView => !!t)
     .map(healthOf)
@@ -278,18 +293,20 @@ export function portMap(tunnels: TunnelView[], groups: TunnelGroupView[]): PortR
   for (const g of localGroups(groups)) {
     const members = g.members.map((id) => names.get(id));
     const health = groupHealth(g, tunnels);
-    (g.forwards ?? []).forEach((f, i) => {
-      rows.push({
-        key: `g${g.id}-${i}`,
-        listen: forwardProto(f) === 'esp' ? '' : f.listen,
-        proto: forwardProto(f),
-        source: 'group',
-        name: g.name,
-        target: members.map((m, j) => m?.name ?? `#${g.members[j]}`).join(', '),
-        health,
-        groupId: g.id,
+    (g.forwards ?? [])
+      .filter((f) => !f.off)
+      .forEach((f, i) => {
+        rows.push({
+          key: `g${g.id}-${i}`,
+          listen: forwardProto(f) === 'esp' ? '' : f.listen,
+          proto: forwardProto(f),
+          source: 'group',
+          name: g.name,
+          target: members.map((m, j) => m?.name ?? `#${g.members[j]}`).join(', '),
+          health,
+          groupId: g.id,
+        });
       });
-    });
   }
   return rows.sort(
     (a, b) => firstPort(a.listen) - firstPort(b.listen) || a.key.localeCompare(b.key),

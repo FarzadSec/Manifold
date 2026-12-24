@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
@@ -33,6 +34,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/sys"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/controller"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/job"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
@@ -132,7 +134,7 @@ type Server struct {
 	discordService *discord.DiscordService
 	discordGateway *discord.GatewayClient
 
-	wsHub *websocket.Hub
+	wsHub atomic.Pointer[websocket.Hub]
 
 	bus                  *eventbus.Bus
 	cron                 *cron.Cron
@@ -191,7 +193,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	// large backups and streams them to disk, so only its exact route suffix is
 	// exempt. Follow-up: make the limit a setting.
 	const maxRequestBodyBytes = 10 << 20 // 10 MiB
-	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB"))
+	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB", "/panel/api/tunnels/helpers/install"))
 
 	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {
@@ -275,12 +277,17 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	s.api = controller.NewAPIController(g)
 
 	// Initialize WebSocket hub
-	s.wsHub = websocket.NewHub()
-	go s.wsHub.Run()
+	hub := websocket.NewHub()
+	s.wsHub.Store(hub)
+	go hub.Run()
 
 	// Initialize WebSocket controller — service owns per-connection pumps,
 	// controller is HTTP-layer only (auth + upgrade).
-	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub))
+	watchLive := live.Get().Watch
+	if config.IsTunnelEdition() {
+		watchLive = nil
+	}
+	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(hub, watchLive))
 	// Register WebSocket route with basePath (g already has basePath prefix)
 	g.GET("/ws", s.ws.HandleWebSocket)
 
@@ -316,11 +323,11 @@ const (
 	cadenceTuic          = "@every 10s"
 	cadenceOpenVPN       = "@every 10s"
 	cadenceWireGuard     = "@every 10s"
-	cadenceWireGuardSeat = "@every 2s"
+	cadenceSeatWatch     = "@every 2s"
 	cadenceSeatSync      = "@every 2s"
 	cadenceL2TP          = "@every 10s"
 	cadenceTunnels       = "@every 15s"
-	cadenceResellers     = "@every 1m"
+	cadenceResellers     = "@every 5s"
 	cadenceSpeedLimit    = "@every 5s"
 	cadenceNativeRouting = "@every 5s"
 	cadenceAuditPrune    = "@every 1h"
@@ -386,12 +393,16 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceWireGuard, wireguardJob)
 	go wireguardJob.Run()
 	// WireGuard has no login to refuse, so a full account's peers are held off between handshakes.
-	_, _ = s.cron.AddFunc(cadenceWireGuardSeat, wgquick.GetManager().WatchSeats)
+	_, _ = s.cron.AddFunc(cadenceSeatWatch, wgquick.GetManager().WatchSeats)
+	_, _ = s.cron.AddFunc(cadenceSeatWatch, l2tp.GetManager().WatchSeats)
+	openvpn.SetUnserved(service.UnservedAccount)
+	l2tp.SetUnserved(service.UnservedAccount)
 	_, _ = s.cron.AddJob(cadenceSeatSync, job.NewSeatSyncJob())
 
 	l2tpJob := job.NewL2TPJob()
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
+	_, _ = s.cron.AddJob(cadenceSeatWatch, job.NewQuotaWatchJob(openvpnJob, wireguardJob, l2tpJob))
 
 	_, _ = s.cron.AddJob(cadenceResellers, job.NewResellerJob())
 
@@ -418,7 +429,9 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	}
 
 	// check client ips from log file every 10 sec
-	_, _ = s.cron.AddJob(cadenceClientIPScan, job.NewCheckClientIpJob())
+	ipLimitJob := job.NewCheckClientIpJob()
+	ipLimitJob.Block = service.BlockClientIPs
+	_, _ = s.cron.AddJob(cadenceClientIPScan, ipLimitJob)
 
 	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, job.NewNodeHeartbeatJob())
 
@@ -506,6 +519,7 @@ func (s *Server) startTunnelJob() {
 	_, _ = s.cron.AddJob(cadenceTunnels, tunnelJob)
 	go tunnelJob.Run()
 	s.tunnelRequests.Go(func() { tunnelJob.ServeRequests(s.ctx) })
+	s.tunnelRequests.Go(func() { tunnelJob.SupplyRelays(s.ctx) })
 	s.tunnelRequests.Go(func() { service.SampleTunnelHistory(s.ctx, service.TunnelHistoryInterval) })
 }
 
@@ -898,12 +912,13 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 			err2 = err
 		}
 		mtproto.GetManager().StopAll()
-		job.NewOpenVPNJob().StoreStoppedTraffic()
+		job.NewMtprotoJob().StoreStoppedTraffic()
 		openvpn.GetManager().StopAll()
+		job.NewOpenVPNJob().StoreStoppedTraffic()
 		wgquick.GetManager().StopAll()
 		job.NewWireGuardJob().StoreStoppedTraffic()
-		job.NewL2TPJob().StoreStoppedTraffic()
 		l2tp.GetManager().StopAll()
+		job.NewL2TPJob().StoreStoppedTraffic()
 		tunnel.GetManager().StopAll()
 		amneziawgnet.GetManager().StopAll()
 		job.NewAmneziaWGJob().FlushKernelTraffic()
@@ -914,6 +929,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		if err := s.xrayService.StopXray(); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {
 			err2 = common.Combine(err2, err)
 		}
+		job.NewXrayTrafficJob().StoreStoppedTraffic()
 	}
 	// Before the bus: its Telegram notifier may sit in a send only StopBot ends.
 	if stopTgBot && s.tgbotService.IsRunning() {
@@ -932,8 +948,8 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		s.discordGateway.Stop()
 	}
 	// Gracefully stop WebSocket hub
-	if s.wsHub != nil {
-		s.wsHub.Stop()
+	if hub := s.wsHub.Load(); hub != nil {
+		hub.Stop()
 	}
 	if s.listener != nil {
 		// httpServer.Shutdown already closes the listener; ignore closed errors.
@@ -956,7 +972,7 @@ func (s *Server) GetCron() *cron.Cron {
 
 // GetWSHub returns the WebSocket hub instance.
 func (s *Server) GetWSHub() any {
-	return s.wsHub
+	return s.wsHub.Load()
 }
 
 func (s *Server) RestartXray() error {

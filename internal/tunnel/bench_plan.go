@@ -165,7 +165,7 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 			s.LocalIP, s.PeerIP = innerPair(slot.Inner4, self.Role)
 		} else {
 			proto := ProtoBoth
-			if c.carriesTCPOnly() {
+			if mine.TCPOnly() {
 				proto = ProtoTCP
 			}
 			s.Forwards = []PortForward{{Listen: strconv.Itoa(slot.ForwardPort), Target: strconv.Itoa(slot.BenchPort), Proto: proto}}
@@ -194,12 +194,6 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 // CarriesIPv6Only reports whether the candidate's tunnel addresses are IPv6: the relay then
 // forwards its ports only for users who connect to it over IPv6.
 func (c BenchCandidate) CarriesIPv6Only() bool { return c.Kind == KindSIT }
-
-// carriesTCPOnly reports whether the candidate has no way for UDP at all.
-func (c BenchCandidate) carriesTCPOnly() bool {
-	tr, _ := transportOfV2(c.Transport)
-	return c.Engine == EngineV2 && tr.managed()
-}
 
 // BenchTarget is where the relay's end reaches the origin's test port: through the reverse
 // tunnel's forwarded port, or at the origin's tunnel address, which is also pinged.

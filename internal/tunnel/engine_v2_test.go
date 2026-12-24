@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -120,7 +122,7 @@ func setupTwin(t *testing.T, name string) Tunnel {
 }
 
 func normalized2(s TunnelSettings, role string) (Tunnel, error) {
-	s.Engine, s.Port, s.Token = EngineV2, 8443, v2Token
+	s.Engine, s.Port, s.Token = EngineV2, cmp.Or(s.Port, 8443), v2Token
 	return Normalize(Tunnel{ID: 3, PairID: "aabbccddeeff", Name: "x", Kind: kindOf(s), Role: role, Enabled: true, Settings: s})
 }
 
@@ -316,10 +318,10 @@ func TestV2EndsReportTheirDevicePortsAndAddresses(t *testing.T) {
 			if relay.HasInterface() != c.device || client.HasInterface() != c.device || relay.MapsPorts() == c.device {
 				t.Errorf("device %t and %t, maps ports %t", relay.HasInterface(), client.HasInterface(), relay.MapsPorts())
 			}
-			if got := relay.ListenPorts(); !maps.Equal(got, c.relay) {
+			if got := heldPorts(relay); !maps.Equal(got, c.relay) {
 				t.Errorf("the relay holds %v, want %v", got, c.relay)
 			}
-			if got := client.ListenPorts(); !maps.Equal(got, c.client) {
+			if got := heldPorts(client); !maps.Equal(got, c.client) {
 				t.Errorf("the client end holds %v, want %v", got, c.client)
 			}
 			if relay.ReachedByOther() != c.relayNeeded || client.ReachedByOther() != c.clientNeeded {
@@ -351,7 +353,7 @@ func mustJSON(t *testing.T, v any) string {
 // BackPack v2 has one key for what all of a tunnel's ports carry.
 func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 	port := func(proto string) PortForward { return PortForward{Listen: "443", Proto: proto} }
-	group := extraPorts{mappings: []string{"169.254.64.3:993=127.0.0.1:993"}, grouped: true}
+	group := extraPorts{mappings: []string{"169.254.64.3:993=127.0.0.1:993"}, tcp: true}
 	for _, c := range []struct {
 		name     string
 		forwards []PortForward
@@ -363,6 +365,8 @@ func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 		{"udp alone", []PortForward{port(ProtoUDP)}, extraPorts{}, `"udp"`},
 		{"udp beside tcp", []PortForward{port(ProtoTCP), {Listen: "51820", Proto: ProtoUDP}}, extraPorts{}, `"both"`},
 		{"udp alone beside a group's", []PortForward{port(ProtoUDP)}, group, `"both"`},
+		{"udp alone beside a group's udp", []PortForward{port(ProtoUDP)}, extraPorts{mappings: group.mappings, udp: true}, `"udp"`},
+		{"tcp that is off beside udp", []PortForward{port(ProtoUDP), {Listen: "8443", Proto: ProtoTCP, Off: true}}, extraPorts{}, `"udp"`},
 	} {
 		end, err := normalized2(TunnelSettings{Transport: "tcpmux", Forwards: c.forwards}, RoleServer)
 		if err != nil {
@@ -371,5 +375,132 @@ func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 		if got := tomlKeys(renderBackPackWith(end, c.extra, endFiles{}))["server.port_protocol"]; got != c.want {
 			t.Errorf("%s: port_protocol = %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+// BackPack takes sni's segments on the default route's interface alone, so a server reached at an address
+// of another interface never saw the other server; and a kernel carrier's file must name its address.
+func TestAV2EndIsBoundToTheAddressItIsReachedAt(t *testing.T) {
+	useHost(t, &fakeHost{outputs: map[string]string{
+		"ip -4 route get 198.51.100.7":       "198.51.100.7 via 10.0.0.1 dev eth1 src 10.0.0.5 uid 0",
+		"ip -4 -o addr show to 203.0.113.10": "3: eth2    inet 203.0.113.10/24 brd 203.0.113.255 scope global eth2",
+	}})
+	carrier := func(name, remote, local string) TunnelSettings {
+		return TunnelSettings{Carrier: name, RemoteAddr: remote, LocalAddr: local, LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1"}
+	}
+	for _, c := range []struct {
+		name, key, want string
+		s               TunnelSettings
+	}{
+		{"an sni listener told its address", "l3.pck_interface", `"eth2"`, carrier(CarrierSNI, "", "203.0.113.10")},
+		{"an sni listener that is not", "l3.pck_interface", "", carrier(CarrierSNI, "", "")},
+		{"a kernel carrier", "kernel.local_addr", `"10.0.0.5"`, carrier(CarrierXGRE, "198.51.100.7", "")},
+	} {
+		end, err := normalized2(c.s, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end, err = onThisServer(end); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := tomlKeys(renderBackPack(end))[c.key]; got != c.want {
+			t.Errorf("%s: %s = %s, want %s", c.name, c.key, got, c.want)
+		}
+	}
+	for _, s := range []TunnelSettings{carrier(CarrierXGRE, "203.0.113.99", ""), carrier(CarrierSNI, "", "192.0.2.200")} {
+		end, err := normalized2(s, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := onThisServer(end); err == nil {
+			t.Errorf("%s on a server without the route or address it needs was given a file", s.Carrier)
+		}
+	}
+}
+
+// formProtocol is one row of testdata/protocols-v2.json, which the form's own table in
+// frontend/src/pages/tunnels/protocols.ts is held to as well.
+type formProtocol struct {
+	ID          string   `json:"id"`
+	Dialer      string   `json:"dialer"`
+	Usual       string   `json:"usual"`
+	BothAddrs   bool     `json:"bothAddrs"`
+	Listens     string   `json:"listens"`
+	Encryptions []string `json:"encryptions"`
+	Splash      bool     `json:"splash"`
+	TLS         bool     `json:"tls"`
+	Stripe      bool     `json:"stripe"`
+	Proxy       bool     `json:"proxy"`
+	FEC         bool     `json:"fec"`
+	TCPOnly     bool     `json:"tcpOnly"`
+	Helpers     []string `json:"helpers"`
+	Interface   bool     `json:"interface"`
+	MTU         []int    `json:"mtu"`
+}
+
+// The form offers a protocol and its options from a table of its own: one that named an option the
+// server refuses, or left a protocol out, would only show when an admin saved it.
+func TestTheFormsProtocolTableIsTheEngines(t *testing.T) {
+	raw, err := os.ReadFile("testdata/protocols-v2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []formProtocol
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	var got []formProtocol
+	for _, tr := range transportsV2 {
+		p := formProtocol{
+			ID: KindReverse + ":" + tr.name, Dialer: RoleClient, Listens: tr.listens, Encryptions: tr.encryptions,
+			Splash: tr.splash, TLS: tr.tls, Stripe: tr.stripe, Proxy: tr.proxy, FEC: tr.name == "kcp",
+			TCPOnly: (Tunnel{Kind: KindReverse, Settings: TunnelSettings{Engine: EngineV2, Transport: tr.name}}).TCPOnly(),
+		}
+		if tr.managed() {
+			p.Helpers = tr.helpers[:]
+		}
+		got = append(got, p)
+	}
+	for _, c := range carriersV2 {
+		p := formProtocol{
+			ID: KindL3 + ":" + c.name, Dialer: c.dialer, Usual: c.usual, BothAddrs: c.bothAddrs, Listens: c.listens, FEC: c.datagram,
+			Interface: (Tunnel{Kind: KindL3, Settings: TunnelSettings{Engine: EngineV2, Carrier: c.name}}).HasInterface(),
+		}
+		if p.Interface {
+			p.MTU = c.mtuRange[:]
+		}
+		got = append(got, p)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("%d protocols, the table has %d", len(got), len(want))
+	}
+	for i := range got {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Errorf("%s: %+v, the form's table says %+v", got[i].ID, got[i], want[i])
+		}
+	}
+}
+
+// Two HTTPS tunnels an admin gave one secret met on one loopback address: the relay's second one could
+// not listen and stayed down, while the client end said it was up.
+func TestTunnelsWithOneSecretKeepTheirInnerAddressesApart(t *testing.T) {
+	ends := func(transport string, port int) (relay, client string) {
+		mine, err := normalized2(TunnelSettings{Transport: transport, Port: port, RemoteAddr: "198.51.100.7"}, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := Normalize(Mirror(mine, "203.0.113.10"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tomlKeys(renderBackPack(other))["server.bind_addr"], tomlKeys(renderBackPack(mine))["client.remote_addr"]
+	}
+	relayA, clientA := ends(TransportXHTTP, 443)
+	relayB, clientB := ends(TransportVision, 8443)
+	if relayA == "" || relayA != clientA || relayB != clientB {
+		t.Fatalf("the ends differ: %s and %s, %s and %s", relayA, clientA, relayB, clientB)
+	}
+	if relayA == relayB {
+		t.Fatalf("both tunnels meet their helper at %s", relayA)
 	}
 }

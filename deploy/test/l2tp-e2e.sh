@@ -296,6 +296,19 @@ wait_until 40 "alice's traffic to be stored" traffic_at_least alice 20000
 log "alice's speed limit holds her session to it"
 check_speed_limit alice
 
+log "what alice uses right before the panel stops is billed, and her account works after it"
+billed_across_a_restart alice
+wait_until 30 "xl2tpd to listen again" server_listening
+l2tp_disconnect alice
+wait_for 40 alice "alice's old link to go down" link_down alice
+client_swanctl --terminate --ike mfe2e --timeout 5 >/dev/null 2>&1 || true
+client_swanctl --initiate --child mfe2e --timeout 30 >"$WORK/client-initiate.log" 2>&1 \
+    || fail "no IPsec connection after the restart: $(tail -n 6 "$WORK/client-initiate.log")"
+l2tp_connect alice alice 1701
+wait_for 40 alice "alice's L2TP link after the restart" link_up alice
+through_tunnel alice
+wait_until 20 "alice to reach the internet again" reaches_internet
+
 log "a second device on alice's account is refused"
 l2tp_connect alice2 alice 1712
 refused() { grep -qi "authentication failed" "$WORK/alice2-ppp.log"; }
@@ -303,10 +316,23 @@ wait_for 40 alice2 "the second device to be refused" refused
 link_down alice2 || fail "the second device has a link"
 l2tp_disconnect alice2
 
+log "alice's device drops off without a word, dials again and gets its seat back"
+pkill -KILL -f "xl2tpd -D -c $WORK/alice-xl2tpd.conf" || true
+pkill -KILL -f "$WORK/alice-ppp" || true
+wait_for 10 alice "alice's dead link to go" link_down alice
+dialled=$SECONDS
+l2tp_connect alice3 alice 1714
+wait_for 40 alice3 "alice's link after she dialled again" link_up alice3
+if grep -qi "authentication failed" "$WORK/alice3-ppp.log"; then
+    client_diagnosis alice3 >&2
+    fail "alice was refused beside her own dead session"
+fi
+echo "back after $((SECONDS - dialled)) s"
+
 log "disabling alice cuts her session"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
-wait_for 40 alice "alice's link to go down" link_down alice
-l2tp_disconnect alice
+wait_for 40 alice3 "alice's link to go down" link_down alice3
+l2tp_disconnect alice3
 
 log "bob runs out of quota and is cut off"
 l2tp_connect bob bob 1713

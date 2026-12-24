@@ -48,7 +48,10 @@ func (m *Manager) Check(t Tunnel, echoes int) TunnelStatus {
 	for seq := 1; seq <= echoes; seq++ {
 		w.add(echoOnce(peer, seq))
 	}
-	st.Loss, st.LatencyMs, st.State = judge(&w)
+	if st.Loss, st.LatencyMs, st.State = judge(&w); !w.everAnswered() {
+		// No more echoes follow that could still find it coming up.
+		st.State = StateDown
+	}
 	return st
 }
 
@@ -61,11 +64,13 @@ func judge(w *window) (loss, latencyMs float64, state string) {
 	loss, rtt, recentLost, total := w.summary()
 	latencyMs = float64(rtt.Microseconds()) / 1000
 	switch {
-	case total == 0:
-		state = StateConnecting
-	case recentLost >= 3 || loss >= 99.9:
+	case recentLost >= lostInARow:
 		state = StateDown
-	case loss >= 20 || rtt.Milliseconds() > 800:
+	// Its first echoes may leave before the far end is there: nothing is known until one answers.
+	case total == 0 || loss >= 99.9:
+		state = StateConnecting
+	// One echo lost of the first few is no rate yet.
+	case (loss >= 20 && loss*float64(total) >= 100*lostInARow) || rtt.Milliseconds() > 800:
 		state = StateDegraded
 	default:
 		state = StateUp

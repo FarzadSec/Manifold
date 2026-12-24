@@ -43,7 +43,6 @@ it('marks linked copies and offers to unlink them', () => {
         clientCount={{}}
         onlineClients={[]}
         lastOnlineMap={{}}
-        inboundSpeed={{}}
         expireDiff={0}
         trafficDiff={0}
         pageSize={20}

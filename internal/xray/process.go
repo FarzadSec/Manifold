@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -189,13 +190,17 @@ type process struct {
 	// lazily by the first caller.
 	onlineAPISupport atomic.Int32
 
-	config     *Config
+	config *Config
+	// prepared says Prepare has written the config this process will start on.
+	prepared   bool
 	configPath string // if set, use this path instead of GetConfigPath() and remove on Stop
 	logWriter  *LogWriter
 	exitErr    error
 	startTime  time.Time
 
 	intentionalStop atomic.Bool
+
+	counters counterReader
 }
 
 // OnlineAPISupport describes whether the running Xray core implements the
@@ -534,6 +539,20 @@ func (p *Process) SetNodeOnlineTree(nodeID int, tree map[string][]string) {
 	p.nodeOnlineTrees[nodeID] = tree
 }
 
+// NodeServesAny reports whether any of emails was online on a node, or below it, when it last answered.
+func (p *Process) NodeServesAny(nodeID int, emails []string) bool {
+	p.onlineMu.RLock()
+	defer p.onlineMu.RUnlock()
+	for _, online := range p.nodeOnlineTrees[nodeID] {
+		for _, email := range emails {
+			if slices.Contains(online, email) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // SetNodeActiveInboundTree records the GUID-keyed active-inbound subtree one
 // direct remote node reported. Replaces any previous entry for that node.
 func (p *Process) SetNodeActiveInboundTree(nodeID int, tree map[string][]string) {
@@ -632,20 +651,65 @@ func CheckConfig(binaryPath string, cfg *Config) error {
 	return nil
 }
 
+// lastVersion remembers what a binary answered, so that a restart does not run it once more
+// while the new core is loading its config.
+var lastVersion struct {
+	sync.Mutex
+	path    string
+	size    int64
+	changed time.Time
+	version string
+}
+
 // refreshVersion updates the version string by running the Xray binary with -version.
 func (p *process) refreshVersion() {
-	version := "Unknown"
-	ctx, cancel := context.WithTimeout(context.Background(), xrayVersionTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, GetBinaryPath(), "-version")
-	if data, err := cmd.Output(); err == nil {
-		if datas := bytes.Split(data, []byte(" ")); len(datas) > 1 {
-			version = string(datas[1])
-		}
-	}
+	version := binaryVersion(GetBinaryPath())
 	p.mu.Lock()
 	p.version = version
 	p.mu.Unlock()
+}
+
+func binaryVersion(path string) string {
+	info, statErr := os.Stat(path)
+	lastVersion.Lock()
+	defer lastVersion.Unlock()
+	if statErr == nil && lastVersion.path == path && lastVersion.size == info.Size() && lastVersion.changed.Equal(info.ModTime()) {
+		return lastVersion.version
+	}
+	version := "Unknown"
+	ctx, cancel := context.WithTimeout(context.Background(), xrayVersionTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "-version")
+	if data, err := cmd.Output(); err == nil {
+		if datas := bytes.Split(data, []byte(" ")); len(datas) > 1 {
+			version = string(datas[1])
+			if statErr == nil {
+				lastVersion.path, lastVersion.size, lastVersion.changed, lastVersion.version = path, info.Size(), info.ModTime(), version
+			}
+		}
+	}
+	return version
+}
+
+// Prepare writes the config Start will use. A core reads its config only as it starts, so
+// this can be done while the one to be replaced still runs.
+func (p *process) Prepare() error {
+	data, err := json.MarshalIndent(p.config, "", "  ")
+	if err != nil {
+		return common.NewErrorf("Failed to generate XRAY configuration files: %v", err)
+	}
+	if err := os.MkdirAll(config.GetLogFolder(), 0o770); err != nil {
+		logger.Warningf("Failed to create log folder: %s", err)
+	}
+	configPath := GetConfigPath()
+	if p.configPath != "" {
+		configPath = p.configPath
+	}
+	if err := writeFileAtomic(configPath, data, 0o600); err != nil {
+		return common.NewErrorf("Failed to write configuration file: %v", err)
+	}
+	p.prepared = true
+	return nil
 }
 
 // Start launches the Xray process with the current configuration.
@@ -661,26 +725,18 @@ func (p *process) Start() (err error) {
 		}
 	}()
 
-	data, err := json.MarshalIndent(p.config, "", "  ")
-	if err != nil {
-		return common.NewErrorf("Failed to generate XRAY configuration files: %v", err)
+	if !p.prepared {
+		if err := p.Prepare(); err != nil {
+			return err
+		}
 	}
-
-	err = os.MkdirAll(config.GetLogFolder(), 0o770)
-	if err != nil {
-		logger.Warningf("Failed to create log folder: %s", err)
-	}
-
 	configPath := GetConfigPath()
 	if p.configPath != "" {
 		configPath = p.configPath
 	}
-	err = writeFileAtomic(configPath, data, 0o600)
-	if err != nil {
-		return common.NewErrorf("Failed to write configuration file: %v", err)
-	}
 
 	cmd := exec.CommandContext(context.Background(), GetBinaryPath(), "-c", configPath)
+	cmd.Env = coreEnvironment()
 	cmd.Stdout = p.logWriter
 	cmd.Stderr = p.logWriter
 
@@ -693,6 +749,19 @@ func (p *process) Start() (err error) {
 	p.refreshAPIPort()
 
 	return nil
+}
+
+// spliceVariable switches Xray's kernel copy of a VLESS Vision download.
+const spliceVariable = "XRAY_BUF_SPLICE"
+
+// coreEnvironment is the panel's own with splice off: Xray counts spliced bytes only when their
+// connection ends, too late for quotas and live speed, and never when it is restarted before.
+func coreEnvironment() []string {
+	env := os.Environ()
+	if _, set := os.LookupEnv(spliceVariable); set {
+		return env
+	}
+	return append(env, spliceVariable+"=disable")
 }
 
 // writeFileAtomic writes data to path via a same-directory temp file that is

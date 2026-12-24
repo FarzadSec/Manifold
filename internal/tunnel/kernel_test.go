@@ -1,10 +1,13 @@
 package tunnel
 
 import (
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 )
 
 type fakeHost struct {
@@ -103,20 +106,20 @@ func TestEnsureLinkKeepsAMatchingLinkAndRemakesAChangedOne(t *testing.T) {
 		sysNet("mft4", "flags"):   "0x1091",
 	}}
 	useHost(t, f)
-	if err := ensureLink(tun); err != nil || len(f.changes()) != 0 {
-		t.Fatalf("a matching link was touched: err %v, ran %v", err, f.runs)
+	if made, err := ensureLink(tun); made || err != nil || len(f.changes()) != 0 {
+		t.Fatalf("a matching link was touched: made %v, err %v, ran %v", made, err, f.runs)
 	}
 
 	tun.Settings.RemoteAddr = "198.51.100.8"
-	if err := ensureLink(tun); err != nil {
-		t.Fatal(err)
+	if made, err := ensureLink(tun); !made || err != nil {
+		t.Fatalf("made %v, err %v", made, err)
 	}
 	if ch := f.changes(); len(ch) != 6 || ch[0] != "ip link del dev mft4" || !strings.Contains(ch[1], "remote 198.51.100.8") {
 		t.Fatalf("changed link was not remade: %v", f.runs)
 	}
 
 	f.runs, f.fail = nil, "addr add"
-	err := ensureLink(Tunnel{ID: 4, Kind: KindGRE, Settings: TunnelSettings{RemoteAddr: "198.51.100.9", LocalIP: "10.80.0.2/30", TTL: 9}})
+	_, err := ensureLink(Tunnel{ID: 4, Kind: KindGRE, Settings: TunnelSettings{RemoteAddr: "198.51.100.9", LocalIP: "10.80.0.2/30", TTL: 9}})
 	if err == nil || f.runs[len(f.runs)-1] != "ip link del dev mft4" {
 		t.Fatalf("a half-made link was left behind: err %v, ran %v", err, f.runs)
 	}
@@ -147,7 +150,7 @@ func TestLinkMTUFitsTheUplinkAndTheHeaders(t *testing.T) {
 				outputs: map[string]string{route: "198.51.100.7 via 203.0.113.1 dev ens3 src 203.0.113.10 uid 0\n    cache"},
 			}
 			useHost(t, f)
-			if err := ensureLink(tun); err != nil {
+			if _, err := ensureLink(tun); err != nil {
 				t.Fatal(err)
 			}
 			want := "ip link set dev mft4 mtu " + strconv.Itoa(tc.want)
@@ -167,7 +170,7 @@ func TestIP6GRELinkLeavesRoomForItsEncapsulationLimit(t *testing.T) {
 		outputs: map[string]string{"ip route get 2001:db8::7": "2001:db8::7 from :: via fe80::1 dev ens3 proto ra src 2001:db8::10 metric 100 pref medium"},
 	}
 	useHost(t, f)
-	if err := ensureLink(tun); err != nil {
+	if _, err := ensureLink(tun); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(f.runs, "ip link set dev mft4 mtu 1448") {
@@ -208,6 +211,91 @@ func TestPortForwardsSplitBothProtocols(t *testing.T) {
 	if len(got) != 3 || got[0].Proto != "tcp" || got[0].Low != 443 || got[0].TargetLow != 443 ||
 		got[1].Proto != "tcp" || got[1].Low != 2201 || got[1].TargetLow != 22 || got[2].Proto != "udp" || got[2].TargetLow != 22 {
 		t.Fatalf("rules = %+v", got)
+	}
+}
+
+// Making a link again, as after a change of its TTL or its uplink's MTU, drops every route through it in the kernel:
+// with users' addresses kept, no reply found its way back until the panel was restarted.
+func TestARemadeLinkGetsItsReplyRouteAgain(t *testing.T) {
+	tun := greClient()
+	tun.ID, tun.Settings.NAT, tun.Settings.LocalAddr = 4, NATPreserve, "203.0.113.10"
+	tun = normalized(t, tun)
+	f := &fakeHost{files: map[string]string{sysNet("ens3", "mtu"): "1500"}, outputs: map[string]string{"ip route get 198.51.100.7 from 203.0.113.10": "198.51.100.7 dev ens3"}}
+	useHost(t, f)
+	prev := applyReplyMark
+	applyReplyMark = func(string, string, uint32) error { return nil }
+	t.Cleanup(func() { applyReplyMark = prev })
+	m := newManager(t.TempDir(), func() string { return "" })
+	e := &entry{t: tun, prober: fakeProber(probeTarget{icmp: netip.MustParseAddr(tun.Settings.PeerIP), echo: netip.AddrPortFrom(netip.MustParseAddr(tun.Settings.PeerIP), HealthPort), tcp: true, udp: true})}
+	route := "ip -4 route replace default via " + tun.Settings.PeerIP + " dev mft4 table 20004"
+	apply := func() bool {
+		t.Helper()
+		f.runs = nil
+		if err := m.applyLocked(e); err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(f.runs, route)
+	}
+	if !apply() {
+		t.Fatalf("no reply route for a new link: %v", f.runs)
+	}
+	f.files[sysNet("mft4", "ifalias")], f.files[sysNet("mft4", "flags")] = aliasPrefix+linkFingerprint(tun), "0x1091"
+	if apply() {
+		t.Fatalf("an untouched link had its route written again: %v", f.runs)
+	}
+	f.files[sysNet("ens3", "mtu")] = "1450"
+	if !apply() {
+		t.Fatalf("the link was made again without its reply route: %v", f.runs)
+	}
+}
+
+// Reloading a firewall flushes the panel's tables, and the forwards stayed gone until the panel was restarted.
+func TestFlushedRulesAreWrittenAgain(t *testing.T) {
+	tun := greClient()
+	tun.ID, tun.Role = 4, RoleServer
+	tun = normalized(t, tun)
+	useHost(t, &fakeHost{files: map[string]string{}})
+	prevApply, prevLook := applyPortForwards, lookAtRules
+	applied := 0
+	applyPortForwards = func(string, string, netip.Addr, []egress.PortForward, bool) error { applied++; return nil }
+	var held []string
+	lookAtRules = func() (egress.Present, bool) { return egress.PresentOf(held...), true }
+	t.Cleanup(func() { applyPortForwards, lookAtRules = prevApply, prevLook })
+	m := newManager(t.TempDir(), func() string { return "" })
+	t.Cleanup(m.StopAll)
+	m.Reconcile([]Tunnel{tun})
+	host.(*fakeHost).files = map[string]string{sysNet("mft4", "ifalias"): aliasPrefix + linkFingerprint(tun), sysNet("mft4", "flags"): "0x1091"}
+	held = []string{"manifold_tf4"}
+	m.Reconcile([]Tunnel{tun})
+	if applied != 1 {
+		t.Fatalf("the rules were written %d times while they were in place", applied)
+	}
+	held = nil
+	m.Reconcile([]Tunnel{tun})
+	if applied != 2 {
+		t.Fatal("the flushed rules were not written again")
+	}
+}
+
+// A port for a machine behind the far end crosses the tunnel under its own number, and the far end sends it on.
+func TestAPortForAMachineBehindTheFarEndIsSentOnThere(t *testing.T) {
+	relay := greClient()
+	relay.ID, relay.Role = 4, RoleServer
+	relay.Settings.Forwards = []PortForward{{Listen: "443", Target: "8443", Host: "192.168.10.5"}, {Listen: "1000-1009", Target: "2000-2009", Proto: ProtoBoth}, {Listen: "80", Off: true}}
+	relay = normalized(t, relay)
+	if got, want := portForwards(relay.Exposed()), []egress.PortForward{
+		{Proto: "tcp", Low: 443, High: 443, TargetLow: 443},
+		{Proto: "tcp", Low: 1000, High: 1009, TargetLow: 2000},
+		{Proto: "udp", Low: 1000, High: 1009, TargetLow: 2000},
+	}; !slices.Equal(got, want) {
+		t.Fatalf("the relay forwards %+v, want %+v", got, want)
+	}
+	panel := Mirror(relay, "203.0.113.10")
+	if got, want := onwards(panel), []egress.Onward{{Host: netip.MustParseAddr("192.168.10.5"), PortForward: egress.PortForward{Proto: "tcp", Low: 443, High: 443, TargetLow: 8443}}}; !slices.Equal(got, want) {
+		t.Fatalf("the far end sends on %+v, want %+v", got, want)
+	}
+	if got := onwards(relay); len(got) != 0 {
+		t.Fatalf("the relay itself sends on %+v", got)
 	}
 }
 

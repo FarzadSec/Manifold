@@ -80,9 +80,13 @@ export default function BenchCreateModal({
   const [saving, setSaving] = useState(false);
   const [made, setMade] = useState<TunnelBenchCreated | null>(null);
   const transport = result.kind === 'reverse' ? (result.transport ?? '') : '';
+  const more = useMemo(
+    () => ({ engine: result.engine, carrier: result.carrier }),
+    [result.engine, result.carrier],
+  );
   const parsed = useMemo(
-    () => parsePortList(portsText, result.kind, transport),
-    [portsText, result.kind, transport],
+    () => parsePortList(portsText, result.kind, transport, more),
+    [portsText, result.kind, transport, more],
   );
 
   // The accounts' panel knows what it serves: its inbounds' ports are what a relay forwards.
@@ -100,11 +104,12 @@ export default function BenchCreateModal({
               list.flatMap((ib) => ib.forwards),
               result.kind,
               transport,
+              more,
             )
           : text,
       );
     });
-  }, [report.role, result.kind, transport]);
+  }, [report.role, result.kind, transport, more]);
 
   async function create() {
     setSaving(true);
@@ -200,6 +205,7 @@ export default function BenchCreateModal({
               parsed={parsed}
               kind={result.kind}
               transport={transport}
+              more={more}
               inbounds={inbounds}
               placeholder="443, 2053-2096/both, 8443:443"
             />

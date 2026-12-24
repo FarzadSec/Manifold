@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
@@ -97,6 +98,8 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/updateTraffic/:email", a.updateTrafficByEmail)
 	g.POST("/ips/:email", a.getIps)
 	g.POST("/clearIps/:email", a.clearIps)
+	g.GET("/limits/:email", a.getLimits)
+	g.POST("/disconnect/:email", a.disconnect)
 	g.POST("/hwids/:email", a.getHwids)
 	g.DELETE("/hwids/:email", a.clearHwids)
 	g.DELETE("/hwids/:email/:id", a.deleteHwid)
@@ -141,6 +144,9 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		params.ScopeOwner = &actor.UserId
 	} else if params.Owner == "mine" {
 		params.Owner = strconv.Itoa(actor.UserId)
+	}
+	if params.Sort == service.ClientSortSpeed {
+		params.Speeds = live.Get().UserTotals()
 	}
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {
@@ -789,6 +795,24 @@ func (a *ClientController) clearIps(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.logCleanSuccess"), nil)
+}
+
+func (a *ClientController) getLimits(c *gin.Context) {
+	limits, err := a.clientService.Limits(c.Request.Context(), c.Param("email"))
+	jsonObj(c, limits, err)
+}
+
+func (a *ClientController) disconnect(c *gin.Context) {
+	var req service.DisconnectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.clientService.Disconnect(c.Request.Context(), c.Param("email"), req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.clients.connections.ended"), nil)
 }
 
 func (a *ClientController) getHwids(c *gin.Context) {

@@ -126,9 +126,8 @@ network() {
 }
 
 start_panel() {
-    local user=e2e password=e2e-pass-123
     if [ -n "${PANEL_URL:-}" ]; then
-        BASE="${PANEL_URL%/}" user="$PANEL_USER" password="$PANEL_PASSWORD"
+        BASE="${PANEL_URL%/}"
     else
         export MANIFOLD_DB_FOLDER="$WORK/db" MANIFOLD_LOG_FOLDER="$WORK/log" MANIFOLD_BIN_FOLDER="$WORK/bin"
         export MANIFOLD_LOG_LEVEL=debug
@@ -136,16 +135,65 @@ start_panel() {
         if [ -n "${XRAY_DIR:-}" ]; then
             cp -r "$XRAY_DIR"/. "$WORK/bin/"
         fi
-        "$BIN" setting -port "$PANEL_PORT" -webBasePath /e2e/ -username "$user" -password "$password" >/dev/null
+        "$BIN" setting -port "$PANEL_PORT" -webBasePath /e2e/ -username "$OWN_USER" -password "$OWN_PASSWORD" >/dev/null
         "$BIN" >"$WORK/panel.log" 2>&1 &
         PANEL_PID=$!
     fi
+    sign_in
+}
+
+OWN_USER=e2e
+OWN_PASSWORD=e2e-pass-123
+
+# sign_in: wait for the panel and start a session with it.
+sign_in() {
+    local user="${PANEL_USER:-$OWN_USER}" password="${PANEL_PASSWORD:-$OWN_PASSWORD}"
+    rm -f "$JAR"
     wait_until 40 "the panel to answer" curl -fsS -o /dev/null "$BASE/csrf-token"
     TOKEN="$(field "$(curl -fsS -c "$JAR" "$BASE/csrf-token")" 'r["obj"]')"
     must_succeed "$(curl -fsS -b "$JAR" -c "$JAR" -H "X-CSRF-Token: $TOKEN" \
         --data-urlencode "username=$user" --data-urlencode "password=$password" "$BASE/login")" "login"
     # Logging in starts a new session, and the token belongs to the session.
     TOKEN="$(field "$(curl -fsS -b "$JAR" -c "$JAR" "$BASE/csrf-token")" 'r["obj"]')"
+}
+
+# restart_panel: stop the panel the way an update does and start it again.
+restart_panel() {
+    if [ -n "${PANEL_URL:-}" ]; then
+        systemctl restart manifold
+    else
+        kill "$PANEL_PID"
+        wait "$PANEL_PID" 2>/dev/null || true
+        "$BIN" >>"$WORK/panel.log" 2>&1 &
+        PANEL_PID=$!
+    fi
+    sign_in
+}
+
+# used_by EMAIL: what the account has used so far, "UP DOWN" in bytes.
+used_by() {
+    field "$(api GET "/panel/api/clients/traffic/$1")" "'%d %d' % (r['obj']['up'], r['obj']['down'])"
+}
+
+# billed_across_a_restart EMAIL: what a connected account uses right before the panel stops
+# reaches it all the same, once, although no counter had been collected yet.
+billed_across_a_restart() {
+    local before after
+    # OpenVPN reports its counts as a packet passes, two seconds apart: this packet brings in what
+    # was used before it, and the next collection, ten seconds away at most, stores it.
+    sleep 3
+    use_traffic 2 || fail "$1: no answer through the tunnel"
+    sleep 12
+    before="$(used_by "$1")"
+    use_traffic 40 || fail "$1: no answer through the tunnel before the restart"
+    restart_panel
+    after="$(used_by "$1")"
+    # 40 echoes of 1028 bytes each way; a client that dials again adds its handshake.
+    python3 - "$before" "$after" <<'PY' || fail "$1 had used ${before} (up, down) before 41120 bytes each way, and ${after} after the panel's restart"
+import sys
+before, after = (list(map(int, a.split())) for a in sys.argv[1:])
+sys.exit(not all(41120 <= b - a <= 90000 for a, b in zip(before, after)))
+PY
 }
 
 # add_inbound PROTOCOL PORT SETTINGS_JSON: create an inbound and print its id.

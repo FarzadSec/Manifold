@@ -15,17 +15,19 @@ const (
 var portListSeparators = regexp.MustCompile(`[,;\s]+`)
 
 // ParsePortList reads the ports field of the tunnel form: items such as 443, 2053-2096/both,
-// 51820/udp, 443:2096 (listen:target) or esp, apart by commas, spaces or lines.
-func ParsePortList(kind, transport, text string) ([]PortForward, error) {
+// 51820/udp, 443:2096 (listen:target), 443:192.168.10.5:80 (a machine behind the far end) or esp,
+// apart by commas, spaces or lines. A leading ! keeps an item on the list, switched off.
+func ParsePortList(kind string, s TunnelSettings, text string) ([]PortForward, error) {
 	var rows []PortForward
 	for _, item := range portListSeparators.Split(text, -1) {
 		if item == "" {
 			continue
 		}
-		ports, proto, hasProto := strings.Cut(item, "/")
+		body, off := strings.CutPrefix(item, "!")
+		ports, proto, hasProto := strings.Cut(body, "/")
 		proto = strings.ToLower(proto)
 		if strings.EqualFold(ports, ProtoESP) && !hasProto {
-			rows = append(rows, PortForward{Proto: ProtoESP})
+			rows = append(rows, PortForward{Proto: ProtoESP, Off: off})
 			continue
 		}
 		if proto == ProtoESP {
@@ -38,30 +40,58 @@ func ParsePortList(kind, transport, text string) ([]PortForward, error) {
 		if _, err := parsePorts(listen); err != nil {
 			return nil, err
 		}
+		host := ""
+		if mapped {
+			host, target, mapped = splitTarget(target)
+		}
 		if mapped {
 			if _, err := parsePorts(target); err != nil {
 				return nil, err
 			}
 		}
-		rows = append(rows, PortForward{Listen: listen, Target: target, Proto: proto})
+		rows = append(rows, PortForward{Listen: listen, Target: target, Proto: proto, Host: host, Off: off})
 	}
-	return normalizeForwards(kind, TunnelSettings{Transport: transport}, rows)
+	return normalizeForwards(kind, s, rows)
 }
 
-// FormatPortList writes forwards back as ParsePortList reads them.
+// splitTarget reads what follows the listen port: a port, a machine, or a machine and its port.
+func splitTarget(text string) (host, port string, hasPort bool) {
+	if rest, ok := strings.CutPrefix(text, "["); ok {
+		host, port, _ = strings.Cut(rest, "]")
+		port, hasPort = strings.CutPrefix(port, ":")
+		return host, port, hasPort
+	}
+	if strings.Contains(text, ".") {
+		return strings.Cut(text, ":")
+	}
+	return "", text, true
+}
+
+// FormatPortList writes forwards back as ParsePortList reads them; notes are not part of a list.
 func FormatPortList(forwards []PortForward) string {
 	items := make([]string, 0, len(forwards))
 	for _, f := range forwards {
-		if f.Proto == ProtoESP {
-			items = append(items, ProtoESP)
-			continue
-		}
 		item := f.Listen
-		if f.Target != "" && f.Target != f.Listen {
-			item += ":" + f.Target
+		switch {
+		case f.Proto == ProtoESP:
+			item = ProtoESP
+		case f.Host != "":
+			host := f.Host
+			if strings.Contains(host, ":") {
+				host = "[" + host + "]"
+			}
+			item += ":" + host
 		}
-		if f.Proto != "" && f.Proto != ProtoTCP {
-			item += "/" + f.Proto
+		if f.Proto != ProtoESP {
+			if f.Target != "" && f.Target != f.Listen {
+				item += ":" + f.Target
+			}
+			if f.Proto != "" && f.Proto != ProtoTCP {
+				item += "/" + f.Proto
+			}
+		}
+		if f.Off {
+			item = "!" + item
 		}
 		items = append(items, item)
 	}

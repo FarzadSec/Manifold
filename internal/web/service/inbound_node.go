@@ -422,9 +422,8 @@ func (s *InboundService) SetRemoteTraffic(nodeID int, snap *runtime.TrafficSnaps
 }
 
 // GetNodeInboundTrafficTotals returns the current cumulative up/down for every
-// node-hosted inbound, keyed by tag. The node sync diffs successive snapshots of
-// this to derive per-inbound speed for the dashboard — node inbounds have no
-// local Xray poll to produce live deltas the way local inbounds do.
+// node-hosted inbound, keyed by tag: what the live speed of a node that is too old
+// to report speeds of its own is measured by.
 func (s *InboundService) GetNodeInboundTrafficTotals() (map[string][2]int64, error) {
 	var rows []struct {
 		Tag  string
@@ -1564,6 +1563,9 @@ func (s *InboundService) restartRemoteNodesOnDisable(nodeIDs []int) {
 			rt, rtErr := runtime.GetManager().RuntimeFor(&nodeIDCopy)
 			if rtErr != nil {
 				logger.Warning("disableInvalidClients: get runtime for node", nodeID, "failed:", rtErr)
+				continue
+			}
+			if node, ok := rt.(interface{ EndsDroppedClients() bool }); ok && node.EndsDroppedClients() {
 				continue
 			}
 			if rtErr = rt.RestartXray(context.Background()); rtErr != nil {

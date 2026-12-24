@@ -49,14 +49,15 @@ const defaultSingboxBase = `{
 
 // GetSingbox returns the profile and the userinfo header; an empty profile with a header
 // means the user exists but nothing it may use can be expressed for sing-box.
-func (s *SubSingboxService) GetSingbox(subID, host string) (string, string, error) {
-	proxies, header, found, err := s.clash.collectProxies(subID, host, false)
-	if err != nil || !found {
+func (s *SubSingboxService) GetSingbox(subID, host string, options ...bodyOption) (string, string, error) {
+	entries, err := s.clash.collectProxies(subID, host, false, options...)
+	header := entries.header
+	if err != nil || !entries.found {
 		return "", header, err
 	}
 	var outbounds, endpoints []map[string]any
 	var tags []string
-	for _, p := range proxies {
+	for _, p := range entries.proxies {
 		out, isEndpoint := singboxFromClash(p)
 		if out == nil {
 			continue
@@ -79,6 +80,7 @@ func (s *SubSingboxService) GetSingbox(subID, host string) (string, string, erro
 	if err := json.Unmarshal([]byte(base), &profile); err != nil {
 		return "", header, fmt.Errorf("sing-box base profile: %w", err)
 	}
+	entries.leftOut.forgetInSingbox(profile)
 	groups := []any{
 		map[string]any{"type": "selector", "tag": "proxy", "outbounds": append([]string{"auto"}, tags...), "default": "auto"},
 		map[string]any{"type": "urltest", "tag": "auto", "outbounds": tags, "url": "https://www.gstatic.com/generate_204", "interval": "3m"},

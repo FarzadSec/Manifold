@@ -5,30 +5,10 @@ import { Button, Tooltip } from 'antd';
 
 import { useSlimInbounds } from '@/api/queries/useSlimInbounds';
 import { useTheme } from '@/hooks/useTheme';
+import { protocolName } from '@/lib/protocolNames';
 import { OTHER_PROTOCOL_COLOR, protocolColor } from '@/theme/brand';
 import { OTHER_PROTOCOL, protocolMix } from './protocolMix';
 import type { ProtocolMixRow } from './protocolMix';
-
-const PROTOCOL_NAMES: Record<string, string> = {
-  vless: 'VLESS',
-  vmess: 'VMess',
-  trojan: 'Trojan',
-  shadowsocks: 'Shadowsocks',
-  wireguard: 'WireGuard',
-  hysteria: 'Hysteria',
-  openvpn: 'OpenVPN',
-  amneziawg: 'AmneziaWG',
-  tuic: 'TUIC',
-  l2tp: 'L2TP',
-  mtproto: 'MTProto',
-  masque: 'MASQUE',
-  http: 'HTTP',
-  mixed: 'Mixed',
-  tunnel: 'Tunnel',
-  tun: 'TUN',
-};
-
-const protocolName = (protocol: string) => PROTOCOL_NAMES[protocol] ?? protocol;
 
 // Running services split by protocol: one segmented bar sized by users, and the same
 // numbers as a table, so the split never rests on colour alone.

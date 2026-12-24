@@ -240,9 +240,10 @@ func (s *TunnelService) tunnelPortFree(port int) bool {
 			return false
 		}
 	}
+	// BackPack 2's udp transport takes its port over TCP and UDP both, as this asks for any kind.
 	probe := tunnel.Tunnel{
 		Kind: tunnel.KindReverse, Role: tunnel.RoleServer,
-		Settings: tunnel.TunnelSettings{Port: port, Transport: "tcp", Dialer: tunnel.RoleClient},
+		Settings: tunnel.TunnelSettings{Engine: tunnel.EngineV2, Port: port, Transport: "udp", Dialer: tunnel.RoleClient},
 	}
 	if s.checkConflicts(probe) != nil {
 		return false
@@ -423,15 +424,16 @@ func (c *benchCreation) withRelay() (*TunnelBenchCreated, error) {
 		if err == nil {
 			return &TunnelBenchCreated{Tunnel: *v, Other: BenchOtherRelay}, nil
 		}
-		if v == nil {
-			return nil, err
+		last = err
+		if v != nil {
+			// Saved here but refused there: a tunnel with one end is worse than none.
+			if undo := c.s.Delete(v.Id); undo != nil && !strings.Contains(undo.Error(), "deleted here") {
+				return nil, errors.Join(err, undo)
+			}
+			last = common.NewErrorf("the relay did not take its end: %s", strings.TrimPrefix(err.Error(), "saved here, but the relay was not updated: "))
 		}
-		// Saved here but refused there: a tunnel with one end is worse than none.
-		if undo := c.s.Delete(v.Id); undo != nil && !strings.Contains(undo.Error(), "deleted here") {
-			return nil, errors.Join(err, undo)
-		}
-		last = common.NewErrorf("the relay did not take its end: %s", strings.TrimPrefix(err.Error(), "saved here, but the relay was not updated: "))
-		if !strings.Contains(err.Error(), "port "+strconv.Itoa(place.Port)) {
+		var conflict *TunnelPortConflict
+		if errors.As(err, &conflict) && conflict.Port != place.Port || conflict == nil && !strings.Contains(err.Error(), "port "+strconv.Itoa(place.Port)) {
 			return nil, last
 		}
 	}

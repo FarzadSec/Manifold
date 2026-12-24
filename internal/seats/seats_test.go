@@ -245,7 +245,7 @@ func TestOthersCountsTheAccountsSeatsBesidesOne(t *testing.T) {
 
 func TestSeatsHeldOnOtherServersCountUntilTheyGoStale(t *testing.T) {
 	l, c := newTestLedger()
-	l.SetElsewhere(map[string]int{"alice": 1}, c.now().Add(30*time.Second))
+	l.SetPlan(Plan{Elsewhere: map[string]int{"alice": 1}}, c.now().Add(30*time.Second))
 	if l.Take(Hold{ID: "l2tp/9#1/s1", Account: "alice"}, 1, 0) {
 		t.Fatal("let in while the account is connected on another server")
 	}
@@ -279,16 +279,16 @@ func TestCutDropsSeatsAndCutsTheirConnections(t *testing.T) {
 	}
 }
 
-func TestAllListsEverySeatWithItsLimit(t *testing.T) {
+func TestReportListsEverySeatWithItsLimitAndAge(t *testing.T) {
 	l, c := newTestLedger()
 	l.Take(Hold{ID: "b", Account: "bob", Protocol: "l2tp"}, 2, 0)
 	c.add(time.Second)
 	l.Take(Hold{ID: "a", Account: "alice", Protocol: "openvpn"}, 1, 0)
 	l.Take(Hold{ID: "lapsed", Account: "carol"}, 1, time.Second)
 	c.add(2 * time.Second)
-	got := l.All()
-	if len(got) != 2 || got[0].ID != "b" || got[0].Limit != 2 || got[1].ID != "a" || got[1].Limit != 1 {
-		t.Fatalf("all = %+v, want bob's then alice's live seats, oldest first, with their limits", got)
+	got := l.Report().Seats
+	if len(got) != 2 || got[0].ID != "b" || got[0].Limit != 2 || got[0].AgeMs != 3000 || got[1].ID != "a" || got[1].Limit != 1 || got[1].AgeMs != 2000 {
+		t.Fatalf("report = %+v, want bob's then alice's live seats, oldest first, with their limits and ages", got)
 	}
 }
 

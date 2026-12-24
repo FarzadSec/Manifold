@@ -25,6 +25,8 @@ export class AllSetting {
   subExpiredTemplate = '⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}';
   subTrafficDepletedTemplate =
     '🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}';
+  subVpnOnlyTemplate =
+    '🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser';
   datepicker: 'gregorian' | 'jalalian' = 'gregorian';
   tgBotEnable = false;
   tgBotToken = '';
@@ -84,6 +86,7 @@ export class AllSetting {
   subSingboxAutoDetect = false;
   subSingboxUserAgentRegex = '';
   subSingboxTemplate = '';
+  subWireguardUserAgentRegex = '';
   subClashEnableRouting = false;
   subClashRules = '';
   subClashRemoteDNS = false;

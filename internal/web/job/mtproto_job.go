@@ -29,19 +29,33 @@ func (j *MtprotoJob) Run() {
 		return
 	}
 
-	routedTags := make(map[string]bool)
 	activeTags := make([]string, 0, len(desired))
 	for _, inst := range desired {
 		activeTags = append(activeTags, inst.Tag)
+	}
+	mtproto.GetManager().Reconcile(desired)
+	j.inboundService.RefreshLocalOnlineClients(j.storeTraffic(desired), activeTags)
+}
+
+// StoreStoppedTraffic saves what stopped processes still owe their accounts; each is asked
+// for its counters as it is stopped, so call it after stopping them.
+func (j *MtprotoJob) StoreStoppedTraffic() {
+	desired, err := j.inboundService.DesiredMtprotoInstances()
+	if err != nil {
+		logger.Warning("mtproto job: get desired instances failed:", err)
+	}
+	j.storeTraffic(desired)
+}
+
+// storeTraffic adds the collected traffic to the accounts and returns who is connected.
+func (j *MtprotoJob) storeTraffic(desired []mtproto.Instance) []string {
+	routedTags := make(map[string]bool)
+	for _, inst := range desired {
 		if inst.RouteThroughXray {
 			routedTags[inst.Tag] = true
 		}
 	}
-
-	mgr := mtproto.GetManager()
-	mgr.Reconcile(desired)
-
-	deltas, onlineEmails := mgr.CollectTraffic()
+	deltas, onlineEmails := mtproto.GetManager().CollectTraffic()
 
 	// A routed inbound's total is already metered through the Xray bridge by
 	// xray_traffic_job, so only non-routed inbounds are rolled up here; per-client
@@ -76,6 +90,5 @@ func (j *MtprotoJob) Run() {
 			logger.Warning("mtproto job: add traffic failed:", err)
 		}
 	}
-
-	j.inboundService.RefreshLocalOnlineClients(onlineEmails, activeTags)
+	return onlineEmails
 }

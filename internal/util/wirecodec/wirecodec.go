@@ -19,6 +19,10 @@ const (
 	CapsHeader = "X-3x-Node-Caps"
 	// MasterPushHeader marks a request as a master's push, whatever its token scope.
 	MasterPushHeader = "X-3x-Master-Push"
+	// MasterPush is the plain mark. MasterPushEnds also has the node end the sessions of the
+	// clients the push drops, restarting its core if need be: the master's setting decides that.
+	MasterPush     = "1"
+	MasterPushEnds = "ends"
 	// EncodingZstd is the Content-Encoding value for a zstd-compressed body.
 	EncodingZstd = "zstd"
 	// CapZstd is the capability token advertised in CapsHeader.
@@ -34,8 +38,11 @@ const (
 	CapWireGuard = "wireguard"
 	// CapL2TP marks a node that serves L2TP inbounds with xl2tpd and pppd.
 	CapL2TP = "l2tp"
+	// CapClientCut marks a node that ends the sessions of the clients it is told to drop; an
+	// older one leaves them running until its core is restarted.
+	CapClientCut = "client-cut"
 	// NodeCaps is the full CapsHeader value this build advertises.
-	NodeCaps = CapZstd + "," + CapAmneziaWGKernel + "," + CapOpenVPN + "," + CapWireGuard + "," + CapL2TP
+	NodeCaps = CapZstd + "," + CapAmneziaWGKernel + "," + CapOpenVPN + "," + CapWireGuard + "," + CapL2TP + "," + CapClientCut
 
 	// maxDecodeBytes bounds in-memory decompression to defuse a zstd bomb from
 	// an (authenticated) node-API caller.

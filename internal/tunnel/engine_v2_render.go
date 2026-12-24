@@ -124,7 +124,7 @@ func protocolV2(tcp, udp bool) string {
 
 // carriesOf says which protocols forwards need; none at all counts as TCP.
 func carriesOf(forwards []PortForward) (tcp, udp bool) {
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		tcp = tcp || f.Proto == ProtoTCP || f.Proto == ProtoBoth
 		udp = udp || f.Proto == ProtoUDP || f.Proto == ProtoBoth
 	}
@@ -135,13 +135,14 @@ func carriesOf(forwards []PortForward) (tcp, udp bool) {
 type exposure struct {
 	mappings []string
 	tcp, udp bool
+	// hosts says a port goes to another machine than the far end itself.
+	hosts bool
 }
 
 func exposureOf(t Tunnel, forwards []PortForward, extra extraPorts, loopback bool) exposure {
-	x := exposure{mappings: append(mappings(forwards, loopback), extra.mappings...)}
+	x := exposure{mappings: append(mappings(forwards, loopback), extra.mappings...), hosts: reachesMachines(forwards)}
 	x.tcp, x.udp = carriesOf(forwards)
-	// What a group adds may be of either protocol, so it opens TCP unless the transport has none.
-	x.tcp = x.tcp || extra.grouped
+	x.tcp = x.tcp || extra.tcp
 	x.udp = x.udp || extra.udp
 	if t.Kind == KindReverse && t.Settings.Transport == "udp" {
 		x.tcp, x.udp = false, true
@@ -204,14 +205,14 @@ func renderReverseV2(t Tunnel, tr transportV2, exposes bool, port int, token str
 	if exposes {
 		b.WriteString("[server]\n")
 		if tr.managed() {
-			b.text("bind_addr", derivedLoopback(token))
+			b.text("bind_addr", derivedLoopback(token, port))
 		} else {
 			b.text("bind_addr", anyAddr(port))
 		}
 	} else {
 		b.WriteString("[client]\n")
 		if tr.managed() {
-			b.text("remote_addr", derivedLoopback(token))
+			b.text("remote_addr", derivedLoopback(token, port))
 		} else {
 			b.text("remote_addr", net.JoinHostPort(s.RemoteAddr, strconv.Itoa(port)))
 		}
@@ -390,8 +391,12 @@ func renderPckV2(t Tunnel, exposes bool, port int, token string, x exposure) str
 	b.text("token", token)
 	b.text("carrier", CarrierPCK)
 	b.text("preset", t.Settings.Preset)
-	if exposes {
+	switch {
+	case exposes:
 		b.ports(x)
+	case x.hosts:
+		// Without it the far end serves only itself; the other side holds the tunnel's secret.
+		b.flag("pck_remote_targets", true)
 	}
 	return b.String()
 }
@@ -443,11 +448,14 @@ func renderL3V2(t Tunnel, at endFiles) string {
 			b.flag("fec_auth", true)
 		}
 	}
+	if t.rawDevice != "" {
+		b.text("pck_interface", t.rawDevice)
+	}
 	if s.Carrier == CarrierSpoof {
 		b.spoof(s)
 	}
 	if s.Carrier == CarrierMASQUE {
-		b.text("masque_target", derivedLoopback(s.Token))
+		b.text("masque_target", derivedLoopback(s.Token, s.Port))
 		b.text("masque_server_name", tlsName(s))
 		if dials {
 			b.text("masque_ca", at.path(".crt"))
@@ -580,16 +588,21 @@ func renderKernelCarrier(t Tunnel) string {
 	return b.String()
 }
 
-// withLocalAddr fills the address a kernel carrier's link leaves from, which its file must name.
-func withLocalAddr(t Tunnel) (Tunnel, error) {
-	if !t.onV2() || !carrierV2(t.Settings.Carrier).kernel() || t.Settings.LocalAddr != "" {
-		return t, nil
+// onThisServer fills what a v2 end's file must name of the server it runs on: the address a kernel
+// carrier's link leaves from, and the interface sni listens on where that is not the default route's.
+func onThisServer(t Tunnel) (Tunnel, error) {
+	s := &t.Settings
+	switch {
+	case !t.onV2():
+	case carrierV2(s.Carrier).kernel() && s.LocalAddr == "":
+		if s.LocalAddr = routeSource(s.RemoteAddr); s.LocalAddr == "" {
+			return t, fmt.Errorf("tunnel: this server has no route to %s", s.RemoteAddr)
+		}
+	case s.Carrier == CarrierSNI && s.LocalAddr != "" && !t.namesPeer():
+		if t.rawDevice = deviceWith(s.LocalAddr); t.rawDevice == "" {
+			return t, fmt.Errorf("tunnel: this server has no address %s; correct this server's address in the tunnel", s.LocalAddr)
+		}
 	}
-	src := routeSource(t.Settings.RemoteAddr)
-	if src == "" {
-		return t, fmt.Errorf("tunnel: this server has no route to %s", t.Settings.RemoteAddr)
-	}
-	t.Settings.LocalAddr = src
 	return t, nil
 }
 
@@ -602,6 +615,18 @@ func routeSource(remote string) string {
 	fields := strings.Fields(out)
 	if i := slices.Index(fields, "src"); i >= 0 && i+1 < len(fields) {
 		return fields[i+1]
+	}
+	return ""
+}
+
+// deviceWith is the interface that holds an address of this server.
+func deviceWith(addr string) string {
+	out, err := host.run("ip", "-4", "-o", "addr", "show", "to", addr)
+	if err != nil {
+		return ""
+	}
+	if fields := strings.Fields(out); len(fields) > 1 {
+		return fields[1]
 	}
 	return ""
 }
@@ -658,7 +683,7 @@ func checkFOU(t Tunnel) error {
 		return nil
 	}
 	if out, err := host.run("ip", "fou", "show"); err != nil {
-		return fmt.Errorf("tunnel: %s needs the kernel module fou; run \"modprobe fou\" on this server, and \"echo fou > /etc/modules-load.d/manifold-fou.conf\" to keep it after a restart (%s)", t.Settings.Carrier, out)
+		return fmt.Errorf("tunnel: %s needs the kernel module fou, which is not loaded on this server; run \"modprobe fou\", and where the kernel has none, as some cloud kernels, install linux-modules-extra-$(uname -r) or choose another protocol (%s)", t.Settings.Carrier, out)
 	}
 	return nil
 }

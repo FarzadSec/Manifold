@@ -13,9 +13,6 @@ import { fetchSlimInbounds } from '@/api/queries/useSlimInbounds';
 import { OnlinesSchema, OnlineByNodeSchema, ActiveInboundsByNodeSchema } from '@/schemas/client';
 import { DefaultsPayloadSchema, type DefaultsPayload } from '@/schemas/defaults';
 
-import type { InboundSpeedEntry } from './list/types';
-import { TRAFFIC_POLL_INTERVAL_S } from '@/lib/traffic/poll-interval';
-
 export interface SubSettings {
   enable: boolean;
   subTitle: string;
@@ -29,24 +26,6 @@ export interface SubSettings {
 }
 
 type DBInboundInstance = InstanceType<typeof DBInbound>;
-
-// Speed is delta-derived, so it can't be recomputed until the first poll after
-// mount; navigating away and back would otherwise blank the column for up to one
-// poll. Cache the last speed map across mounts (module scope) and reseed from it
-// while recent, so returning to the page shows the last throughput immediately
-// and the next poll refreshes it.
-const SPEED_CACHE_TTL_MS = 15000;
-let inboundSpeedCache: { at: number; data: Record<number, InboundSpeedEntry> } = {
-  at: 0,
-  data: {},
-};
-
-interface TrafficDelta {
-  Tag: string;
-  Up: number;
-  Down: number;
-  IsInbound?: boolean;
-}
 
 interface ClientRollup {
   clients: number;
@@ -219,13 +198,6 @@ export function useInbounds() {
   useEffect(() => {
     dbInboundsRef.current = dbInbounds;
   });
-
-  const [inboundSpeed, setInboundSpeed] = useState<Record<number, InboundSpeedEntry>>(() =>
-    Date.now() - inboundSpeedCache.at < SPEED_CACHE_TTL_MS ? inboundSpeedCache.data : {},
-  );
-  useEffect(() => {
-    inboundSpeedCache = { at: Date.now(), data: inboundSpeed };
-  }, [inboundSpeed]);
 
   const [onlineClients, setOnlineClients] = useState<string[]>([]);
 
@@ -433,8 +405,6 @@ export function useInbounds() {
   const applyTrafficEvent = useCallback((payload: unknown) => {
     if (!payload || typeof payload !== 'object') return;
     const p = payload as {
-      traffics?: TrafficDelta[];
-      nodeTraffics?: TrafficDelta[];
       onlineClients?: string[];
       onlineByGuid?: Record<string, string[]>;
       activeInbounds?: Record<string, string[]>;
@@ -454,40 +424,6 @@ export function useInbounds() {
     if (p.lastOnlineMap && typeof p.lastOnlineMap === 'object') {
       setLastOnlineMap((prev) => ({ ...prev, ...p.lastOnlineMap! }));
     }
-    // Speed arrives from two independent 5s polls: the local Xray poll sends
-    // `traffics` (local inbounds) and the node sync sends `nodeTraffics` (node
-    // inbounds). Each replaces speed only within its own scope so the two don't
-    // clobber each other; an idle in-scope inbound — absent from its payload —
-    // clears instead of showing a stale value.
-    const applyTraffics = (
-      traffics: TrafficDelta[],
-      inScope: (ib: DBInboundInstance) => boolean,
-    ) => {
-      const byTag = new Map<string, TrafficDelta>();
-      for (const tr of traffics) {
-        if (!tr || typeof tr.Tag !== 'string') continue;
-        if (tr.IsInbound === false) continue;
-        byTag.set(tr.Tag, tr);
-      }
-      setInboundSpeed((prev) => {
-        const next = { ...prev };
-        for (const ib of dbInboundsRef.current) {
-          if (!inScope(ib)) continue;
-          const delta = byTag.get(ib.tag);
-          if (delta) {
-            next[ib.id] = {
-              up: (delta.Up || 0) / TRAFFIC_POLL_INTERVAL_S,
-              down: (delta.Down || 0) / TRAFFIC_POLL_INTERVAL_S,
-            };
-          } else {
-            delete next[ib.id];
-          }
-        }
-        return next;
-      });
-    };
-    if (Array.isArray(p.traffics)) applyTraffics(p.traffics, (ib) => ib.nodeId == null);
-    if (Array.isArray(p.nodeTraffics)) applyTraffics(p.nodeTraffics, (ib) => ib.nodeId != null);
   }, []);
 
   const applyClientStatsEvent = useCallback((payload: unknown) => {
@@ -607,7 +543,6 @@ export function useInbounds() {
     clientCount,
     onlineClients,
     lastOnlineMap,
-    inboundSpeed,
     totals,
     expireDiff,
     trafficDiff,

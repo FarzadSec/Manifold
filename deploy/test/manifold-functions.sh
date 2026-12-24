@@ -77,6 +77,14 @@ check "only the steer's rule and route are removed" "$IP_CALLS" "[rule del pref 
 check "only the steer's table is removed" "$NFT_CALLS" "[delete table inet manifold_steer]"
 unset -f ip nft
 
+# The kernel enforces limits after the panel is gone: a customer would stay slow, or shut out.
+NFT_CALLS=""
+nft() { NFT_CALLS="${NFT_CALLS}[$*]"; return 1; }
+remove_limits
+check "the tables of the limits are removed, those of a missing one passed over" "$NFT_CALLS" \
+    "[delete table inet manifold_speed][delete table inet manifold_iplimit]"
+unset -f nft
+
 # A fake panel binary: it records each call and answers the settings queries.
 mkdir -p "$work/bin"
 cat >"$work/bin/manifold" <<'FAKE'
@@ -192,6 +200,99 @@ check "turning BBR off restores it" "$SYSCTL_CALLS" "[-w net.core.default_qdisc=
 check "turning BBR off removes its file" "$(ls "$SYSCTL_DIR")" ""
 unset -f sysctl
 
+# Tuning only ever raises a value, says so, and puts back exactly what it changed.
+# shellcheck disable=SC2034 # tune_targets and tune read them
+MEMINFO="$work/meminfo" MODULES_DIR="$work/modules" KERNEL="$work/kernel"
+echo "MemTotal:        2048000 kB" >"$MEMINFO"
+mkdir -p "$KERNEL" "$MODULES_DIR"
+# shellcheck disable=SC2329 # tune calls it
+modprobe() { :; }
+sysctl() {
+    local key
+    case "$1" in
+        -n) cat "$KERNEL/$2" 2>/dev/null ;;
+        -w)
+            key="${2%%=*}"
+            [ -e "$KERNEL/$key" ] && [ "$key" != "${REFUSED_KEY:-}" ] && [ "${REFUSED_KEY:-}" != all ] || return 1
+            printf '%s\n' "${2#*=}" >"$KERNEL/$key"
+            ;;
+        -p) while IFS='=' read -r key value; do
+            case "$key" in "#"*) ;; *) sysctl -w "${key% }=${value# }" ;; esac
+        done <"$2" ;;
+    esac
+}
+kernel_value() { cat "$KERNEL/$1"; }
+fresh_kernel() {
+    rm -f "${KERNEL:?}"/net.* "${SYSCTL_DIR:?}"/*.conf
+    echo 212992 >"$KERNEL/net.core.rmem_max"
+    # The admin's own, higher than the profile's.
+    echo 33554432 >"$KERNEL/net.core.wmem_max"
+    echo 1000 >"$KERNEL/net.core.netdev_max_backlog"
+    echo 65536 >"$KERNEL/net.netfilter.nf_conntrack_max"
+    echo 120 >"$KERNEL/net.netfilter.nf_conntrack_udp_timeout_stream"
+    printf '4096\t131072\t6291456\n' >"$KERNEL/net.ipv4.tcp_rmem"
+    echo fq_codel >"$KERNEL/net.core.default_qdisc"
+    echo cubic >"$KERNEL/net.ipv4.tcp_congestion_control"
+    echo "reno cubic bbr" >"$KERNEL/net.ipv4.tcp_available_congestion_control"
+}
+snapshot() { (cd "$KERNEL" && head -n 100 -- net.* | tr -s '\t' ' '); }
+fresh_kernel
+before="$(snapshot)"
+tune on >/dev/null
+check "tuning raises the socket buffer ceiling" "$(kernel_value net.core.rmem_max)" "16777216"
+check "a value the admin set higher stays" "$(kernel_value net.core.wmem_max)" "33554432"
+check "only the ceiling of a TCP buffer is raised" "$(kernel_value net.ipv4.tcp_rmem)" "4096 131072 16777216"
+check "the connection table follows the memory" "$(kernel_value net.netfilter.nf_conntrack_max)" "256000"
+check "BBR comes with it" "$(kernel_value net.ipv4.tcp_congestion_control)" "bbr"
+conf="$SYSCTL_DIR/00-manifold-tune.conf"
+check "the file leaves out what it did not change" "$(grep -c wmem_max "$conf")" "0"
+check "the connection table's module is loaded before the values are set at boot" \
+    "$(cat "$MODULES_DIR/manifold-tune.conf")" "nf_conntrack"
+first="$(cat "$conf")"
+tune on >/dev/null
+check "tuning again changes nothing and still knows the first values" "$(cat "$conf")" "$first"
+echo 524288 >"$KERNEL/net.netfilter.nf_conntrack_max"
+tune off >/dev/null
+check "a value the admin changed since is not taken back" "$(kernel_value net.netfilter.nf_conntrack_max)" "524288"
+echo 65536 >"$KERNEL/net.netfilter.nf_conntrack_max"
+check "turning it off restores every value" "$(snapshot)" "$before"
+check "and leaves no file" "$(find "$SYSCTL_DIR" "$MODULES_DIR" -type f)" ""
+
+# BBR the admin turned on before is not the tuning's to turn off.
+fresh_kernel
+bbr enable >/dev/null
+tune on >/dev/null
+tune off >/dev/null
+check "BBR that was on before stays on" "$(kernel_value net.ipv4.tcp_congestion_control)" "bbr"
+
+# In a container some values belong to the host; the others are still worth having.
+fresh_kernel
+REFUSED_KEY=net.core.rmem_max
+tune on >/dev/null 2>&1
+check "a value this host refuses does not stop the others" \
+    "$(kernel_value net.core.rmem_max) $(kernel_value net.core.netdev_max_backlog)" "212992 16384"
+check "nor is it written down as set" "$(grep -c rmem_max "$conf")" "0"
+unset REFUSED_KEY
+tune off >/dev/null
+
+# Most containers refuse all of them: saying "tuned" there would end the search for what is slow.
+fresh_kernel
+echo "reno cubic" >"$KERNEL/net.ipv4.tcp_available_congestion_control"
+REFUSED_KEY=all
+check "a host that refuses every value is not called tuned" \
+    "$(tune on 2>&1 | grep -c "is tuned") $(find "$SYSCTL_DIR" "$MODULES_DIR" -type f | wc -l)" "0 0"
+unset REFUSED_KEY
+
+# A full connection table drops new users and packets of old ones, and nothing else says so.
+fresh_kernel
+echo 60000 >"$KERNEL/net.netfilter.nf_conntrack_count"
+check "doctor finds a connection table that is nearly full" "$(conntrack_state)" "full 60000 65536"
+echo 1000 >"$KERNEL/net.netfilter.nf_conntrack_count"
+check "and one that has room" "$(conntrack_state)" "ok 1000 65536"
+rm -f "$KERNEL/net.netfilter.nf_conntrack_count" "$KERNEL/net.netfilter.nf_conntrack_max"
+check "a host that tracks no connections has none to report" "$(conntrack_state)" ""
+unset -f sysctl modprobe
+
 printf '[manifold-ipl]\nbantime=45m\n' >"$work/jail.conf"
 check "the ban length of a written jail is kept" "$(jail_bantime "$work/jail.conf")" "45"
 check "a jail not written yet bans for 30 minutes" "$(jail_bantime "$work/none.conf")" "30"
@@ -207,13 +308,13 @@ systemctl() { echo "[systemctl $*]" >>"$FAKE_LOG"; }
 printf '12\n\n0\n' | show_menu >/dev/null 2>&1
 check "relay menu 12 is the status, not an Xray restart" "$(calls)" "[systemctl status manifold --no-pager]"
 unset -f systemctl
-check "the relay menu ends at its last entry" "$(menu_count)" "26"
+check "the relay menu ends at its last entry" "$(menu_count)" "27"
 check "the relay menu offers no Xray, IP limit or geo files" \
     "$(menu_entries | grep -ciE 'xray|ip limit|geo')" "0"
 : >"$ENV_FILE"
-check "the panel menu keeps its numbers and adds the tunnels at 26, the database at 27" \
-    "$(menu_entries | grep -v '^-$' | sed -n '12p;17p;25p;26p;27p' | cut -d'|' -f2 | tr '\n' ' ')" \
-    "restart_xray doctor geo_menu tunnel_list db_menu "
+check "the panel menu keeps its numbers and adds the tunnels at 26, the database at 27, tuning at 28" \
+    "$(menu_entries | grep -v '^-$' | sed -n '12p;17p;25p;26p;27p;28p' | cut -d'|' -f2 | tr '\n' ' ')" \
+    "restart_xray doctor geo_menu tunnel_list db_menu tune_menu "
 
 # The panel starts Xray as bin/xray-linux-* from its own folder, so the command
 # line never holds the absolute path; the status read "Not running" while it ran.

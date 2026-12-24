@@ -47,6 +47,11 @@ type SubService struct {
 	// other context — the sub info page, the panel's link/QR displays — renders
 	// the name-only template, like Remnawave.
 	subscriptionBody bool
+	// proxiesOnly keeps WireGuard and AmneziaWG out of a subscription body, for apps that
+	// connect with proxies; tunnelsLeftOut records that the account had such an entry.
+	proxiesOnly    bool
+	tunnelsLeftOut bool
+	forPanel       bool
 	// signedInApp renders for the app API: the app has no password to prompt for,
 	// so OpenVPN profiles carry the login even when the server asks apps to prompt.
 	signedInApp bool
@@ -62,6 +67,7 @@ type SubService struct {
 	calendarExpireLocation     *time.Location
 	subExpiredTemplate         string
 	subTrafficDepletedTemplate string
+	subVpnOnlyTemplate         string
 	inboundService             service.InboundService
 	settingService             service.SettingService
 	// nodesByID is populated per request from the Node table so
@@ -134,6 +140,16 @@ func (s *SubService) ForRequest(host string) *SubService {
 	return &req
 }
 
+// forBody is ForRequest for the content an app imports.
+func (s *SubService) forBody(host string, options ...bodyOption) *SubService {
+	req := s.ForRequest(host)
+	req.subscriptionBody = true
+	for _, option := range options {
+		option(req)
+	}
+	return req
+}
+
 // PrepareForRequest sets per-request state (host + nodes map) on this
 // SubService instance. HTTP handlers should call ForRequest instead so the
 // controller's shared base service is never mutated by concurrent requests.
@@ -158,6 +174,7 @@ func (s *SubService) PrepareForRequest(host string) {
 	s.hostGroupOrders = nil
 	s.sharedGroupSni = nil
 	s.rendered = 0
+	s.tunnelsLeftOut = false
 	mode, _ := s.settingService.GetSubHostSortMode()
 	s.hostsFirst = mode == "hosts-first"
 	s.loadNodes()
@@ -355,6 +372,7 @@ func (s *SubService) loadRemarkSettings() {
 	if tmpl, err := s.settingService.GetSubTrafficDepletedTemplate(); err == nil && tmpl != "" {
 		s.subTrafficDepletedTemplate = tmpl
 	}
+	s.subVpnOnlyTemplate, _ = s.settingService.GetSubVpnOnlyTemplate()
 }
 
 func (s *SubService) configuredPublicHost() string {
@@ -401,6 +419,21 @@ func listenIsInternalOnly(listen string) bool {
 // matchingClients selects normalized subId members (email-deduped, #5134).
 // WG/AWG copy this inbound's settings tunnel identity first so shared wg_* columns cannot leak (#6641).
 func (s *SubService) matchingClients(inbound *model.Inbound, subId string) []model.Client {
+	out := s.subIdMembers(inbound, subId)
+	if len(out) > 0 && (inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG) {
+		overlaid, settingsErr := s.overlayInboundTunnelIdentity(inbound, out)
+		if settingsErr != nil {
+			logger.Errorf("SubService - matchingClients: inbound %d tunnel settings: %v", inbound.Id, settingsErr)
+			return nil
+		}
+		out = overlaid
+	}
+	s.primeLinkClients(inbound.Id, out, false)
+	return out
+}
+
+// subIdMembers are an inbound's accounts under subId, one per email.
+func (s *SubService) subIdMembers(inbound *model.Inbound, subId string) []model.Client {
 	clients, err := s.inboundService.GetClientsBySubId(inbound.Id, subId)
 	if err != nil {
 		logger.Error("SubService - GetClientsBySubId: Unable to get clients from inbound")
@@ -416,19 +449,24 @@ func (s *SubService) matchingClients(inbound *model.Inbound, subId string) []mod
 		seen[key] = struct{}{}
 		out = append(out, client)
 	}
-	if len(out) > 0 && (inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG) {
-		overlaid, settingsErr := s.overlayInboundTunnelIdentity(inbound, out)
-		if settingsErr != nil {
-			logger.Errorf("SubService - matchingClients: inbound %d tunnel settings: %v", inbound.Id, settingsErr)
-			return nil
-		}
-		out = overlaid
-	}
-	s.primeLinkClients(inbound.Id, out, false)
 	return out
 }
 
-// countHiddenClients adds an excludeFromSub inbound's clients to the usage set:
+// skipInbound counts the accounts of an inbound whose entries stay out of the subscription, by
+// the admin's choice or because the body cannot carry them, and reports whether it is one.
+func (s *SubService) skipInbound(inbound *model.Inbound, subId string, seenEmails map[string]struct{}) (skipped, anyEnabled bool) {
+	left := s.leavesOut(inbound.Protocol)
+	if !inbound.ExcludeFromSub && !left {
+		return false, false
+	}
+	clients := s.subIdMembers(inbound, subId)
+	if !inbound.ExcludeFromSub && len(clients) > 0 {
+		s.leftOutTunnel()
+	}
+	return true, countHiddenClients(clients, seenEmails)
+}
+
+// countHiddenClients adds a skipped inbound's clients to the usage set:
 // the inbound still serves them, so only its links leave the subscription.
 func countHiddenClients(clients []model.Client, seenEmails map[string]struct{}) (anyEnabled bool) {
 	for _, client := range clients {
@@ -494,6 +532,9 @@ func (s *SubService) RecordSubscriptionFetch(subId string) error {
 func (s *SubService) GetSubs(subId string, host string) ([]string, []string, int64, xray.ClientTraffic, error) {
 	return s.ForRequest(host).getSubs(subId)
 }
+
+// infoNodePort is where the usage entry points; isDummyProxy knows it by this port.
+const infoNodePort = 1080
 
 type infoNodeMode int
 
@@ -571,8 +612,11 @@ func (s *SubService) getSubs(subId string) ([]string, []string, int64, xray.Clie
 	for _, l := range links {
 		result = append(result, l.text)
 	}
+	if len(result) == 0 && s.tunnelsLeftOut {
+		result = append(result, placeholderLink(noticePort, s.noticeRemark(subId, uniqueEmails)))
+	}
 	if mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0); mode != infoNodeNone {
-		dummyLink := fmt.Sprintf("socks://127.0.0.1:1080#%s", strings.ReplaceAll(url.QueryEscape(remark), "+", "%20"))
+		dummyLink := placeholderLink(infoNodePort, remark)
 		if mode == infoNodeExpired || mode == infoNodeDepleted {
 			return []string{dummyLink}, emails, lastOnline, traffic, nil
 		}
@@ -612,14 +656,12 @@ func (s *SubService) subLinks(subId string) ([]subLink, []string, []string, int6
 
 	seenEmails := make(map[string]struct{})
 	for _, inbound := range inbounds {
-		clients := s.matchingClients(inbound, subId)
-		if len(clients) == 0 {
+		if skipped, enabled := s.skipInbound(inbound, subId, seenEmails); skipped {
+			hasEnabledClient = hasEnabledClient || enabled
 			continue
 		}
-		if inbound.ExcludeFromSub {
-			if countHiddenClients(clients, seenEmails) {
-				hasEnabledClient = true
-			}
+		clients := s.matchingClients(inbound, subId)
+		if len(clients) == 0 {
 			continue
 		}
 		s.projectThroughFallbackMaster(inbound)
@@ -697,6 +739,11 @@ func (s *SubService) subLinks(subId string) ([]subLink, []string, []string, int6
 			continue
 		}
 		for _, el := range expandEntry(ext) {
+			if s.leavesOutLink(el.Link) {
+				s.leftOutTunnel()
+				seenEmails[ext.Email] = struct{}{}
+				continue
+			}
 			if link := applyRemarkToLink(el.Link, el.Name); link != "" {
 				result = append(result, subLink{text: link})
 				emails = append(emails, ext.Email)
@@ -886,6 +933,10 @@ func (s *SubService) loadInboundsBySubId(subId string) ([]*model.Inbound, error)
 	}
 	if cached {
 		for _, inbound := range inbounds {
+			// A tunnel server's settings hold every peer; a body without its entries needs none.
+			if s.leavesOut(inbound.Protocol) {
+				continue
+			}
 			settings, err := s.subscriptionSettings(inbound)
 			if err != nil {
 				return nil, err

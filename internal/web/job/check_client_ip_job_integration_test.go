@@ -266,6 +266,7 @@ func TestUpdateInboundClientIps_ExcessLiveIpIsStillBanned(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getInboundByEmail: %v", err)
 	}
+	turnedUp(j, email, "192.0.2.9", now-30)
 	banned, published := j.enforceIpLimitForTest(t, row, inbound, email, 1, live, false)
 
 	if !banned {

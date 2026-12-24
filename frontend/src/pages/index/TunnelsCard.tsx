@@ -7,13 +7,17 @@ import { useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
 import type { PortForward, TunnelView } from '@/generated/types';
 import { SizeFormatter } from '@/utils';
 import { isTunnelEdition } from '@/utils/edition';
-import { STATE_COLORS, kindLabel, stateOf } from '@/pages/tunnels/tunnelInfo';
+import { STATE_COLORS, stateOf, tunnelLabel } from '@/pages/tunnels/tunnelInfo';
 import { PathTags, TunnelQuality } from '@/pages/tunnels/TunnelPaths';
 
 export function forwardsText(forwards?: PortForward[] | null): string {
-  if (!forwards?.length) return '-';
-  return forwards
-    .map((f) => (f.target && f.target !== f.listen ? `${f.listen} → ${f.target}` : f.listen))
+  const on = (forwards ?? []).filter((f) => !f.off);
+  if (!on.length) return '-';
+  return on
+    .map((f) => {
+      if (f.host) return `${f.listen} → ${f.host}:${f.target || f.listen}`;
+      return f.target && f.target !== f.listen ? `${f.listen} → ${f.target}` : f.listen;
+    })
     .join(', ');
 }
 
@@ -38,7 +42,7 @@ function RelayTunnels({ tunnels }: { tunnels: TunnelView[] }) {
         {
           title: t('pages.tunnels.kind'),
           key: 'kind',
-          render: (_, row: TunnelView) => kindLabel(row.kind),
+          render: (_, row: TunnelView) => tunnelLabel(row),
         },
         {
           title: t('pages.tunnels.state'),
@@ -136,7 +140,7 @@ export default function TunnelsCard() {
               >
                 <Space size={8} wrap>
                   <Badge color={STATE_COLORS[state]} text={row.name} />
-                  <Tag>{kindLabel(row.kind)}</Tag>
+                  <Tag>{tunnelLabel(row)}</Tag>
                   <Typography.Text
                     type={
                       state === 'up' ? 'success' : state === 'disabled' ? 'secondary' : 'danger'

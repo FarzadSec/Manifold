@@ -48,10 +48,13 @@ func TestInitLocalizerWhileServingRequests(t *testing.T) {
 	}
 }
 
-// go-i18n refuses a file that names a key other, one, few or many beside ordinary ones, and
-// the panel then does not start at all; only a running panel used to show it.
-func TestTheShippedTranslationsLoad(t *testing.T) {
-	if err := InitLocalizer(os.DirFS(".."), fixedLang("fa-IR")); err != nil {
+// go-i18n takes a group that holds a key such as "one" or "other" for plural forms, and a panel with
+// one in its translation files does not start.
+func TestTheRealTranslationsLoad(t *testing.T) {
+	if err := InitLocalizer(os.DirFS(".."), fixedLang("en-US")); err != nil {
 		t.Fatal(err)
+	}
+	if got := I18nForLang("fa-IR", "pages.tunnels.upgrade.move"); got != "انتقال" {
+		t.Fatalf("a Persian string reads as %q", got)
 	}
 }

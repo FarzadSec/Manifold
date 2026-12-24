@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"text/tabwriter"
 
@@ -39,7 +40,7 @@ func runTunnelCLI(args []string, out io.Writer) int {
 			_, _ = fmt.Fprintln(out, "The code was not taken:", strings.TrimSpace(err.Error()))
 			return 1
 		}
-		_, _ = fmt.Fprintf(out, "Added %q (%s, the %s end). It starts within 15 seconds while the panel runs.\n", v.Name, kindName(v.Kind), v.Role)
+		_, _ = fmt.Fprintf(out, "Added %q (%s, the %s end). It starts within 15 seconds while the panel runs.\n", v.Name, kindName(tunnel.Tunnel{Kind: v.Kind, Settings: v.Settings}), v.Role)
 		return 0
 	}
 	views, err := s.CheckAll(3)
@@ -59,24 +60,26 @@ func runTunnelCLI(args []string, out io.Writer) int {
 		if st.LatencyMs > 0 {
 			latency = fmt.Sprintf("%.0fms", st.LatencyMs)
 		}
-		if tunnel.IsKernel(v.Kind) || v.Kind == tunnel.KindL3 {
+		end := tunnel.Tunnel{Kind: v.Kind, Settings: v.Settings}
+		if end.HasInterface() {
 			loss = fmt.Sprintf("%.0f%%", st.Loss)
 		}
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\n", v.Id, v.Name, kindName(v.Kind), v.Role, st.State,
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\n", v.Id, v.Name, kindName(end), v.Role, st.State,
 			latency, loss, common.FormatTraffic(int64(st.RxBytes)), common.FormatTraffic(int64(st.TxBytes)), forwardsText(v.Settings), st.Error)
 	}
 	_ = w.Flush()
 	return 0
 }
 
-func kindName(kind string) string {
-	switch kind {
-	case tunnel.KindReverse:
-		return "BackPack-reverse"
-	case tunnel.KindL3:
-		return "BackPack-L3"
+// kindName is what carries a tunnel and, for BackPack, the release both ends run.
+func kindName(t tunnel.Tunnel) string {
+	switch {
+	case t.OnV1():
+		return "BackPack-1.8:" + t.Protocol()
+	case t.OnV2():
+		return "BackPack-2.1:" + t.Protocol()
 	}
-	return strings.ToUpper(kind)
+	return strings.ToUpper(t.Kind)
 }
 
 // forwardsText lists the relay's ports, then after "back" the client end's.
@@ -91,14 +94,23 @@ func forwardsText(s tunnel.TunnelSettings) string {
 func portsText(forwards []tunnel.PortForward) string {
 	parts := make([]string, 0, len(forwards))
 	for _, f := range forwards {
+		target := f.Target
+		if target == "" {
+			target = f.Listen
+		}
+		text := f.Listen
 		switch {
 		case f.Proto == tunnel.ProtoESP:
-			parts = append(parts, "esp")
-		case f.Target != "" && f.Target != f.Listen:
-			parts = append(parts, f.Listen+"→"+f.Target)
-		default:
-			parts = append(parts, f.Listen)
+			text = "esp"
+		case f.Host != "":
+			text += "→" + net.JoinHostPort(f.Host, target)
+		case target != f.Listen:
+			text += "→" + target
 		}
+		if f.Off {
+			text += " (off)"
+		}
+		parts = append(parts, text)
 	}
 	if len(parts) == 0 {
 		return "-"

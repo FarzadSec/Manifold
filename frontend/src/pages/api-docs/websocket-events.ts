@@ -19,6 +19,7 @@ const eventTypes = [
   'notification',
   'xray_state',
   'invalidate',
+  'live',
 ] as const;
 
 const timestamp = 1735689600000;
@@ -121,41 +122,12 @@ const statusPayloadSchema = {
 const trafficPayloadSchema = {
   type: 'object',
   properties: {
-    traffics: { type: 'array', items: { $ref: '#/components/schemas/Traffic' } },
-    clientTraffics: { type: 'array', items: { $ref: '#/components/schemas/ClientTraffic' } },
-    clientTrafficSource: {
-      type: 'string',
-      enum: ['xray', 'tuic'],
-      description: 'Present for native TUIC samples; omitted Xray samples default to xray.',
-    },
-    clientTrafficIntervalMs: {
-      type: 'integer',
-      description: 'Sampling interval used to calculate client speed, in milliseconds.',
-    },
-    nodeTraffics: {
-      type: 'array',
-      nullable: true,
-      items: { $ref: '#/components/schemas/Traffic' },
-    },
     onlineClients: stringArray,
     onlineByGuid: stringArrayMap,
     activeInbounds: stringArrayMap,
     lastOnlineMap: timestampMap,
   },
-  oneOf: [
-    {
-      required: [
-        'traffics',
-        'clientTraffics',
-        'onlineClients',
-        'onlineByGuid',
-        'activeInbounds',
-        'lastOnlineMap',
-      ],
-    },
-    { required: ['nodeTraffics'] },
-    { required: ['clientTraffics', 'clientTrafficSource', 'clientTrafficIntervalMs'] },
-  ],
+  required: ['onlineClients', 'onlineByGuid', 'activeInbounds', 'lastOnlineMap'],
 };
 
 const clientStatsPayloadSchema = {
@@ -226,13 +198,11 @@ export function buildWebSocketEvents(
     {
       type: 'traffic',
       summary:
-        'Live traffic deltas plus online, per-node and last-online maps. TUIC also sends source-tagged client deltas with their sampling interval for live speed.',
+        'Who is online, per node, on which inbounds, and when each user was last seen. For accounts that may read every user and the inbounds; live speeds come as live frames.',
       payloadSchema: trafficPayloadSchema,
       example: {
         type: 'traffic',
         payload: {
-          traffics: [examples.Traffic],
-          clientTraffics: [examples.ClientTraffic],
           onlineClients: ['alice@example.com'],
           onlineByGuid: { 'panel-guid': ['alice@example.com'] },
           activeInbounds: { 'panel-guid': ['inbound-443'] },
@@ -315,6 +285,13 @@ export function buildWebSocketEvents(
         payload: { state: 'running', errorMsg: '' },
         time: timestamp,
       },
+    },
+    {
+      type: 'live',
+      summary:
+        'Live speeds in bytes per second, every two seconds, for a page that asked for them. Send {"type":"live","payload":{"inbounds":true,"emails":["user1"],"top":10,"engine":"openvpn","nodeId":2}} to start or change what is sent, and a null payload to stop; engine and nodeId narrow the top list and may be left out. A frame replaces the one before: an inbound or user that is missing stands still. Each account gets only what it may read, so a reseller sees its own users and no inbounds or total.',
+      payloadSchema: { $ref: '#/components/schemas/LiveFrame' },
+      example: { type: 'live', payload: examples.LiveFrame, time: timestamp },
     },
     {
       type: 'invalidate',

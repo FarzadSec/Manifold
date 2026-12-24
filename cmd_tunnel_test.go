@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,11 +15,21 @@ import (
 func TestTunnelImportAndListWorkWithoutThePanelsPages(t *testing.T) {
 	newTokenCLIEnv(t)
 	t.Setenv("XUI_BIN_FOLDER", t.TempDir())
+	// An import is refused for a port some program of this machine has.
+	free := func() string {
+		ln, err := net.Listen("tcp", ":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	}
+	plain, mapped := free(), free()
 	origin := tunnel.Tunnel{
 		ID: 9, PairID: "0123456789abcdef0123456789abcdef", Name: "to-origin", Kind: tunnel.KindReverse, Role: tunnel.RoleClient, Enabled: true,
 		Settings: tunnel.TunnelSettings{
 			Transport: "tcpmux", Port: 8443, Token: "secret-token-123456", RemoteAddr: "relay.example.com",
-			Forwards: []tunnel.PortForward{{Listen: "443"}, {Listen: "2201", Target: "22"}},
+			Forwards: []tunnel.PortForward{{Listen: plain}, {Listen: mapped, Target: "22"}},
 		},
 	}
 	code, err := tunnel.PairingCode(origin, "203.0.113.10")
@@ -37,13 +49,13 @@ func TestTunnelImportAndListWorkWithoutThePanelsPages(t *testing.T) {
 		t.Fatalf("list printed %q", out.String())
 	}
 	row := strings.Fields(lines[1])
-	want := []string{"to-origin", "BackPack-reverse", "server", "down"}
+	want := []string{"to-origin", "BackPack-1.8:reverse:tcpmux", "server", "down"}
 	for i, w := range want {
 		if i+1 >= len(row) || row[i+1] != w {
 			t.Fatalf("the imported end is listed as %q, want %v after the id", lines[1], want)
 		}
 	}
-	if !strings.Contains(out.String(), "443, 2201→22") || !strings.Contains(out.String(), "BackPack is not running") {
+	if !strings.Contains(out.String(), plain+", "+mapped+"→22") || !strings.Contains(out.String(), "BackPack is not running") {
 		t.Fatalf("the list leaves out the forwards or why the end is down:\n%s", out.String())
 	}
 	if rc := runTunnelCLI([]string{"import", "manifold-tunnel://not-a-code"}, &out); rc != 1 {

@@ -134,8 +134,8 @@ type SpoofSettings struct {
 	// Stealth pads every packet and varies its TTL, DSCP and source port.
 	Stealth bool `json:"stealth,omitempty" example:"false"`
 	// Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.
-	Sources     []string `json:"sources,omitempty" example:"192.0.2.44"`
-	PeerSources []string `json:"peerSources,omitempty" example:"192.0.2.45"`
+	Sources     []string `json:"sources,omitempty" example:"[\"192.0.2.44\"]"`
+	PeerSources []string `json:"peerSources,omitempty" example:"[\"192.0.2.45\"]"`
 }
 
 // PortForward is one port, or range, one end exposes and sends to the other: the server
@@ -144,6 +144,11 @@ type PortForward struct {
 	Listen string `json:"listen" example:"443"`
 	Target string `json:"target,omitempty" example:"2096"`
 	Proto  string `json:"proto,omitempty" example:"tcp"`
+	// Host is another machine of the far end's network that gets the port instead of the far end itself.
+	Host string `json:"host,omitempty" example:"192.168.10.5"`
+	Note string `json:"note,omitempty" example:"panel for the office"`
+	// Off keeps the entry on the list without opening its port.
+	Off bool `json:"off,omitempty" example:"false"`
 }
 
 // Tunnel is one end of a tunnel as the engines run it.
@@ -157,14 +162,17 @@ type Tunnel struct {
 	Settings TunnelSettings
 	// DevName replaces the interface name the id gives, for the tunnel test's ends.
 	DevName string
+	// rawDevice is the interface sni takes connections on; empty leaves it the default route's.
+	rawDevice string
 }
 
-// Exposed are the forwards this end listens on and sends through the tunnel to the other end.
+// Exposed are the forwards this end listens on and sends through the tunnel to the other end;
+// those switched off are not among them.
 func (t Tunnel) Exposed() []PortForward {
 	if t.Role == RoleServer {
-		return t.Settings.Forwards
+		return switchedOn(t.Settings.Forwards)
 	}
-	return t.Settings.ReverseForwards
+	return switchedOn(t.Settings.ReverseForwards)
 }
 
 // dialerOf is the role that opens a BackPack tunnel; reverse ends saved before either side
@@ -530,88 +538,6 @@ func (r portRange) String() string {
 
 func (r portRange) overlaps(o portRange) bool { return r.low <= o.high && o.low <= r.high }
 
-// normalizeForwards checks one direction's forwards for a tunnel's settings; the reverse tunnel's
-// udp transport exposes its ports over UDP alone, so it takes only UDP and reads both as UDP.
-func normalizeForwards(kind string, s TunnelSettings, in []PortForward) ([]PortForward, error) {
-	udpTransport := kind == KindReverse && s.Transport == "udp"
-	out := make([]PortForward, 0, len(in))
-	type taken struct {
-		r     portRange
-		proto string
-	}
-	var seen []taken
-	esp := false
-	total := 0
-	for _, f := range in {
-		if strings.EqualFold(strings.TrimSpace(f.Proto), ProtoESP) {
-			if isBackPack(kind) {
-				return nil, errors.New("tunnel: ESP needs a kernel link (GRE, IPIP, SIT…); BackPack carries TCP and UDP only")
-			}
-			if esp {
-				return nil, errors.New("tunnel: ESP is forwarded twice")
-			}
-			esp = true
-			out = append(out, PortForward{Proto: ProtoESP})
-			continue
-		}
-		listen, err := parsePorts(f.Listen)
-		if err != nil {
-			return nil, err
-		}
-		target := listen
-		if strings.TrimSpace(f.Target) != "" {
-			if target, err = parsePorts(f.Target); err != nil {
-				return nil, err
-			}
-		}
-		if target.high-target.low != listen.high-listen.low {
-			return nil, fmt.Errorf("tunnel: %s and %s are ranges of different sizes", listen, target)
-		}
-		if IsKernel(kind) && listen.low != listen.high && target != listen {
-			return nil, fmt.Errorf("tunnel: a kernel link forwards a range %s to the same ports only", listen)
-		}
-		proto := strings.ToLower(strings.TrimSpace(f.Proto))
-		if proto == "" {
-			proto = ProtoTCP
-		}
-		if proto != ProtoTCP && proto != ProtoUDP && proto != ProtoBoth {
-			return nil, fmt.Errorf("tunnel: protocol %q must be tcp, udp or both", f.Proto)
-		}
-		switch {
-		case udpTransport && proto == ProtoTCP:
-			return nil, fmt.Errorf("tunnel: BackPack's udp transport carries UDP only, so %s cannot be forwarded as TCP; write %s/udp or choose another transport", listen, listen)
-		case udpTransport:
-			proto = ProtoUDP
-		case isBackPack(kind) && proto == ProtoUDP && !forwardsUDPAlone(s):
-			return nil, errors.New("tunnel: a BackPack tunnel forwards TCP, or TCP and UDP together, not UDP alone")
-		}
-		if count := listen.high - listen.low + 1; isBackPack(kind) && count > backPackRangeMax {
-			return nil, fmt.Errorf("tunnel: BackPack forwards at most %d ports in one range, not %d (%s)", backPackRangeMax, count, listen)
-		}
-		if total += listen.high - listen.low + 1; isBackPack(kind) && total > backPackPortsMax {
-			return nil, fmt.Errorf("tunnel: BackPack forwards at most %d ports in all, not %d", backPackPortsMax, total)
-		}
-		for _, s := range seen {
-			if s.r.overlaps(listen) && (s.proto == proto || s.proto == ProtoBoth || proto == ProtoBoth) {
-				return nil, fmt.Errorf("tunnel: port %s is forwarded twice", listen)
-			}
-		}
-		seen = append(seen, taken{listen, proto})
-		fw := PortForward{Listen: listen.String(), Proto: proto}
-		if target != listen {
-			fw.Target = target.String()
-		}
-		out = append(out, fw)
-	}
-	return out, nil
-}
-
-// forwardsUDPAlone reports whether BackPack can open a tunnel's ports for UDP without TCP: v2 can,
-// but for the tables of AmneziaWG and the kernel links, which have no such key.
-func forwardsUDPAlone(s TunnelSettings) bool {
-	return s.Engine == EngineV2 && s.Carrier != CarrierAWG && !carrierV2(s.Carrier).kernel()
-}
-
 type tunnelPort struct {
 	port  int
 	proto string
@@ -637,25 +563,6 @@ func (t Tunnel) tunnelPorts() []tunnelPort {
 	ports := []tunnelPort{{s.Port, proto}}
 	if hasReturn(t) {
 		ports = append(ports, tunnelPort{ReturnPort(s.Port), ProtoTCP})
-	}
-	return ports
-}
-
-// ListenPorts returns every port this end listens on, with its protocol, so
-// that no inbound is given one of them.
-func (t Tunnel) ListenPorts() map[int]string {
-	ports := map[int]string{}
-	for _, p := range t.tunnelPorts() {
-		ports[p.port] = p.proto
-	}
-	for _, f := range t.Exposed() {
-		r, err := parsePorts(f.Listen)
-		if err != nil || f.Proto == ProtoESP {
-			continue
-		}
-		for p := r.low; p <= r.high; p++ {
-			ports[p] = f.Proto
-		}
 	}
 	return ports
 }
@@ -709,16 +616,20 @@ type pairing struct {
 	Kind     string         `json:"kind"`
 	Role     string         `json:"role"`
 	Settings TunnelSettings `json:"settings"`
+	// Off and ReverseOff are the forwards switched off, apart from the settings: a panel before
+	// 0.28 does not know the switch and would open them.
+	Off        []PortForward `json:"off,omitempty"`
+	ReverseOff []PortForward `json:"reverseOff,omitempty"`
 }
 
 // pairingVersionMax is the newest pairing code this panel reads.
 const pairingVersionMax = 3
 
 // pairingVersion is 2 for a reverse tunnel an older panel would run wrongly: one the relay
-// dials, or one with client end ports. Such a panel refuses a code of version 2. Version 3 is an
-// end on BackPack v2, which a panel before 0.28 would run on the v1 release it has.
+// dials, or one with client end ports. Such a panel refuses a code of version 2. Version 3 is an end on
+// BackPack v2, which a panel before 0.28 would run on v1, or a port for another machine, which it would drop.
 func pairingVersion(t Tunnel) int {
-	if t.onV2() {
+	if t.onV2() || namesHosts(t.Settings) {
 		return 3
 	}
 	if t.Kind == KindReverse && (dialerOf(t) == RoleServer || len(t.Settings.ReverseForwards) > 0) {
@@ -733,7 +644,10 @@ func PairingCode(t Tunnel, publicAddr string) (string, error) {
 	if _, err := Normalize(other); err != nil {
 		return "", fmt.Errorf("tunnel: the other end would not be valid: %w", err)
 	}
-	raw, err := json.Marshal(pairing{Version: pairingVersion(other), PairID: other.PairID, Name: other.Name, Kind: other.Kind, Role: other.Role, Settings: other.Settings})
+	p := pairing{Version: pairingVersion(other), PairID: other.PairID, Name: other.Name, Kind: other.Kind, Role: other.Role, Settings: other.Settings}
+	p.Settings.Forwards, p.Off = splitForwards(p.Settings.Forwards)
+	p.Settings.ReverseForwards, p.ReverseOff = splitForwards(p.Settings.ReverseForwards)
+	raw, err := json.Marshal(p)
 	if err != nil {
 		return "", err
 	}
@@ -754,6 +668,8 @@ func ParsePairingCode(code string) (Tunnel, error) {
 	if err := json.Unmarshal(raw, &p); err != nil || p.Version < 1 || p.Version > pairingVersionMax {
 		return Tunnel{}, errors.New("tunnel: the pairing code is damaged or from a newer panel")
 	}
+	p.Settings.Forwards = append(p.Settings.Forwards, p.Off...)
+	p.Settings.ReverseForwards = append(p.Settings.ReverseForwards, p.ReverseOff...)
 	return Normalize(Tunnel{PairID: p.PairID, Name: p.Name, Kind: p.Kind, Role: p.Role, Enabled: true, Settings: p.Settings})
 }
 

@@ -241,7 +241,7 @@ func (m *Manager) Release(name string) (restore func(), err error) {
 	wasUp := m.sys.linkExists(name)
 	if wasUp {
 		if out, err := m.sys.run("", "wg-quick", "down", path); err != nil {
-			return nil, fmt.Errorf("wireguard: stopping %s: %w: %s", name, err, lastLine(out))
+			return nil, fmt.Errorf("wireguard: stopping %s: %w: %s", name, err, reasonOf(out))
 		}
 	}
 	aside := path + releasedSuffix

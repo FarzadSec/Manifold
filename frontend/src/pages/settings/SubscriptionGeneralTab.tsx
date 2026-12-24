@@ -14,7 +14,7 @@ import type { AllSetting } from '@/models/setting';
 import type { SubProfileMode, SubHostSortMode } from '@/schemas/setting';
 import { onNumber } from '@/utils/onNumber';
 import { DefaultSettingTag, SettingListItem } from '@/components/ui';
-import { RemarkTemplateField } from '@/components/form';
+import { GoRegexInput, RemarkTemplateField } from '@/components/form';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catTabLabel } from './catTabLabel';
 import { sanitizePath, normalizePath } from './uriPath';
@@ -279,6 +279,30 @@ export default function SubscriptionGeneralTab({
                   value={allSetting.subTrafficDepletedTemplate}
                   onChange={(v) => updateSetting({ subTrafficDepletedTemplate: v })}
                   maxLength={256}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.subVpnOnlyTemplate')}
+                description={t('pages.settings.subVpnOnlyTemplateDesc')}
+              >
+                <RemarkTemplateField
+                  value={allSetting.subVpnOnlyTemplate}
+                  onChange={(v) => updateSetting({ subVpnOnlyTemplate: v })}
+                  maxLength={256}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.subWireguardUserAgentRegex')}
+                description={t('pages.settings.subWireguardUserAgentRegexDesc')}
+              >
+                <GoRegexInput
+                  value={allSetting.subWireguardUserAgentRegex}
+                  placeholder="(?i)nekobox|^SFA/"
+                  onChange={(value) => updateSetting({ subWireguardUserAgentRegex: value })}
                 />
               </SettingListItem>
 

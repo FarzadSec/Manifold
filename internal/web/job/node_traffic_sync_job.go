@@ -9,6 +9,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
@@ -24,23 +25,12 @@ const (
 	nodeClientIpSyncInterval      = 10 * time.Second
 	nodeClientIpSyncTimeout       = 6 * time.Second
 	nodeGlobalPushInterval        = 30 * time.Second
-	// nodeInboundSpeedWindowMs is the poll window node-inbound speed deltas are
-	// normalized to; it MUST match the dashboard's TRAFFIC_POLL_INTERVAL_S (5s),
-	// the fixed divisor the frontend applies to turn a delta into a rate.
-	nodeInboundSpeedWindowMs int64 = 5000
 )
-
-// inboundSample is a node inbound's last-seen cumulative up/down and the time
-// (unix millis) its counter last changed, used to derive a normalized speed.
-type inboundSample struct {
-	up, down, at int64
-}
 
 type NodeTrafficSyncJob struct {
 	nodeService    service.NodeService
 	inboundService service.InboundService
 	settingService service.SettingService
-	xrayService    service.XrayService
 	running        sync.Mutex
 	structural     atomicBool
 	ipSyncMu       sync.Mutex
@@ -50,11 +40,6 @@ type NodeTrafficSyncJob struct {
 	// noGuidIpEndpoint tracks nodes (by id) whose client-IP attribution endpoint
 	// returned 404, so an old-build node is noted once instead of every cycle.
 	noGuidIpEndpoint sync.Map
-	// prevInboundTotals holds the previous poll's cumulative up/down (and the time
-	// the counter last changed) per node inbound tag, so the next poll can derive
-	// a per-inbound speed delta — node inbounds have no local Xray poll. Touched
-	// only from Run (serialized).
-	prevInboundTotals map[string]inboundSample
 }
 
 type atomicBool struct {
@@ -134,21 +119,14 @@ func (j *NodeTrafficSyncJob) Run() {
 	}
 	wg.Wait()
 
-	_, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
+	needRestart, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
 	if err != nil {
 		logger.Warning("node traffic sync: depletion check failed:", err)
 	}
+	// Never forced: a client only nodes serve leaves the local config unchanged, and a node
+	// deciding when this tick disables clients must not decide when local users drop.
+	followDisabledClients(needRestart, clientsDisabled)
 	if clientsDisabled {
-		if restartOnDisable, settingErr := j.settingService.GetRestartXrayOnClientDisable(); settingErr == nil && restartOnDisable {
-			// Not forced: a client only nodes serve leaves the local config unchanged, and a node
-			// deciding when this tick disables clients must not decide when local users drop.
-			if err := j.xrayService.RestartXray(false); err != nil {
-				logger.Warning("node traffic sync: restart xray after disabling clients failed:", err)
-				j.xrayService.SetToNeedRestart()
-			}
-		} else if settingErr != nil {
-			logger.Warning("node traffic sync: get RestartXrayOnClientDisable failed:", settingErr)
-		}
 		j.structural.set()
 	}
 
@@ -159,9 +137,11 @@ func (j *NodeTrafficSyncJob) Run() {
 	// xray's clients and inbounds still age out between traffic polls.
 	j.inboundService.RefreshLocalOnlineClients(nil, nil)
 
-	// Derive per-node-inbound speed every tick (keeps the baseline fresh even
-	// with no dashboard open); only broadcast it when someone is watching.
-	inboundSpeed := j.nodeInboundSpeed()
+	if totals, err := j.inboundService.GetNodeInboundTrafficTotals(); err != nil {
+		logger.Debug("node traffic sync: read inbound totals failed:", err)
+	} else {
+		live.Get().ObserveNodeTotals(totals, time.Now())
+	}
 
 	if !websocket.HasClients() {
 		return
@@ -210,18 +190,12 @@ func (j *NodeTrafficSyncJob) Run() {
 	if online == nil {
 		online = []string{}
 	}
-	trafficPayload := map[string]any{
+	websocket.BroadcastTraffic(map[string]any{
 		"onlineClients":  online,
 		"onlineByGuid":   j.inboundService.GetOnlineClientsByGuid(),
 		"activeInbounds": j.inboundService.GetActiveInboundsByGuid(),
 		"lastOnlineMap":  lastOnline,
-	}
-	// Always send the key so the dashboard clears node inbounds that went idle
-	// this tick. A nil result (query error) marshals to null and is skipped
-	// client-side, leaving the last shown value untouched; an empty (non-nil)
-	// slice marshals to [] and clears stale speeds.
-	trafficPayload["nodeTraffics"] = inboundSpeed
-	websocket.BroadcastTraffic(trafficPayload)
+	})
 
 	clientStats := map[string]any{"snapshot": snapshot}
 	if len(stats) > 0 {
@@ -240,62 +214,6 @@ func (j *NodeTrafficSyncJob) Run() {
 		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 		websocket.BroadcastInvalidate(websocket.MessageTypeClients)
 	}
-}
-
-// nodeInboundSpeed derives a per-node-inbound speed delta by diffing the current
-// cumulative up/down against the previous poll's, keyed by the central tag the
-// dashboard matches. The node's counter keeps climbing while the master can't
-// reach it, so the first delta after a gap (node outage, skipped poll, slow
-// node) spans more than one poll window; it is normalized to the fixed
-// nodeInboundSpeedWindowMs using the real elapsed time so the dashboard's fixed
-// divisor yields the true average rate over the gap instead of an impossible
-// one-tick spike. The change timestamp only advances when the value actually
-// moves, so an idle stretch is averaged correctly when traffic resumes. A reset
-// rebaselines to the lower value; a first-seen tag yields no delta until the
-// next poll.
-func (j *NodeTrafficSyncJob) nodeInboundSpeed() []*xray.Traffic {
-	totals, err := j.inboundService.GetNodeInboundTrafficTotals()
-	if err != nil {
-		return nil
-	}
-	now := time.Now().UnixMilli()
-	deltas := make([]*xray.Traffic, 0, len(totals))
-	next := make(map[string]inboundSample, len(totals))
-	for tag, cur := range totals {
-		prev, ok := j.prevInboundTotals[tag]
-		if !ok {
-			next[tag] = inboundSample{up: cur[0], down: cur[1], at: now}
-			continue
-		}
-		dUp := cur[0] - prev.up
-		dDown := cur[1] - prev.down
-		if dUp <= 0 && dDown <= 0 {
-			// No movement, or a counter reset: hold the change timestamp so a
-			// later jump is averaged over the real elapsed window, not shown as a
-			// spike. Adopt the lower value on a reset.
-			if cur[0] < prev.up || cur[1] < prev.down {
-				next[tag] = inboundSample{up: cur[0], down: cur[1], at: now}
-			} else {
-				next[tag] = prev
-			}
-			continue
-		}
-		if dUp < 0 {
-			dUp = 0
-		}
-		if dDown < 0 {
-			dDown = 0
-		}
-		elapsed := max(now-prev.at, nodeInboundSpeedWindowMs)
-		up := dUp * nodeInboundSpeedWindowMs / elapsed
-		down := dDown * nodeInboundSpeedWindowMs / elapsed
-		if up > 0 || down > 0 {
-			deltas = append(deltas, &xray.Traffic{Tag: tag, IsInbound: true, Up: up, Down: down})
-		}
-		next[tag] = inboundSample{up: cur[0], down: cur[1], at: now}
-	}
-	j.prevInboundTotals = next
-	return deltas
 }
 
 // maybePushGlobals broadcasts this panel's aggregated per-client usage to its

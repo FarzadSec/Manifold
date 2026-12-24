@@ -20,7 +20,21 @@ type fakeHost struct {
 	counters map[string][2]int64
 	dead     map[int]bool
 	killed   []int
-	clock    time.Time
+	// echoes is what each pppd has read of its link's own packets.
+	echoes map[int]int64
+	clock  time.Time
+}
+
+func (h *fakeHost) pass(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.clock = h.clock.Add(d)
+}
+
+func (h *fakeHost) echo(pid int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.echoes[pid] += 8
 }
 
 func (h *fakeHost) set(ifname string, rx, tx int64) {
@@ -37,7 +51,7 @@ func (h *fakeHost) killedPIDs() []int {
 
 func testControl(t *testing.T, users ...User) (*control, *fakeHost, string) {
 	t.Helper()
-	host := &fakeHost{counters: map[string][2]int64{}, dead: map[int]bool{}, clock: time.Unix(1_800_000_000, 0)}
+	host := &fakeHost{counters: map[string][2]int64{}, dead: map[int]bool{}, echoes: map[int]int64{}, clock: time.Unix(1_800_000_000, 0)}
 	socket := filepath.Join(t.TempDir(), "control.sock")
 	ctl, err := newControl(socket, 9, users)
 	if err != nil {
@@ -48,6 +62,11 @@ func testControl(t *testing.T, users ...User) (*control, *fakeHost, string) {
 		defer host.mu.Unlock()
 		c, ok := host.counters[ifname]
 		return c[0], c[1], ok
+	}
+	ctl.control = func(pid int) (int64, bool) {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		return host.echoes[pid], true
 	}
 	ctl.alive = func(pid int) bool {
 		host.mu.Lock()
@@ -84,6 +103,42 @@ func answerTo(t *testing.T, socket, request string) string {
 	var out bytes.Buffer
 	RunAuthHelper(socket, strings.NewReader(request), &out)
 	return out.String()
+}
+
+// answerLater is answerTo for a login that has to wait: the clock moves in half seconds, with
+// each called at every one, until the ledger decides. It returns how long that took.
+func answerLater(t *testing.T, ctl *control, host *fakeHost, socket, request string, each func(waited time.Duration)) (string, time.Duration) {
+	t.Helper()
+	answer := make(chan string, 1)
+	go func() {
+		var out bytes.Buffer
+		RunAuthHelper(socket, strings.NewReader(request), &out)
+		answer <- out.String()
+	}()
+	for ctl.seats.Report().Claims == nil {
+		select {
+		case got := <-answer:
+			return got, 0
+		case <-time.After(time.Millisecond):
+		}
+	}
+	waited := time.Duration(0)
+	for waited < 2*loginPatience {
+		host.pass(500 * time.Millisecond)
+		waited += 500 * time.Millisecond
+		if each != nil {
+			each(waited)
+		}
+		ctl.watch()
+		ctl.seats.Judge()
+		select {
+		case got := <-answer:
+			return got, waited
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+	t.Fatal("the login was never decided")
+	return "", 0
 }
 
 func hook(t *testing.T, socket, event, user string, pid int, ifname string, extraEnv map[string]string) {
@@ -136,30 +191,90 @@ func TestHelperRefusesWhenThePanelIsNotThere(t *testing.T) {
 }
 
 func TestDeviceLimitCountsSessionsAndLoginsOnTheirWay(t *testing.T) {
-	_, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
-	tooMany := "Authenticated: No\nAuthentication-Error: This account is connected on its maximum number of devices\n.\n"
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
 
 	if got := answerTo(t, socket, login("alice")); got != granted {
 		t.Fatalf("first device: %s", got)
 	}
-	// The first device is still negotiating: its login already holds the seat.
-	if got := answerTo(t, socket, login("alice")); got != tooMany {
+	// The first device is still negotiating: its login already holds the seat, and is up a second on.
+	got, _ := answerLater(t, ctl, host, socket, login("alice"), func(waited time.Duration) {
+		if waited == time.Second {
+			hook(t, socket, "up", "alice", 4101, "ppp0", nil)
+		}
+		if waited%(3*time.Second) == 0 {
+			host.echo(4101)
+		}
+	})
+	if got != tooMany {
 		t.Fatalf("second device while the first is connecting: %s", got)
 	}
-	hook(t, socket, "up", "alice", 4101, "ppp0", nil)
-	if got := answerTo(t, socket, login("alice")); got != tooMany {
-		t.Fatalf("second device while the first is connected: %s", got)
+	// Idle, the first device answers pppd's echo every ten seconds and nothing else.
+	got, took := answerLater(t, ctl, host, socket, login("alice"), func(waited time.Duration) {
+		if waited == 7*time.Second {
+			host.echo(4101)
+		}
+	})
+	if got != tooMany || took > 8*time.Second {
+		t.Fatalf("second device while the first is connected, after %s: %s", took, got)
 	}
 	hook(t, socket, "down", "alice", 4101, "ppp0", nil)
 	if got := answerTo(t, socket, login("alice")); got != granted {
 		t.Fatalf("after the first device left: %s", got)
 	}
 	// A login that never became a session gives its seat back.
-	host.mu.Lock()
-	host.clock = host.clock.Add(2 * pendingLoginTTL)
-	host.mu.Unlock()
-	if got := answerTo(t, socket, login("alice")); got != granted {
-		t.Fatalf("after an abandoned login: %s", got)
+	if got, took := answerLater(t, ctl, host, socket, login("alice"), nil); got != granted || took > 13*time.Second {
+		t.Fatalf("after an abandoned login, %s on: %s", took, got)
+	}
+}
+
+func TestDeviceThatDialsAgainIsLetInOnceItsOldLinkIsSilent(t *testing.T) {
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
+	answerTo(t, socket, login("alice"))
+	hook(t, socket, "up", "alice", 4101, "ppp0", nil)
+	host.pass(6 * time.Second)
+	ctl.watch()
+	host.pass(6 * time.Second)
+
+	// pppd itself gives a silent link up only after 30 to 40 s.
+	got, took := answerLater(t, ctl, host, socket, login("alice"), nil)
+	if got != granted || took > loginPatience {
+		t.Fatalf("after %s: %s", took, got)
+	}
+	if killed := host.killedPIDs(); !slices.Equal(killed, []int{4101}) {
+		t.Fatalf("killed %v, want the dead link's pppd", killed)
+	}
+}
+
+func TestLinkIsNotTakenForDeadWherePppdCannotBeRead(t *testing.T) {
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
+	answerTo(t, socket, login("alice"))
+	hook(t, socket, "up", "alice", 4101, "ppp0", nil)
+	ctl.control = func(int) (int64, bool) { return 0, false }
+	for range 40 {
+		host.pass(time.Second)
+		ctl.watch()
+	}
+	if n := ctl.seats.Others("alice", ""); n != 1 {
+		t.Fatalf("an idle link counts %d times, want once: nothing says it is dead", n)
+	}
+}
+
+func TestRefusalNamesWhyTheAccountIsNotServed(t *testing.T) {
+	SetUnserved(func(name string) (string, string) {
+		return map[string]string{"alice": "clientPass", "bob": "another"}[name], seats.ReasonQuota
+	})
+	t.Cleanup(func() { unserved.Store(nil) })
+	ctl, _, socket := testControl(t)
+	for _, name := range []string{"alice", "bob"} {
+		if got := answerTo(t, socket, login(name)); got != refused {
+			t.Fatalf("%s: %s", name, got)
+		}
+	}
+	// Bob's password does not match: what became of his account is not the reason.
+	for name, want := range map[string]string{"alice": seats.ReasonQuota, "bob": seats.ReasonLogin} {
+		if got := ctl.seats.Refusals(name); len(got) != 1 || got[0].Reason != want {
+			t.Fatalf("%s: refusals = %+v, want %s", name, got, want)
+		}
 	}
 }
 
@@ -264,10 +379,15 @@ func TestLiveSessionsReportTheirInterfaces(t *testing.T) {
 const tooMany = "Authenticated: No\nAuthentication-Error: This account is connected on its maximum number of devices\n.\n"
 
 func TestSeatHeldOnAnotherProtocolRefusesTheL2TPLogin(t *testing.T) {
-	ctl, _, socket := testControl(t, User{Name: "Alice", Password: "clientPass", MaxSessions: 1})
+	ctl, host, socket := testControl(t, User{Name: "Alice", Password: "clientPass", MaxSessions: 1})
 	openvpn := seats.Hold{ID: "openvpn/1#1/7", Account: "Alice", Protocol: "openvpn", Inbound: 1}
 	ctl.seats.Take(openvpn, 1, 0)
-	if got := answerTo(t, socket, login("alice")); got != tooMany {
+	last := ctl.now()
+	got, _ := answerLater(t, ctl, host, socket, login("alice"), func(time.Duration) {
+		ctl.seats.Heard(openvpn.ID, last)
+		last = ctl.now()
+	})
+	if got != tooMany {
 		t.Fatalf("logged in beside the account's OpenVPN session: %s", got)
 	}
 

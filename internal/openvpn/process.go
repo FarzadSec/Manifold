@@ -22,6 +22,12 @@ var ErrNotInstalled = errors.New("openvpn: the openvpn program is missing; insta
 const (
 	gracefulStopTimeout = 5 * time.Second
 	forceStopTimeout    = 2 * time.Second
+	// With explicit-exit-notify the first signal tells the clients to dial again and lets the
+	// server linger for two seconds; a second one, once they are told, ends it.
+	exitNoticeTime = 250 * time.Millisecond
+
+	// OpenVPN's last line of a failed start, which never says why.
+	fatalExit = "Exiting due to fatal error"
 )
 
 // FindBinary locates the openvpn program; tests of other packages replace it.
@@ -38,8 +44,8 @@ var FindBinary = func() (string, error) {
 	return "", ErrNotInstalled
 }
 
-// logLines forwards a child's output to the panel log and keeps its last line,
-// which is where OpenVPN says why it gave up.
+// logLines forwards a child's output to the panel log and keeps the last line
+// that says something, which is where OpenVPN says why it gave up.
 type logLines struct {
 	mu      sync.Mutex
 	label   string
@@ -67,7 +73,9 @@ func (w *logLines) emitLocked(line string) {
 	if line == "" {
 		return
 	}
-	w.last = line
+	if !strings.HasSuffix(line, fatalExit) {
+		w.last = line
+	}
 	logger.Debugf("openvpn[%s]: %s", w.label, line)
 }
 
@@ -127,6 +135,10 @@ func (p *process) stop() {
 		return
 	}
 	p.stopped.Store(true)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	if p.waitExit(exitNoticeTime) {
+		return
+	}
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	if p.waitExit(gracefulStopTimeout) {
 		return

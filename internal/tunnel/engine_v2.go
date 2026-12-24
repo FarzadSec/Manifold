@@ -209,6 +209,9 @@ func normalizeReverseV2(role string, s *TunnelSettings) error {
 	if role == RoleServer {
 		s.RemoteAddr = ""
 	}
+	if a, err := netip.ParseAddr(s.RemoteAddr); err == nil && !a.Is4() && (s.Transport == "pck" || s.Transport == "xdi") {
+		return fmt.Errorf("tunnel: %s works over IPv4 only, so %s cannot be reached with it", s.Transport, s.RemoteAddr)
+	}
 	switch s.Encryption = strings.ToLower(strings.TrimSpace(s.Encryption)); {
 	case s.Encryption == "" || s.Encryption == "none":
 		s.Encryption = ""
@@ -243,7 +246,19 @@ func normalizeReverseV2(role string, s *TunnelSettings) error {
 	if err := normalizeCoverPorts(s); err != nil {
 		return err
 	}
-	s.LocalAddr, s.LocalIP, s.PeerIP, s.MTU, s.TTL, s.Key, s.Carrier, s.NAT, s.Spoof = "", "", "", 0, 0, 0, "", "", nil
+	s.LocalIP, s.PeerIP, s.LocalAddr, s.MTU, s.TTL, s.Key, s.Carrier, s.NAT, s.Spoof = "", "", "", 0, 0, 0, "", "", nil
+	return nil
+}
+
+// normalizeLocalAddr keeps this server's own address only where BackPack can be bound to it.
+func normalizeLocalAddr(s *TunnelSettings, used bool) error {
+	if s.LocalAddr = strings.TrimSpace(s.LocalAddr); s.LocalAddr == "" || !used {
+		s.LocalAddr = ""
+		return nil
+	}
+	if local, err := netip.ParseAddr(s.LocalAddr); err != nil || !local.Is4() {
+		return fmt.Errorf("tunnel: this server's address %q must be an IPv4 address", s.LocalAddr)
+	}
 	return nil
 }
 
@@ -330,17 +345,13 @@ func normalizeL3V2(role string, s *TunnelSettings) error {
 		return fmt.Errorf("tunnel: %s needs the other server's IPv4 address on both ends, not %q", s.Carrier, s.RemoteAddr)
 	case s.Carrier == CarrierAWG && ipErr != nil:
 		return fmt.Errorf("tunnel: AmneziaWG dials an IP address, not %q", s.RemoteAddr)
-	case (s.Carrier == CarrierPCK || s.Carrier == CarrierSNI) && ipErr == nil && !remote.Is4():
+	case (s.Carrier == CarrierPCK || s.Carrier == CarrierSNI || s.Carrier == CarrierXDI) && ipErr == nil && !remote.Is4():
 		return fmt.Errorf("tunnel: %s works over IPv4 only, so %s cannot be reached with it", s.Carrier, s.RemoteAddr)
 	case !validHost(s.RemoteAddr):
 		return fmt.Errorf("tunnel: the side that dials needs the other server's address, not %q", s.RemoteAddr)
 	}
-	if s.LocalAddr = strings.TrimSpace(s.LocalAddr); s.LocalAddr != "" && c.kernel() {
-		if local, err := netip.ParseAddr(s.LocalAddr); err != nil || !local.Is4() {
-			return fmt.Errorf("tunnel: this server's address %q must be an IPv4 address", s.LocalAddr)
-		}
-	} else {
-		s.LocalAddr = ""
+	if err := normalizeLocalAddr(s, c.kernel() || s.Carrier == CarrierSNI); err != nil {
+		return err
 	}
 	if s.Carrier == CarrierPCK {
 		s.LocalIP, s.PeerIP, s.MTU = "", "", 0
@@ -425,11 +436,16 @@ func ipv4List(in []string) ([]string, error) {
 	return out, nil
 }
 
+// TCPOnly reports whether a tunnel has no way for the relay's UDP: v2's HTTPS transports have none.
+func (t Tunnel) TCPOnly() bool {
+	tr, _ := transportOfV2(t.Settings.Transport)
+	return t.onV2() && t.Kind == KindReverse && tr.managed()
+}
+
 // checkV2Ports refuses ports a v2 tunnel cannot carry, once the forwards are read.
 func checkV2Ports(t Tunnel) error {
 	s := t.Settings
-	tr, _ := transportOfV2(s.Transport)
-	if t.Kind == KindReverse && tr.managed() && acceptsUDP(s.Forwards) {
+	if t.TCPOnly() && acceptsUDP(s.Forwards) {
 		return fmt.Errorf("tunnel: %s carries TCP only; forward UDP through another tunnel, or choose another transport", s.Transport)
 	}
 	if hasReturn(t) {

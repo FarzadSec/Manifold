@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dropdown, Flex, Form, Input, Space, Tag, Typography } from 'antd';
+import { Button, Dropdown, Flex, Form, Input, Space, Switch, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 
@@ -8,8 +8,12 @@ import type { PortForward, TunnelInboundPorts } from '@/generated/types';
 import {
   COMMON_PORT_SETS,
   addPorts,
+  formatPortList,
+  forwardText,
   inboundFamily,
+  noteKey,
   portCount,
+  type PortListMore,
   type PortListResult,
 } from './portList';
 
@@ -21,22 +25,17 @@ interface PortListFieldProps {
   parsed: PortListResult;
   kind: string;
   transport: string;
+  // more is what else of the tunnel its list depends on.
+  more?: PortListMore;
   // inbounds offers this server's inbounds as presets; they are the client end's services.
   inbounds?: TunnelInboundPorts[];
   placeholder: string;
+  // notes are kept beside the list, by noteKey; without onNotes the ports show as plain tags.
+  notes?: Record<string, string>;
+  onNotes?: (notes: Record<string, string>) => void;
 }
 
-const PROTO_LABEL: Record<string, string> = {
-  tcp: 'TCP',
-  udp: 'UDP',
-  both: 'TCP+UDP',
-};
-
-function previewOf(f: PortForward): string {
-  if (f.proto === 'esp') return 'ESP';
-  const target = f.target ? ` → ${f.target}` : '';
-  return `${f.listen}${target} ${PROTO_LABEL[f.proto ?? 'tcp'] ?? ''}`;
-}
+const NOTE_MAX = 80;
 
 // PortListField edits one direction's forwards as a typed list, with what it will forward.
 export default function PortListField({
@@ -47,8 +46,11 @@ export default function PortListField({
   parsed,
   kind,
   transport,
+  more,
   inbounds,
   placeholder,
+  notes = {},
+  onNotes,
 }: PortListFieldProps) {
   const { t } = useTranslation();
   const id = useId();
@@ -77,6 +79,7 @@ export default function PortListField({
                       list.flatMap((ib) => ib.forwards),
                       kind,
                       transport,
+                      more,
                     ),
                   ),
               },
@@ -85,20 +88,22 @@ export default function PortListField({
         ...list.map((ib) => ({
           key: `inbound-${ib.id}`,
           label: `${ib.remark || ib.tag} · ${ib.port}`,
-          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport)),
+          onClick: () => onChange(addPorts(text, ib.forwards, kind, transport, more)),
         })),
       ],
     }));
-  }, [inbounds, kind, transport, onChange, t, text]);
+  }, [inbounds, kind, transport, more, onChange, t, text]);
 
   const setMenu: MenuProps['items'] = COMMON_PORT_SETS.map((set, i) => ({
     key: `set-${i}`,
     label: set.labelKey ? t(set.labelKey) : set.label,
-    onClick: () => onChange(addPorts(text, set.forwards, kind, transport)),
+    onClick: () => onChange(addPorts(text, set.forwards, kind, transport, more)),
   }));
 
   const error = 'error' in parsed ? parsed.error : null;
   const forwards = 'forwards' in parsed ? parsed.forwards : [];
+  const turn = (at: number, on: boolean) =>
+    onChange(formatPortList(forwards.map((f, i) => (i === at ? { ...f, off: !on } : f))));
   return (
     <>
       <Typography.Paragraph type="secondary">{hint}</Typography.Paragraph>
@@ -133,18 +138,84 @@ export default function PortListField({
           </Button>
         </Dropdown>
       </Space>
-      {!error && forwards.length > 0 && (
+      {!error && forwards.length > 0 && !onNotes && (
         <Flex wrap gap={4} align="center" style={{ marginBottom: 8 }}>
           {forwards.map((f) => (
-            <Tag key={`${f.listen}/${f.proto}`} dir="ltr">
-              {previewOf(f)}
+            <Tag key={noteKey(f)} dir="ltr">
+              {forwardText(f)}
             </Tag>
           ))}
-          <Typography.Text type="secondary">
-            {t('pages.tunnels.portsCount', { count: portCount(forwards) })}
-          </Typography.Text>
         </Flex>
       )}
+      {!error && forwards.length > 0 && onNotes && (
+        <Flex
+          vertical
+          gap={4}
+          role="list"
+          aria-label={t('pages.tunnels.portsTitle')}
+          style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 8 }}
+        >
+          {forwards.map((f, i) => (
+            <ForwardRow
+              key={`${i}-${noteKey(f)}`}
+              forward={f}
+              note={notes[noteKey(f)] ?? ''}
+              onTurn={(on) => turn(i, on)}
+              onNote={(note) => onNotes({ ...notes, [noteKey(f)]: note })}
+            />
+          ))}
+        </Flex>
+      )}
+      {!error && forwards.length > 0 && (
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          {t('pages.tunnels.portsCount', { count: portCount(forwards) })}
+        </Typography.Paragraph>
+      )}
+      {forwards.some((f) => f.host && !f.off) && (
+        <Typography.Paragraph type="warning" style={{ marginBottom: 8 }}>
+          {t('pages.tunnels.hostExposes')}
+        </Typography.Paragraph>
+      )}
     </>
+  );
+}
+
+function ForwardRow({
+  forward,
+  note,
+  onTurn,
+  onNote,
+}: {
+  forward: PortForward;
+  note: string;
+  onTurn: (on: boolean) => void;
+  onNote: (note: string) => void;
+}) {
+  const { t } = useTranslation();
+  const text = forwardText(forward);
+  return (
+    <Flex role="listitem" align="center" gap={8}>
+      <Switch
+        size="small"
+        checked={!forward.off}
+        onChange={onTurn}
+        aria-label={t('pages.tunnels.portOn', { port: text })}
+      />
+      <Typography.Text delete={forward.off} type={forward.off ? 'secondary' : undefined}>
+        <bdi dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+          {text}
+        </bdi>
+      </Typography.Text>
+      <Input
+        size="small"
+        variant="filled"
+        maxLength={NOTE_MAX}
+        value={note}
+        onChange={(e) => onNote(e.target.value)}
+        placeholder={t('pages.tunnels.portNote')}
+        aria-label={t('pages.tunnels.portNoteOf', { port: text })}
+        style={{ flex: 1, minWidth: 80, maxWidth: 320 }}
+      />
+    </Flex>
   );
 }

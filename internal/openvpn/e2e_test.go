@@ -5,6 +5,7 @@ package openvpn
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -111,11 +113,20 @@ func startE2EClient(t *testing.T, ns, dir, name string, profile Profile) *e2eCli
 		_ = c.cmd.Wait()
 		close(c.done)
 	}()
-	t.Cleanup(func() {
+	t.Cleanup(c.quit)
+	return c
+}
+
+// quit lets the client take its device and routes along: a killed one that used the kernel's
+// data-channel offload leaves both behind, and the next client's packets follow the dead route.
+func (c *e2eClient) quit() {
+	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-c.done:
+	case <-time.After(5 * time.Second):
 		_ = c.cmd.Process.Kill()
 		<-c.done
-	})
-	return c
+	}
 }
 
 func (c *e2eClient) waitFor(t *testing.T, text string, timeout time.Duration) {
@@ -202,7 +213,8 @@ func TestRealServerAndClient(t *testing.T) {
 
 	var up, down int64
 	var online []string
-	deadline := time.Now().Add(4 * byteCountInterval * time.Second)
+	// Counts are reported when a packet passes; an idle client's next one is its ping, ten seconds later.
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) && (up < 20_000 || down < 20_000) {
 		time.Sleep(time.Second)
 		traffic, connected := mgr.CollectTraffic()
@@ -222,6 +234,18 @@ func TestRealServerAndClient(t *testing.T) {
 	if !slices.Equal(online, []string{"alice"}) {
 		t.Fatalf("online = %v, want [alice]", online)
 	}
+
+	t.Run("a crashed server is back before its clients notice", func(t *testing.T) {
+		_ = mgr.servers[inst.Id].proc.cmd.Process.Kill()
+		took := eventually(t, "a server listens again", 5*time.Second, func() bool {
+			return strings.Contains(sh(t, "ss", "-lun"), ":21194 ")
+		})
+		t.Logf("listening again after %s", took.Round(time.Millisecond))
+		if f := mgr.Failures(); len(f) != 1 || f[0].InboundID != inst.Id {
+			t.Fatalf("failures = %+v, want the crash", f)
+		}
+		alice.waitForCount(t, "Initialization Sequence Completed", 2, 90*time.Second)
+	})
 
 	t.Run("a second device over the cap is refused", func(t *testing.T) {
 		second := startE2EClient(t, clientNS, baseDir, "alice2", profile("alice", "alice-pass"))
@@ -249,6 +273,23 @@ func TestRealServerAndClient(t *testing.T) {
 		if mgr.servers[inst.Id].proc != before {
 			t.Fatal("the server was restarted for an account change")
 		}
+		// Left to itself the server goes on serving a killed client for five seconds.
+		live := func() bool {
+			ctl := mgr.servers[inst.Id].ctl
+			ctl.mu.Lock()
+			defer ctl.mu.Unlock()
+			for _, s := range ctl.sessions {
+				if s.user == "alice" {
+					return true
+				}
+			}
+			return false
+		}
+		for start := time.Now(); live(); time.Sleep(50 * time.Millisecond) {
+			if time.Since(start) > 3*time.Second {
+				t.Fatal("the server still serves the removed account's session after 3 s")
+			}
+		}
 		alice.waitExit(t, 40*time.Second)
 		if out := alice.out.String(); !strings.Contains(out, "AUTH_FAILED") {
 			t.Fatalf("the removed account was not refused on reconnect:\n%s", out)
@@ -261,6 +302,78 @@ func TestRealServerAndClient(t *testing.T) {
 	}
 	if quiet("ip", "link", "show", deviceName(inst.Id)) == nil {
 		t.Fatal("the tunnel device outlived the server")
+	}
+}
+
+func (c *e2eClient) waitForCount(t *testing.T, text string, count int, timeout time.Duration) {
+	t.Helper()
+	eventually(t, fmt.Sprintf("client logs %q %d times", text, count), timeout, func() bool {
+		return strings.Count(c.out.String(), text) >= count
+	})
+}
+
+// TestRealServerBillsUntilItsStop moves a known number of bytes over UDP and TCP and stops the
+// server at once: what no counter had reported yet must still reach the account.
+func TestRealServerBillsUntilItsStop(t *testing.T) {
+	if os.Getenv("XUI_OPENVPN_E2E") == "" {
+		t.Skip("set XUI_OPENVPN_E2E=1 and run as root to drive a real openvpn")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("XUI_OPENVPN_E2E is set but the test is not running as root")
+	}
+	clientNS := e2eNetwork(t)
+	pki, err := generatePKI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsCrypt, err := generateStaticKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, proto := range []string{ProtoUDP, ProtoTCP} {
+		t.Run(proto, func(t *testing.T) {
+			baseDir, err := os.MkdirTemp("/tmp", "mfovpn")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(baseDir) })
+			server := ServerSettings{Proto: proto, CACert: pki.caCert, TLSCryptKey: tlsCrypt}
+			mtu, mssfix := server.dataChannelSizes()
+			inst := Instance{
+				Id: e2eInboundID + 2, Tag: "inbound-e2e-stop", Port: 21198, Proto: proto, MTU: mtu, MSSFix: mssfix,
+				Subnet: netip.MustParsePrefix("10.197.0.0/24"), CACert: pki.caCert, ServerCert: pki.serverCert,
+				ServerKey: pki.serverKey, TLSCryptKey: tlsCrypt, Users: []User{{Name: "dora", Password: "dora-pass"}},
+			}
+			mgr := newManager(baseDir)
+			t.Cleanup(mgr.StopAll)
+			if err := mgr.Ensure(inst); err != nil {
+				t.Fatalf("Ensure: %v", err)
+			}
+			client := startE2EClient(t, clientNS, baseDir, "dora", Profile{
+				Host: e2eServerAddr, Port: inst.Port, Server: server, Username: "dora", Password: "dora-pass",
+			})
+			client.waitFor(t, "Initialization Sequence Completed", 40*time.Second)
+			mgr.CollectTraffic()
+
+			sh(t, "ip", "netns", "exec", clientNS, "ping", "-c", "50", "-i", "0.01", "-s", "1000", "-W", "3", e2eInternetAddr)
+			began := time.Now()
+			mgr.StopAll()
+			took := time.Since(began)
+			traffic, _ := mgr.CollectTraffic()
+			if len(traffic) != 1 || traffic[0].Email != "dora" || traffic[0].Tag != inst.Tag {
+				t.Fatalf("traffic = %+v, want one row for dora on %s", traffic, inst.Tag)
+			}
+			// 50 echoes of 1028 bytes each way; the rest is the handshake and what wraps a packet.
+			if up, down := traffic[0].Up, traffic[0].Down; up < 51_400 || down < 51_400 || up > 80_000 || down > 80_000 {
+				t.Fatalf("dora was billed up=%d down=%d, want 51400 and the headers", up, down)
+			}
+			if took > 1500*time.Millisecond {
+				t.Errorf("the stop took %s", took)
+			}
+			t.Logf("up=%d down=%d, stopped in %s", traffic[0].Up, traffic[0].Down, took.Round(time.Millisecond))
+			// The server says goodbye, so the client dials again at once instead of after its ping timeout.
+			client.waitFor(t, "process restarting", 5*time.Second)
+		})
 	}
 }
 

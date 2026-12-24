@@ -135,7 +135,7 @@ func TestBackPackConfigForEachDirection(t *testing.T) {
 		{
 			name: "relay, the client end dials",
 			end:  relayClientDials,
-			main: []string{"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "wssmux"`, `ports = ["443=127.0.0.1:443", "2053-2054=2053-2054"]`, "accept_udp = true"},
+			main: []string{"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "wssmux"`, `ports = ["443=127.0.0.1:443", "2053-2054"]`, "accept_udp = true"},
 			ret:  []string{"[direct]\n", `role = "kharej"`, `addr = "0.0.0.0:8444"`, `transport = "wss"`, `token = "` + ret + `"`, "nodelay = true"},
 		},
 		{
@@ -153,7 +153,7 @@ func TestBackPackConfigForEachDirection(t *testing.T) {
 			end:  relayDials,
 			main: []string{
 				"[direct]\n", `role = "iran"`, `addr = "origin.example.com:8443"`, `transport = "stealth"`, `token = "` + testToken + `"`,
-				`ports = ["443=127.0.0.1:443", "2053-2054=2053-2054"]`, "accept_udp = true", "nodelay = true",
+				`ports = ["443=127.0.0.1:443", "2053-2054"]`, "accept_udp = true", "nodelay = true",
 			},
 			ret:     []string{"[client]\n", `remote_addr = "origin.example.com:8444"`, `transport = "stealth"`, `token = "` + ret + `"`, "skip_optz = true"},
 			notMain: []string{"skip_optz", "web_port"},
@@ -200,22 +200,23 @@ func TestEachEndListensOnItsTunnelPorts(t *testing.T) {
 	kcp := reverseEnd(RoleClient, "kcp")
 	kcp.Settings.ReverseForwards = nil
 	relay := normalized(t, kcp)
-	if got, want := relay.ListenPorts(), map[int]string{8443: ProtoUDP, 443: ProtoTCP, 2053: ProtoBoth, 2054: ProtoBoth}; !reflect.DeepEqual(got, want) {
+	// BackPack 1.8 opens all of a tunnel's ports for UDP as soon as one of them needs it.
+	if got, want := heldPorts(relay), map[int]string{8443: ProtoUDP, 443: ProtoBoth, 2053: ProtoBoth, 2054: ProtoBoth}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("relay listens on %v, want %v", got, want)
 	}
 	withReturn := normalized(t, reverseEnd(RoleClient, "tcpmux"))
-	if got := withReturn.ListenPorts(); got[8444] != ProtoTCP || got[8443] != ProtoTCP {
+	if got := heldPorts(withReturn); got[8444] != ProtoTCP || got[8443] != ProtoTCP {
 		t.Fatalf("the relay does not hold the return tunnel's port 8444: %v", got)
 	}
-	if got, want := Mirror(withReturn, "r").ListenPorts(), map[int]string{9090: ProtoTCP, 5353: ProtoBoth}; !reflect.DeepEqual(got, want) {
+	if got, want := heldPorts(Mirror(withReturn, "r")), map[int]string{9090: ProtoBoth, 5353: ProtoBoth}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("the dialling client end listens on %v, want its own ports only", got)
 	}
 	relayDials := normalized(t, reverseEnd(RoleServer, "ws"))
-	if got := relayDials.ListenPorts(); got[8443] != "" || got[8444] != "" {
+	if got := heldPorts(relayDials); got[8443] != "" || got[8444] != "" {
 		t.Fatalf("the dialling relay holds a tunnel port: %v", got)
 	}
 	origin := Mirror(relayDials, "r")
-	if got, want := origin.ListenPorts(), map[int]string{8443: ProtoTCP, 8444: ProtoTCP, 9090: ProtoTCP, 5353: ProtoBoth}; !reflect.DeepEqual(got, want) {
+	if got, want := heldPorts(origin), map[int]string{8443: ProtoTCP, 8444: ProtoTCP, 9090: ProtoBoth, 5353: ProtoBoth}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("the listening client end holds %v, want %v", got, want)
 	}
 }

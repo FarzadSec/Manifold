@@ -86,6 +86,8 @@ func renderPPPOptions(inst Instance, f files, exe string, debug bool) (string, e
 	line("require-mschap-v2")
 	// IPsec encrypts the session; PPP's own compression and encryption stay off.
 	line("noccp")
+	// Compressed TCP headers refer to the packet before: one lost on the way takes the next ones along.
+	line("novj")
 	// No ipcp-accept-*: both addresses are the server's to give. A client that
 	// proposes its own, as Linux and routers do, is answered with the one it gets.
 	line("nodefaultroute")
@@ -123,6 +125,13 @@ func renderSwanctl(inst Instance) string {
 	line("connections {")
 	line("    %s {", ipsecName)
 	line("        version = 1")
+	// Behind a home router a device names itself by its private address, which others have too:
+	// by default the newcomer that says it is the first with that name ends the other's connection.
+	line("        unique = never")
+	// The device renews its keys itself; a renewal the server starts does not reach one behind NAT.
+	line("        rekey_time = 0s")
+	line("        dpd_delay = 30s")
+	line("        dpd_timeout = 120s")
 	line("        proposals = %s", ikeProposals)
 	line("        local {")
 	line("            auth = psk")
@@ -135,6 +144,8 @@ func renderSwanctl(inst Instance) string {
 	line("                mode = transport")
 	line("                local_ts = dynamic[udp/%d]", Port)
 	line("                remote_ts = dynamic[udp]")
+	line("                rekey_time = 0s")
+	line("                dpd_action = clear")
 	line("                esp_proposals = %s", espProposals)
 	line("            }")
 	line("        }")

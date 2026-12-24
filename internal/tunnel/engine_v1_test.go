@@ -57,7 +57,7 @@ func v1Rows() []Tunnel {
 }
 
 // Every restart of a BackPack process cuts the users crossing it, and one byte of its file
-// that moves restarts it: testdata/backpack-v1.txt is what 0.27.0 wrote for these rows.
+// that moves restarts it: testdata/backpack-v1.txt is what 0.27.0 wrote, but for ranges, which it wrote wrongly.
 func TestRowsFromBeforeEngineV2RenderAsTheyDid(t *testing.T) {
 	want, err := os.ReadFile("testdata/backpack-v1.txt")
 	if err != nil {

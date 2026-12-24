@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
+	"github.com/mhsanaei/3x-ui/v3/internal/upkeep"
 )
 
 var (
@@ -54,6 +56,10 @@ type system interface {
 	removeFile(path string)
 	rename(from, to string) error
 	configs(dir string) []string
+	// dump is what "wg show <iface> dump" prints; the keys and allowed addresses may be left out.
+	dump(iface string) (string, error)
+	setPeers(iface string, changes []change) error
+	setRoutes(iface string, remove, add []netip.Prefix)
 }
 
 type counters struct{ rx, tx int64 }
@@ -67,12 +73,22 @@ type managed struct {
 	last         map[string]counters
 	unbilled     map[string]usage
 	online       []string
+	// readAt is when last was read from the interface, zero until it was.
+	readAt time.Time
 
 	// owner prefixes this interface's seats; parked peers are kept off it while their account is full.
 	owner     string
 	parked    map[string]Peer
 	heard     map[string]time.Time
 	handshake map[string]time.Time
+	// A peer's last sign of life came between sure and heard, two readings; the last was at read,
+	// and told is what the ledger knows of.
+	sure, told map[string]time.Time
+	read       time.Time
+	// endpoint is where each peer was last read to be.
+	endpoint map[string]netip.AddrPort
+	// ended peers were disconnected by an admin and stay off until then.
+	ended map[string]time.Time
 }
 
 // Manager owns the WireGuard interfaces of this panel, keyed by inbound id.
@@ -85,10 +101,19 @@ type Manager struct {
 	applyEgress  func(owner, device string) error
 	removeEgress func(owner string)
 	seats        *seats.Ledger
+	upkeep       *upkeep.Tracker
 
-	// departed holds seats cut by the ledger; their peers' past traffic no longer counts.
+	// departed holds seats cut by the ledger, true for those an admin ended; their peers' past
+	// traffic no longer counts.
 	departedMu sync.Mutex
 	departed   map[string]bool
+
+	// listen follows the handshakes that reach this host; ask puts a question to a tunnel address.
+	listen      func(seen func(knock)) error
+	ask         func(address string) bool
+	knocking    bool
+	knockSecond time.Time
+	knockCount  int
 }
 
 var (
@@ -98,7 +123,10 @@ var (
 
 // GetManager returns the process-wide WireGuard manager.
 func GetManager() *Manager {
-	managerOnce.Do(func() { manager = newManager(configDir, osSystem{}) })
+	managerOnce.Do(func() {
+		manager = newManager(configDir, osSystem{})
+		manager.listen = listenForKnocks
+	})
 	return manager
 }
 
@@ -111,6 +139,8 @@ func newManager(dir string, sys system) *Manager {
 		applyEgress:  egress.ApplyDevice,
 		removeEgress: egress.Remove,
 		seats:        seats.Local(),
+		upkeep:       upkeep.New(),
+		ask:          seats.Ask,
 	}
 }
 
@@ -127,7 +157,21 @@ func (m *Manager) Ensure(inst Instance) error {
 	return m.ensureLocked(inst)
 }
 
+// Failures lists the inbounds whose interface is not up, and why.
+func (m *Manager) Failures() []upkeep.Failure { return m.upkeep.Failures() }
+
+// ensureLocked brings the interface in line and remembers how that went.
 func (m *Manager) ensureLocked(inst Instance) error {
+	fp := inst.structuralFingerprint()
+	if err := m.applyLocked(inst, fp); err != nil {
+		m.upkeep.Failed(inst.Id, fp, err)
+		return err
+	}
+	m.upkeep.Forget(inst.Id)
+	return nil
+}
+
+func (m *Manager) applyLocked(inst Instance, structuralFP string) error {
 	if !m.Available() {
 		return ErrNotInstalled
 	}
@@ -142,12 +186,17 @@ func (m *Manager) ensureLocked(inst Instance) error {
 		m.stopLocked(inst.Id)
 		cur = nil
 	}
-	structuralFP := inst.structuralFingerprint()
-	if cur != nil && cur.structuralFP == structuralFP && m.sys.linkExists(inst.Interface) {
+	if m.upLocked(inst, structuralFP) {
 		cur.inst.Tag = inst.Tag
 		return m.applyPeersLocked(cur, inst)
 	}
 	return m.startLocked(cur, inst, structuralFP)
+}
+
+// upLocked reports whether the inbound's interface is up with these settings.
+func (m *Manager) upLocked(inst Instance, structuralFP string) bool {
+	cur := m.ifaces[inst.Id]
+	return cur != nil && cur.structuralFP == structuralFP && cur.inst.Interface == inst.Interface && m.sys.linkExists(inst.Interface)
 }
 
 func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) error {
@@ -155,6 +204,7 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 	next := &managed{
 		inst: inst, structuralFP: structuralFP, last: map[string]counters{}, unbilled: map[string]usage{},
 		owner: seats.NewOwner("wireguard", inst.Id), parked: map[string]Peer{}, heard: map[string]time.Time{}, handshake: map[string]time.Time{},
+		sure: map[string]time.Time{}, told: map[string]time.Time{}, read: m.now(), endpoint: map[string]netip.AddrPort{}, ended: map[string]time.Time{},
 	}
 	if cur != nil {
 		m.billLocked(cur)
@@ -165,7 +215,7 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 	// wg-quick reads the config it is given, so the old one must still be there to go down.
 	if m.sys.linkExists(inst.Interface) {
 		if out, err := m.sys.run("", "wg-quick", "down", path); err != nil {
-			return fmt.Errorf("wireguard: stopping %s: %w: %s", inst.Interface, err, out)
+			return fmt.Errorf("wireguard: stopping %s: %w: %s", inst.Interface, err, reasonOf(out))
 		}
 	}
 	if err := m.sys.writeFile(path, renderConfig(inst)); err != nil {
@@ -177,12 +227,14 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 		if cur != nil {
 			cur.peers, cur.online = map[string]Peer{}, nil
 		}
-		return fmt.Errorf("wireguard: starting %s: %w: %s", inst.Interface, err, lastLine(out))
+		return fmt.Errorf("wireguard: starting %s: %w: %s", inst.Interface, err, reasonOf(out))
 	}
 	next.peers = inst.peersByKey()
+	var routed []netip.Prefix
 	for _, key := range sortedKeys(next.peers) {
-		m.routesLocked(inst.Interface, next.peers[key], "replace")
+		routed = append(routed, next.peers[key].AllowedIPs...)
 	}
+	m.sys.setRoutes(inst.Interface, nil, routed)
 	if err := m.applyEgress(egressOwner(inst.Id), inst.Interface); err != nil {
 		logger.Warningf("wireguard: inbound %d has no NAT: %v", inst.Id, err)
 	}
@@ -234,17 +286,13 @@ func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {
 	if len(gone)+len(changed) > 0 {
 		m.billLocked(cur)
 	}
-	for _, key := range append(gone, changed...) {
-		m.removePeerLocked(cur, key)
+	set := make([]Peer, 0, len(changed)+len(added))
+	for _, key := range append(changed, added...) {
+		set = append(set, want[key])
 	}
+	firstErr := m.changePeersLocked(cur, gone, set)
 	for _, key := range gone {
 		m.seats.Release(cur.owner + key)
-	}
-	var firstErr error
-	for _, key := range append(changed, added...) {
-		if err := m.addPeerLocked(cur, want[key]); err != nil && firstErr == nil {
-			firstErr = err
-		}
 	}
 	for key, next := range want {
 		if _, applied := cur.peers[key]; applied {
@@ -259,50 +307,26 @@ func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {
 }
 
 func (m *Manager) removePeerLocked(cur *managed, key string) {
-	iface := cur.inst.Interface
-	if out, err := m.sys.run("", "wg", "set", iface, "peer", key, "remove"); err != nil {
-		logger.Warningf("wireguard: removing a peer from %s: %v: %s", iface, err, out)
+	if err := m.changePeersLocked(cur, []string{key}, nil); err != nil {
+		logger.Warning(err)
 	}
-	// A changed peer is added again right after, which puts its routes back.
-	m.routesLocked(iface, cur.peers[key], "del")
-	delete(cur.peers, key)
-	delete(cur.last, key)
 }
 
 func (m *Manager) addPeerLocked(cur *managed, p Peer) error {
-	iface := cur.inst.Interface
-	args := []string{"set", iface, "peer", p.PublicKey}
-	stdin := ""
-	if p.PresharedKey != "" {
-		// Read from stdin so the key never shows up in the process list.
-		args = append(args, "preshared-key", "/dev/stdin")
-		stdin = p.PresharedKey + "\n"
-	}
-	args = append(args, "allowed-ips", p.allowedIPs())
-	if out, err := m.sys.run(stdin, "wg", args...); err != nil {
-		return fmt.Errorf("wireguard: adding %s to %s: %w: %s", p.Name, iface, err, out)
-	}
-	m.routesLocked(iface, p, "replace")
-	cur.peers[p.PublicKey] = p
-	return nil
-}
-
-func (m *Manager) routesLocked(iface string, p Peer, verb string) {
-	for _, prefix := range p.AllowedIPs {
-		if out, err := m.sys.run("", "ip", "route", verb, prefix.String(), "dev", iface); err != nil && verb != "del" {
-			logger.Warningf("wireguard: route %s for %s: %v: %s", prefix, iface, err, out)
-		}
-	}
+	return m.changePeersLocked(cur, nil, []Peer{p})
 }
 
 // billLocked reads the interface's counters and charges each peer's account
 // for their growth since the last reading.
 func (m *Manager) billLocked(cur *managed) {
-	out, err := m.sys.run("", "wg", "show", cur.inst.Interface, "dump")
+	out, err := m.sys.dump(cur.inst.Interface)
 	if err != nil {
 		return
 	}
 	cur.online = cur.online[:0]
+	cur.readAt = m.now()
+	before := cur.read
+	cur.read = cur.readAt
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	for _, row := range lines[min(1, len(lines)):] {
 		fields := strings.Split(row, "\t")
@@ -331,8 +355,10 @@ func (m *Manager) billLocked(cur *managed) {
 			last = counters{}
 		}
 		if rx > last.rx {
-			cur.heard[p.PublicKey] = m.now()
+			cur.heard[p.PublicKey], cur.sure[p.PublicKey] = m.now(), before
 		}
+		// "(none)" before the first handshake.
+		cur.endpoint[p.PublicKey], _ = netip.ParseAddrPort(fields[2])
 		cur.last[p.PublicKey] = counters{rx: rx, tx: tx}
 		if up, down := rx-last.rx, tx-last.tx; up > 0 || down > 0 {
 			total := cur.unbilled[p.Name]
@@ -365,7 +391,7 @@ func (m *Manager) downLocked(id int, iface string) {
 	path := configPath(m.dir, iface)
 	if m.sys.linkExists(iface) {
 		if out, err := m.sys.run("", "wg-quick", "down", path); err != nil {
-			logger.Warningf("wireguard: stopping %s: %v: %s", iface, err, out)
+			logger.Warningf("wireguard: stopping %s: %v: %s", iface, err, reasonOf(out))
 		}
 	}
 	m.sys.removeFile(path)
@@ -376,6 +402,7 @@ func (m *Manager) downLocked(id int, iface string) {
 func (m *Manager) Remove(id int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.upkeep.Forget(id)
 	if cur, ok := m.ifaces[id]; ok && m.running(cur) {
 		m.stopLocked(id)
 		logger.Infof("wireguard: stopped the interface of inbound %d", id)
@@ -414,7 +441,17 @@ func (m *Manager) Reconcile(desired []Instance) {
 		}
 		m.downLocked(id, strings.TrimSuffix(filepath.Base(path), ".conf"))
 	}
+	for _, f := range m.upkeep.Failures() {
+		if _, ok := want[f.InboundID]; !ok {
+			m.upkeep.Forget(f.InboundID)
+		}
+	}
 	for _, inst := range desired {
+		fp := inst.structuralFingerprint()
+		// Only bringing an interface up is paced; one that is up takes its peers on every tick.
+		if !m.upLocked(inst, fp) && !m.upkeep.Due(inst.Id, fp) {
+			continue
+		}
 		if err := m.ensureLocked(inst); err != nil {
 			logger.Warningf("wireguard: inbound %d: %v", inst.Id, err)
 		}
@@ -456,6 +493,19 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	return out, online
 }
 
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, cur := range m.ifaces {
+		for email, u := range cur.unbilled {
+			out[email] += u.up + u.down
+		}
+	}
+	return out
+}
+
 // HasRunning reports whether any interface is up.
 func (m *Manager) HasRunning() bool {
 	m.mu.Lock()
@@ -468,8 +518,15 @@ func (m *Manager) HasRunning() bool {
 	return false
 }
 
-func lastLine(out string) string {
+// reasonOf is the last line of wg-quick's output that is not a command it says it runs; after
+// a failure the last of those is only its own cleaning up.
+func reasonOf(out string) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for _, line := range slices.Backward(lines) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "[#]") {
+			return line
+		}
+	}
 	return lines[len(lines)-1]
 }
 
@@ -526,10 +583,15 @@ func (m *Manager) WatchSeats() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := make([]int, 0, len(m.ifaces))
+	watched := false
 	for id, cur := range m.ifaces {
 		if m.running(cur) {
 			ids = append(ids, id)
+			watched = watched || cur.limited()
 		}
+	}
+	if watched {
+		m.watchKnocks()
 	}
 	slices.Sort(ids)
 	limits := map[string]int{}
@@ -551,29 +613,36 @@ func (m *Manager) claimSeatsLocked(cur *managed, limits map[string]int) {
 	now := m.now()
 	for _, key := range sortedKeys(cur.peers) {
 		p := cur.peers[key]
-		if p.Limit > 0 {
-			limits[p.Name] = p.Limit
-		}
+		limits[p.Name] = p.Limit
 		id := cur.owner + key
-		if m.takeDeparted(id) {
+		if left, ended := m.takeDeparted(id); left {
 			delete(cur.heard, key)
+			if ended {
+				cur.ended[key] = now.Add(endedFor)
+			}
 		}
 		heard, handshake := cur.heard[key], cur.handshake[key]
-		if !heard.IsZero() && now.Sub(heard) < seatIdle && now.Sub(handshake) <= onlineWindow {
-			hold := seats.Hold{ID: id, Account: p.Name, Protocol: "wireguard", Inbound: cur.inst.Id, Kick: func() { m.markDeparted(id) }}
-			if m.seats.Take(hold, p.Limit, 0) && len(p.AllowedIPs) > 0 {
-				m.seats.Confirm(id, p.AllowedIPs[0].Addr().String())
-			}
+		if heard.IsZero() || now.Sub(heard) >= seatIdle || now.Sub(handshake) > onlineWindow {
+			m.seats.Release(id)
 			continue
 		}
-		m.seats.Release(id)
+		if !m.seats.Take(m.holdOf(cur, p, cur.endpoint[key]), p.Limit, 0) {
+			continue
+		}
+		if len(p.AllowedIPs) > 0 {
+			m.seats.Confirm(id, p.AllowedIPs[0].Addr().String())
+		}
+		if heard.After(cur.told[key]) {
+			cur.told[key] = heard
+			m.seats.Heard(id, cur.sure[key])
+		}
 	}
 }
 
 func (m *Manager) gateLocked(cur *managed) {
 	for _, key := range sortedKeys(cur.peers) {
 		p, id := cur.peers[key], cur.owner+key
-		if p.Limit > 0 && !m.seats.Holds(id) && m.seats.Others(p.Name, id) >= p.Limit {
+		if m.kept(cur, key) || p.Limit > 0 && !m.seats.Holds(id) && m.seats.Others(p.Name, id) >= p.Limit {
 			m.removePeerLocked(cur, key)
 			delete(cur.heard, key)
 			delete(cur.handshake, key)
@@ -582,7 +651,7 @@ func (m *Manager) gateLocked(cur *managed) {
 	}
 	for _, key := range sortedKeys(cur.parked) {
 		p := cur.parked[key]
-		if p.Limit > 0 && m.seats.Others(p.Name, cur.owner+key) >= p.Limit {
+		if m.kept(cur, key) || p.Limit > 0 && m.seats.Others(p.Name, cur.owner+key) >= p.Limit {
 			continue
 		}
 		if err := m.addPeerLocked(cur, p); err != nil {
@@ -590,6 +659,7 @@ func (m *Manager) gateLocked(cur *managed) {
 			continue
 		}
 		delete(cur.parked, key)
+		delete(cur.ended, key)
 	}
 }
 
@@ -603,19 +673,19 @@ func sortedAccounts(limits map[string]int) []string {
 }
 
 // markDeparted runs as a ledger kick, possibly under m.mu, so it takes a lock of its own.
-func (m *Manager) markDeparted(id string) {
+func (m *Manager) markDeparted(id string, ended bool) {
 	m.departedMu.Lock()
 	defer m.departedMu.Unlock()
 	if m.departed == nil {
 		m.departed = map[string]bool{}
 	}
-	m.departed[id] = true
+	m.departed[id] = ended
 }
 
-func (m *Manager) takeDeparted(id string) bool {
+func (m *Manager) takeDeparted(id string) (left, ended bool) {
 	m.departedMu.Lock()
 	defer m.departedMu.Unlock()
-	gone := m.departed[id]
+	ended, left = m.departed[id]
 	delete(m.departed, id)
-	return gone
+	return left, ended
 }

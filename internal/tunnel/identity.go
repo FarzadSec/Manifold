@@ -30,10 +30,10 @@ func derive(token, purpose string, n int) []byte {
 	return out
 }
 
-// derivedLoopback is a loopback address of this tunnel's own, on both ends alike, with a port no
-// inbound and no forward may take: where v2 joins BackPack to a helper program.
-func derivedLoopback(token string) string {
-	b := derive(token, "loopback", 3)
+// derivedLoopback is where v2 joins BackPack to a helper program: an address of this tunnel's own, on
+// both ends alike. The tunnel port is in it because an admin may give several tunnels one secret.
+func derivedLoopback(token string, port int) string {
+	b := derive(token, "loopback "+strconv.Itoa(port), 3)
 	return netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 128 | b[0], b[1], b[2]}), HealthPort).String()
 }
 

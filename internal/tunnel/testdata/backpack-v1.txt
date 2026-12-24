@@ -5,7 +5,7 @@
 bind_addr = "0.0.0.0:8443"
 transport = "tcp"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -36,7 +36,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "tcp"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -83,7 +83,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "tcpmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -114,7 +114,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "tcpmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -161,7 +161,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "stealth"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -192,7 +192,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "stealth"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -239,7 +239,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "ws"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = false
 skip_optz = true
@@ -270,7 +270,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "ws"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = false
 skip_optz = true
@@ -317,7 +317,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wsmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -348,7 +348,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wsmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -395,7 +395,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wss"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = false
 skip_optz = true
@@ -426,7 +426,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wss"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = false
 skip_optz = true
@@ -473,7 +473,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wssmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -504,7 +504,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "wssmux"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -551,7 +551,7 @@ manifold-tunnel://eyJ2IjoyLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "kcp"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -582,7 +582,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "quic"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -644,7 +644,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "pck"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -675,7 +675,7 @@ manifold-tunnel://eyJ2IjoxLCJwYWlySWQiOiJhYWJiY2NkZGVlZmYiLCJuYW1lIjoib2xkIiwia2
 bind_addr = "0.0.0.0:8443"
 transport = "xdi"
 token = "0123456789abcdef0123456789abcdef"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 proxy_protocol = true
 skip_optz = true
@@ -707,7 +707,7 @@ role = "iran"
 addr = "[2001:db8::7]:8443"
 token = "0123456789abcdef0123456789abcdef"
 transport = "tcp"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 nodelay = true
 
@@ -754,7 +754,7 @@ role = "iran"
 addr = "[2001:db8::7]:8443"
 token = "0123456789abcdef0123456789abcdef"
 transport = "stealth"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 nodelay = true
 
@@ -801,7 +801,7 @@ role = "iran"
 addr = "[2001:db8::7]:8443"
 token = "0123456789abcdef0123456789abcdef"
 transport = "ws"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 nodelay = true
 
@@ -848,7 +848,7 @@ role = "iran"
 addr = "[2001:db8::7]:8443"
 token = "0123456789abcdef0123456789abcdef"
 transport = "wss"
-ports = ["443=127.0.0.1:443", "2053-2060=2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
+ports = ["443=127.0.0.1:443", "2053-2060", "8080=127.0.0.1:80", "127.77.0.7:61990=127.0.0.1:61990", "169.254.64.7:993=127.0.0.1:993"]
 accept_udp = true
 nodelay = true
 

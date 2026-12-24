@@ -4,12 +4,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -150,7 +152,27 @@ func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (Hwid
 	}
 	hwidHash := hashHwid(req.Hwid)
 
-	err = db.Transaction(func(tx *gorm.DB) error {
+	touch := func(tx *gorm.DB) (known bool, err error) {
+		seen := tx.Model(&model.ClientHwid{}).Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).Updates(map[string]any{
+			"last_seen": time.Now().UnixMilli(), "user_agent": req.UserAgent, "device_os": req.DeviceOS, "os_version": req.OsVersion, "device_model": req.DeviceModel,
+		})
+		if seen.Error != nil || seen.RowsAffected == 0 {
+			return false, seen.Error
+		}
+		var count int64
+		if err := tx.Model(&model.ClientHwid{}).Where("sub_id = ?", subID).Count(&count).Error; err != nil {
+			return false, err
+		}
+		res.Allowed, res.Registered = true, int(count)
+		res.LimitReached = res.Registered >= res.Limit
+		return true, nil
+	}
+	if known, err := touch(db); err != nil || known {
+		return res, err
+	}
+	// A new device goes through the serial writer: two at once both found the last slot free, on
+	// PostgreSQL, and a limit lowered beside them was trimmed before they were in.
+	err = runSerializedTx(func(tx *gorm.DB) error {
 		limit, err := effectiveHwidLimitForSubID(tx, subID)
 		if err != nil {
 			return err
@@ -159,48 +181,78 @@ func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (Hwid
 			res = HwidGateResult{Allowed: true}
 			return nil
 		}
-		res.Active = true
-		res.Limit = limit
-		now := time.Now().UnixMilli()
-		var existing model.ClientHwid
-		err = tx.Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).First(&existing).Error
-		if err == nil {
-			if err := tx.Model(&model.ClientHwid{}).Where("id = ?", existing.Id).Updates(map[string]any{
-				"last_seen": now, "user_agent": req.UserAgent, "device_os": req.DeviceOS, "os_version": req.OsVersion, "device_model": req.DeviceModel,
-			}).Error; err != nil {
-				return err
-			}
-			var count int64
-			if err := tx.Model(&model.ClientHwid{}).Where("sub_id = ?", subID).Count(&count).Error; err != nil {
-				return err
-			}
-			res.Allowed = true
-			res.Registered = int(count)
-			res.LimitReached = count >= int64(limit)
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		res.Active, res.Limit = true, limit
+		if known, err := touch(tx); err != nil || known {
 			return err
 		}
-		var count int64
-		if err := tx.Model(&model.ClientHwid{}).Where("sub_id = ?", subID).Count(&count).Error; err != nil {
+		var devices []model.ClientHwid
+		if err := tx.Where("sub_id = ?", subID).Order("last_seen").Find(&devices).Error; err != nil {
 			return err
 		}
-		res.Registered = int(count)
-		if count >= int64(limit) {
+		now := time.Now()
+		if len(devices) == limit {
+			if gone := abandonedDevice(devices, req, now); gone != nil {
+				if err := tx.Delete(gone).Error; err != nil {
+					return err
+				}
+				if err := endAppSessionsTx(tx, gone.HwidHash, subID); err != nil {
+					return err
+				}
+				freed := gone.Id
+				devices = slices.DeleteFunc(devices, func(d model.ClientHwid) bool { return d.Id == freed })
+			}
+		}
+		res.Registered = len(devices)
+		if len(devices) >= limit {
 			res.MaxDevicesReached = true
 			res.LimitReached = true
 			return nil
 		}
-		if err := tx.Create(&model.ClientHwid{SubID: subID, HwidHash: hwidHash, FirstSeen: now, LastSeen: now, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error; err != nil {
+		at := now.UnixMilli()
+		if err := tx.Create(&model.ClientHwid{SubID: subID, HwidHash: hwidHash, FirstSeen: at, LastSeen: at, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error; err != nil {
 			return err
 		}
 		res.Allowed = true
-		res.Registered = int(count) + 1
+		res.Registered++
 		res.LimitReached = res.Registered >= limit
 		return nil
 	})
+	if err == nil && res.MaxDevicesReached {
+		logRefusedDevice(db, subID, req)
+	}
 	return res, err
+}
+
+const (
+	// An app updates its subscription at least once a day; a device unseen this long is not in use.
+	deviceAbandoned = 30 * 24 * time.Hour
+	// Installed again, an app has a new ID: the same model with nothing heard of the old one.
+	deviceReinstalled = 48 * time.Hour
+)
+
+// abandonedDevice picks the device of a full subscription whose slot a new one may take; whoever
+// reinstalled an app or changed phones was locked out until an admin cleared the list.
+func abandonedDevice(devices []model.ClientHwid, req HwidRequest, now time.Time) *model.ClientHwid {
+	for i := range devices {
+		d := &devices[i]
+		unseen := now.Sub(time.UnixMilli(d.LastSeen))
+		sameModel := req.DeviceModel != "" && d.DeviceModel == req.DeviceModel && d.DeviceOS == req.DeviceOS
+		if unseen >= deviceAbandoned || sameModel && unseen >= deviceReinstalled {
+			return d
+		}
+	}
+	return nil
+}
+
+// logRefusedDevice keeps a device turned away where the admin looks for the account's refusals.
+func logRefusedDevice(db *gorm.DB, subID string, req HwidRequest) {
+	var emails []string
+	if err := db.Model(&model.ClientRecord{}).Where("sub_id = ?", subID).Limit(20).Pluck("email", &emails).Error; err != nil {
+		return
+	}
+	for _, email := range emails {
+		seats.Local().Refuse(seats.Refusal{Account: email, Protocol: "subscription", Reason: seats.ReasonDevices, Remote: req.DeviceModel})
+	}
 }
 
 // trackUnlimitedHwid lists devices of a sub with no HWID limit in the panel. It is

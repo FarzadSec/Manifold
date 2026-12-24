@@ -24,3 +24,8 @@ func (j *TunnelJob) Run() {
 func (j *TunnelJob) ServeRequests(ctx context.Context) {
 	j.tunnelService.ServeReconcileRequests(ctx)
 }
+
+// SupplyRelays hands the managed relays the helper programs their tunnels run, until ctx ends.
+func (j *TunnelJob) SupplyRelays(ctx context.Context) {
+	j.tunnelService.ServeRelayHelpers(ctx)
+}

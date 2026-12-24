@@ -97,6 +97,28 @@ func run(root, outDir string) error {
 			),
 		},
 		{
+			Path: resolveRel(root, "internal/livespeed"),
+			StructAllow: setOf(
+				"Speed",
+				"InboundSpeed",
+				"UserSpeed",
+				"LiveReport",
+			),
+		},
+		{
+			Path: resolveRel(root, "internal/web/live"),
+			StructAllow: setOf(
+				"InboundFrame",
+				"LiveFrame",
+			),
+			AliasAllow: setOf(),
+		},
+		{
+			Path:        resolveRel(root, "internal/web/websocket"),
+			StructAllow: setOf("LiveWatch"),
+			AliasAllow:  setOf(),
+		},
+		{
 			Path: resolveRel(root, "internal/xray/geodata"),
 			StructAllow: setOf(
 				"GeoFile",
@@ -134,6 +156,7 @@ func run(root, outDir string) error {
 				"PeerActivity",
 				"HwidSlotStatus",
 				"EngineStatus",
+				"EngineFailure",
 				"WireGuardImportable",
 				"WireGuardImportSources",
 				"WireGuardImportResult",
@@ -147,6 +170,13 @@ func run(root, outDir string) error {
 				"TunnelSuggestion",
 				"TunnelCheckRequest",
 				"TunnelCheck",
+				"TunnelPortConflict",
+				"TunnelPort",
+				"TunnelGroupLive",
+				"TunnelGroupDrain",
+				"TunnelEngines",
+				"TunnelUpgrade",
+				"TunnelUpgradeResult",
 				"TunnelInboundPorts",
 				"TunnelHistory",
 				"TunnelHistorySample",
@@ -195,6 +225,8 @@ func run(root, outDir string) error {
 				"BulkCreateReport",
 				"NodeHealthPoint",
 				"AvailabilityBar",
+				"ClientLimits",
+				"DisconnectRequest",
 			),
 		},
 		{
@@ -215,8 +247,13 @@ func run(root, outDir string) error {
 			AliasAllow:  setOf("BlockerCode"),
 		},
 		{
+			Path:        resolveRel(root, "internal/seats"),
+			StructAllow: setOf("AccountSeats", "ClientConnection", "ClientRefusal"),
+			AliasAllow:  setOf(),
+		},
+		{
 			Path:        resolveRel(root, "internal/tunnel"),
-			StructAllow: setOf("TunnelSettings", "PortForward", "TunnelStatus", "PathStatus", "SpoofSettings", "BenchCandidate", "BenchTuning", "BenchMetrics", "BenchHold", "BenchPath", "BenchResult"),
+			StructAllow: setOf("TunnelSettings", "SpoofSettings", "HelperStatus", "PortForward", "TunnelStatus", "PathStatus", "PortUse", "PortCheck", "GroupStatus", "GroupMemberStatus", "GroupMemberPath", "GroupMemberTrafficView", "GroupSwitch", "BenchCandidate", "BenchTuning", "BenchMetrics", "BenchHold", "BenchPath", "BenchResult"),
 		},
 		{
 			Path:        resolveRel(root, "internal/backupstore"),

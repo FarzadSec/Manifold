@@ -141,7 +141,11 @@ func (s *ResellerService) EnforceAccount(inboundSvc *InboundService, id int, now
 
 // usersOffFor reports whether an account's users must be off: a used-up allowance switches
 // them off unless the role keeps them, a switched-off account only when the role says so.
-func usersOffFor(acc *model.User, role *model.Role, suspended string) bool {
+func usersOffFor(acc *model.User, suspended string) bool {
+	if suspended == "" && !acc.Disabled {
+		return false
+	}
+	role := roleOf(*acc)
 	if suspended != "" && (role == nil || !role.KeepUsersWhenLimited) {
 		return true
 	}
@@ -156,7 +160,7 @@ func (s *ResellerService) enforceOne(db *gorm.DB, inboundSvc *InboundService, r 
 		}
 		want = resellerSuspension(r, now.UnixMilli())
 	}
-	if off := usersOffFor(r, roleOf(*r), want); off != r.UsersOff {
+	if off := usersOffFor(r, want); off != r.UsersOff {
 		if err := s.switchUsers(db, inboundSvc, r, off); err != nil {
 			return err
 		}
@@ -186,7 +190,7 @@ func (s *ResellerService) switchUsers(db *gorm.DB, inboundSvc *InboundService, r
 		return err
 	}
 	if len(emails) > 0 {
-		if _, _, err := (&ClientService{}).BulkSetEnable(inboundSvc, emails, false); err != nil {
+		if err := setOwnedEnable(inboundSvc, emails, false); err != nil {
 			return err
 		}
 		if err := db.Model(&model.ClientRecord{}).Where("owner_id = ? AND email IN ?", r.Id, emails).
@@ -196,6 +200,15 @@ func (s *ResellerService) switchUsers(db *gorm.DB, inboundSvc *InboundService, r
 	}
 	logger.Infof("account %q: %d users switched off", r.Username, len(emails))
 	return db.Model(&model.User{}).Where("id = ?", r.Id).Update("users_off", true).Error
+}
+
+// setOwnedEnable switches users on or off, and Xray with them where that takes a restart.
+func setOwnedEnable(inboundSvc *InboundService, emails []string, enable bool) error {
+	_, needRestart, err := (&ClientService{}).BulkSetEnable(inboundSvc, emails, enable)
+	if needRestart {
+		(&XrayService{}).SetToNeedRestart()
+	}
+	return err
 }
 
 func startCycle(db *gorm.DB, r *model.User, now time.Time) error {
@@ -222,8 +235,7 @@ func (s *ResellerService) restoreUsers(db *gorm.DB, inboundSvc *InboundService, 
 	if len(emails) == 0 {
 		return nil
 	}
-	clientSvc := ClientService{}
-	if _, _, err := clientSvc.BulkSetEnable(inboundSvc, emails, true); err != nil {
+	if err := setOwnedEnable(inboundSvc, emails, true); err != nil {
 		return err
 	}
 	return db.Model(&model.ClientRecord{}).Where("email IN ?", emails).Update("owner_suspended", false).Error
@@ -331,7 +343,7 @@ func (s *ClientService) ChangeOwner(inboundSvc *InboundService, emails []string,
 		return err
 	}
 	if len(suspended) > 0 {
-		if _, _, err := s.BulkSetEnable(inboundSvc, suspended, true); err != nil {
+		if err := setOwnedEnable(inboundSvc, suspended, true); err != nil {
 			return err
 		}
 	}

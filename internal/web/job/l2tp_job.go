@@ -31,8 +31,8 @@ func (j *L2TPJob) Run() {
 	j.inboundService.RefreshLocalOnlineClients(online, activeTags)
 }
 
-// StoreStoppedTraffic saves what was used since the last run; call it before
-// stopping the server, whose sessions end with it.
+// StoreStoppedTraffic saves what the stopped server still owes its accounts; its
+// sessions report their totals as they end, so call it after stopping it.
 func (j *L2TPJob) StoreStoppedTraffic() {
 	j.storeTraffic()
 }

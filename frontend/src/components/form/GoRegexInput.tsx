@@ -45,6 +45,7 @@ export default function GoRegexInput({
   return (
     <div style={{ width: '100%' }}>
       <Input
+        dir="ltr"
         value={value}
         aria-label={ariaLabel}
         placeholder={placeholder}

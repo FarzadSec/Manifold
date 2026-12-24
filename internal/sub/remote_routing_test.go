@@ -26,7 +26,7 @@ func mergeRemoteClashRulesYAML(base map[string]any, raw string, allowClientConfi
 	if err := yaml.Unmarshal([]byte(strings.TrimSpace(raw)), &remote); err != nil {
 		return err
 	}
-	return mergeRemoteClashRules(base, remote, allowClientConfig)
+	return mergeRemoteClashRules(base, remote, allowClientConfig, nil)
 }
 
 type remoteRoutingRoundTripper func(*http.Request) (*http.Response, error)
@@ -742,7 +742,7 @@ rules:
 		}},
 		"rules": []string{"MATCH,PROXY"},
 	}
-	if err := mergeRemoteClashRules(base, entry.Clash, false); err != nil {
+	if err := mergeRemoteClashRules(base, entry.Clash, false, nil); err != nil {
 		t.Fatalf("merge cached document: %v", err)
 	}
 	if requests.Load() != 1 {

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -37,7 +40,13 @@ type onlineUsersSource interface {
 // API; no access log is involved. On a core too old to expose that API the job
 // simply skips the run (the bundled core always supports it).
 type CheckClientIpJob struct {
-	bannedSeen  map[string]int64
+	bannedSeen map[string]int64
+	// firstSeen is when each address of a client first turned up.
+	firstSeen map[string]map[string]int64
+	// sharedIPs are addresses several clients were seen at in this scan: a relay or a carrier's NAT.
+	sharedIPs map[string]bool
+	// Block keeps addresses from a client's inbounds where no Fail2ban jail does; nil keeps none.
+	Block       func(email string, ips []string) error
 	onlineUsers onlineUsersSource
 	allowlist   ipLimitAllowlist
 	lastIpPrune int64
@@ -86,13 +95,13 @@ func (j *CheckClientIpJob) Run() {
 	// XUI_ENABLE_FAIL2BAN=false disables enforcement, not tracking (#6722):
 	// the scan still records IPs so the panel keeps showing them.
 	hasLimit := j.hasLimitIp()
-	f2bInstalled := false
+	canBan := false
 	if hasLimit {
-		f2bInstalled = j.checkFail2BanInstalled()
+		canBan = j.checkFail2BanInstalled() || service.OwnIPBansUsable()
 	}
 	// Windows enforces through disconnects and never needs the fail2ban binary.
 	needsBinary := runtime.GOOS != "windows"
-	enforce := j.resolveEnforce(isFail2BanEnabled(), hasLimit, f2bInstalled, needsBinary)
+	enforce := j.resolveEnforce(isFail2BanEnabled(), hasLimit, canBan, needsBinary)
 	// Read only when the limit is actually applied: this runs every 10s and
 	// most panels carry no IP limit at all.
 	if enforce {
@@ -102,12 +111,12 @@ func (j *CheckClientIpJob) Run() {
 }
 
 // resolveEnforce decides whether limits can actually be enforced this run: a
-// disabled fail2ban gates every platform, a missing binary the ones needing it.
-func (j *CheckClientIpJob) resolveEnforce(f2bEnabled, hasLimit, f2bInstalled, needsBinary bool) bool {
+// disabled fail2ban gates every platform, having nothing to ban with the ones needing it.
+func (j *CheckClientIpJob) resolveEnforce(f2bEnabled, hasLimit, canBan, needsBinary bool) bool {
 	if !f2bEnabled {
 		return false
 	}
-	if hasLimit && needsBinary && !f2bInstalled {
+	if hasLimit && needsBinary && !canBan {
 		return false
 	}
 	return hasLimit
@@ -165,9 +174,14 @@ func (j *CheckClientIpJob) loadAllowlist() ipLimitAllowlist {
 	raw, err := (&service.SettingService{}).GetIpLimitAllowlist()
 	if err != nil {
 		logger.Warning("[LimitIP] could not read the allowlist, enforcing without it:", err)
-		return ipLimitAllowlist{}
 	}
-	return parseIpLimitAllowlist(raw)
+	list := parseIpLimitAllowlist(raw)
+	own, err := service.TrustedInfrastructure()
+	if err != nil {
+		logger.Warning("[LimitIP] could not read the panel's own servers' addresses:", err)
+	}
+	list.prefixes = append(list.prefixes, own...)
+	return list
 }
 
 const ipScanChunk = 400
@@ -301,6 +315,10 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 		emails = append(emails, email)
 	}
 	sort.Strings(emails)
+	if enforce {
+		j.sharedIPs = sharedAddresses(observed)
+		maps.DeleteFunc(j.firstSeen, func(email string, _ map[string]int64) bool { return observed[email] == nil })
+	}
 
 	limitByEmail := j.loadClientLimits(emails)
 	inboundByEmail := j.loadInboundsByEmails(emails)
@@ -458,13 +476,71 @@ func mergeClientIps(old, new []model.ClientIpEntry, staleCutoff int64, newAlways
 }
 
 // selectIpsToBan splits the live IPs (sorted oldest-first by partitionLiveIps)
-// into the newest `limit` entries to keep and the older remainder to ban.
+// into those of the newest `limit` devices to keep and the older remainder to ban.
 func selectIpsToBan(live []model.ClientIpEntry, limit int) (kept, banned []model.ClientIpEntry) {
 	if limit <= 0 || len(live) <= limit {
 		return live, nil
 	}
-	cutoff := len(live) - limit
-	return live[cutoff:], live[:cutoff]
+	devices := make(map[string]bool, limit)
+	for _, entry := range slices.Backward(live) {
+		device := service.DeviceOfIP(entry.IP)
+		if !devices[device] && len(devices) == limit {
+			banned = append(banned, entry)
+			continue
+		}
+		devices[device] = true
+		kept = append(kept, entry)
+	}
+	slices.Reverse(kept)
+	slices.Reverse(banned)
+	return kept, banned
+}
+
+// sharedAddresses are those that three or more clients were seen at: everyone behind a relay
+// or a carrier's NAT, whom a ban of one of them would cut off together.
+func sharedAddresses(observed map[string]map[string]int64) map[string]bool {
+	clients := map[string]int{}
+	for _, ips := range observed {
+		for ip := range ips {
+			clients[ip]++
+		}
+	}
+	shared := map[string]bool{}
+	for ip, n := range clients {
+		if n >= 3 {
+			shared[ip] = true
+		}
+	}
+	return shared
+}
+
+// stillInUse spares the address a device left when it changed networks: its old connections take
+// minutes to time out, and a ban would meet the same device when it comes back there.
+func (j *CheckClientIpJob) stillInUse(email string, kept, banned []model.ClientIpEntry) (used, left []model.ClientIpEntry) {
+	seen := make(map[string]int64, len(kept)+len(banned))
+	for _, e := range slices.Concat(kept, banned) {
+		first, known := j.firstSeen[email][e.IP]
+		if !known {
+			first = e.Timestamp
+		}
+		seen[e.IP] = first
+	}
+	if j.firstSeen == nil {
+		j.firstSeen = map[string]map[string]int64{}
+	}
+	j.firstSeen[email] = seen
+	since := int64(0)
+	for _, e := range kept {
+		since = max(since, seen[e.IP])
+	}
+	for _, e := range banned {
+		if e.Timestamp > since {
+			used = append(used, e)
+		} else {
+			left = append(left, e)
+		}
+	}
+	return used, left
 }
 
 func partitionLiveIps(ipMap map[string]int64, observedThisScan map[string]bool) (live, historical []model.ClientIpEntry) {
@@ -550,6 +626,8 @@ func (j *CheckClientIpJob) updateInboundClientIps(tx *gorm.DB, inboundClientIps 
 			// historical db-only ips are excluded from this count on purpose.
 			limitedIps, allowedIps := j.allowlist.split(liveIps)
 			kept, banned := selectIpsToBan(limitedIps, limitIp)
+			banned, left := j.stillInUse(clientEmail, kept, banned)
+			kept = append(kept, left...)
 			// Allowlisted addresses stay connected and out of the count: charging them
 			// against the limit would still cut the shared network the entry protects.
 			kept = append(kept, allowedIps...)
@@ -605,6 +683,7 @@ type pendingBan struct {
 // unproven. bannedSeen advances only for those, so a failed write stays retryable.
 func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 	published := make([]pendingBan, 0, len(bans))
+	defer func() { logIPRefusals(published) }()
 	var logIpFile *os.File
 	defer func() {
 		if logIpFile == nil {
@@ -628,6 +707,13 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 			published = append(published, b)
 			continue
 		}
+		bannable := slices.DeleteFunc(slices.Clone(actionable), func(e model.ClientIpEntry) bool { return j.sharedIPs[e.IP] })
+		if len(bannable) == 0 {
+			j.recordBannedSeen(b.email, b.candidates, actionable)
+			logger.Infof("[LIMIT_IP] Client %s: not banning %d old IPs that other clients share", b.email, len(actionable))
+			published = append(published, b)
+			continue
+		}
 		if logIpFile == nil {
 			f, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 			if err != nil {
@@ -636,12 +722,21 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 			}
 			logIpFile = f
 		}
-		if err := writeBanLines(logIpFile, b.email, actionable); err != nil {
+		if err := writeBanLines(logIpFile, b.email, bannable); err != nil {
 			logger.Errorf("failed to write IP limit bans for %s: %s", b.email, err)
 			continue
 		}
+		if j.Block != nil && !service.IPLimitJailInstalled() {
+			ips := make([]string, 0, len(bannable))
+			for _, e := range bannable {
+				ips = append(ips, e.IP)
+			}
+			if err := j.Block(b.email, ips); err != nil {
+				logger.Warningf("[LIMIT_IP] blocking old IPs of %s: %v", b.email, err)
+			}
+		}
 		j.recordBannedSeen(b.email, b.candidates, actionable)
-		logger.Infof("[LIMIT_IP] Client %s: Kept %d live IPs, queued %d old IPs for fail2ban", b.email, b.keptLive, len(actionable))
+		logger.Infof("[LIMIT_IP] Client %s: Kept %d live IPs, queued %d old IPs for a ban", b.email, b.keptLive, len(bannable))
 		published = append(published, b)
 	}
 	return published
@@ -696,6 +791,15 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	}
 	_ = json.Unmarshal([]byte(inbound.Settings), &settings)
 	return xnet.HasNetwork(settings.Network.Build(), xnet.Network_UDP)
+}
+
+// logIPRefusals tells the admin whom the IP limit disconnected, as a refused login is told.
+func logIPRefusals(bans []pendingBan) {
+	for _, b := range bans {
+		for _, e := range b.candidates {
+			seats.Local().Refuse(seats.Refusal{Account: b.email, Protocol: string(b.inbound.Protocol), Inbound: b.inbound.Id, Remote: e.IP, Reason: seats.ReasonIPLimit})
+		}
+	}
 }
 
 // writeBanLines emits one line per address; the wording is load-bearing, since

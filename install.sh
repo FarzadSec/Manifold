@@ -19,6 +19,9 @@ PANEL_USERNAME=""
 PANEL_PASSWORD=""
 START_SERVICE=1
 INSTALL_DEPS=1
+TUNE_KERNEL=1
+SYSCTL_TUNING=/etc/sysctl.d/00-manifold-tune.conf
+IPLIMIT_JAIL=/etc/fail2ban/jail.d/manifold-ipl.conf
 DEFAULT_SUB_PORT=2096
 SUB_PORT=""
 FIRST_INSTALL=0
@@ -63,6 +66,8 @@ get a certificate later with: manifold cert issue -domain NAME
   --password PASS    Panel password for a first install (default: random)
   --no-start         Install the files but do not start the service
   --no-deps          Do not install the system packages the VPN engines need
+  --no-tune          Leave the kernel's network settings alone. A first install
+                     otherwise sets them up for VPN traffic (see: manifold tune)
   --edition NAME     full (Manifold, the default) or relay (Manifold Relay;
                      "tunnel" is the same). Kept on update.
   --db NAME          Database of a first install: sqlite (the default) or
@@ -214,6 +219,7 @@ parse_args() {
             --password) PANEL_PASSWORD="${2:?--password needs a value}"; shift 2 ;;
             --no-start) START_SERVICE=0; shift ;;
             --no-deps) INSTALL_DEPS=0; shift ;;
+            --no-tune) TUNE_KERNEL=0; shift ;;
             --db) DB_TYPE="${2:?--db needs sqlite or postgres}"; shift 2 ;;
             --db-dsn) DB_DSN="${2:?--db-dsn needs a DSN}"; DB_TYPE=postgres; shift 2 ;;
             --edition)
@@ -543,6 +549,7 @@ missing_dependencies() {
         command_exists nft || missing+=(nftables)
         command_exists iptables || missing+=(iptables)
         command_exists ip || missing+=(iproute2)
+        command_exists xz || missing+=(xz)
         echo "${missing[*]}"
         return 0
     fi
@@ -554,6 +561,8 @@ missing_dependencies() {
     command_exists pppd || missing+=(ppp)
     # "ipsec" is an IKE daemon set up another way; a second one would take its ports.
     command_exists swanctl || command_exists ipsec || missing+=(strongswan)
+    # A tunnel over HTTPS unpacks its helper program with it.
+    command_exists xz || missing+=(xz)
     echo "${missing[*]}"
 }
 
@@ -566,6 +575,8 @@ packages_for() {
         # Debian and Ubuntu split strongSwan: the daemon, swanctl and the ciphers old clients offer.
         if [ "$manager" = apt-get ] && [ "$package" = strongswan ]; then
             names+=(strongswan-swanctl charon-systemd libstrongswan-standard-plugins)
+        elif [ "$manager" = apt-get ] && [ "$package" = xz ]; then
+            names+=(xz-utils)
         else
             names+=("$package")
         fi
@@ -641,9 +652,40 @@ install_dependencies() {
     missing=$(missing_dependencies)
     if [ -n "$missing" ]; then
         echo "warning: could not install: ${missing}" >&2
-        echo "         OpenVPN, WireGuard and L2TP inbounds will not start until these packages are installed." >&2
+        echo "         Inbounds and tunnels that run these programs will not start until they are installed." >&2
     fi
     prepare_l2tp_services "${installed[*]}"
+    case " ${installed[*]} " in *" xl2tpd "*) ensure_l2tp_module "$manager" ;; esac
+}
+
+# ensure_l2tp_module MANAGER: Ubuntu keeps the module that lets the kernel carry L2TP in a
+# package of its own; without it xl2tpd relays every packet itself, which works and is slower.
+ensure_l2tp_module() {
+    [ "$1" = apt-get ] && command_exists modinfo || return 0
+    modinfo l2tp_ppp >/dev/null 2>&1 && return 0
+    install_package "$1" "linux-modules-extra-$(uname -r)" || true
+}
+
+# tune_kernel: only a first install changes the kernel's settings; an update names the command.
+tune_kernel() {
+    [ "$TUNE_KERNEL" -eq 1 ] || return 0
+    if [ "$FIRST_INSTALL" -eq 1 ]; then
+        info "Setting the kernel up for VPN traffic"
+        "$COMMAND" tune on >/dev/null || warn "the kernel could not be set up for VPN traffic; try later: manifold tune on"
+    elif [ ! -f "$SYSCTL_TUNING" ]; then
+        info "The kernel is not set up for VPN traffic yet. Do it any time, undo it any time: manifold tune on"
+    fi
+}
+
+# older_than INSTALLED VERSION: whether the version found on the server came before VERSION.
+older_than() {
+    [ -n "$1" ] && [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+}
+
+# say_what_changed INSTALLED: what an update changes for customers without anybody touching a setting.
+say_what_changed() {
+    [ "$EDITION" != tunnel ] && [ ! -f "$IPLIMIT_JAIL" ] && older_than "$1" 0.28.0 || return 0
+    warn "from 0.28.0 on, clients' IP limits are enforced without Fail2ban too. If you had set some that never took effect here, look through them on the Clients page"
 }
 
 # ensure_pg_client: a panel on PostgreSQL backs up and restores with pg_dump, pg_restore and psql.
@@ -771,10 +813,13 @@ main() {
         [ -f "$PACKAGE" ] || die "package not found: ${PACKAGE}"
     fi
 
+    local installed
+    installed=$("${INSTALL_DIR}/manifold" -v 2>/dev/null) || installed=""
     install_files "$WORK_DIR"
     install_dependencies
     first_setup
     ensure_pg_client
+    tune_kernel
     if [ "$FIRST_INSTALL" -eq 1 ]; then
         info "Finding this server's public address"
         SERVER_IP=$(public_ip || true)
@@ -786,6 +831,7 @@ main() {
     fi
     start_service
     print_summary
+    say_what_changed "$installed"
 }
 
 # Runs when executed or piped into bash, not when sourced by a test.

@@ -116,9 +116,11 @@ func TestTunnelBenchCreateRefusesBeforeAnythingIsMade(t *testing.T) {
 	}
 }
 
-// createRelay is a managed relay that refuses the first ports it is offered.
+// createRelay is a managed relay that refuses the first ports it is offered: when it is asked, before
+// anything is saved, or only when it gets its end, as when the port went in between.
 type createRelay struct {
 	mu       sync.Mutex
+	late     bool
 	refuse   int
 	refusal  string
 	imported []tunnel.Tunnel
@@ -129,7 +131,23 @@ func (f *createRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	w.Header().Set(TunnelFeaturesHeader, TunnelFeatures)
 	switch {
+	case strings.HasSuffix(r.URL.Path, "/tunnels/engines"):
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "obj": TunnelEngines{V2: true}})
+		return
+	case strings.HasSuffix(r.URL.Path, "/tunnels/import/check"):
+		var answer TunnelCheck
+		if t, err := tunnel.ParsePairingCode(r.PostForm.Get("code")); err == nil && f.refuse > 0 && !f.late {
+			f.refuse--
+			answer.Error = fmt.Sprintf(f.refusal, t.Settings.Port)
+			answer.Conflict = &TunnelPortConflict{Port: t.Settings.Port, Proto: tunnel.ProtoTCP, Holder: heldByInbound}
+			if strings.HasPrefix(f.refusal, "port 443 ") {
+				answer.Conflict.Port = 443
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "obj": answer})
+		return
 	case strings.HasSuffix(r.URL.Path, "/tunnels/list"):
 		_, _ = w.Write([]byte(`{"success":true,"obj":[{"id":4,"pairId":"aa","settings":{"localIp":"10.80.0.1/30","port":61001}}]}`))
 		return
@@ -151,8 +169,14 @@ func (f *createRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestTunnelBenchCreateHasTheManagedRelayTakeItsEnd(t *testing.T) {
+	for name, late := range map[string]bool{"refused when asked": false, "refused when it gets its end": true} {
+		t.Run(name, func(t *testing.T) { relayTakesItsEnd(t, late) })
+	}
+}
+
+func relayTakesItsEnd(t *testing.T, late bool) {
 	b := savedBench(t, tunnel.RoleClient)
-	relay := &createRelay{refuse: 2, refusal: "port %d is used by an inbound on this server"}
+	relay := &createRelay{late: late, refuse: 2, refusal: "port %d is used by an inbound on this server"}
 	srv := httptest.NewServer(relay)
 	t.Cleanup(srv.Close)
 	row, err := (&TunnelService{}).SaveRelay(0, "uk", srv.URL, "relay-secret")
@@ -310,5 +334,24 @@ func TestTunnelBenchLinksLeaveIsLimited(t *testing.T) {
 	}
 	if _, err := ask(func(*benchSetup) {}); !errors.Is(err, ErrTunnelBenchGone) {
 		t.Errorf("after an hour: %v", err)
+	}
+}
+
+// A group sends its UDP ports on with a rule of the firewall, which no look at the open sockets shows: a kcp
+// tunnel put on such a port would never hear from its other end.
+func TestAPortAGroupForwardsIsNotFreeForATunnel(t *testing.T) {
+	s := initTunnelDB(t)
+	port := 0
+	for p := 41000; port == 0; p++ {
+		if s.tunnelPortFree(p) {
+			port = p
+		}
+	}
+	group := model.TunnelGroup{Name: "wg", Mode: tunnel.ModeFailover, Enable: true, Forwards: fmt.Sprintf(`[{"listen":"%d","proto":"udp"}]`, port)}
+	if err := database.GetDB().Create(&group).Error; err != nil {
+		t.Fatal(err)
+	}
+	if s.tunnelPortFree(port) {
+		t.Fatalf("UDP %d is a group's and was offered to a tunnel", port)
 	}
 }

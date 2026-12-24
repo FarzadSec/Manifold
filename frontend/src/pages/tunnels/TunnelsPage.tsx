@@ -23,6 +23,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  ApartmentOutlined,
   ApiOutlined,
   CloudServerOutlined,
   DeleteOutlined,
@@ -38,13 +39,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { keys } from '@/api/queryKeys';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
-import type {
-  PortForward,
-  TunnelPairing,
-  TunnelRelay,
-  TunnelRequest,
-  TunnelView,
-} from '@/generated/types';
+import type { TunnelPairing, TunnelRelay, TunnelRequest, TunnelView } from '@/generated/types';
 import { ClipboardManager, HttpUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { isTunnelEdition } from '@/utils/edition';
@@ -52,8 +47,12 @@ import TunnelFormModal from './TunnelFormModal';
 import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
+import TunnelPortsModal from './TunnelPortsModal';
+import TunnelUpgradeModal from './TunnelUpgradeModal';
 import { TunnelQuality } from './TunnelPaths';
-import { STATE_COLORS, endpointOf, kindLabel, stateOf } from './tunnelInfo';
+import { onV1 } from './protocols';
+import { STATE_COLORS, endpointOf, stateOf, tunnelLabel } from './tunnelInfo';
+import { forwardsText } from '@/pages/index/TunnelsCard';
 
 interface RelayDraft {
   id: number;
@@ -84,11 +83,14 @@ export default function TunnelsPage() {
     result: TunnelPairing;
   } | null>(null);
   const [pairingAddress, setPairingAddress] = useState('');
+  const [portsOf, setPortsOf] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [importCode, setImportCode] = useState('');
   const [relaysOpen, setRelaysOpen] = useState(false);
   const [relayDraft, setRelayDraft] = useState<RelayDraft>(NO_RELAY);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const edition = isTunnelEdition();
+  const oldTunnels = (tunnels.data ?? []).filter(onV1).length;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.tunnels.root() });
 
@@ -183,7 +185,7 @@ export default function TunnelsPage() {
         <Space direction="vertical" size={0}>
           <Typography.Text strong>{name}</Typography.Text>
           <Space size={4} wrap>
-            <Tag>{kindLabel(row.kind)}</Tag>
+            <Tag>{tunnelLabel(row)}</Tag>
             <Tag color={row.role === 'client' ? 'blue' : 'purple'}>
               {row.role === 'client'
                 ? t('pages.tunnels.roleClient')
@@ -238,21 +240,20 @@ export default function TunnelsPage() {
       key: 'forwards',
       responsive: ['lg'],
       render: (_, row) => {
-        const text = (list: PortForward[] | undefined) =>
-          (list ?? []).map((f) => (f.target ? `${f.listen}→${f.target}` : f.listen)).join(', ');
-        const relay = text(row.settings.forwards);
-        const client = text(row.settings.reverseForwards);
-        if (!client) return relay ? <bdi dir="ltr">{relay}</bdi> : '-';
+        const relay = forwardsText(row.settings.forwards);
+        const client = forwardsText(row.settings.reverseForwards);
         return (
           <>
-            {relay && (
+            {(relay !== '-' || client === '-') && (
               <div>
                 <bdi dir="ltr">{relay}</bdi>
               </div>
             )}
-            <div>
-              {t('pages.tunnels.reverseForwardListen')}: <bdi dir="ltr">{client}</bdi>
-            </div>
+            {client !== '-' && (
+              <div>
+                {t('pages.tunnels.reverseForwardListen')}: <bdi dir="ltr">{client}</bdi>
+              </div>
+            )}
           </>
         );
       },
@@ -268,6 +269,14 @@ export default function TunnelsPage() {
             aria-label={t('enable')}
             onChange={(v) => void toggle(row, v)}
           />
+          <Tooltip title={t('pages.tunnels.portsButton')}>
+            <Button
+              type="text"
+              aria-label={t('pages.tunnels.portsButton')}
+              icon={<ApartmentOutlined aria-hidden />}
+              onClick={() => setPortsOf(row.id)}
+            />
+          </Tooltip>
           <Tooltip title={t('pages.tunnels.pairingCode')}>
             <Button
               type="text"
@@ -299,6 +308,7 @@ export default function TunnelsPage() {
     },
   ];
 
+  const portsTunnel = tunnels.data?.find((x) => x.id === portsOf);
   const pageClass = ['tunnels-page', isDark ? 'is-dark' : '', isUltra ? 'is-ultra' : '']
     .filter(Boolean)
     .join(' ');
@@ -366,6 +376,20 @@ export default function TunnelsPage() {
                     <Typography.Paragraph type="secondary">
                       {edition ? t('pages.tunnels.introEdition') : t('pages.tunnels.intro')}
                     </Typography.Paragraph>
+                    {oldTunnels > 0 && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t('pages.tunnels.upgrade.banner', { count: oldTunnels })}
+                        description={t('pages.tunnels.upgrade.bannerHint')}
+                        action={
+                          <Button size="small" onClick={() => setUpgradeOpen(true)}>
+                            {t('pages.tunnels.upgrade.open')}
+                          </Button>
+                        }
+                      />
+                    )}
                     <Table
                       rowKey="id"
                       size="small"
@@ -393,6 +417,21 @@ export default function TunnelsPage() {
             setFormOpen(false);
             if (saved) void refresh();
           }}
+        />
+
+        {portsTunnel && (
+          <TunnelPortsModal
+            key={portsTunnel.id}
+            tunnel={portsTunnel}
+            onClose={() => setPortsOf(0)}
+            onSaved={() => void refresh()}
+          />
+        )}
+        <TunnelUpgradeModal
+          open={upgradeOpen}
+          relays={relays.data ?? []}
+          onMoved={() => void refresh()}
+          onClose={() => setUpgradeOpen(false)}
         />
 
         <Modal

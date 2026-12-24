@@ -18,7 +18,7 @@ import { EditOutlined, RightOutlined, ShareAltOutlined } from '@ant-design/icons
 import { Sparkline } from '@/components/viz';
 import type { TunnelGroupView, TunnelHistorySample, TunnelView } from '@/generated/types';
 import { SizeFormatter, TimeFormatter } from '@/utils';
-import { kindLabel } from '@/pages/tunnels/tunnelInfo';
+import { tunnelLabel } from '@/pages/tunnels/tunnelInfo';
 import { TunnelQuality } from '@/pages/tunnels/TunnelPaths';
 import type { Rate } from './RelayTopology';
 import {
@@ -113,8 +113,7 @@ export default function RelayDetailDrawer({
           </Descriptions.Item>
           <Descriptions.Item label={t('pages.tunnels.kind')}>
             <Space size={4} wrap>
-              <Tag>{kindLabel(tunnel.kind)}</Tag>
-              <Tag>{edgeLabel(tunnel)}</Tag>
+              <Tag>{tunnelLabel(tunnel)}</Tag>
               <Tag color={tunnel.role === 'client' ? 'blue' : 'purple'}>
                 {tunnel.role === 'client'
                   ? t('pages.tunnels.roleClient')

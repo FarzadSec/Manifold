@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/openvpn"
+	"github.com/mhsanaei/3x-ui/v3/internal/upkeep"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/wgquick"
@@ -276,15 +277,38 @@ type EngineStatus struct {
 	Installed bool           `json:"installed" example:"true"`
 	// Package is the system package that brings the engine.
 	Package string `json:"package" example:"wireguard-tools"`
+	// Failures are the inbounds of this engine that are not running, or stopped by themselves
+	// within the last minute.
+	Failures []EngineFailure `json:"failures"`
 }
 
-// NativeEngines reports, for every protocol served outside Xray, whether the
-// program it needs is installed on this server.
+// EngineFailure says why an inbound served outside Xray is down and when it is tried again.
+type EngineFailure struct {
+	InboundID int `json:"inboundId" example:"4"`
+	// Reason is the engine's own, in English.
+	Reason   string `json:"reason" example:"wireguard: starting mfwg4: exit status 1: RTNETLINK answers: Address already in use"`
+	Attempts int    `json:"attempts" example:"3"`
+	Since    int64  `json:"since" example:"1735000000000"`
+	NextTry  int64  `json:"nextTry" example:"1735000040000"`
+}
+
+func engineFailures(failures []upkeep.Failure) []EngineFailure {
+	out := make([]EngineFailure, 0, len(failures))
+	for _, f := range failures {
+		out = append(out, EngineFailure{
+			InboundID: f.InboundID, Reason: f.Reason, Attempts: f.Attempts, Since: f.Since.UnixMilli(), NextTry: f.NextTry.UnixMilli(),
+		})
+	}
+	return out
+}
+
+// NativeEngines reports, for every protocol served outside Xray, whether the program it
+// needs is installed on this server and which of its inbounds do not run.
 func (s *InboundService) NativeEngines() []EngineStatus {
 	_, openvpnErr := openvpn.FindBinary()
 	return []EngineStatus{
-		{Protocol: model.OpenVPN, Installed: openvpnErr == nil, Package: "openvpn"},
-		{Protocol: model.WireGuard, Installed: wgquick.GetManager().Available(), Package: "wireguard-tools"},
-		{Protocol: model.L2TP, Installed: len(l2tp.MissingPrograms(true)) == 0, Package: "xl2tpd, ppp, strongswan"},
+		{Protocol: model.OpenVPN, Installed: openvpnErr == nil, Package: "openvpn", Failures: engineFailures(openvpn.GetManager().Failures())},
+		{Protocol: model.WireGuard, Installed: wgquick.GetManager().Available(), Package: "wireguard-tools", Failures: engineFailures(wgquick.GetManager().Failures())},
+		{Protocol: model.L2TP, Installed: len(l2tp.MissingPrograms(true)) == 0, Package: "xl2tpd, ppp, strongswan", Failures: engineFailures(l2tp.GetManager().Failures())},
 	}
 }

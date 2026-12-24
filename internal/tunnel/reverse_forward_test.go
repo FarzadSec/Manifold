@@ -20,14 +20,14 @@ func greClientForwardingBack() Tunnel {
 // client end on ReverseForwards, and the pairing code carries both to the other end.
 func TestEachEndListensOnThePortsItForwards(t *testing.T) {
 	client := normalized(t, greClientForwardingBack())
-	if got, want := client.ListenPorts(), map[int]string{9090: ProtoTCP, 5353: ProtoUDP}; !reflect.DeepEqual(got, want) {
+	if got, want := heldPorts(client), map[int]string{9090: ProtoTCP, 5353: ProtoUDP}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("client end listens on %v, want %v", got, want)
 	}
 	relay := Mirror(client, "203.0.113.10")
 	if !reflect.DeepEqual(relay.Settings.ReverseForwards, client.Settings.ReverseForwards) {
 		t.Fatalf("the relay's end lost the client's forwards: %+v", relay.Settings.ReverseForwards)
 	}
-	if got, want := relay.ListenPorts(), map[int]string{443: ProtoTCP, 2201: ProtoBoth}; !reflect.DeepEqual(got, want) {
+	if got, want := heldPorts(relay), map[int]string{443: ProtoTCP, 2201: ProtoBoth}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("relay listens on %v, want %v", got, want)
 	}
 }

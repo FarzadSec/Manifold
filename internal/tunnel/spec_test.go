@@ -56,9 +56,6 @@ func TestNormalizeRefusesWhatCouldNotRun(t *testing.T) {
 		{"a /31 leaves no peer", func(t *Tunnel) { t.Settings.LocalIP = "10.80.0.2/31" }, "leaves no room"},
 		{"SIT with IPv4 inside", func(t *Tunnel) { t.Kind = KindSIT }, "must be IPv6"},
 		{"key on IPIP", func(t *Tunnel) { t.Kind, t.Settings.Key = KindIPIP, 7 }, "only GRE links carry a key"},
-		{"range remapped on a kernel link", func(t *Tunnel) {
-			t.Settings.Forwards = []PortForward{{Listen: "1000-1009", Target: "2000-2009"}}
-		}, "to the same ports only"},
 		{"port forwarded twice", func(t *Tunnel) {
 			t.Settings.Forwards = []PortForward{{Listen: "440-450"}, {Listen: "443", Proto: ProtoBoth}}
 		}, "port 443 is forwarded twice"},
@@ -145,7 +142,7 @@ func TestParsePairingCodeRefusesForeignText(t *testing.T) {
 	}
 }
 
-func TestListenPortsCoverTheRelaysPorts(t *testing.T) {
+func TestARelayHoldsTheTunnelsPortAndItsForwards(t *testing.T) {
 	end, err := Normalize(Tunnel{Name: "r", Kind: KindReverse, Role: RoleServer, Settings: TunnelSettings{
 		Transport: "quic", Port: 4000, Forwards: []PortForward{{Listen: "8000-8002", Proto: ProtoBoth}},
 	}})
@@ -153,11 +150,11 @@ func TestListenPortsCoverTheRelaysPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[int]string{4000: ProtoUDP, 8000: ProtoBoth, 8001: ProtoBoth, 8002: ProtoBoth}
-	if got := end.ListenPorts(); !reflect.DeepEqual(got, want) {
+	if got := heldPorts(end); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ports = %v, want %v", got, want)
 	}
 	end.Role = RoleClient
-	if got := end.ListenPorts(); len(got) != 0 {
+	if got := heldPorts(end); len(got) != 0 {
 		t.Fatalf("a reverse client listens on %v", got)
 	}
 }
@@ -174,7 +171,7 @@ func TestKernelLinkForwardsESPButBackPackCannot(t *testing.T) {
 		t.Fatalf("ESP forward = %+v, want the protocol alone", esp)
 	}
 	server := Tunnel{Role: RoleServer, Kind: KindGRE, Settings: got.Settings}
-	if ports := server.ListenPorts(); len(ports) != 2 || ports[500] != ProtoUDP || ports[4500] != ProtoUDP {
+	if ports := heldPorts(server); len(ports) != 2 || ports[500] != ProtoUDP || ports[4500] != ProtoUDP {
 		t.Fatalf("listen ports = %v, want only the two UDP ports", ports)
 	}
 	rules := portForwards(server.Exposed())

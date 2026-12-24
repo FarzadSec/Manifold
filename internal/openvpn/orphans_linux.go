@@ -60,13 +60,13 @@ func orphanPID(f files) int {
 }
 
 func terminate(pid int) {
-	_ = syscall.Kill(pid, syscall.SIGTERM)
 	deadline := time.Now().Add(gracefulStopTimeout)
 	for time.Now().Before(deadline) {
-		if syscall.Kill(pid, 0) != nil {
+		// Repeated for the reason process.stop signals twice.
+		if syscall.Kill(pid, syscall.SIGTERM) != nil {
 			return
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(exitNoticeTime)
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
 }

@@ -3,15 +3,10 @@ import { Tag, Tooltip } from 'antd';
 import { SizeFormatter } from '@/utils';
 import { SPEED_TAG_CLASS_NAME, SPEED_TAG_STYLE } from '@/components/utility/speedTagStyle';
 
-import type { InboundSpeedEntry } from './types';
-
-// True when an inbound has live throughput worth showing.
-export function isActiveSpeed(speed?: InboundSpeedEntry): speed is InboundSpeedEntry {
-  return !!speed && (speed.up > 0 || speed.down > 0);
-}
+import type { Speed } from '@/api/liveSpeeds';
 
 interface InboundSpeedTagProps {
-  speed: InboundSpeedEntry;
+  speed: Speed;
   withTooltip?: boolean;
   tableCell?: boolean;
 }

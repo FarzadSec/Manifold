@@ -31,8 +31,8 @@ func (j *OpenVPNJob) Run() {
 	j.inboundService.RefreshLocalOnlineClients(online, activeTags)
 }
 
-// StoreStoppedTraffic saves what was used since the last run; call it before
-// stopping the servers, whose counters are lost with them.
+// StoreStoppedTraffic saves what stopped servers still owe their accounts; they
+// report their sessions' totals as they stop, so call it after stopping them.
 func (j *OpenVPNJob) StoreStoppedTraffic() {
 	j.storeTraffic()
 }

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -28,9 +30,13 @@ func initTunnelDB(t *testing.T) *TunnelService {
 	dir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dir)
 	dbtest.InitDB(t, filepath.Join(dir, "x-ui.db"))
-	prev := tunnelManager
+	prev, prevListeners, prevChanged := tunnelManager, tunnelListeners, tunnelsChanged
 	tunnelManager = func() tunnelEngine { return quietEngine{} }
-	t.Cleanup(func() { tunnelManager = prev })
+	// What listens on the machine the tests run on is no part of them.
+	tunnelListeners = func() []tunnel.Listener { return nil }
+	tunnelsChanged = func() <-chan struct{} { return nil }
+	relayFeatures.Clear()
+	t.Cleanup(func() { tunnelManager, tunnelListeners, tunnelsChanged = prev, prevListeners, prevChanged })
 	return &TunnelService{}
 }
 
@@ -191,6 +197,12 @@ type fakeRelay struct {
 	mu    sync.Mutex
 	calls []string
 	codes []string
+	// engines is what a relay of 0.28 or later answers of itself; an older one has no such page.
+	engines *TunnelEngines
+	// refuses is the error it gives instead of taking a tunnel.
+	refuses string
+	// helpers are the archives it was sent, by tool.
+	helpers map[string]string
 }
 
 func (f *fakeRelay) handler() http.Handler {
@@ -199,17 +211,37 @@ func (f *fakeRelay) handler() http.Handler {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_ = r.ParseForm()
+		_ = r.ParseMultipartForm(1 << 20)
 		f.mu.Lock()
+		defer f.mu.Unlock()
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		w.Header().Set(VersionHeader, "0.13.0")
+		switch path := r.URL.Path; {
+		case strings.HasSuffix(path, "/engines") && f.engines == nil:
+			w.WriteHeader(http.StatusNotFound)
+			return
+		case strings.HasSuffix(path, "/engines"):
+			raw, _ := json.Marshal(f.engines)
+			_, _ = fmt.Fprintf(w, `{"success":true,"obj":%s}`, raw)
+			return
+		case strings.HasSuffix(path, "/helpers/install"):
+			file, _, err := r.FormFile("archive")
+			if err != nil {
+				_, _ = w.Write([]byte(`{"success":false,"msg":"no archive"}`))
+				return
+			}
+			raw, _ := io.ReadAll(file)
+			f.helpers[r.FormValue("tool")] = string(raw)
+		case strings.HasSuffix(path, "/import") && f.refuses != "":
+			_, _ = fmt.Fprintf(w, `{"success":false,"msg":%q}`, f.refuses)
+			return
+		}
 		if code := r.PostForm.Get("code"); code != "" {
 			f.codes = append(f.codes, code)
 		}
 		if id := r.PostForm.Get("pairId"); id != "" {
 			f.calls[len(f.calls)-1] += " " + id
 		}
-		f.mu.Unlock()
-		w.Header().Set(VersionHeader, "0.13.0")
 		_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":null}`))
 	})
 }

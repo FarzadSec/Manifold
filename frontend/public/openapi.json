@@ -26,6 +26,35 @@
       }
     },
     "schemas": {
+      "AccountSeats": {
+        "description": "AccountSeats is what one server knows of an account: who is connected, and who was refused.",
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ClientConnection"
+            },
+            "type": "array"
+          },
+          "now": {
+            "description": "Now is the server's clock, so one that is off does not make a session look older or newer.",
+            "example": 1782390000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "refusals": {
+            "items": {
+              "$ref": "#/components/schemas/ClientRefusal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connections",
+          "now",
+          "refusals"
+        ],
+        "type": "object"
+      },
       "Addon": {
         "description": "Addon is a program installed into the panel through its manifest: it acts with its own\nAPI token, narrowed to the permissions it asked for, and hears events through a webhook.",
         "properties": {
@@ -1090,6 +1119,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "subVpnOnlyTemplate": {
+            "type": "string"
+          },
+          "subWireguardUserAgentRegex": {
+            "type": "string"
+          },
           "tgBotAPIServer": {
             "type": "string"
           },
@@ -1340,6 +1375,8 @@
           "subTrafficDepletedTemplate",
           "subURI",
           "subUpdates",
+          "subVpnOnlyTemplate",
+          "subWireguardUserAgentRegex",
           "tgBotAPIServer",
           "tgBotBackup",
           "tgBotChatId",
@@ -1935,6 +1972,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "subVpnOnlyTemplate": {
+            "type": "string"
+          },
+          "subWireguardUserAgentRegex": {
+            "type": "string"
+          },
           "tgBotAPIServer": {
             "type": "string"
           },
@@ -2193,6 +2236,8 @@
           "subTrafficDepletedTemplate",
           "subURI",
           "subUpdates",
+          "subVpnOnlyTemplate",
+          "subWireguardUserAgentRegex",
           "tgBotAPIServer",
           "tgBotBackup",
           "tgBotChatId",
@@ -4530,6 +4575,62 @@
         ],
         "type": "object"
       },
+      "ClientConnection": {
+        "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
+        "properties": {
+          "address": {
+            "description": "Address is the client's inside the tunnel, Remote the public one it connects from.",
+            "example": "10.8.0.6",
+            "type": "string"
+          },
+          "gone": {
+            "description": "Gone is set when the device no longer answers: its seat goes to the next one that asks.",
+            "example": false,
+            "type": "boolean"
+          },
+          "id": {
+            "example": "openvpn/3#1/12",
+            "type": "string"
+          },
+          "inboundName": {
+            "example": "Germany OpenVPN",
+            "type": "string"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          },
+          "nodeName": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "protocol": {
+            "example": "openvpn",
+            "type": "string"
+          },
+          "remote": {
+            "example": "203.0.113.9",
+            "type": "string"
+          },
+          "since": {
+            "example": 1782386400000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "gone",
+          "id",
+          "inboundName",
+          "node",
+          "nodeName",
+          "protocol",
+          "remote",
+          "since"
+        ],
+        "type": "object"
+      },
       "ClientInbound": {
         "properties": {
           "clientId": {
@@ -4551,6 +4652,76 @@
           "createdAt",
           "flowOverride",
           "inboundId"
+        ],
+        "type": "object"
+      },
+      "ClientLimits": {
+        "description": "ClientLimits is what a client may use and uses now, on this server and its nodes. A limit of\n0 is none.",
+        "properties": {
+          "connections": {
+            "description": "Connections are those that count against the user limit, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ClientConnection"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "example": 2,
+            "type": "integer"
+          },
+          "ips": {
+            "example": 1,
+            "type": "integer"
+          },
+          "limitHwid": {
+            "example": 3,
+            "type": "integer"
+          },
+          "limitIp": {
+            "example": 2,
+            "type": "integer"
+          },
+          "refusals": {
+            "description": "Refusals are the last day's, the latest first.",
+            "items": {
+              "$ref": "#/components/schemas/ClientRefusal"
+            },
+            "type": "array"
+          },
+          "speedLimit": {
+            "example": 20,
+            "type": "integer"
+          },
+          "unanswered": {
+            "description": "Unanswered names the nodes that did not say: offline, or older than this answer.",
+            "example": [
+              "nl-ams-1"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "userLimit": {
+            "example": 1,
+            "type": "integer"
+          },
+          "users": {
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "devices",
+          "ips",
+          "limitHwid",
+          "limitIp",
+          "refusals",
+          "speedLimit",
+          "unanswered",
+          "userLimit",
+          "users"
         ],
         "type": "object"
       },
@@ -4794,6 +4965,70 @@
           "updatedAt",
           "userLimit",
           "uuid"
+        ],
+        "type": "object"
+      },
+      "ClientRefusal": {
+        "description": "ClientRefusal is a connection an account was refused, and how often.",
+        "properties": {
+          "count": {
+            "example": 4,
+            "type": "integer"
+          },
+          "first": {
+            "example": 1782388800000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "inboundName": {
+            "example": "Germany OpenVPN",
+            "type": "string"
+          },
+          "last": {
+            "example": 1782389400000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          },
+          "nodeName": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "protocol": {
+            "example": "openvpn",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "userLimit",
+              "login",
+              "expired",
+              "quota",
+              "disabled",
+              "devices",
+              "ipLimit"
+            ],
+            "example": "userLimit",
+            "type": "string"
+          },
+          "remote": {
+            "example": "203.0.113.77",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "first",
+          "inboundName",
+          "last",
+          "node",
+          "nodeName",
+          "protocol",
+          "reason",
+          "remote"
         ],
         "type": "object"
       },
@@ -5251,9 +5486,70 @@
         ],
         "type": "object"
       },
+      "DisconnectRequest": {
+        "description": "DisconnectRequest names one connection of a client, as ClientLimits lists it.",
+        "properties": {
+          "id": {
+            "example": "openvpn/3#1/12",
+            "type": "string"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "node"
+        ],
+        "type": "object"
+      },
+      "EngineFailure": {
+        "description": "EngineFailure says why an inbound served outside Xray is down and when it is tried again.",
+        "properties": {
+          "attempts": {
+            "example": 3,
+            "type": "integer"
+          },
+          "inboundId": {
+            "example": 4,
+            "type": "integer"
+          },
+          "nextTry": {
+            "example": 1735000040000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Reason is the engine's own, in English.",
+            "example": "wireguard: starting mfwg4: exit status 1: RTNETLINK answers: Address already in use",
+            "type": "string"
+          },
+          "since": {
+            "example": 1735000000000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "attempts",
+          "inboundId",
+          "nextTry",
+          "reason",
+          "since"
+        ],
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "EngineStatus says whether this server can run the inbounds of a protocol\nthat is served outside Xray.",
         "properties": {
+          "failures": {
+            "description": "Failures are the inbounds of this engine that are not running, or stopped by themselves\nwithin the last minute.",
+            "items": {
+              "$ref": "#/components/schemas/EngineFailure"
+            },
+            "type": "array"
+          },
           "installed": {
             "example": true,
             "type": "boolean"
@@ -5269,6 +5565,7 @@
           }
         },
         "required": [
+          "failures",
           "installed",
           "package",
           "protocol"
@@ -5460,6 +5757,228 @@
         ],
         "type": "object"
       },
+      "GroupMemberPath": {
+        "description": "GroupMemberPath is what one protocol of a group does on one member.",
+        "properties": {
+          "latencyMs": {
+            "example": 42.5,
+            "type": "number"
+          },
+          "loss": {
+            "example": 0,
+            "type": "number"
+          },
+          "proto": {
+            "example": "udp",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is carrying, standby, recovering, degraded, down, silent, connecting, draining, disabled,\nerror, unfit or lastResort.",
+            "example": "carrying",
+            "type": "string"
+          },
+          "share": {
+            "description": "Share is how much of the new connections it takes now, in percent.",
+            "example": 50,
+            "type": "number"
+          },
+          "state": {
+            "example": "up",
+            "type": "string"
+          },
+          "until": {
+            "description": "Until is when a recovering member takes new connections again, 0 otherwise.",
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latencyMs",
+          "loss",
+          "proto",
+          "reason",
+          "share",
+          "state"
+        ],
+        "type": "object"
+      },
+      "GroupMemberStatus": {
+        "description": "GroupMemberStatus is one tunnel of a group and why it is or is not used now.",
+        "properties": {
+          "backup": {
+            "example": false,
+            "type": "boolean"
+          },
+          "draining": {
+            "example": false,
+            "type": "boolean"
+          },
+          "latencyMs": {
+            "description": "LatencyMs and Loss are the tunnel's own, of its best path.",
+            "example": 42.5,
+            "type": "number"
+          },
+          "loss": {
+            "example": 0,
+            "type": "number"
+          },
+          "mtu": {
+            "example": 1476,
+            "type": "integer"
+          },
+          "name": {
+            "example": "uk-relay",
+            "type": "string"
+          },
+          "pairId": {
+            "example": "5d1c0a9e7b2f4c11a0e3d8f6",
+            "type": "string"
+          },
+          "protocols": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMemberPath"
+            },
+            "type": "array"
+          },
+          "traffic": {
+            "$ref": "#/components/schemas/GroupMemberTrafficView"
+          },
+          "tunnelId": {
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backup",
+          "draining",
+          "latencyMs",
+          "loss",
+          "mtu",
+          "name",
+          "pairId",
+          "protocols",
+          "traffic",
+          "tunnelId"
+        ],
+        "type": "object"
+      },
+      "GroupMemberTrafficView": {
+        "description": "GroupMemberTrafficView is what a group's ports have on one member.",
+        "properties": {
+          "connections": {
+            "example": 120,
+            "type": "integer"
+          },
+          "downBytes": {
+            "example": 9437184,
+            "format": "int64",
+            "type": "integer"
+          },
+          "upBytes": {
+            "example": 1048576,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "downBytes",
+          "upBytes"
+        ],
+        "type": "object"
+      },
+      "GroupStatus": {
+        "description": "GroupStatus is how a group runs on this server now.",
+        "properties": {
+          "error": {
+            "description": "Error is why the group's rules could not be written, empty when they are in place.",
+            "type": "string"
+          },
+          "id": {
+            "example": 1,
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMemberStatus"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortUse"
+            },
+            "type": "array"
+          },
+          "switches": {
+            "description": "Switches are the latest changes of where new connections go, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/GroupSwitch"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "members",
+          "ports",
+          "switches"
+        ],
+        "type": "object"
+      },
+      "GroupSwitch": {
+        "description": "GroupSwitch is one change of the tunnels a group's new connections of a protocol go to.",
+        "properties": {
+          "from": {
+            "description": "From and To are tunnel ids of the server that runs the group.",
+            "example": [
+              1
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "proto": {
+            "example": "udp",
+            "type": "string"
+          },
+          "t": {
+            "example": 1763300000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "example": [
+              2
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "tunnel": {
+            "description": "Tunnel is the one that made the difference, 0 when it was the group itself.",
+            "example": 1,
+            "type": "integer"
+          },
+          "why": {
+            "description": "Why is start, saved, down, degraded, silent, drained, undrained, recovered or none.",
+            "example": "down",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "proto",
+          "t",
+          "to",
+          "tunnel",
+          "why"
+        ],
+        "type": "object"
+      },
       "HappLinkResult": {
         "properties": {
           "encryptedLink": {
@@ -5469,6 +5988,48 @@
         },
         "required": [
           "encryptedLink"
+        ],
+        "type": "object"
+      },
+      "HelperStatus": {
+        "description": "HelperStatus is one helper program as this server has it.",
+        "properties": {
+          "arch": {
+            "example": "amd64",
+            "type": "string"
+          },
+          "archive": {
+            "example": "Xray-linux-64.zip",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error is why the last try to fetch it failed, with where to put the archive by hand.",
+            "type": "string"
+          },
+          "installed": {
+            "example": true,
+            "type": "boolean"
+          },
+          "tool": {
+            "example": "xray",
+            "type": "string"
+          },
+          "url": {
+            "example": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+            "type": "string"
+          },
+          "version": {
+            "example": "v26.3.27",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arch",
+          "archive",
+          "installed",
+          "tool",
+          "url",
+          "version"
         ],
         "type": "object"
       },
@@ -6348,6 +6909,31 @@
         ],
         "type": "object"
       },
+      "InboundFrame": {
+        "description": "InboundFrame is one inbound's speed in a socket frame; the page has its name already.",
+        "properties": {
+          "down": {
+            "example": 1250000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "up": {
+            "example": 125000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "down",
+          "id",
+          "up"
+        ],
+        "type": "object"
+      },
       "InboundOption": {
         "properties": {
           "awgServer": {
@@ -6444,6 +7030,52 @@
           "ssMethod",
           "tag",
           "tlsFlowCapable"
+        ],
+        "type": "object"
+      },
+      "InboundSpeed": {
+        "description": "InboundSpeed is what one inbound passes right now.",
+        "properties": {
+          "down": {
+            "example": 1250000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "nodeId": {
+            "description": "NodeId is the node that serves the inbound, absent for this server.",
+            "example": 2,
+            "nullable": true,
+            "type": "integer"
+          },
+          "protocol": {
+            "example": "vless",
+            "type": "string"
+          },
+          "remark": {
+            "example": "Germany",
+            "type": "string"
+          },
+          "tag": {
+            "example": "inbound-443",
+            "type": "string"
+          },
+          "up": {
+            "example": 125000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "down",
+          "id",
+          "protocol",
+          "remark",
+          "tag",
+          "up"
         ],
         "type": "object"
       },
@@ -6624,6 +7256,131 @@
           "port",
           "remark",
           "routes"
+        ],
+        "type": "object"
+      },
+      "LiveFrame": {
+        "description": "LiveFrame is what a watching page gets every two seconds: everything it asked for and may see, so\nwhat is missing stands still. Total is there for an account that may read the inbounds.",
+        "properties": {
+          "at": {
+            "example": 1766534400000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "inbounds": {
+            "items": {
+              "$ref": "#/components/schemas/InboundFrame"
+            },
+            "type": "array"
+          },
+          "intervalMs": {
+            "example": 2000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/UserSpeed"
+            },
+            "type": "array"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Speed"
+              }
+            ],
+            "nullable": true
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserSpeed"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "at",
+          "intervalMs",
+          "top",
+          "users"
+        ],
+        "type": "object"
+      },
+      "LiveReport": {
+        "description": "LiveReport is the live speed of everything the caller may see, in bytes per second. An inbound that\nstands still is listed with zeros, a user that does is left out.",
+        "properties": {
+          "at": {
+            "description": "At is when the speeds were taken, in Unix milliseconds.",
+            "example": 1766534400000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "inbounds": {
+            "items": {
+              "$ref": "#/components/schemas/InboundSpeed"
+            },
+            "type": "array"
+          },
+          "intervalMs": {
+            "description": "IntervalMs is how often they are taken while somebody looks.",
+            "example": 2000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Speed"
+              }
+            ],
+            "nullable": true
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserSpeed"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "at",
+          "intervalMs",
+          "users"
+        ],
+        "type": "object"
+      },
+      "LiveWatch": {
+        "description": "LiveWatch is what a page asks of the live speeds. A frame then holds that and no more, so its\nsize follows the page and not the number of users.",
+        "properties": {
+          "emails": {
+            "description": "Emails are the users in view.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "inbounds": {
+            "description": "Inbounds asks for every inbound's speed and the total.",
+            "type": "boolean"
+          },
+          "nodeId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "top": {
+            "description": "Top asks for this many of the fastest users, of one engine or node when named.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "emails",
+          "engine",
+          "inbounds",
+          "top"
         ],
         "type": "object"
       },
@@ -8318,12 +9075,55 @@
         ],
         "type": "object"
       },
-      "PortForward": {
-        "description": "PortForward is one port, or range, one end exposes and sends to the other: the server\nend's Forwards, or the client end's ReverseForwards.",
+      "PortCheck": {
+        "description": "PortCheck is whether what a forward leads to answers, as seen from one end.",
         "properties": {
           "listen": {
             "example": "443",
             "type": "string"
+          },
+          "program": {
+            "description": "Program is who listens there, where this end is the one with the service.",
+            "example": "xray-linux-amd64",
+            "type": "string"
+          },
+          "proto": {
+            "example": "tcp",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is open, refused, silent, or, over UDP that nobody has to answer, unknown.",
+            "example": "open",
+            "type": "string"
+          }
+        },
+        "required": [
+          "listen",
+          "proto",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PortForward": {
+        "description": "PortForward is one port, or range, one end exposes and sends to the other: the server\nend's Forwards, or the client end's ReverseForwards.",
+        "properties": {
+          "host": {
+            "description": "Host is another machine of the far end's network that gets the port instead of the far end itself.",
+            "example": "192.168.10.5",
+            "type": "string"
+          },
+          "listen": {
+            "example": "443",
+            "type": "string"
+          },
+          "note": {
+            "example": "panel for the office",
+            "type": "string"
+          },
+          "off": {
+            "description": "Off keeps the entry on the list without opening its port.",
+            "example": false,
+            "type": "boolean"
           },
           "proto": {
             "example": "tcp",
@@ -8336,6 +9136,47 @@
         },
         "required": [
           "listen"
+        ],
+        "type": "object"
+      },
+      "PortUse": {
+        "description": "PortUse is what one forward carried since its rules were made, and who is on it now.",
+        "properties": {
+          "connections": {
+            "example": 120,
+            "type": "integer"
+          },
+          "counted": {
+            "description": "Counted is false when this server cannot count the port.",
+            "example": true,
+            "type": "boolean"
+          },
+          "downBytes": {
+            "example": 9437184,
+            "format": "int64",
+            "type": "integer"
+          },
+          "listen": {
+            "example": "443",
+            "type": "string"
+          },
+          "proto": {
+            "example": "tcp",
+            "type": "string"
+          },
+          "upBytes": {
+            "example": 1048576,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "counted",
+          "downBytes",
+          "listen",
+          "proto",
+          "upBytes"
         ],
         "type": "object"
       },
@@ -8845,11 +9686,33 @@
         ],
         "type": "object"
       },
+      "Speed": {
+        "description": "Speed is bytes per second from the user's point of view.",
+        "properties": {
+          "down": {
+            "example": 1250000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "up": {
+            "example": 125000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "down",
+          "up"
+        ],
+        "type": "object"
+      },
       "SpoofSettings": {
         "description": "SpoofSettings is how the spoof carrier's packets look and which addresses they claim to come from.",
         "properties": {
           "peerSources": {
-            "example": "192.0.2.45",
+            "example": [
+              "192.0.2.45"
+            ],
             "items": {
               "type": "string"
             },
@@ -8862,7 +9725,9 @@
           },
           "sources": {
             "description": "Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.",
-            "example": "192.0.2.44",
+            "example": [
+              "192.0.2.44"
+            ],
             "items": {
               "type": "string"
             },
@@ -9889,6 +10754,15 @@
       "TunnelCheck": {
         "description": "TunnelCheck is what saving the form would do: the ports each list reads as, and why the\nsave would be refused, empty when it would not.",
         "properties": {
+          "conflict": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TunnelPortConflict"
+              }
+            ],
+            "description": "Conflict says which port is taken, by what and which one is free, when that is the error.",
+            "nullable": true
+          },
           "error": {
             "example": "port 443 is used by an inbound on this server",
             "type": "string"
@@ -9898,6 +10772,11 @@
               "$ref": "#/components/schemas/PortForward"
             },
             "type": "array"
+          },
+          "restarts": {
+            "description": "Restarts says the save restarts the tunnel's BackPack, which cuts everyone on it for a moment;\na kernel link takes a new port list without touching the ports that stay.",
+            "example": false,
+            "type": "boolean"
           },
           "returnPort": {
             "description": "ReturnPort is the second tunnel's port that carries a reverse tunnel's client end ports; 0 for none.",
@@ -9913,6 +10792,7 @@
         },
         "required": [
           "forwards",
+          "restarts",
           "returnPort",
           "reverseForwards"
         ],
@@ -9946,8 +10826,45 @@
         ],
         "type": "object"
       },
+      "TunnelEngines": {
+        "description": "TunnelEngines is what this server runs its BackPack tunnels with: a panel asks it of the relays it\nmanages before it sends them a tunnel they could not run.",
+        "properties": {
+          "arch": {
+            "example": "amd64",
+            "type": "string"
+          },
+          "folder": {
+            "description": "Folder is where an admin may put a helper's archive by hand.",
+            "example": "/usr/local/manifold/bin/helpers",
+            "type": "string"
+          },
+          "helpers": {
+            "items": {
+              "$ref": "#/components/schemas/HelperStatus"
+            },
+            "type": "array"
+          },
+          "v1": {
+            "description": "V1 and V2 say whether each BackPack release is installed.",
+            "example": true,
+            "type": "boolean"
+          },
+          "v2": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "arch",
+          "folder",
+          "helpers",
+          "v1",
+          "v2"
+        ],
+        "type": "object"
+      },
       "TunnelGroup": {
-        "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover or balance; Settings holds the forwards as tunnel settings do.",
+        "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover, balance or weighted; Settings holds the forwards as tunnel settings do.",
         "properties": {
           "backups": {
             "example": [
@@ -9962,6 +10879,14 @@
             "example": 1763300000000,
             "format": "int64",
             "type": "integer"
+          },
+          "draining": {
+            "description": "Draining members and backups take no new connection.",
+            "example": [],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "enable": {
             "example": true,
@@ -10002,11 +10927,23 @@
           "sticky": {
             "example": false,
             "type": "boolean"
+          },
+          "weights": {
+            "description": "Weights are the members' in weighted mode, in their order; none has them measured.",
+            "example": [
+              80,
+              20
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
           "backups",
           "createdAt",
+          "draining",
           "enable",
           "id",
           "members",
@@ -10014,7 +10951,76 @@
           "name",
           "pairId",
           "relayId",
-          "sticky"
+          "sticky",
+          "weights"
+        ],
+        "type": "object"
+      },
+      "TunnelGroupDrain": {
+        "description": "TunnelGroupDrain takes one tunnel of a group out for new connections, or back in.",
+        "properties": {
+          "cut": {
+            "description": "Cut also ends the connections it still has.",
+            "example": false,
+            "type": "boolean"
+          },
+          "drain": {
+            "example": true,
+            "type": "boolean"
+          },
+          "tunnelId": {
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cut",
+          "drain",
+          "tunnelId"
+        ],
+        "type": "object"
+      },
+      "TunnelGroupLive": {
+        "description": "TunnelGroupLive is how a group runs now; PairId names it to the panel that placed it.",
+        "properties": {
+          "error": {
+            "description": "Error is why the group's rules could not be written, empty when they are in place.",
+            "type": "string"
+          },
+          "id": {
+            "example": 1,
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMemberStatus"
+            },
+            "type": "array"
+          },
+          "pairId": {
+            "example": "9f3c2a7b1d4e5f6071829304",
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortUse"
+            },
+            "type": "array"
+          },
+          "switches": {
+            "description": "Switches are the latest changes of where new connections go, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/GroupSwitch"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "members",
+          "pairId",
+          "ports",
+          "switches"
         ],
         "type": "object"
       },
@@ -10025,6 +11031,14 @@
             "example": [
               3
             ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "draining": {
+            "description": "Draining members and backups take no new connection and keep those they have.",
+            "example": [],
             "items": {
               "type": "integer"
             },
@@ -10066,17 +11080,30 @@
           "sticky": {
             "example": false,
             "type": "boolean"
+          },
+          "weights": {
+            "description": "Weights are the members' in weighted mode, 1 to 100 in their order; none has them measured.",
+            "example": [
+              80,
+              20
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
           "backups",
+          "draining",
           "enable",
           "forwards",
           "members",
           "mode",
           "name",
           "relayId",
-          "sticky"
+          "sticky",
+          "weights"
         ],
         "type": "object"
       },
@@ -10096,6 +11123,14 @@
             "example": 1763300000000,
             "format": "int64",
             "type": "integer"
+          },
+          "draining": {
+            "description": "Draining members and backups take no new connection.",
+            "example": [],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "enable": {
             "example": true,
@@ -10142,11 +11177,23 @@
           "sticky": {
             "example": false,
             "type": "boolean"
+          },
+          "weights": {
+            "description": "Weights are the members' in weighted mode, in their order; none has them measured.",
+            "example": [
+              80,
+              20
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
           "backups",
           "createdAt",
+          "draining",
           "enable",
           "forwards",
           "id",
@@ -10155,7 +11202,8 @@
           "name",
           "pairId",
           "relayId",
-          "sticky"
+          "sticky",
+          "weights"
         ],
         "type": "object"
       },
@@ -10262,6 +11310,113 @@
         "required": [
           "address",
           "code"
+        ],
+        "type": "object"
+      },
+      "TunnelPort": {
+        "description": "TunnelPort is one forward of a tunnel with what it carries now and, once asked, whether what it\nleads to answers.",
+        "properties": {
+          "host": {
+            "description": "Host is another machine of the far end's network that gets the port instead of the far end itself.",
+            "example": "192.168.10.5",
+            "type": "string"
+          },
+          "known": {
+            "description": "Known is false when the end that listens could not be asked.",
+            "example": true,
+            "type": "boolean"
+          },
+          "listen": {
+            "example": "443",
+            "type": "string"
+          },
+          "note": {
+            "example": "panel for the office",
+            "type": "string"
+          },
+          "off": {
+            "description": "Off keeps the entry on the list without opening its port.",
+            "example": false,
+            "type": "boolean"
+          },
+          "proto": {
+            "example": "tcp",
+            "type": "string"
+          },
+          "served": {
+            "items": {
+              "$ref": "#/components/schemas/PortCheck"
+            },
+            "type": "array"
+          },
+          "side": {
+            "description": "Side is the end that listens on the port: server for the relay, client for the other.",
+            "example": "server",
+            "type": "string"
+          },
+          "target": {
+            "example": "2096",
+            "type": "string"
+          },
+          "through": {
+            "description": "Through is what the listening end met at the far end, Served what waits there on the target.",
+            "items": {
+              "$ref": "#/components/schemas/PortCheck"
+            },
+            "type": "array"
+          },
+          "use": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortUse"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "known",
+          "listen",
+          "side"
+        ],
+        "type": "object"
+      },
+      "TunnelPortConflict": {
+        "description": "TunnelPortConflict is a port a tunnel or group asked for that something of its server has.",
+        "properties": {
+          "free": {
+            "description": "Free is a port near it that nothing has, 0 when none was found.",
+            "example": 8443,
+            "type": "integer"
+          },
+          "holder": {
+            "description": "Holder is tunnel, group, inbound, panel, subscription, ssh, health, ipsec or program.",
+            "example": "program",
+            "type": "string"
+          },
+          "name": {
+            "example": "nginx",
+            "type": "string"
+          },
+          "onRelay": {
+            "description": "OnRelay is the relay whose port it is, empty for this server's own.",
+            "example": "uk-relay",
+            "type": "string"
+          },
+          "port": {
+            "example": 443,
+            "type": "integer"
+          },
+          "proto": {
+            "example": "tcp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "free",
+          "holder",
+          "port",
+          "proto"
         ],
         "type": "object"
       },
@@ -10608,6 +11763,84 @@
         ],
         "type": "object"
       },
+      "TunnelUpgrade": {
+        "description": "TunnelUpgrade is a BackPack 1 tunnel with what it would become on BackPack 2.",
+        "properties": {
+          "changes": {
+            "description": "Changes are the codes of what else changes: protocol, noInterface, newToken.",
+            "example": [
+              "protocol"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Error is why it cannot be moved, \"\" when it can.",
+            "type": "string"
+          },
+          "from": {
+            "example": "l3:udp",
+            "type": "string"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "example": "uk-relay",
+            "type": "string"
+          },
+          "relayId": {
+            "example": 1,
+            "type": "integer"
+          },
+          "role": {
+            "example": "client",
+            "type": "string"
+          },
+          "to": {
+            "example": "l3:awg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes",
+          "from",
+          "id",
+          "name",
+          "relayId",
+          "role",
+          "to"
+        ],
+        "type": "object"
+      },
+      "TunnelUpgradeResult": {
+        "description": "TunnelUpgradeResult is one tunnel's move: Code is the other end's new pairing code when no managed\nrelay was there to take it.",
+        "properties": {
+          "code": {
+            "example": "manifold-tunnel://eyJ2Ijoz...",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "example": "uk-relay",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "TunnelView": {
         "description": "TunnelView is a tunnel end as the panel shows it, with how it is doing.",
         "properties": {
@@ -10933,6 +12166,37 @@
           "limited",
           "online",
           "total"
+        ],
+        "type": "object"
+      },
+      "UserSpeed": {
+        "description": "UserSpeed is what one user moves right now over all protocols and servers; Engines splits it by\nxray, wireguard, openvpn, l2tp, tuic, mtproto and amneziawg.",
+        "properties": {
+          "down": {
+            "example": 1250000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "email": {
+            "example": "user1",
+            "type": "string"
+          },
+          "engines": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Speed"
+            },
+            "type": "object"
+          },
+          "up": {
+            "example": 125000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "down",
+          "email",
+          "up"
         ],
         "type": "object"
       },
@@ -11388,7 +12652,8 @@
               "nodes",
               "notification",
               "xray_state",
-              "invalidate"
+              "invalidate",
+              "live"
             ]
           },
           "payload": {
@@ -12702,7 +13967,7 @@
         "tags": [
           "Inbounds"
         ],
-        "summary": "For each protocol that is served outside Xray (OpenVPN, WireGuard), whether the program it needs is installed on the panel server, and the system package that brings it. An inbound of a protocol whose engine is missing is saved but does not start until the package is installed.",
+        "summary": "For each protocol that is served outside Xray (OpenVPN, WireGuard), whether the program it needs is installed on the panel server, and the system package that brings it. An inbound of a protocol whose engine is missing is saved but does not start until the package is installed. \"failures\" lists the inbounds that do not run although they are switched on, or stopped by themselves within the last minute: the reason in the engine's own words, how often a start was tried, since when, and when the next one is (milliseconds).",
         "operationId": "get_panel_api_inbounds_engines",
         "responses": {
           "200": {
@@ -13240,6 +14505,76 @@
                       "load5": 0.3,
                       "load15": 0.2
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/speeds": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Live speed in bytes per second: every inbound (idle ones with zeros, node inbounds included), the total, and every user that is moving data, over all protocols together and per engine. An account without the inbounds permission, such as a reseller, gets its users only; a token of the monitor scope gets the inbounds and the total without users. The panel measures only while somebody asks or watches, so the first call after 15 quiet seconds takes about three seconds.",
+        "operationId": "get_panel_api_server_speeds",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "query",
+            "required": false,
+            "description": "Answer this user alone; repeat the parameter for several. A user missing from the answer is not moving data.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/LiveReport"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "at": 1766534400000,
+                    "inbounds": [
+                      {
+                        "down": 1250000,
+                        "id": 3,
+                        "nodeId": 2,
+                        "protocol": "vless",
+                        "remark": "Germany",
+                        "tag": "inbound-443",
+                        "up": 125000
+                      }
+                    ],
+                    "intervalMs": 2000,
+                    "total": null,
+                    "users": [
+                      {
+                        "down": 1250000,
+                        "email": "user1",
+                        "engines": {},
+                        "up": 125000
+                      }
+                    ]
                   }
                 }
               }
@@ -18116,6 +19451,145 @@
         }
       }
     },
+    "/panel/api/clients/limits/{email}": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit.",
+        "operationId": "get_panel_api_clients_limits_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ClientLimits"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "connections": [
+                      {
+                        "address": "10.8.0.6",
+                        "gone": false,
+                        "id": "openvpn/3#1/12",
+                        "inboundName": "Germany OpenVPN",
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "remote": "203.0.113.9",
+                        "since": 1782386400000
+                      }
+                    ],
+                    "devices": 2,
+                    "ips": 1,
+                    "limitHwid": 3,
+                    "limitIp": 2,
+                    "refusals": [
+                      {
+                        "count": 4,
+                        "first": 1782388800000,
+                        "inboundName": "Germany OpenVPN",
+                        "last": 1782389400000,
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "reason": "userLimit",
+                        "remote": "203.0.113.77"
+                      }
+                    ],
+                    "speedLimit": 20,
+                    "unanswered": [
+                      "nl-ams-1"
+                    ],
+                    "userLimit": 1,
+                    "users": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/disconnect/{email}": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "End one session of a client, named by its id and node from the limits call; node 0 is this server. The seat is free at once. The client stays enabled, so an app that reconnects by itself may come back; a WireGuard device is kept off for a minute. A session that ended meanwhile is not an error.",
+        "operationId": "post_panel_api_clients_disconnect_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "openvpn/3#1/12",
+                "node": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/clients/hwids/{email}": {
       "post": {
         "tags": [
@@ -20196,6 +21670,135 @@
         }
       }
     },
+    "/panel/api/seats/account/{email}": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "For a master (node-sync tokens may call it): the sessions an account holds on this node and the connections it was refused here in the last day. now is this server’s clock, which the times go by.",
+        "operationId": "get_panel_api_seats_account_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/AccountSeats"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "connections": [
+                      {
+                        "address": "10.8.0.6",
+                        "gone": false,
+                        "id": "openvpn/3#1/12",
+                        "inboundName": "Germany OpenVPN",
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "remote": "203.0.113.9",
+                        "since": 1782386400000
+                      }
+                    ],
+                    "now": 1782390000000,
+                    "refusals": [
+                      {
+                        "count": 4,
+                        "first": 1782388800000,
+                        "inboundName": "Germany OpenVPN",
+                        "last": 1782389400000,
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "reason": "userLimit",
+                        "remote": "203.0.113.77"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/seats/end/{email}": {
+      "post": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "For a master (node-sync tokens may call it): end one of the account’s sessions on this node. An id that is another account’s, or gone, is left alone.",
+        "operationId": "post_panel_api_seats_end_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "openvpn/3#1/12"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/addons/list": {
       "get": {
         "tags": [
@@ -22017,7 +23620,10 @@
                         "fecParity": 0,
                         "forwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -22036,7 +23642,10 @@
                         "remoteAddr": "198.51.100.7",
                         "reverseForwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -22296,7 +23905,10 @@
                     {
                       "forwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22320,7 +23932,7 @@
         "tags": [
           "Tunnels"
         ],
-        "summary": "What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096 or esp) and the reason a save would be refused, empty when it would not. With an id the tunnel being edited is left out of the port checks.",
+        "summary": "What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096, 443:192.168.10.5:80 for a machine behind the far end, or esp; a leading ! keeps an item switched off) and the reason a save would be refused, empty when it would not. A port that is taken comes with who holds it, a program of the server included, and a free one near it; with a relayId the relay checks its own ports. restarts says whether the save restarts the tunnel's BackPack. With an id the tunnel being edited is left out of the port checks.",
         "operationId": "post_panel_api_tunnels_check",
         "requestBody": {
           "required": true,
@@ -22371,18 +23983,26 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "conflict": null,
                     "error": "port 443 is used by an inbound on this server",
                     "forwards": [
                       {
+                        "host": "192.168.10.5",
                         "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
                         "proto": "tcp",
                         "target": "2096"
                       }
                     ],
+                    "restarts": false,
                     "returnPort": 8444,
                     "reverseForwards": [
                       {
+                        "host": "192.168.10.5",
                         "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
                         "proto": "tcp",
                         "target": "2096"
                       }
@@ -22473,7 +24093,10 @@
                       "fecParity": 0,
                       "forwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22492,7 +24115,10 @@
                       "remoteAddr": "198.51.100.7",
                       "reverseForwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22604,7 +24230,10 @@
                       "fecParity": 0,
                       "forwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22623,7 +24252,10 @@
                       "remoteAddr": "198.51.100.7",
                       "reverseForwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22823,7 +24455,10 @@
                       "fecParity": 0,
                       "forwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22842,7 +24477,10 @@
                       "remoteAddr": "198.51.100.7",
                       "reverseForwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -22858,6 +24496,243 @@
                     "status": null,
                     "updatedAt": 1763300000000
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/import/check": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Whether a pairing code could be imported here, without importing it: the reason it would be refused, and which port is taken by what. A managing panel asks its relay before it saves. Reachable with the tunnel token.",
+        "operationId": "post_panel_api_tunnels_import_check",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^manifold-tunnel://.+",
+                    "description": "A code starting with manifold-tunnel://."
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TunnelCheck"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "conflict": null,
+                    "error": "port 443 is used by an inbound on this server",
+                    "forwards": [
+                      {
+                        "host": "192.168.10.5",
+                        "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
+                        "proto": "tcp",
+                        "target": "2096"
+                      }
+                    ],
+                    "restarts": false,
+                    "returnPort": 8444,
+                    "reverseForwards": [
+                      {
+                        "host": "192.168.10.5",
+                        "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
+                        "proto": "tcp",
+                        "target": "2096"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/ports/{id}": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "A tunnel's forwards in both directions with what each carried since its rules were made and the connections open on it now. The relay's side is read from the relay when this panel manages it. Reachable with the tunnel token.",
+        "operationId": "get_panel_api_tunnels_ports_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Tunnel ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelPort"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "host": "192.168.10.5",
+                      "known": true,
+                      "listen": "443",
+                      "note": "panel for the office",
+                      "off": false,
+                      "proto": "tcp",
+                      "served": [
+                        {
+                          "listen": "443",
+                          "program": "xray-linux-amd64",
+                          "proto": "tcp",
+                          "state": "open"
+                        }
+                      ],
+                      "side": "server",
+                      "target": "2096",
+                      "through": [
+                        {
+                          "listen": "443",
+                          "program": "xray-linux-amd64",
+                          "proto": "tcp",
+                          "state": "open"
+                        }
+                      ],
+                      "use": null
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/ports/{id}/check": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "The same list with each forward tried: through is what the end that listens met behind the tunnel, served is what waits on the target at the far end. The first port of a range stands for it, and UDP that says nothing back is unknown. Takes a few seconds. Reachable with the tunnel token.",
+        "operationId": "post_panel_api_tunnels_ports_id_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Tunnel ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelPort"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "host": "192.168.10.5",
+                      "known": true,
+                      "listen": "443",
+                      "note": "panel for the office",
+                      "off": false,
+                      "proto": "tcp",
+                      "served": [
+                        {
+                          "listen": "443",
+                          "program": "xray-linux-amd64",
+                          "proto": "tcp",
+                          "state": "open"
+                        }
+                      ],
+                      "side": "server",
+                      "target": "2096",
+                      "through": [
+                        {
+                          "listen": "443",
+                          "program": "xray-linux-amd64",
+                          "proto": "tcp",
+                          "state": "open"
+                        }
+                      ],
+                      "use": null
+                    }
+                  ]
                 }
               }
             }
@@ -22941,6 +24816,230 @@
                 "example": {
                   "success": true,
                   "obj": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/engines": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "What this server runs its BackPack tunnels with: its architecture, which of the two BackPack releases is installed, and the helper programs of the HTTPS transports with the folder their archives may be put in. A panel asks it of a relay before it sends a BackPack 2 tunnel there.",
+        "operationId": "get_panel_api_tunnels_engines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TunnelEngines"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "arch": "amd64",
+                    "folder": "/usr/local/manifold/bin/helpers",
+                    "helpers": [
+                      {
+                        "arch": "amd64",
+                        "archive": "Xray-linux-64.zip",
+                        "error": "",
+                        "installed": true,
+                        "tool": "xray",
+                        "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+                        "version": "v26.3.27"
+                      }
+                    ],
+                    "v1": true,
+                    "v2": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/helpers/install": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Install a helper program of BackPack 2's HTTPS transports from its release archive, for a server that cannot reach GitHub. Only the pinned release for this server's architecture is taken, checked by its SHA-256. Sent as multipart/form-data.",
+        "operationId": "post_panel_api_tunnels_helpers_install",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "description": "xray, sing-box or naive."
+                  },
+                  "archive": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The archive named in the helper status, as published."
+                  }
+                },
+                "required": [
+                  "tool",
+                  "archive"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "The tunnel was saved."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/upgrades": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "This server's tunnels that run on BackPack 1, each with what it would be on BackPack 2 and what else that changes. Nothing is changed by asking.",
+        "operationId": "get_panel_api_tunnels_upgrades",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelUpgrade"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "changes": [
+                        "protocol"
+                      ],
+                      "error": "",
+                      "from": "l3:udp",
+                      "id": 3,
+                      "name": "uk-relay",
+                      "relayId": 1,
+                      "role": "client",
+                      "to": "l3:awg"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/upgrade": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Move tunnels to BackPack 2: those of ids, or every BackPack 1 tunnel when ids is empty. A managed relay takes its end first, and a relay that refuses leaves the tunnel as it was; without one the answer carries the new pairing code for the other server, and the tunnel is down until that is imported.",
+        "operationId": "post_panel_api_tunnels_upgrade",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "ids": [
+                  3
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelUpgradeResult"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "code": "manifold-tunnel://eyJ2Ijoz...",
+                      "error": "",
+                      "id": 3,
+                      "name": "uk-relay"
+                    }
+                  ]
                 }
               }
             }
@@ -23253,7 +25352,10 @@
                         "fecParity": 0,
                         "forwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -23272,7 +25374,10 @@
                         "remoteAddr": "198.51.100.7",
                         "reverseForwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -23301,7 +25406,7 @@
         "tags": [
           "Tunnels"
         ],
-        "summary": "This relay's tunnel groups: several relay ends to different origins sharing forwarded ports. failover sends everything to the first member that answers its probe, balance gives each new connection to the next member that answers; when none answers, all members are used.",
+        "summary": "This relay's tunnel groups: several relay ends to different origins sharing forwarded ports. failover sends everything to the first member that answers its probe, balance gives each new connection to the next member that answers, weighted shares them by the members' weights, or by measured ones when it names none. Each protocol goes to the members that carry it; when none answers, new connections stay where the last ones went.",
         "operationId": "get_panel_api_tunnels_groups",
         "responses": {
           "200": {
@@ -23333,10 +25438,14 @@
                         3
                       ],
                       "createdAt": 1763300000000,
+                      "draining": [],
                       "enable": true,
                       "forwards": [
                         {
+                          "host": "192.168.10.5",
                           "listen": "443",
+                          "note": "panel for the office",
+                          "off": false,
                           "proto": "tcp",
                           "target": "2096"
                         }
@@ -23350,9 +25459,365 @@
                       "name": "origins",
                       "pairId": "9f3c2a7b1d4e5f6071829304",
                       "relayId": 0,
-                      "sticky": false
+                      "sticky": false,
+                      "weights": [
+                        80,
+                        20
+                      ]
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/groups/status": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "How every group that runs on this server is doing: per member and protocol its state, latency, loss, share of the new connections and why it is or is not used, its open connections and bytes, what each port carried, and the latest switches with their reason. Reachable with the tunnel token.",
+        "operationId": "get_panel_api_tunnels_groups_status",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelGroupLive"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "error": "",
+                      "id": 1,
+                      "members": [
+                        {
+                          "backup": false,
+                          "draining": false,
+                          "latencyMs": 42.5,
+                          "loss": 0,
+                          "mtu": 1476,
+                          "name": "uk-relay",
+                          "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+                          "protocols": [
+                            {
+                              "latencyMs": 42.5,
+                              "loss": 0,
+                              "proto": "udp",
+                              "reason": "carrying",
+                              "share": 50,
+                              "state": "up",
+                              "until": 0
+                            }
+                          ],
+                          "traffic": {
+                            "connections": 120,
+                            "downBytes": 9437184,
+                            "upBytes": 1048576
+                          },
+                          "tunnelId": 1
+                        }
+                      ],
+                      "pairId": "9f3c2a7b1d4e5f6071829304",
+                      "ports": [
+                        {
+                          "connections": 120,
+                          "counted": true,
+                          "downBytes": 9437184,
+                          "listen": "443",
+                          "proto": "tcp",
+                          "upBytes": 1048576
+                        }
+                      ],
+                      "switches": [
+                        {
+                          "from": [
+                            1
+                          ],
+                          "proto": "udp",
+                          "t": 1763300000000,
+                          "to": [
+                            2
+                          ],
+                          "tunnel": 1,
+                          "why": "down"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/relays/{id}/groups": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "The same for the groups that run on a relay this panel manages. Tunnel ids are the relay's own; pairId matches them to this panel's.",
+        "operationId": "get_panel_api_tunnels_relays_id_groups",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Relay ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelGroupLive"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "error": "",
+                      "id": 1,
+                      "members": [
+                        {
+                          "backup": false,
+                          "draining": false,
+                          "latencyMs": 42.5,
+                          "loss": 0,
+                          "mtu": 1476,
+                          "name": "uk-relay",
+                          "pairId": "5d1c0a9e7b2f4c11a0e3d8f6",
+                          "protocols": [
+                            {
+                              "latencyMs": 42.5,
+                              "loss": 0,
+                              "proto": "udp",
+                              "reason": "carrying",
+                              "share": 50,
+                              "state": "up",
+                              "until": 0
+                            }
+                          ],
+                          "traffic": {
+                            "connections": 120,
+                            "downBytes": 9437184,
+                            "upBytes": 1048576
+                          },
+                          "tunnelId": 1
+                        }
+                      ],
+                      "pairId": "9f3c2a7b1d4e5f6071829304",
+                      "ports": [
+                        {
+                          "connections": 120,
+                          "counted": true,
+                          "downBytes": 9437184,
+                          "listen": "443",
+                          "proto": "tcp",
+                          "upBytes": 1048576
+                        }
+                      ],
+                      "switches": [
+                        {
+                          "from": [
+                            1
+                          ],
+                          "proto": "udp",
+                          "t": 1763300000000,
+                          "to": [
+                            2
+                          ],
+                          "tunnel": 1,
+                          "why": "down"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/groups/drain/{id}": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Empty one tunnel of a group for maintenance: it takes no new connection and keeps those it has, unless cut ends them. drain false takes it back in. Works for a group placed on a relay too.",
+        "operationId": "post_panel_api_tunnels_groups_drain_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tunnelId": 1,
+                "drain": true,
+                "cut": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TunnelGroupView"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "backups": [
+                      3
+                    ],
+                    "createdAt": 1763300000000,
+                    "draining": [],
+                    "enable": true,
+                    "forwards": [
+                      {
+                        "host": "192.168.10.5",
+                        "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
+                        "proto": "tcp",
+                        "target": "2096"
+                      }
+                    ],
+                    "id": 1,
+                    "members": [
+                      1,
+                      2
+                    ],
+                    "mode": "failover",
+                    "name": "origins",
+                    "pairId": "9f3c2a7b1d4e5f6071829304",
+                    "relayId": 0,
+                    "sticky": false,
+                    "weights": [
+                      80,
+                      20
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/groups/cut": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "End the connections a placed group still has on one tunnel of this relay, for the panel that placed it. Reachable with the tunnel token.",
+        "operationId": "post_panel_api_tunnels_groups_cut",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pairId": {
+                    "type": "string",
+                    "description": "Pair ID of the group."
+                  },
+                  "tunnel": {
+                    "type": "string",
+                    "description": "Pair ID of the tunnel."
+                  }
+                },
+                "required": [
+                  "pairId",
+                  "tunnel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
                 }
               }
             }
@@ -23383,6 +25848,10 @@
                   1,
                   2
                 ],
+                "backups": [],
+                "sticky": false,
+                "weights": [],
+                "draining": [],
                 "forwards": [
                   {
                     "listen": "443",
@@ -23420,10 +25889,14 @@
                       3
                     ],
                     "createdAt": 1763300000000,
+                    "draining": [],
                     "enable": true,
                     "forwards": [
                       {
+                        "host": "192.168.10.5",
                         "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
                         "proto": "tcp",
                         "target": "2096"
                       }
@@ -23437,7 +25910,11 @@
                     "name": "origins",
                     "pairId": "9f3c2a7b1d4e5f6071829304",
                     "relayId": 0,
-                    "sticky": false
+                    "sticky": false,
+                    "weights": [
+                      80,
+                      20
+                    ]
                   }
                 }
               }
@@ -23503,7 +25980,7 @@
                 "properties": {
                   "group": {
                     "type": "string",
-                    "description": "The group as JSON: pairId, name, mode, members and backups (pair ids), sticky, forwards, enable."
+                    "description": "The group as JSON: pairId, name, mode, members and backups (pair ids), sticky, weights, draining (pair ids), forwards, enable."
                   }
                 },
                 "required": [
@@ -23539,10 +26016,14 @@
                       3
                     ],
                     "createdAt": 1763300000000,
+                    "draining": [],
                     "enable": true,
                     "forwards": [
                       {
+                        "host": "192.168.10.5",
                         "listen": "443",
+                        "note": "panel for the office",
+                        "off": false,
                         "proto": "tcp",
                         "target": "2096"
                       }
@@ -23556,7 +26037,11 @@
                     "name": "origins",
                     "pairId": "9f3c2a7b1d4e5f6071829304",
                     "relayId": 0,
-                    "sticky": false
+                    "sticky": false,
+                    "weights": [
+                      80,
+                      20
+                    ]
                   }
                 }
               }
@@ -24046,7 +26531,10 @@
                         "fecParity": 0,
                         "forwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -24065,7 +26553,10 @@
                         "remoteAddr": "198.51.100.7",
                         "reverseForwards": [
                           {
+                            "host": "192.168.10.5",
                             "listen": "443",
+                            "note": "panel for the office",
+                            "off": false,
                             "proto": "tcp",
                             "target": "2096"
                           }
@@ -31462,41 +33953,10 @@
           },
           {
             "type": "traffic",
-            "summary": "Live traffic deltas plus online, per-node and last-online maps. TUIC also sends source-tagged client deltas with their sampling interval for live speed.",
+            "summary": "Who is online, per node, on which inbounds, and when each user was last seen. For accounts that may read every user and the inbounds; live speeds come as live frames.",
             "payloadSchema": {
               "type": "object",
               "properties": {
-                "traffics": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Traffic"
-                  }
-                },
-                "clientTraffics": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ClientTraffic"
-                  }
-                },
-                "clientTrafficSource": {
-                  "type": "string",
-                  "enum": [
-                    "xray",
-                    "tuic"
-                  ],
-                  "description": "Present for native TUIC samples; omitted Xray samples default to xray."
-                },
-                "clientTrafficIntervalMs": {
-                  "type": "integer",
-                  "description": "Sampling interval used to calculate client speed, in milliseconds."
-                },
-                "nodeTraffics": {
-                  "type": "array",
-                  "nullable": true,
-                  "items": {
-                    "$ref": "#/components/schemas/Traffic"
-                  }
-                },
                 "onlineClients": {
                   "type": "array",
                   "items": {
@@ -31529,64 +33989,16 @@
                   }
                 }
               },
-              "oneOf": [
-                {
-                  "required": [
-                    "traffics",
-                    "clientTraffics",
-                    "onlineClients",
-                    "onlineByGuid",
-                    "activeInbounds",
-                    "lastOnlineMap"
-                  ]
-                },
-                {
-                  "required": [
-                    "nodeTraffics"
-                  ]
-                },
-                {
-                  "required": [
-                    "clientTraffics",
-                    "clientTrafficSource",
-                    "clientTrafficIntervalMs"
-                  ]
-                }
+              "required": [
+                "onlineClients",
+                "onlineByGuid",
+                "activeInbounds",
+                "lastOnlineMap"
               ]
             },
             "example": {
               "type": "traffic",
               "payload": {
-                "traffics": [
-                  {
-                    "Down": 2097152,
-                    "IsInbound": true,
-                    "IsOutbound": false,
-                    "Tag": "inbound-443",
-                    "Up": 1048576
-                  }
-                ],
-                "clientTraffics": [
-                  {
-                    "down": 2097152,
-                    "email": "user1",
-                    "enable": true,
-                    "expiryTime": 1735689600000,
-                    "id": 14825,
-                    "inboundId": 1,
-                    "lastOnline": 1735680000000,
-                    "lastSubFetch": 1735680000000,
-                    "reset": 0,
-                    "resetCount": 0,
-                    "resetDay": 0,
-                    "resetMax": 0,
-                    "resetWeekday": 0,
-                    "subId": "i7tvdpeffi0hvvf1",
-                    "total": 10737418240,
-                    "up": 1048576,
-                    "uuid": "e18c9a96-71bf-48d4-933f-8b9a46d4290c"
-                  }
-                ],
                 "onlineClients": [
                   "alice@example.com"
                 ],
@@ -31908,6 +34320,45 @@
               "payload": {
                 "state": "running",
                 "errorMsg": ""
+              },
+              "time": 1735689600000
+            }
+          },
+          {
+            "type": "live",
+            "summary": "Live speeds in bytes per second, every two seconds, for a page that asked for them. Send {\"type\":\"live\",\"payload\":{\"inbounds\":true,\"emails\":[\"user1\"],\"top\":10,\"engine\":\"openvpn\",\"nodeId\":2}} to start or change what is sent, and a null payload to stop; engine and nodeId narrow the top list and may be left out. A frame replaces the one before: an inbound or user that is missing stands still. Each account gets only what it may read, so a reseller sees its own users and no inbounds or total.",
+            "payloadSchema": {
+              "$ref": "#/components/schemas/LiveFrame"
+            },
+            "example": {
+              "type": "live",
+              "payload": {
+                "at": 1766534400000,
+                "inbounds": [
+                  {
+                    "down": 1250000,
+                    "id": 3,
+                    "up": 125000
+                  }
+                ],
+                "intervalMs": 2000,
+                "top": [
+                  {
+                    "down": 1250000,
+                    "email": "user1",
+                    "engines": {},
+                    "up": 125000
+                  }
+                ],
+                "total": null,
+                "users": [
+                  {
+                    "down": 1250000,
+                    "email": "user1",
+                    "engines": {},
+                    "up": 125000
+                  }
+                ]
               },
               "time": 1735689600000
             }

@@ -6,11 +6,13 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/clientip"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
 	"github.com/gin-gonic/gin"
 	ws "github.com/gorilla/websocket"
@@ -84,13 +86,14 @@ func NewWebSocketController(svc *panel.WebSocketService) *WebSocketController {
 // HandleWebSocket authenticates the request, upgrades the HTTP connection, and
 // hands ownership of the connection off to the service.
 func (w *WebSocketController) HandleWebSocket(c *gin.Context) {
-	if !session.IsLogin(c) {
+	user := session.GetLoginUser(c)
+	if user == nil {
 		logger.Warningf("Unauthorized WebSocket connection attempt from %s", clientip.Of(c))
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	// The stream carries every inbound and user, so a reseller polls its own instead.
-	if actor, err := access.Resolve(session.GetLoginUser(c)); err != nil || !actor.Perms.Has(access.PoolRead) {
+	audience, ok := audienceOf(user)
+	if !ok {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
@@ -101,5 +104,21 @@ func (w *WebSocketController) HandleWebSocket(c *gin.Context) {
 		return
 	}
 
-	w.service.HandleConnection(conn, clientip.Of(c))
+	userID, epoch := user.Id, user.LoginEpoch
+	w.service.HandleConnection(conn, clientip.Of(c), audience, func() (websocket.Audience, bool) {
+		current := session.StillSignedIn(userID, epoch)
+		if current == nil {
+			return websocket.Audience{}, false
+		}
+		return audienceOf(current)
+	})
+}
+
+// audienceOf is what the live stream may carry to this account; false for one that is refused.
+func audienceOf(user *model.User) (websocket.Audience, bool) {
+	actor, err := access.Resolve(user)
+	if err != nil {
+		return websocket.Audience{}, false
+	}
+	return audienceFor(actor), true
 }

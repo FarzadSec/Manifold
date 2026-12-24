@@ -20,7 +20,19 @@ const (
 	probeInterval = 2 * time.Second
 	probeTimeout  = 2 * time.Second
 	probeWindow   = 30
+	// After a lost echo the next one goes out this soon, so a dead tunnel is known in three to
+	// five seconds, not eight, while one that only paused for a moment is still given its chance.
+	probeAgain = time.Second
 )
+
+// patience is how long to wait for an echo: four times what the path usually takes, a second at
+// least, and the full timeout for a path that has not answered lately.
+func patience(rtt time.Duration) time.Duration {
+	if rtt <= 0 {
+		return probeTimeout
+	}
+	return min(max(4*rtt, probeAgain), probeTimeout)
+}
 
 // result is one echo: its round trip, or lost.
 type result struct {
@@ -66,14 +78,38 @@ func (w *window) everAnswered() bool {
 	return w.answered
 }
 
-// summary returns the loss in percent and the mean round trip of the answered echoes,
-// and how many of the most recent echoes in a row were lost.
+// lostInARow is how many echoes lost one after another make a path down.
+const lostInARow = 3
+
+// sinceOutage are the echoes after the last time the path was down, or all of them while it is down
+// or never was: an outage that ended is not loss of the path that came back.
+func (w *window) sinceOutage() []result {
+	run := 0
+	for i := len(w.results) - 1; i >= 0; i-- {
+		if !w.results[i].lost {
+			run = 0
+			continue
+		}
+		if run++; run == lostInARow {
+			back := i + run
+			if back == len(w.results) {
+				return w.results
+			}
+			return w.results[back:]
+		}
+	}
+	return w.results
+}
+
+// summary returns the loss in percent and the mean round trip of the answered echoes since the last
+// outage, and how many of the most recent echoes in a row were lost.
 func (w *window) summary() (loss float64, rtt time.Duration, recentLost, total int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var lost int
 	var sum time.Duration
-	for _, r := range w.results {
+	seen := w.sinceOutage()
+	for _, r := range seen {
 		if r.lost {
 			lost++
 			continue
@@ -83,7 +119,7 @@ func (w *window) summary() (loss float64, rtt time.Duration, recentLost, total i
 	for i := len(w.results) - 1; i >= 0 && w.results[i].lost; i-- {
 		recentLost++
 	}
-	total = len(w.results)
+	total = len(seen)
 	if total == 0 {
 		return 0, 0, 0, 0
 	}
@@ -119,26 +155,35 @@ type prober struct {
 	target probeTarget
 	paths  []*pathProbe
 	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	// moved is told when a path's state changes.
+	moved func()
+	wg    sync.WaitGroup
 }
 
-func startProber(target probeTarget) *prober {
+func startProber(target probeTarget, moved func()) *prober {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &prober{target: target, cancel: cancel}
+	p := &prober{target: target, cancel: cancel, moved: moved}
 	if target.icmp.IsValid() {
-		p.run(ctx, PathICMP, func(seq int) result { return icmpEcho(target.icmp, seq) }, nil)
+		p.run(ctx, PathICMP, func(seq int, wait time.Duration) result { return icmpEchoWithin(target.icmp, seq, wait) }, nil)
 	}
 	if target.tcp {
-		p.run(ctx, PathTCP, func(seq int) result { return tcpEcho(ctx, target.echo, seq) }, nil)
+		p.run(ctx, PathTCP, func(seq int, wait time.Duration) result {
+			ctx, cancel := context.WithTimeout(ctx, wait)
+			defer cancel()
+			return tcpEcho(ctx, target.echo, seq)
+		}, nil)
 	}
 	if target.udp {
 		u := &udpEcho{dst: target.echo}
-		p.run(ctx, PathUDP, u.probe, u.close)
+		p.run(ctx, PathUDP, func(seq int, wait time.Duration) result {
+			u.wait = wait
+			return u.probe(seq)
+		}, u.close)
 	}
 	return p
 }
 
-func (p *prober) run(ctx context.Context, proto string, probe func(seq int) result, done func()) {
+func (p *prober) run(ctx context.Context, proto string, probe func(seq int, wait time.Duration) result, done func()) {
 	path := &pathProbe{proto: proto}
 	p.paths = append(p.paths, path)
 	p.wg.Add(1)
@@ -147,15 +192,30 @@ func (p *prober) run(ctx context.Context, proto string, probe func(seq int) resu
 		if done != nil {
 			defer done()
 		}
-		ticker := time.NewTicker(probeInterval)
-		defer ticker.Stop()
+		next := time.NewTimer(0)
+		defer next.Stop()
 		for seq := 1; ; seq++ {
-			path.window.add(probe(seq))
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-next.C:
 			}
+			_, rtt, _, _ := path.window.summary()
+			_, _, before := judge(&path.window)
+			sent := time.Now()
+			r := probe(seq, patience(rtt))
+			if ctx.Err() != nil {
+				return
+			}
+			path.window.add(r)
+			if _, _, after := judge(&path.window); after != before {
+				p.moved()
+			}
+			pause := probeInterval
+			if r.lost {
+				pause = probeAgain
+			}
+			next.Reset(max(0, time.Until(sent.Add(pause))))
 		}
 	}()
 }
@@ -206,6 +266,8 @@ func tcpEcho(ctx context.Context, dst netip.AddrPort, seq int) result {
 type udpEcho struct {
 	dst  netip.AddrPort
 	conn *net.UDPConn
+	// wait is how long an answer may take, probeTimeout when zero.
+	wait time.Duration
 }
 
 func (u *udpEcho) probe(seq int) result {
@@ -222,13 +284,18 @@ func (u *udpEcho) probe(seq int) result {
 		u.close()
 		return result{lost: true}
 	}
-	_ = u.conn.SetReadDeadline(sent.Add(probeTimeout))
+	wait := u.wait
+	if wait == 0 {
+		wait = probeTimeout
+	}
+	_ = u.conn.SetReadDeadline(sent.Add(wait))
 	buf := make([]byte, echoMaxBytes)
 	for {
 		n, err := u.conn.Read(buf)
 		var timeout net.Error
 		switch {
 		case errors.As(err, &timeout) && timeout.Timeout():
+			u.reroute()
 			return result{lost: true}
 		case err != nil:
 			u.close()
@@ -237,6 +304,21 @@ func (u *udpEcho) probe(seq int) result {
 			return result{rtt: time.Since(sent)}
 		}
 	}
+}
+
+// reroute replaces a socket opened before the tunnel's interface was there: it keeps the source
+// address of the default route, to which no answer comes back through the tunnel.
+func (u *udpEcho) reroute() {
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(u.dst))
+	if err != nil {
+		return
+	}
+	if c.LocalAddr().(*net.UDPAddr).IP.Equal(u.conn.LocalAddr().(*net.UDPAddr).IP) {
+		_ = c.Close()
+		return
+	}
+	u.close()
+	u.conn = c
 }
 
 func (u *udpEcho) close() {
@@ -261,6 +343,10 @@ func listen(target netip.Addr) (*icmp.PacketConn, bool, error) {
 
 // icmpEcho sends one ICMP echo to target and waits for its reply.
 func icmpEcho(target netip.Addr, seq int) result {
+	return icmpEchoWithin(target, seq, probeTimeout)
+}
+
+func icmpEchoWithin(target netip.Addr, seq int, wait time.Duration) result {
 	conn, datagram, err := listen(target)
 	if err != nil {
 		return result{lost: true}
@@ -286,7 +372,7 @@ func icmpEcho(target netip.Addr, seq int) result {
 		return result{lost: true}
 	}
 	buf := make([]byte, 1500)
-	_ = conn.SetReadDeadline(sent.Add(probeTimeout))
+	_ = conn.SetReadDeadline(sent.Add(wait))
 	for {
 		n, from, err := conn.ReadFrom(buf)
 		if err != nil {

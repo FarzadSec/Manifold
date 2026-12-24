@@ -45,8 +45,10 @@ const TextModal = lazy(() => import('@/components/feedback/TextModal'));
 import type { TextModalTab } from '@/components/feedback/TextModal';
 const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
+import LiveTotal from './LiveTotal';
 import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
+import EngineFailuresAlert from './EngineFailuresAlert';
 import type { GeneralAction } from './list/types';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
@@ -92,7 +94,6 @@ export default function InboundsPage() {
     clientCount,
     onlineClients,
     lastOnlineMap,
-    inboundSpeed,
     totals,
     expireDiff,
     trafficDiff,
@@ -776,10 +777,14 @@ export default function InboundsPage() {
                 />
               ) : (
                 <Row gutter={[isMobile ? 8 : 16, 12]}>
+                  <EngineFailuresAlert inbounds={dbInbounds} />
                   <Col span={24}>
                     <Card size="small" hoverable className="summary-card">
                       <Row gutter={[16, 12]}>
-                        <Col xs={12} sm={12} md={8}>
+                        <Col xs={24} sm={12} md={6}>
+                          <LiveTotal />
+                        </Col>
+                        <Col xs={12} sm={12} md={6}>
                           <Statistic
                             title={t('pages.inbounds.totalDownUp')}
                             value={0}
@@ -794,7 +799,7 @@ export default function InboundsPage() {
                             )}
                           />
                         </Col>
-                        <Col xs={12} sm={12} md={8}>
+                        <Col xs={12} sm={12} md={6}>
                           <Statistic
                             title={t('pages.inbounds.totalUsage')}
                             value={SizeFormatter.sizeFormat(totals.up + totals.down)}
@@ -802,7 +807,7 @@ export default function InboundsPage() {
                             prefix={<PieChartOutlined aria-hidden />}
                           />
                         </Col>
-                        <Col xs={24} sm={24} md={8}>
+                        <Col xs={24} sm={12} md={6}>
                           <Statistic
                             title={t('pages.inbounds.inboundCount')}
                             value={String(dbInbounds.length)}
@@ -819,7 +824,6 @@ export default function InboundsPage() {
                       clientCount={clientCount}
                       onlineClients={onlineClients}
                       lastOnlineMap={lastOnlineMap}
-                      inboundSpeed={inboundSpeed}
                       expireDiff={expireDiff}
                       trafficDiff={trafficDiff}
                       pageSize={pageSize}

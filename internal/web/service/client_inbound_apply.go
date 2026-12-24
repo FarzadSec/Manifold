@@ -22,30 +22,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// droppedClientsNeedRestart is what restartXrayOnClientDisable asks for, while one of emails is
-// connected: the core API drops the credential only, so a live session needs the process replaced.
-func droppedClientsNeedRestart(emails ...string) bool {
-	on, err := (&SettingService{}).GetRestartXrayOnClientDisable()
-	if err != nil {
-		logger.Warning("get RestartXrayOnClientDisable failed:", err)
-	}
-	return on && clientsConnected(emails)
-}
-
-// clientsConnected reports whether the local core may serve a connection for any of emails. Only the
+// connectedClients returns those of emails the local core may serve a connection for. Only the
 // core's connection-based online stats can say no; restarting for offline clients dropped everyone.
-func clientsConnected(emails []string) bool {
+func connectedClients(emails []string) []string {
 	process := currentXrayProcess()
 	if process == nil || process.OnlineAPISupport() != xray.OnlineAPISupported {
-		return true
+		return emails
 	}
 	online := process.GetLocalOnlineClients()
-	for _, email := range emails {
-		if slices.Contains(online, email) {
-			return true
-		}
-	}
-	return false
+	return slices.DeleteFunc(slices.Clone(emails), func(email string) bool { return !slices.Contains(online, email) })
 }
 
 func validateAmneziaWGClientWrite(inbound *model.Inbound, clients []model.Client, previousEmail string) error {
@@ -1168,8 +1153,8 @@ func (s *ClientService) UpdateInboundClient(inboundSvc *InboundService, data *mo
 					if err1 == nil {
 						logger.Debug("Old client deleted on", rt.Name(), ":", oldEmail)
 						// The API removal is enough only while the client is re-added; a
-						// dropped one ends its session only through a restart.
-						if !clients[0].Enable && droppedClientsNeedRestart(oldEmail) {
+						// dropped one keeps the session it was served.
+						if !clients[0].Enable && endDroppedClients(oldEmail) {
 							needRestart = true
 						}
 					} else if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", oldEmail)) {
@@ -1364,7 +1349,7 @@ func (s *ClientService) DelInboundClientByEmail(inboundSvc *InboundService, inbo
 					needRestart = true
 				} else if err1 := rt.RemoveUser(context.Background(), oldInbound, email); err1 == nil {
 					logger.Debug("Client deleted on", rt.Name(), ":", email)
-					needRestart = droppedClientsNeedRestart(email)
+					needRestart = endDroppedClients(email)
 				} else if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", email)) {
 					logger.Debug("User is already deleted. Nothing to do more...")
 				} else {

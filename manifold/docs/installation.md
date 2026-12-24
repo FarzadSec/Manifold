@@ -91,6 +91,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/FarzadSec/Manifold/main/instal
 | `--version vX.Y.Z` | Install this release instead of the latest |
 | `--package FILE` | Install from a package file instead of downloading |
 | `--no-start` | Install without starting the service |
+| `--no-tune` | Leave the kernel's network settings alone. A first install otherwise runs `manifold tune on`; an update never changes them, so run it once on a server or relay installed before 0.28.0 |
 | `--no-deps` | Do not install system packages; OpenVPN and WireGuard inbounds then need `openvpn`, `wireguard-tools` and `nftables` installed by hand |
 | `--edition full` or `--edition relay` | Manifold or Manifold Relay, without the question; kept on update |
 | `--db sqlite` or `--db postgres` | The database, without the question; `postgres` installs PostgreSQL on the server |
@@ -167,7 +168,9 @@ manifold help            # everything else
 
 ## Client IP limits
 
-The per-client IP limit is enforced by Fail2ban. Set it up once:
+The panel enforces the per-client IP limit by itself, with nftables: a surplus address is shut out of the client's inbounds for ten minutes. Before 0.28.0 this needed Fail2ban, and limits set on a server without it had no effect; **they have one from 0.28.0 on**, so look through them when you update.
+
+Fail2ban can still do it instead, for as long as you choose and on every port:
 
 ```bash
 manifold iplimit install

@@ -21,6 +21,7 @@ Open the address the installer printed and sign in with the login it showed. `ma
 | Nodes | Other servers running Manifold that this panel controls |
 | Hosts | The addresses and domains that links and subscriptions send clients to |
 | Tunnels | Links between this server and a relay, and the ports the relay forwards here |
+| Live traffic | What every inbound and the fastest users pass right now |
 | Xray Configs | Core settings, routing rules and outbounds |
 | Panel Settings | Panel address and certificate, login, subscription server, notifications, API tokens |
 | API Docs | Reference for the panel's HTTP API |
@@ -29,22 +30,26 @@ Open the address the installer printed and sign in with the login it showed. `ma
 
 1. **Create an inbound** on the Inbounds page: choose the protocol, the port, and the transport and security settings. Open that port in the firewall.
 2. **Create a client** on the Clients page: give it a traffic quota and an expiry date, and choose the inbounds it may use. One client can use several inbounds; its quota and expiry are shared across all of them.
-3. **Hand over the access**: either the share link or QR code of one inbound, or the client's subscription URL, which carries every inbound the client may use and follows later changes.
+3. **Hand over the access**: either the share link or QR code of one inbound, or the client's subscription URL, which follows later changes. Opened in a browser it shows every inbound the client may use. A proxy app such as v2rayNG, v2rayN, NekoBox, Hiddify, Streisand or Clash gets only the proxies from it: WireGuard, OpenVPN and L2TP are never put in its list.
 4. **Renew** by raising the quota, moving the expiry date or resetting the used traffic.
 
-A client whose quota is used up or whose expiry date has passed stops working on all of its inbounds until it is renewed.
+A client whose quota is used up or whose expiry date has passed stops working on all of its inbounds until it is renewed. The panel ends the client's open connections too, and nobody else's. Xray is restarted only where they cannot be closed on their own, as on Hysteria or mKCP inbounds. **End Connections of Disabled Clients** in the settings turns this off; the client's open connections then last until they end by themselves.
 
 ## Limits on a client
 
-- **Speed limit** caps a client in Mbps, in each direction, on every engine: Xray (VLESS, VMess, Trojan, Shadowsocks, Hysteria and the embedded AmneziaWG and TUIC that ride it), OpenVPN, L2TP and WireGuard. It applies on each server separately: 20 Mbps lets the client use 20 Mbps on every server it is connected to. All of a client's connections on one server share the one budget, and a change reaches connections that are already open within a few seconds.
-- **IP limit** is the number of simultaneous addresses on Xray inbounds, enforced by fail2ban. **User limit** is the number of connections an account may hold at once on OpenVPN and L2TP, counted together over OpenVPN, L2TP and WireGuard on every inbound and every node (see Several servers): with 2, a third device is refused until one of the first two disconnects, whichever protocol it uses; lowering the limit cuts the newest connections. It needs no fail2ban. The form shows each limit only when the user is on an inbound that enforces it. An upgrade copies the IP limit of every OpenVPN and L2TP user, and of every plan reaching one, to its user limit.
+- **Speed limit** caps a client in Mbps, in each direction, on every engine: Xray (VLESS, VMess, Trojan, Shadowsocks, Hysteria and the embedded AmneziaWG and TUIC that ride it), OpenVPN, L2TP and WireGuard. It applies on each server separately: 20 Mbps lets the client use 20 Mbps on every server it is connected to. All of a client's connections on one server share the one budget, and a change reaches connections that are already open within a few seconds. A limit set for a V2Ray user applies to new connections within about 10 seconds; those that are already open keep their speed until the app opens new ones, which it does all the time. Changing a limit that was already there reaches open connections too.
+- **IP limit** is the number of simultaneous addresses on Xray inbounds. The panel enforces it with nftables: the oldest surplus address is shut out of the client's inbounds for ten minutes. If you installed the Fail2ban jail (`manifold iplimit install`), Fail2ban does it instead, for the time you set there. Addresses of your own relays, tunnels and nodes are never counted, nor is an address that three or more clients use at once, since everybody behind a relay without **Keep each user's address** arrives from it: there the IP limit has no effect. All IPv6 addresses of one /64 network count as one device. **If you had set IP limits on a server without Fail2ban, they were not enforced until now; they are from this version on.** Look through them before you update, or set them to 0.
+- **User limit** is the number of connections an account may hold at once, counted together over OpenVPN, L2TP and WireGuard on every inbound and every node (see Several servers). Lowering it cuts the newest connections. A customer whose phone changed networks is let back in after about 15 to 25 seconds, once the panel has made sure that the old connection is dead. Another person is refused while the first is connected. Two devices that use the same WireGuard key at the same location are not told apart, and neither is blocked. The form shows each limit only when the user is on an inbound that enforces it.
+- **Device limit (HWID)**: a new device takes the place of one that was not seen for 30 days, and an app that was installed again takes the place of its former self after 48 hours. You can still remove a device by hand at any time.
 - Plans carry a speed limit too, copied onto every user created from them.
 - **Usage** (the chart icon on a client) draws its traffic over the last 24 hours, 7 or 30 days, or a whole month in the panel's calendar, and splits it per server. **CSV** downloads both. Hours are kept for a month and days for 400 days, in the panel's time zone.
 - **Traffic reset** has the shapes NX Panel offers: every hour or day, weekly on a weekday, monthly on a day, yearly on a month and day, or every N days counted from the last reset. Monthly and yearly cycles follow the Gregorian or the Persian calendar; a day the month lacks falls on its last day. A reset clears the used traffic only.
 - **Customer details** in the client form keeps Telegram, email, phone, Bale, Soroush Plus and Rubika, which the search box finds and exports carry, plus any field of your own, which is only kept.
 - With users ticked, **Adjust** also sets their speed, IP and user limits to one value (empty leaves them), **Download CSV** lists them with their subscription links, and **Download config pack** zips a folder per user with its subscription link, its share links, and the `.ovpn` and WireGuard `.conf` files apps open. **Download CSV of all users** and **Delete expired users…** (expired more than N days ago, 30 by default; not-started and auto-renewing users are kept) are in the ⋯ menu. A reseller exports only its own users, and every export is written to the audit log.
 
-The speed limit needs the `nftables` package, which Ubuntu installs by default. It does not reach traffic a routing script decides, and Xray traffic that leaves through a WireGuard outbound such as WARP is limited on its way there, through a loopback hop the panel adds.
+**Who is connected, and why was somebody refused?** Open a client's information (the eye or info button). Beside each limit you see how much of it is in use. **Connections** lists the OpenVPN, L2TP and WireGuard sessions on every server: the inbound, since when, from which address. **Disconnect** ends one; the account stays on, so an app that reconnects by itself may come back. To keep somebody out, switch the client off or change its password. **Refused in the last 24 hours** says why a connection was turned away: the user limit, a wrong password, an expired or used-up account, the device limit or the IP limit. The list is kept in memory and starts empty after a restart of the panel. Resellers see this for their own users.
+
+The speed and IP limits need the `nftables` package, which Ubuntu installs by default. The speed limit does not reach traffic a routing script decides, and Xray traffic that leaves through a WireGuard outbound such as WARP is limited on its way there, through a loopback hop the panel adds.
 
 ## Admins, resellers and plans
 
@@ -116,6 +121,8 @@ Under **Client profile**, **Extra profile lines** are added to every profile of 
 
 Not supported yet: IPv6 inside the tunnel and logins by client certificate.
 
+OpenVPN uses one CPU core per inbound. If one is at its limit (`top` shows an `openvpn` process near 100 %), create a second inbound on another port and put some of the clients there.
+
 ## WireGuard
 
 A WireGuard inbound is a WireGuard interface of the server itself: the standard kernel WireGuard that `wg-quick` and WGDashboard run. It needs the `wireguard-tools` package, which the installer installs.
@@ -137,7 +144,7 @@ The panel writes `/etc/wireguard/<name>.conf`, brings the interface up and gives
 
 **Add clients** on the Clients page as for any other inbound. Each gets its own key pair and tunnel address. The client's information and QR windows show the `.conf` and the QR code that the WireGuard apps import.
 
-**Limits.** A client that is disabled, expired or out of quota is taken off the interface within seconds and put back when it is renewed. Usage is read from the interface's own counters. One WireGuard key connects from one place at a time, so "IP limit" adds nothing here. "User limit" counts a connected peer with the account's OpenVPN and L2TP connections: while the account is full, its peers are kept off every interface it is not connected on, so another device cannot even complete a handshake, and they come back within two seconds of a connection ending. WireGuard sends no goodbye, so a peer gives its seat back after a minute without traffic, at once when DT Connect says it left; configs of a limited account carry `PersistentKeepalive = 25` unless the client sets its own, so an idle device keeps its seat.
+**Limits.** A client that is disabled, expired or out of quota is taken off the interface within seconds and put back when it is renewed. Usage is read from the interface's own counters. "IP limit" does not apply here. Two devices that use the same key are not told apart, and neither is blocked. "User limit" counts a connected peer with the account's OpenVPN and L2TP connections: while the account is full, its peers are kept off every interface it is not connected on, so another device cannot even complete a handshake, and they come back within two seconds of a connection ending. WireGuard sends no goodbye, so a peer gives its seat back after a minute without traffic, at once when DT Connect says it left, and within about 15 seconds when the same account knocks at another location and the first device no longer answers; configs of a limited account carry `PersistentKeepalive = 25` unless the client sets its own, so an idle device keeps its seat.
 
 **While the panel is stopped its WireGuard interfaces are down**, because nothing would count traffic or enforce a limit. They come back when the panel starts.
 
@@ -203,15 +210,23 @@ A tunnel joins this server to a relay: users connect to the relay, and the relay
 
 The two ends have names. The **client** end runs on the panel that serves the accounts, this one. The **server** end runs on the relay, which is best a server running **Manifold Relay** (see [installation](installation.md#manifold-relay)): the installer's second choice, with tunnels and nothing else.
 
-| Kind | What it is |
-|---|---|
-| GRE, GRETAP, IP6GRE, IP6GRETAP, IPIP, SIT | Kernel links: fast, no encryption of their own (users' connections stay encrypted end to end). Each end needs the other's public IP, and the protocol (GRE is IP protocol 47) must pass the route |
-| BackPack reverse | Forwards ports over one of twelve transports (TCP, TCP mux, stealth, WebSocket with or without TLS and mux, KCP, QUIC, UDP, PCK, XDI). Gets through filtered paths. Usually the client end dials the relay, which then never needs this server's address; when the relay cannot take connections from it, the relay dials instead, over TCP, stealth, WS or WSS. The UDP transport carries UDP ports only |
-| BackPack layer-3 | An encrypted link with an interface on each side, over UDP, QUIC, PCK, SNI or XDI. One side listens on the tunnel port and the other dials it |
+**Protocols.** A new tunnel asks for a protocol first. The list is grouped by what a path lets through, with a line on what each is for:
 
-BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped unmodified in the package.
+| Group | Protocols | When |
+|---|---|---|
+| TCP | tcpmux, tcp, stealth, wsmux, ws | Start with tcpmux. stealth when connections are filtered by their shape |
+| Looks like HTTPS | wssmux, wss, native, xhttp, vision | Paths that let little but HTTPS through. The last three carry TCP only |
+| UDP | kcp, quic, udp | kcp on paths that lose packets. udp carries UDP ports only |
+| Raw packets | pck, pck direct, xdi | Out of reach of limits on normal TCP; xdi travels inside ping. IPv4 only |
+| Link with tunnel addresses | AmneziaWG, MASQUE, sni, xdi direct, spoof | An interface on both servers, as before with layer 3. AmneziaWG where UDP gets through |
+| Experimental | sudoku, ledger, tide, chameleon | Other shapes, for paths where the rest is filtered |
+| Kernel links | GRE, GRETAP, IPIP, SIT, IP6GRE, IP6GRETAP, GRE + FOU, IPIP + GUE, xGRE | Fast, without encryption. The FOU and GUE ones hide GRE and IPIP in UDP |
 
-**Create a tunnel** on the Tunnels page with **Add tunnel**. A new tunnel gets a free tunnel subnet from 10.80.0.0/16, a port and a secret. **Side that connects** chooses which server opens a BackPack tunnel; the form says which port to open in whose firewall. Under **Forwarded ports**, **relay → client end** lists the ports the relay exposes, typed or pasted as one list: `443`, a range `2053-2096`, another port here `8443:443`, `/udp` or `/both` for UDP, and `esp` for IPsec over a kernel link, apart by commas, spaces or lines. **Add from inbounds** fills the ports of this panel's inbounds by protocol (L2TP adds UDP 500, 4500 and ESP), and **Add a common set** the usual web and CDN ports. Beneath the list the form shows what will be forwarded, and before saving it says when a port is wrong or already taken by an inbound or another tunnel. **Client end → relay** works the other way: this end listens on the port and sends it through the tunnel to a port of the relay, for a service that runs on the relay; those connections reach the relay from this end's tunnel address. Every kind carries both directions; a BackPack reverse tunnel carries the client end's ports through a second tunnel on the tunnel port + 1, opened the same way, whose port must be open too.
+Not sure? The tunnel test tries them on your path. Give the other server's address and the ports, and save; the rest is under **Fine-tune** and needs no change.
+
+BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped unmodified in the package, in two releases: 2.1 for new tunnels and 1.8 for those made before 0.28.0. The kernel links carry no encryption of their own; users' connections stay encrypted end to end. Each end of one needs the other's public IP, and its protocol (GRE is IP protocol 47) must pass the route.
+
+**Create a tunnel** on the Tunnels page with **Add tunnel**. A new tunnel gets a free tunnel subnet from 10.80.0.0/16, a port and a secret. The form says which side opens the tunnel, and which port to open in whose firewall. Under **Forwarded ports**, **relay → client end** lists the ports the relay exposes, typed or pasted as one list: `443`, a range `2053-2096`, another port here `8443:443`, `/udp` or `/both` for UDP, and `esp` for IPsec over a kernel link, apart by commas, spaces or lines. **Add from inbounds** fills the ports of this panel's inbounds by protocol (L2TP adds UDP 500, 4500 and ESP), and **Add a common set** the usual web and CDN ports. Beneath the list the form shows what will be forwarded, and before saving it says when a port is wrong or already taken by an inbound or another tunnel. **Client end → relay** works the other way: this end listens on the port and sends it through the tunnel to a port of the relay, for a service that runs on the relay; those connections reach the relay from this end's tunnel address. Every kind carries both directions; a BackPack reverse tunnel carries the client end's ports through a second tunnel on the tunnel port + 1, opened the same way, whose port must be open too.
 
 **Set up the relay's end**, one of two ways:
 
@@ -220,50 +235,65 @@ BackPack tunnels run the BackPack program by Amin Mohammadi (AminMGMT), shipped 
 
 On the relay, `manifold tunnel import CODE` takes a pairing code from the command line, and `manifold tunnel list` shows each end's state measured on the spot.
 
+**HTTPS tunnels** (native, xhttp, vision) run another program beside BackPack: NaiveProxy and sing-box, or Xray. The panel downloads it once and checks it. A relay that this panel manages gets it from here, so it need not reach GitHub. For a server on its own that cannot reach GitHub, the form shows the address of the file: download it elsewhere and upload it in the form.
+
+**Moving to BackPack 2.1.** Tunnels made before 0.28.0 keep running on BackPack 1.8 and can be edited as before. The Tunnels page counts them and shows what each would become. **Move** changes one, **Move all** every one.
+
+- Update the relay first. An older relay is refused with that reason, and nothing changes.
+- With a managed relay both ends change at once; users reconnect after a few seconds.
+- Without one you get a new pairing code. The tunnel is down until the other server imports it, so have that server's panel open.
+- Some protocols of 1.8 have no successor, and the nearest takes their place: the list says which. After a move from L3 pck the tunnel has no addresses of its own any more, and ports arrive at the other server's 127.0.0.1.
+
+**Firewall.** Open the forwarded ports on the relay. The form says which other port to open and on which server: the tunnel port, for the client end's ports the one beside it, for xdi ping, and for xGRE protocol 47. AmneziaWG, MASQUE, kcp, quic, FOU and GUE use UDP on the tunnel port.
+
 **Users' addresses** (kernel links): with **Masquerade on the relay**, every user seems to come from the relay. **Keep each user's address** lets the panel see each user's own IP, which the device limit and the IP log need; the replies are then routed back through the tunnel by a routing table of its own.
 
 **Packet size.** A kernel link without an MTU of its own takes what this server's outgoing interface carries less the outer headers: 1476 for GRE on a 1500-byte interface, 4 less with a GRE key, less again on a cloud interface of 1450. The relay and each VPN inbound fit TCP to the link: every connection through a tunnel, a WireGuard interface or an OpenVPN or L2TP subnet is told to send no more than the narrower of its two routes carries (TCP MSS clamping), so large transfers do not stall on a lost ICMP message. A tunnel narrower than 1460, such as IP6GRE or one the tunnel test lowered, needs the MTU of the VPN inbounds behind it lowered to match (see each inbound's MTU field).
 
 **State.** The Tunnels page and the overview show each tunnel as up, degraded (more than 20 % loss or slow), down, connecting, disabled or error, with latency and loss measured through the tunnel and the traffic it carried. Kernel links stay up when the panel restarts or updates; `manifold uninstall` takes them down.
 
-Open on the relay's firewall the forwarded ports and, for BackPack, the tunnel port.
+**Tunnel balancers.** Several tunnels can share ports, for several origins behind one relay or several paths between a relay and this server. On the relay, make the tunnels (kernel links, BackPack layer 3 or BackPack reverse), without forwards of their own, then under **Tunnel balancers** join them and give the ports there. From the panel that manages a relay, the same is done here: make two or more tunnels to that relay, then add a balancer, choose the relay under **Runs on** and pick your tunnels; the panel places the group on the relay, which listens on its ports and spreads them over those tunnels to this server. The relay must run 0.24.0 or later for this, and **Resync** sends the groups again after the tunnels. Three modes. *Failover* uses the first tunnel that answers, in your order. *Balance* spreads new connections evenly. *Weighted* gives each tunnel its share: enter weights, or leave "Measured weights" on and the relay adjusts them slowly from latency, loss and load. Turn on "Keep each client on one tunnel" for L2TP/IPsec. Open a group's row to see, per tunnel and protocol, whether it takes new connections and why not, its connections and traffic, and the last switches. For maintenance choose "Empty it for maintenance" in the tunnel's menu: it takes nothing new; "Cut the rest" moves whoever is left. A tunnel that stops answering is left within about five seconds. A tunnel that comes back waits at least 15 seconds first. **Backups** are tunnels of the group that carry its ports only while none of its members answers, the first that answers in failover, all that answer otherwise; with, say, four members and one backup, the backup takes the traffic only when all four are down, and the ports go back to the members as soon as one answers. When nothing answers at all, the group stays on the tunnels it was on. **Keep each client on one tunnel** (balance and weighted) sends each user's address to the same origin every time instead of taking turns. Users then reach every origin through the same relay address.
 
-**Tunnel balancers.** Several tunnels can share ports, for several origins behind one relay or several paths between a relay and this server. On the relay, make the tunnels (kernel links, BackPack layer 3 or BackPack reverse), without forwards of their own, then under **Tunnel balancers** join them and give the ports there. From the panel that manages a relay, the same is done here: make two or more tunnels to that relay, then add a balancer, choose the relay under **Runs on** and pick your tunnels; the panel places the group on the relay, which listens on its ports and spreads them over those tunnels to this server. The relay must run 0.24.0 or later for this, and **Resync** sends the groups again after the tunnels. **Failover** sends every connection to the first origin in the list that answers its probe and moves to the next one within about ten seconds when it stops answering; **balance** gives each new connection to the next origin that answers, and an existing connection stays where it started. **Backups** are tunnels of the group that carry its ports only while none of its members answers, the first that answers in failover, all that answer in balance; with, say, four members and one backup, the backup takes the traffic only when all four are down, and the ports go back to the members as soon as one answers. When nothing answers at all, the ports go to every member rather than nowhere. **Keep each client on one tunnel** (balance) sends each user's address to the same origin every time instead of taking turns. Users then reach every origin through the same relay address.
+**Ports.** The button beside a tunnel's switch opens its ports: traffic and connections of each, "Test the ports", and adding, switching off or removing one. In a list, `443:192.168.10.5:80` sends a port to another machine behind the far end (this opens that machine to everyone who reaches the relay), `10000-10099:20000-20099` moves a range, and `!443` keeps an entry switched off. On kernel links a change touches only the ports that changed; a BackPack tunnel restarts and cuts its users for a few seconds. If a port is taken, the form says by what and offers a free one.
+
+**Updating.** Update the relay as well as the panel: weights, draining, ranges to other ports in a group, ports for other machines and the live view need 0.28.0 there. Until then the panel refuses them with that reason and everything else keeps working.
 
 **L2TP/IPsec through a relay.** **Add L2TP/IPsec ports** in a tunnel's or a group's forwards adds UDP 500 (IKE), UDP 4500 (IPsec through NAT, which is how a relay always carries it) and ESP, IP protocol 50, which only kernel links carry; add UDP 1701 as well when the L2TP inbound does not require IPsec. Choose **Keep each user's address** under Users' addresses: masqueraded, every user arrives from the relay's address and IPsec keeps one of them at a time. A group needs **Keep each client on one tunnel**, since IKE and the traffic after it must reach the same origin. Windows connects to a server behind a relay only with `AssumeUDPEncapsulationContextOnSendRule` set to 2 (see L2TP/IPsec). A relay that runs an L2TP inbound of its own cannot forward UDP 500 or 4500, which its strongSwan holds, and the relay must run this version or later to take an ESP forward.
 
 ### Tunnel test
 
-Before choosing a tunnel, the **Tunnel test** card of the Tunnels page tries them all between two servers and recommends the best. It works the same on Manifold and on Manifold Relay.
+Before choosing a tunnel, the **Tunnel test** card of the Tunnels page tries them all between two servers and lists them, best first, each with a button that creates it. It works the same on Manifold and on Manifold Relay.
 
 1. On one of the two servers, **Make a test link**. Say whether this server is the panel that serves the accounts or the relay. Check the panel address the other server will reach this one at, and this server's addresses if detection would get them wrong (behind NAT, or with several IPs). The link is valid for 30 minutes and serves one test.
 2. On the other server, **Run a test link**: paste it, choose a test and the tunnels to try, and start. Either server can make the link. The one that runs it must reach the other's panel.
 
 | Test | What it does |
 |---|---|
-| Quick | Screens every tunnel, then measures the best three in full; no MTU tuning |
-| Standard | Screens every tunnel, measures the best five in full, and tries the two best that have an MTU at 1400, 1360 and 1280 |
-| Thorough | Longer phases and more streams: the best eight in full, the MTU of the best three |
+| Quick | A short look at every tunnel, the best three measured in two rounds, the two best held |
+| Standard | The best five in three rounds, settings tried on two, three held |
+| Thorough | The best eight in four rounds with longer phases, settings tried on three, five held |
 
-The window shows about how long each test takes and the most data it can move between the two servers. A slow path moves less.
+The window says before the start about how long the test takes and the most data it moves between the two servers for the tunnels chosen. A path that cuts connections can take up to twice as long, because the test then looks for a tunnel that lasts.
 
-Every tunnel kind is built in turn on both servers: the six kernel links, the twelve BackPack reverse transports, and the five BackPack layer-3 carriers with either server dialling. Each is measured the way users' traffic crosses it, from the relay to the origin:
+While it runs, the page shows the stage, the round, the time left and the data moved. Both servers show the same, and **Cancel** on either stops it on both.
 
-- **TCP:** connection time, latency, jitter and loss, one stream each way, and several streams each way at once with pings beside them to show queueing under load.
-- **UDP:** latency and loss, and the rate it holds each way. A tunnel that carries only UDP, such as BackPack's `udp` transport, is shown as UDP only instead of failed.
+**What the path does.** The report starts with one sentence: the path is clean, loses packets, slows each connection by itself, blocks UDP, carries only small packets, or cuts long connections. Under it stand the kinds of tunnel that suit it. If one of the servers was busy with something else during the test, the page says so; test again when it is quiet.
 
-A tunnel the servers cannot run is skipped with the reason, such as a kernel without IPIP, BackPack missing, or a kind that needs IPv6 on both servers. The live view shows the stage, the tunnel under way and the data moved. Both servers show the same progress, and **Cancel** on either stops it on both.
+**The list** has every tunnel, best first. **All services**, **TCP services** (VLESS, VMess, Trojan, OpenVPN over TCP) and **UDP services** (WireGuard, L2TP, OpenVPN over UDP, Hysteria) rank the same results for what you run. "Short look" marks a tunnel that was not among the best and was measured once, briefly. **Stability** says whether a long download lasted and how much the speed changed between rounds. Open a row for the rest, and for the settings it won with.
 
-**The result** names three tunnels:
+**Did not work** groups the others by reason, with what to do: a kernel module that is missing, a port or protocol the path blocks, a helper program that could not be downloaded.
 
-- the **recommended tunnel**, best for every inbound because it carries TCP and UDP well;
-- the best for **TCP inbounds** (VLESS, VMess, Trojan, OpenVPN over TCP);
-- the best for **UDP inbounds** (WireGuard, L2TP, OpenVPN over UDP, Hysteria).
+**Create tunnel** on any row makes that tunnel with the settings it was measured with. Check the name and the ports; on the panel's side they are filled in from its inbounds. Then choose who makes the other end:
 
-Each comes with the settings the test found best: the transport or carrier, which server dials, and an MTU when a smaller one carried clearly more. On the panel that serves the accounts, **Create this tunnel** opens the tunnel form filled with them. Add the ports to forward, save, and set up the relay's end as usual. The full table lists every tunnel with its TCP and UDP rates, latency, loss and score, and the reason behind every skip or failure. **History** keeps each test on both servers.
+- a relay this panel manages, when there is one;
+- the other server of the test, when its admin left **Let the other server create a tunnel here after the test** on when making the link. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
+- you, by taking the pairing code to the other server.
 
-While a test runs it uses 80 ports on both servers, TCP and UDP, from the first one the link names, and GRE, IPIP and SIT. The link draws them above 61000 where it can, clear of the ports outgoing connections and new inbounds take; if the other server already uses one of them, make a new link. It opens them in the firewall (also behind ufw) for the other server's address only, and takes everything down when the test ends, is cancelled, or the other server stops answering for 90 seconds. The link's credential reaches nothing on the server but the test, and stops working when the test ends.
+The window then follows both ends until the tunnel is up, and says which port to open if it does not come up. Tunnels can also be created from an older test in **History**, and from either of the two servers.
 
+Both servers must run the same version of Manifold for a test.
+
+While a test runs it uses 129 ports on both servers, TCP and UDP, from the first one the link names, and GRE, IPIP and SIT. The link draws them above 61000 where it can, clear of the ports outgoing connections and new inbounds take; if the other server already uses one of them, make a new link. It opens them in the firewall (also behind ufw) for the other server's address only, and takes everything down when the test ends, is cancelled, or the other server stops answering for 90 seconds. The link's credential reaches nothing on the server but the test, and stops working when the test ends.
 
 ## Moving from another panel
 
@@ -301,7 +331,9 @@ Every account keeps its keys, UUIDs, passwords and certificates, so **what decid
 
 **Settings → Subscription → Subscription domains** lists the hosts links are built on, one per line. New links use the first; every host on the list keeps answering, so a domain that gets blocked is replaced by putting a new one on top while users' apps refresh onto it. `*.sub.example.com` gives every user a host of its own, such as `k4m2xr8qv.sub.example.com`, so one blocked name costs one customer; it needs a wildcard DNS record and a wildcard certificate. A reseller's **Subscription domain** (its account form) puts its customers' links on its own domain. Behind a CDN, a subscription URI such as `https://*.cdn.example.com/sub/` names each user the same way.
 
-**sing-box profile** (Settings → Subscription, on by default at `/singbox/`) serves the same entries as a full sing-box profile for SFA, SFI, Hiddify and Karing: a `proxy` selector, an `auto` URL test, and WireGuard as an endpoint. **Base profile** takes a profile of your own whose DNS, inbounds and route are kept as written. With **Serve sing-box apps on the main link** on, those apps get the profile from the ordinary link. The QR window shows the sing-box link on its own tab.
+**What an app gets.** The subscription link gives an app the V2Ray family (VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC) and nothing else, on every system. For WireGuard and OpenVPN the customer opens the same link in a browser, or uses the file pages below. A customer whose plan has only those sees one entry in a proxy app that says to open the link in a browser; its text is **Entry for plans without proxies** under Settings → Subscription → Information. If an app of your customers does handle WireGuard entries, name it in **Apps that also get WireGuard**, for example `(?i)nekobox`, and restart the panel.
+
+**sing-box profile** (Settings → Subscription, on by default at `/singbox/`) serves the same entries as a full sing-box profile for SFA, SFI, Hiddify and Karing: a `proxy` selector, an `auto` URL test, and WireGuard as an endpoint for the apps you named for it. **Base profile** takes a profile of your own whose DNS, inbounds and route are kept as written. With **Serve sing-box apps on the main link** on, those apps get the profile from the ordinary link. The QR window shows the sing-box link on its own tab.
 
 **Page theme** decides what a user sees when the subscription link is opened in a browser. **Aurora** (dark) and **Paper** (light) are built in; **Catalogue** lists more themes from the Manifold repository, installed with one click and updated when a newer version appears. Where GitHub is blocked, **Catalogue address** can point at a mirror of `sub-themes/catalog.json`. Every theme shows usage, expiry, the subscription QR code, buttons that add the subscription to Happ, v2rayNG, Hiddify, Streisand, sing-box and Clash, and each configuration with its own QR code, in English, Persian (right to left), Russian or Chinese, from `?lang=` or the browser. **Custom theme folder** still takes a folder of your own and overrides the picked theme; writing one is described in `sub-themes/README.md`.
 
@@ -374,7 +406,8 @@ The `manifold` command manages the service and the panel settings, and works whi
 | `manifold setting -resetTwoFactor` | Turn two-factor login off, for a lost device |
 | `manifold cert issue -domain NAME` | Get a Let's Encrypt certificate over HTTP-01 for a domain or the server's IP, serve the panel with it and keep it renewed. `-dns cloudflare` or `-dns arvancloud` with `MANIFOLD_DNS_TOKEN` proves it over DNS instead |
 | `manifold cert -webCert FILE -webCertKey FILE` | Set the panel's certificate and key; `manifold cert -reset` goes back to plain HTTP |
-| `manifold doctor` | Check what keeps the panel from being reached |
+| `manifold doctor` | Check what keeps the panel from being reached, and what slows a busy server down: a full connection table, a kernel that is not tuned, L2TP without the kernel's help |
+| `manifold tune [on\|off\|status]` | Set the kernel's network up for many users: larger buffers and queues, BBR, a larger connection table. It only raises values, a setting of your own in `/etc/sysctl.d` wins, and `off` puts everything back |
 | `manifold backup create [-out DIR] [-passphrase P]` | Write a full backup; `manifold backup restore -in FILE` puts one back with the panel stopped |
 | `manifold setting -getApiToken` | Print a fresh API token and invalidate the previous one. `-tokenName` and `-tokenScope` (`admin`, `monitor`, `node-sync`, `node-admin`, `tunnel`) choose which |
 | `manifold db` | Which database the panel runs on, whether its PostgreSQL server answers, and the client tools ([SQLite or PostgreSQL](installation.md#sqlite-or-postgresql)) |
@@ -392,6 +425,8 @@ The `manifold` command manages the service and the panel settings, and works whi
 Everything the interface does goes through the HTTP API. The API Docs page lists every endpoint, and the OpenAPI description is served at `/panel/api/openapi.json`. Requests authenticate with a bearer token; give each integration its own token with the narrowest scope that works.
 
 For a sales bot, `GET /panel/api/clients/subEntries/:subId` returns the same links as `subLinks/:subId`, in the same order, each with the inbound it comes from and that inbound's app location: `{"link", "inboundId", "protocol", "locationId", "location", "countryCode", "city", "sortOrder"}`. `locationId` is 0 for an inbound in no location and `inboundId` 0 for a client's external link. A bot can then send one location's OpenVPN or WireGuard file and point to the file pages above for the rest.
+
+`GET /panel/api/server/speeds` answers the same numbers in bytes per second. Add `?email=<client>` for one user, repeated for several. The first call after a quiet time takes about three seconds. A token of the `monitor` scope gets the inbounds and the total, without users.
 
 ## Certificates
 
@@ -441,9 +476,19 @@ A reseller sees only its own webhooks, hears only about its own users, and can o
 
 Installing gives the addon an API token that acts as your account, limited to the permissions it lists and never more than you have, and a signed webhook for the events it lists (see Webhooks for the signature). Both are shown once; put them into the addon's settings. Installing the same id again updates its permissions and events and keeps the token. The switch turns the token and the webhook off together; uninstalling removes them, after which the addon can do nothing on the panel.
 
+## Live traffic
+
+**Live traffic** (sidebar, under Network) lists every inbound with what it passes right now, down and up, its share of the total and a line of the last two minutes; idle inbounds stay in the list. Filter by protocol or by server. Beside it are the fastest users. The overview shows the five busiest inbounds, the inbounds page a total and a sortable column, and the users page a speed for each user; choose **Fastest right now** in its sort list to find who fills the line.
+
+The numbers are measured every two seconds, and only while such a page is open, so the first one appears after about three seconds. They cover every protocol and every node. An average over four seconds is shown, so a speed test in the app may jump more than the panel does. A dash means that the panel has no fresh number, for example while the connection to it is lost.
+
+A node on an older version shows its inbounds' speeds, up to 20 seconds late, and none for its users; update it for both.
+
 ## Monitoring
 
 The overview opens with the business side: active users, who is online, who expires within a day, who is out of traffic, today's traffic and how many nodes answer. A failing backup target or webhook deliveries given up show as a warning under the tiles.
+
+If an inbound of WireGuard, OpenVPN or L2TP cannot start, the Inbounds page says which one and why, and when the panel tries again. Typical reasons are a port another program holds and a missing package. The panel keeps trying, at growing intervals of up to a minute.
 
 For Prometheus, create an API token (Settings → API tokens) with `stats:read` and scrape `/panel/api/metrics` with it:
 

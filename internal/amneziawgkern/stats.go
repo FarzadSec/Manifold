@@ -97,6 +97,8 @@ type Collector struct {
 	// handshakes is each peer's latest handshake, the only online signal a
 	// kernel interface exposes.
 	handshakes map[string]int64
+	// readAt is when each interface's counters were last recorded.
+	readAt map[string]time.Time
 }
 
 func NewCollector() *Collector {
@@ -105,6 +107,7 @@ func NewCollector() *Collector {
 		endpoints:  map[string][]endpointSighting{},
 		emails:     map[string]string{},
 		handshakes: map[string]int64{},
+		readAt:     map[string]time.Time{},
 	}
 }
 
@@ -115,6 +118,7 @@ func (c *Collector) Delta(iface string, stats []PeerStat) []Delta {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	c.readAt[iface] = time.Now()
 	out := make([]Delta, 0, len(stats))
 	for _, s := range stats {
 		k := key(iface, s.PublicKey)

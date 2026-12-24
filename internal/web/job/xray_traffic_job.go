@@ -2,6 +2,7 @@ package job
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -29,29 +30,19 @@ type XrayTrafficJob struct {
 // refetch for the rest.
 const clientStatsSnapshotMaxClients = 5000
 
-// splitMovedClientTraffics keeps the rows that actually moved bytes this poll,
-// alongside the active-email list and set derived from the same pass.
-//
-// Xray reports a row for every known email whether or not it transferred
-// anything, so on a large panel nearly every delta is zero. The database writes
-// and the external-API inform consume the full slice before this point; the
-// WebSocket frame only feeds the dashboard's live speed column, where an absent
-// row and a zero row render identically. Broadcasting just the movers keeps that
-// frame from growing with the client count — at 5k clients it was carrying about
-// a megabyte of zeros every five seconds.
-func splitMovedClientTraffics(clientTraffics []*xray.ClientTraffic) ([]*xray.ClientTraffic, []string, map[string]bool) {
-	moved := make([]*xray.ClientTraffic, 0, len(clientTraffics))
+// activeClients returns the accounts that moved bytes since the last poll, as a list and as a set;
+// Xray reports a row for every account it knows, moved or not.
+func activeClients(clientTraffics []*xray.ClientTraffic) ([]string, map[string]bool) {
 	emails := make([]string, 0, len(clientTraffics))
 	active := make(map[string]bool, len(clientTraffics))
 	for _, ct := range clientTraffics {
 		if ct == nil || ct.Up+ct.Down <= 0 {
 			continue
 		}
-		moved = append(moved, ct)
 		emails = append(emails, ct.Email)
 		active[ct.Email] = true
 	}
-	return moved, emails, active
+	return emails, active
 }
 
 const externalInformTimeout = 3 * time.Second
@@ -68,16 +59,30 @@ func NewXrayTrafficJob() *XrayTrafficJob {
 	return new(XrayTrafficJob)
 }
 
-// Run collects traffic statistics from Xray, updates the database, and pushes
-// real-time updates over WebSocket using compact delta payloads — no REST
-// fallback, scales to 10k–20k+ clients per inbound.
+// Run stores what Xray counted since the last poll and sends the open pages the usage and online
+// state of every engine, also while Xray is stopped: OpenVPN, WireGuard and L2TP go on without it.
 func (j *XrayTrafficJob) Run() {
-	if !j.xrayService.IsXrayRunning() {
-		return
+	var active []string
+	if j.xrayService.HasXrayTraffic() {
+		active = j.collect()
+	} else {
+		// Expiry and quotas hold on every engine, so also while the core is down.
+		needRestart, clientsDisabled, err := j.inboundService.AddTraffic(nil, nil)
+		if err != nil {
+			logger.Warning("limits check without xray failed:", err)
+		}
+		followDisabledClients(needRestart, clientsDisabled)
 	}
+	if websocket.HasClients() {
+		j.broadcast(active)
+	}
+}
+
+// collect books one poll of the running core and returns the accounts seen active in it.
+func (j *XrayTrafficJob) collect() []string {
 	traffics, clientTraffics, err := j.xrayService.GetXrayTraffic()
 	if err != nil {
-		return
+		return nil
 	}
 	needRestart0, clientsDisabled, err := j.inboundService.AddTraffic(traffics, clientTraffics)
 	if err != nil {
@@ -87,25 +92,13 @@ func (j *XrayTrafficJob) Run() {
 	if err != nil {
 		logger.Warning("add outbound traffic failed:", err)
 	}
-	if clientsDisabled {
-		restartOnDisable, settingErr := j.settingService.GetRestartXrayOnClientDisable()
-		if settingErr != nil {
-			logger.Warning("get RestartXrayOnClientDisable failed:", settingErr)
-		}
-		if restartOnDisable {
-			if err := j.xrayService.RestartXray(false); err != nil {
-				logger.Warning("reconcile xray after disabling clients failed:", err)
-				j.xrayService.SetToNeedRestart()
-			}
-		}
-		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
-	}
+	followDisabledClients(needRestart0, clientsDisabled)
 	if ExternalTrafficInformEnable, err := j.settingService.GetExternalTrafficInformEnable(); ExternalTrafficInformEnable {
 		j.informTrafficToExternalAPI(traffics, clientTraffics)
 	} else if err != nil {
 		logger.Warning("get ExternalTrafficInformEnable failed:", err)
 	}
-	if needRestart0 || needRestart1 {
+	if needRestart1 {
 		j.xrayService.SetToNeedRestart()
 	}
 
@@ -113,7 +106,7 @@ func (j *XrayTrafficJob) Run() {
 	// than the shared last_online column, which remote-node syncs also bump
 	// and would otherwise make a client active only on a remote node appear
 	// online on local inbounds.
-	movedTraffics, activeEmails, deltaActive := splitMovedClientTraffics(clientTraffics)
+	activeEmails, deltaActive := activeClients(clientTraffics)
 	// When the core supports the online-stats API, union in connection-based
 	// onlines. Neither signal alone covers everything: an idle-but-connected
 	// client moves no bytes between polls (the delta heuristic's blind spot),
@@ -147,16 +140,16 @@ func (j *XrayTrafficJob) Run() {
 		}
 	}
 	j.inboundService.RefreshLocalOnlineClients(activeEmails, activeInboundTags)
+	return activeEmails
+}
 
-	if !websocket.HasClients() {
-		return
+// broadcast sends the open pages every counter and the online state. Small installs get the full
+// snapshot; above the threshold only the active rows, the full map having arrived over REST.
+func (j *XrayTrafficJob) broadcast(active []string) {
+	onlineClients := j.inboundService.GetOnlineClients()
+	if onlineClients == nil {
+		onlineClients = []string{}
 	}
-
-	// Small installs broadcast the full snapshot (see GetAllClientTraffics for
-	// why deltas alone left UI rows stale). Above the threshold the snapshot
-	// would be dropped by the hub's payload cap anyway, so ship this poll's
-	// active rows instead and scope last-online to them; the initial full map
-	// still arrives over REST.
 	snapshot := true
 	if total, countErr := j.inboundService.CountClientTraffics(); countErr != nil {
 		logger.Warning("count client traffics for websocket failed:", countErr)
@@ -169,7 +162,7 @@ func (j *XrayTrafficJob) Run() {
 	if snapshot {
 		stats, statsErr = j.inboundService.GetAllClientTraffics()
 	} else {
-		stats, statsErr = j.inboundService.GetActiveClientTraffics(activeEmails)
+		stats, statsErr = j.inboundService.GetActiveClientTraffics(mergeEmails(active, onlineClients))
 	}
 	if statsErr != nil {
 		logger.Warning("get client traffics for websocket failed:", statsErr)
@@ -177,6 +170,7 @@ func (j *XrayTrafficJob) Run() {
 
 	var lastOnlineMap map[string]int64
 	if snapshot {
+		var err error
 		if lastOnlineMap, err = j.inboundService.GetClientsLastOnline(); err != nil {
 			logger.Warning("get clients last online failed:", err)
 		}
@@ -191,13 +185,7 @@ func (j *XrayTrafficJob) Run() {
 	if lastOnlineMap == nil {
 		lastOnlineMap = make(map[string]int64)
 	}
-	onlineClients := j.inboundService.GetOnlineClients()
-	if onlineClients == nil {
-		onlineClients = []string{}
-	}
 	websocket.BroadcastTraffic(map[string]any{
-		"traffics":       traffics,
-		"clientTraffics": movedTraffics,
 		"onlineClients":  onlineClients,
 		"onlineByGuid":   j.inboundService.GetOnlineClientsByGuid(),
 		"activeInbounds": j.inboundService.GetActiveInboundsByGuid(),
@@ -222,6 +210,13 @@ func (j *XrayTrafficJob) Run() {
 	} else if err != nil {
 		logger.Warning("get all outbounds for websocket failed:", err)
 	}
+}
+
+// mergeEmails joins the lists; an engine outside Xray shows its accounts as online only.
+func mergeEmails(lists ...[]string) []string {
+	merged := slices.Concat(lists...)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 func (j *XrayTrafficJob) informTrafficToExternalAPI(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) {

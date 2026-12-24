@@ -8,21 +8,46 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
 // fakeDaemon stands in for a running xl2tpd.
 type fakeDaemon struct {
+	mu      sync.Mutex
 	alive   bool
 	stopped bool
+	gone    chan struct{}
 }
 
-func (d *fakeDaemon) running() bool     { return d.alive }
-func (d *fakeDaemon) stop()             { d.alive, d.stopped = false, true }
-func (d *fakeDaemon) lastWords() string { return "" }
+func (d *fakeDaemon) running() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.alive
+}
+
+func (d *fakeDaemon) stop() {
+	d.mu.Lock()
+	d.stopped = true
+	d.mu.Unlock()
+	d.exit()
+}
+
+func (d *fakeDaemon) exit() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.alive {
+		d.alive = false
+		close(d.gone)
+	}
+}
+
+func (d *fakeDaemon) ended() <-chan struct{} { return d.gone }
+func (d *fakeDaemon) lastWords() string      { return "" }
 
 // fakeWorld records what the manager asks of the host.
 type fakeWorld struct {
+	mu       sync.Mutex
 	events   []string
 	daemons  []*fakeDaemon
 	missing  []string
@@ -33,10 +58,20 @@ type fakeWorld struct {
 }
 
 func (w *fakeWorld) note(format string, args ...any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.events = append(w.events, fmt.Sprintf(format, args...))
 }
 
+func (w *fakeWorld) started() []*fakeDaemon {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.daemons)
+}
+
 func (w *fakeWorld) taken() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	out := w.events
 	w.events = nil
 	return out
@@ -72,8 +107,10 @@ func testManagerIn(t *testing.T, baseDir string) (*Manager, *fakeWorld) {
 			return nil, w.startErr
 		}
 		w.note("xl2tpd start %s", strings.TrimPrefix(f.xl2tpd, m.baseDir))
-		d := &fakeDaemon{alive: true}
+		d := &fakeDaemon{alive: true, gone: make(chan struct{})}
+		w.mu.Lock()
 		w.daemons = append(w.daemons, d)
+		w.mu.Unlock()
 		return d, nil
 	}
 	m.applyEgress = func(owner string, subnet netip.Prefix) error {

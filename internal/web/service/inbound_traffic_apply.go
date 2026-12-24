@@ -106,6 +106,7 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 		return false
 	}
 	needRestart := false
+	var dropped []string
 	for i := range b.localPlans {
 		plan := &b.localPlans[i]
 		if plan.inbound.Protocol == model.MTProto {
@@ -134,11 +135,15 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 				if err != nil && strings.Contains(err.Error(), "not found") {
 					err = nil
 				}
+				if err == nil {
+					dropped = append(dropped, plan.email)
+				}
 			case trafficDisableInbound:
 				err = rt.DelInbound(context.Background(), &plan.inbound)
 				if xray.IsMissingHandlerErr(err) {
 					err = nil
 				}
+				endInboundSessions(&plan.inbound)
 			}
 		}
 		if err != nil {
@@ -146,5 +151,6 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 			needRestart = true
 		}
 	}
-	return needRestart
+	// Whichever engine carried the last bytes of a quota, the sessions the core serves end too.
+	return endDroppedClients(dropped...) || needRestart
 }

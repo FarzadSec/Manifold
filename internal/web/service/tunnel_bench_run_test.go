@@ -354,16 +354,18 @@ func TestTunnelBenchRefusesAnotherVersionAtTheStart(t *testing.T) {
 // measure again; none of it may pass the volume the admin was told before the start.
 func TestTunnelBenchNeverMovesMoreThanItSaid(t *testing.T) {
 	for _, profile := range []string{"quick", "standard"} {
-		_, origin, engine, _, link := newBenchPair(t)
-		engine.path.Loss, engine.path.DownMbps, engine.path.SumDownMbps = 3, 10, 40
-		engine.metrics = func(tunnel.Tunnel) tunnel.BenchMetrics { return carries(50, 50) }
-		engine.hold = func(tunnel.Tunnel) tunnel.BenchHold {
-			return tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 6, StartMbps: 20}
-		}
-		got := runBench(t, origin, link, profile, "gre", "gretap", "reverse:tcp", "reverse:tcpmux", "reverse:ws", "reverse:wsmux", "reverse:kcp", "l3:xdi:server", "l3:sni:server")
-		if got.State != BenchDone || got.Bytes > got.MaxBytes || got.Bytes < got.MaxBytes/3 {
-			t.Errorf("%s: %s after %d of at most %d bytes", profile, got.State, got.Bytes, got.MaxBytes)
-		}
+		t.Run(profile, func(t *testing.T) {
+			_, origin, engine, _, link := newBenchPair(t)
+			engine.path.Loss, engine.path.DownMbps, engine.path.SumDownMbps = 3, 10, 40
+			engine.metrics = func(tunnel.Tunnel) tunnel.BenchMetrics { return carries(50, 50) }
+			engine.hold = func(tunnel.Tunnel) tunnel.BenchHold {
+				return tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 6, StartMbps: 20}
+			}
+			got := runBench(t, origin, link, profile, "gre", "gretap", "reverse:tcp", "reverse:tcpmux", "reverse:ws", "reverse:wsmux", "reverse:kcp", "l3:xdi:server", "l3:sni:server")
+			if got.State != BenchDone || got.Bytes > got.MaxBytes || got.Bytes < got.MaxBytes/3 {
+				t.Errorf("%s: %s after %d of at most %d bytes", profile, got.State, got.Bytes, got.MaxBytes)
+			}
+		})
 	}
 }
 
