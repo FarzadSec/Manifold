@@ -1188,6 +1188,7 @@ export interface HelperStatus {
   error?: string;
   installed: boolean;
   tool: string;
+  url: string;
   version: string;
 }
 

@@ -196,6 +196,7 @@ describe("the form's protocols", () => {
             tool: 'xray',
             version: 'v26.3.27',
             archive: 'Xray.zip',
+            url: 'https://example.com/Xray.zip',
             arch: 'amd64',
             installed: true,
           },
@@ -203,6 +204,7 @@ describe("the form's protocols", () => {
             tool: 'naive',
             version: 'v154',
             archive: 'naiveproxy.tar.xz',
+            url: 'https://example.com/naiveproxy.tar.xz',
             arch: 'amd64',
             installed: false,
             error: 'could not be downloaded',
@@ -216,7 +218,7 @@ describe("the form's protocols", () => {
       }),
     );
     expect(await screen.findByText(/This protocol runs NaiveProxy beside BackPack/)).toBeTruthy();
-    expect(screen.getByText(/naiveproxy\.tar\.xz/)).toBeTruthy();
+    expect(screen.getByText('https://example.com/naiveproxy.tar.xz')).toBeTruthy();
     const input = document.querySelector('input[type=file]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'naiveproxy.tar.xz')] } });
     await waitFor(() =>

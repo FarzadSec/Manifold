@@ -1351,6 +1351,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "error": "",
     "installed": true,
     "tool": "xray",
+    "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
     "version": "v26.3.27"
   },
   "HistoryOfSeeders": {
@@ -2569,6 +2570,7 @@ export const EXAMPLES: Record<string, unknown> = {
         "error": "",
         "installed": true,
         "tool": "xray",
+        "url": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
         "version": "v26.3.27"
       }
     ],

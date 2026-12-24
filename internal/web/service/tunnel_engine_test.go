@@ -218,3 +218,27 @@ func TestAServerThatCannotFindItsAddressStillMovesTunnelsItDials(t *testing.T) {
 		t.Fatalf("the tunnel this server dials: %+v %v", results, err)
 	}
 }
+
+// On a server that reaches none of the services telling its address, as many relays in Iran, the form
+// stood without a port and a secret until every one of them had timed out.
+func TestTheFormGetsItsPortAndSecretWithoutWaitingForTheAddress(t *testing.T) {
+	s := initTunnelDB(t)
+	defer stubPublicIPv4(t, "")()
+	hung, asked := make(chan struct{}), make(chan struct{}, 1)
+	lookupPublicIPv4 = func() string { asked <- struct{}{}; <-hung; return "" }
+	got := make(chan *TunnelSuggestion, 1)
+	go func() {
+		suggestion, _ := s.Suggest()
+		got <- suggestion
+	}()
+	select {
+	case suggestion := <-got:
+		if suggestion == nil || suggestion.Port == 0 || len(suggestion.Token) < 32 {
+			t.Errorf("suggested %+v", suggestion)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the form waited for the address")
+	}
+	<-asked
+	close(hung)
+}

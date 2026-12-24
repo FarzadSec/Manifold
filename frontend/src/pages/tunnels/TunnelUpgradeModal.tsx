@@ -34,7 +34,7 @@ export default function TunnelUpgradeModal({
   onMoved,
   onClose,
 }: TunnelUpgradeModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState<number | 'all' | null>(null);
   const [results, setResults] = useState<TunnelUpgradeResult[]>([]);
   const upgrades = useQuery({
@@ -169,11 +169,13 @@ export default function TunnelUpgradeModal({
               <Space size={6} wrap>
                 <Typography.Text strong>{r.name}</Typography.Text>
                 {r.to && (
-                  <bdi dir="ltr">
-                    <Tag>{labelOfId(r.from, true)}</Tag>
-                    <ArrowRightOutlined aria-hidden style={{ marginInlineEnd: 8 }} />
-                    <Tag color="blue">{labelOfId(r.to)}</Tag>
-                  </bdi>
+                  <Space size={6}>
+                    <Tag style={{ marginInlineEnd: 0 }}>{labelOfId(r.from, true)}</Tag>
+                    <ArrowRightOutlined aria-hidden rotate={i18n.dir() === 'rtl' ? 180 : 0} />
+                    <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                      {labelOfId(r.to)}
+                    </Tag>
+                  </Space>
                 )}
               </Space>
               {r.error ? (

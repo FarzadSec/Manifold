@@ -45,6 +45,14 @@ type helperPin struct {
 	loader        map[string]string
 }
 
+// url is where an asset is published, "" for a server it is not made for.
+func (p helperPin) url(asset helperAsset) string {
+	if asset.name == "" {
+		return ""
+	}
+	return "https://github.com/" + p.repo + "/releases/download/" + p.version + "/" + asset.name
+}
+
 var helperPins = map[string]helperPin{
 	HelperXray: {
 		repo: "XTLS/Xray-core", version: "v26.3.27", members: []string{"xray"},
@@ -78,6 +86,7 @@ type HelperStatus struct {
 	Tool      string `json:"tool" example:"xray"`
 	Version   string `json:"version" example:"v26.3.27"`
 	Archive   string `json:"archive" example:"Xray-linux-64.zip"`
+	URL       string `json:"url" example:"https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip"`
 	Arch      string `json:"arch" example:"amd64"`
 	Installed bool   `json:"installed" example:"true"`
 	// Error is why the last try to fetch it failed, with where to put the archive by hand.
@@ -182,7 +191,7 @@ func (h *helperStore) installed(tool string) bool {
 
 func (h *helperStore) status(tool string) HelperStatus {
 	pin := helperPins[tool]
-	st := HelperStatus{Tool: tool, Version: pin.version, Archive: pin.assets[h.arch].name, Arch: h.arch, Installed: h.installed(tool)}
+	st := HelperStatus{Tool: tool, Version: pin.version, Archive: pin.assets[h.arch].name, URL: pin.url(pin.assets[h.arch]), Arch: h.arch, Installed: h.installed(tool)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if f, ok := h.failed[tool]; ok && !st.Installed {
@@ -263,7 +272,7 @@ func (h *helperStore) archive(ctx context.Context, tool, arch string) (io.ReadCl
 	if err := os.MkdirAll(h.dir(), 0o700); err != nil {
 		return nil, err
 	}
-	url := "https://github.com/" + pin.repo + "/releases/download/" + pin.version + "/" + asset.name
+	url := pin.url(asset)
 	body, err := h.get(ctx, url)
 	if err == nil {
 		defer body.Close()

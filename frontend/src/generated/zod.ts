@@ -1284,6 +1284,7 @@ export const HelperStatusSchema = z.object({
   error: z.string().optional(),
   installed: z.boolean(),
   tool: z.string(),
+  url: z.string(),
   version: z.string(),
 });
 export type HelperStatus = z.infer<typeof HelperStatusSchema>;

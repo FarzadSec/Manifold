@@ -5229,6 +5229,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "xray",
         "type": "string"
       },
+      "url": {
+        "example": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip",
+        "type": "string"
+      },
       "version": {
         "example": "v26.3.27",
         "type": "string"
@@ -5239,6 +5243,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "archive",
       "installed",
       "tool",
+      "url",
       "version"
     ],
     "type": "object"

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Upload } from 'antd';
+import { Alert, Button, Typography, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 
 import { keys } from '@/api/queryKeys';
@@ -70,6 +70,13 @@ export default function HelperNotice({ tool, relayed }: { tool: string; relayed:
                 folder: isolate(engines.data?.folder ?? ''),
               })}
             </div>
+            <Typography.Text
+              copyable
+              dir="ltr"
+              style={{ display: 'block', fontSize: 12, wordBreak: 'break-all' }}
+            >
+              {helper.url}
+            </Typography.Text>
             {relayed && <div>{t('pages.tunnels.helperRelay')}</div>}
             <Upload
               showUploadList={false}

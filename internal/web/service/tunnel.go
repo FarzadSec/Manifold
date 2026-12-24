@@ -509,6 +509,11 @@ func (s *TunnelService) Suggest() (*TunnelSuggestion, error) {
 			}
 		}
 	}
+	// The form waits for this answer to have a port and a secret, so a slow lookup is left to finish by itself.
+	address := KnownPublicIPv4()
+	if address == "" {
+		go RefreshPublicIPv4()
+	}
 	base := netip.MustParseAddr("10.80.0.0").As4()
 	for i := range 16384 {
 		a := base
@@ -528,7 +533,7 @@ func (s *TunnelService) Suggest() (*TunnelSuggestion, error) {
 		local := peer.Next()
 		return &TunnelSuggestion{
 			LocalIP: netip.PrefixFrom(local, 30).String(), PeerIP: peer.String(),
-			Port: 20000 + int(time.Now().UnixNano()%20000), Token: tunnel.NewToken(), Address: s.PublicAddress(),
+			Port: 20000 + int(time.Now().UnixNano()%20000), Token: tunnel.NewToken(), Address: address,
 		}, nil
 	}
 	return nil, common.NewError("no free tunnel subnet is left in 10.80.0.0/16")
