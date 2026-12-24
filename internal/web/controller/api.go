@@ -150,6 +150,7 @@ func (a *APIController) enforceAccess(c *gin.Context) {
 
 var monitorScopeAllow = map[string]struct{}{
 	"/server/status":                              {},
+	"/server/speeds":                              {},
 	"/server/cpuHistory/:bucket":                  {},
 	"/server/history/:metric/:bucket":             {},
 	"/server/xrayMetricsState":                    {},
@@ -179,6 +180,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/server/restartXrayService":   {http.MethodPost: {}},
 	"/server/getWebCertFiles":      {http.MethodGet: {}},
 	"/server/descendants":          {http.MethodGet: {}},
+	"/server/speeds":               {http.MethodGet: {}},
 	"/server/logs/:count":          {http.MethodPost: {}},
 	"/certs/put":                   {http.MethodPost: {}},
 	"/seats/sync":                  {http.MethodPost: {}},

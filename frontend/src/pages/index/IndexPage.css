@@ -882,6 +882,64 @@ button.ov-ledger-hit:hover {
   text-align: right;
 }
 
-[dir='rtl'] .ov-tunnels .ant-card-extra .anticon-right {
+[dir='rtl'] .ov-tunnels .ant-card-extra .anticon-right,
+[dir='rtl'] .ov-live .ant-card-extra .anticon-right {
   transform: scaleX(-1);
+}
+
+.ov-live .ant-card-head {
+  padding-block: 8px;
+}
+
+.ov-live-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.ov-live-total {
+  display: inline-flex;
+  gap: 14px;
+  font-weight: 500;
+}
+
+.ov-live-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-live-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 120px 120px;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid var(--ov-line);
+}
+
+.ov-live-rows li:first-child {
+  border-top: 0;
+}
+
+.ov-live-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .ov-live-rows li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .ov-live-rows .ov-live-name {
+    grid-column: 1 / -1;
+  }
+
+  .ov-live-rows .live-trend {
+    display: none;
+  }
 }

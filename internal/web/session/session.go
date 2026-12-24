@@ -91,6 +91,16 @@ func GetLoginUser(c *gin.Context) *model.User {
 	return user
 }
 
+// StillSignedIn returns the account behind a connection that outlives its request, or nil once the
+// account is gone or its sessions were ended.
+func StillSignedIn(userID int, epoch int64) *model.User {
+	user, err := getUserByID(userID)
+	if err != nil || user.LoginEpoch != epoch {
+		return nil
+	}
+	return user
+}
+
 func sessionEpochMatches(cookieVal any, userEpoch int64) bool {
 	var got int64
 	switch v := cookieVal.(type) {

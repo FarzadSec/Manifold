@@ -40,6 +40,8 @@ type User struct {
 type UserTraffic struct {
 	BytesUp   atomic.Int64
 	BytesDown atomic.Int64
+	// billedUp and billedDown are what CollectTrafficDeltas took, under the registry's lock.
+	billedUp, billedDown int64
 }
 
 // UserRegistry is a thread-safe registry of TUIC users for an inbound.
@@ -129,6 +131,8 @@ func (ur *UserRegistry) CollectTrafficDeltas() []ClientTrafficDelta {
 	collect := func(u *User, retired bool) {
 		up := u.Traffic.BytesUp.Swap(0)
 		down := u.Traffic.BytesDown.Swap(0)
+		u.Traffic.billedUp += up
+		u.Traffic.billedDown += down
 		if up > 0 || down > 0 {
 			deltas = append(deltas, ClientTrafficDelta{
 				TrafficID: u.TrafficID,

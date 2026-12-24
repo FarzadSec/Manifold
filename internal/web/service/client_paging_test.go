@@ -400,6 +400,49 @@ func TestListPagedPagination(t *testing.T) {
 	})
 }
 
+// The speed is in no column: the moving users come first whatever page they were on, the filter
+// still holds, and every user is on exactly one page.
+func TestListPagedByLiveSpeed(t *testing.T) {
+	svc, inboundSvc, settingSvc := setupPagingServices(t)
+	_, seeds := seedPagingClients(t)
+	speeds := map[string]int64{"kilo1@x": 900, "echo@x": 50, "india@x": 7000, "gone@x": 1 << 40}
+	pages := func(params ClientPageParams) []string {
+		t.Helper()
+		params.Sort, params.Speeds = ClientSortSpeed, speeds
+		var all []string
+		for params.Page = 1; ; params.Page++ {
+			resp, err := svc.ListPaged(inboundSvc, settingSvc, params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(resp.Items) == 0 {
+				return all
+			}
+			if len(all)+len(resp.Items) < resp.Filtered && len(resp.Items) != params.PageSize {
+				t.Fatalf("page %d holds %d users, want %d", params.Page, len(resp.Items), params.PageSize)
+			}
+			all = append(all, pagedEmails(resp.Items)...)
+		}
+	}
+	var still []string
+	for _, s := range seeds {
+		if speeds[s.email] == 0 {
+			still = append(still, s.email)
+		}
+	}
+	for _, size := range []int{2, 5, 25} {
+		if got, want := pages(ClientPageParams{PageSize: size, Order: "descend"}), append([]string{"india@x", "kilo1@x", "echo@x"}, still...); !slices.Equal(got, want) {
+			t.Fatalf("fastest first in pages of %d = %v, want %v", size, got, want)
+		}
+		if got, want := pages(ClientPageParams{PageSize: size, Order: "ascend"}), append(slices.Clone(still), "echo@x", "kilo1@x", "india@x"); !slices.Equal(got, want) {
+			t.Fatalf("slowest first in pages of %d = %v, want %v", size, got, want)
+		}
+	}
+	if got := pages(ClientPageParams{PageSize: 1, Order: "descend", Search: "kilo"}); !slices.Equal(got, []string{"kilo1@x", "kilo_1@x"}) {
+		t.Fatalf("searched and sorted = %v", got)
+	}
+}
+
 func TestListPagedRowContents(t *testing.T) {
 	svc, inboundSvc, settingSvc := setupPagingServices(t)
 	seedPagingClients(t)

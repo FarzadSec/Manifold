@@ -350,9 +350,11 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	singboxAutoDetect, _ := s.settingService.GetSubSingboxAutoDetect()
 	singboxRegex, _ := s.settingService.GetSubSingboxUserAgentRegex()
 	singboxTemplate, _ := s.settingService.GetSubSingboxTemplate()
+	wireguardRegex, _ := s.settingService.GetSubWireguardUserAgentRegex()
 
 	s.sub = NewSUBController(g,
 		WithSUBSingbox(singboxEnable, singboxPath, singboxAutoDetect, singboxRegex, singboxTemplate),
+		WithSUBWireguardUserAgentRegex(wireguardRegex),
 		WithSUBPath(LinksPath),
 		WithSUBJsonPath(JsonPath),
 		WithSUBClashPath(ClashPath),

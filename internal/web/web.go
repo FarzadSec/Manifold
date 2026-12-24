@@ -33,6 +33,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/sys"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/controller"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/job"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
@@ -280,7 +281,11 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 
 	// Initialize WebSocket controller — service owns per-connection pumps,
 	// controller is HTTP-layer only (auth + upgrade).
-	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub))
+	watchLive := live.Get().Watch
+	if config.IsTunnelEdition() {
+		watchLive = nil
+	}
+	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub, watchLive))
 	// Register WebSocket route with basePath (g already has basePath prefix)
 	g.GET("/ws", s.ws.HandleWebSocket)
 

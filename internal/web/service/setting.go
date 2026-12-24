@@ -42,8 +42,10 @@ const (
 	DefaultRemarkTemplate             = "{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D"
 	DefaultSubExpiredTemplate         = "⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}"
 	DefaultSubTrafficDepletedTemplate = "🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}"
-	DefaultTrustedProxyCIDRs          = "127.0.0.1/32,::1/128"
-	maxRegexLength                    = 2048
+	// Apps cut a long entry name, so it holds only what to do, in both languages customers read.
+	DefaultSubVpnOnlyTemplate = "🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser"
+	DefaultTrustedProxyCIDRs  = "127.0.0.1/32,::1/128"
+	maxRegexLength            = 2048
 )
 
 // Built-in profile links expose the subscription URL and require an explicit opt-in.
@@ -88,6 +90,7 @@ var defaultValueMap = map[string]string{
 	"subCalendarExpireInclusive":  "false",
 	"subExpiredTemplate":          DefaultSubExpiredTemplate,
 	"subTrafficDepletedTemplate":  DefaultSubTrafficDepletedTemplate,
+	"subVpnOnlyTemplate":          DefaultSubVpnOnlyTemplate,
 	"timeLocation":                "Local",
 	"tgBotEnable":                 "false",
 	"tgBotToken":                  "",
@@ -196,6 +199,7 @@ var defaultValueMap = map[string]string{
 	"subSingboxURI":               "",
 	"subSingboxAutoDetect":        "false",
 	"subSingboxUserAgentRegex":    DefaultSubSingboxUserAgentRegex,
+	"subWireguardUserAgentRegex":  "",
 	"subSingboxTemplate":          "",
 	"subClashEnableRouting":       "false",
 	"subClashRules":               "",
@@ -821,6 +825,11 @@ func (s *SettingService) GetSubTrafficDepletedTemplate() (string, error) {
 	return s.getString("subTrafficDepletedTemplate")
 }
 
+// GetSubVpnOnlyTemplate names the one entry a proxy app gets for an account without proxies.
+func (s *SettingService) GetSubVpnOnlyTemplate() (string, error) {
+	return s.getString("subVpnOnlyTemplate")
+}
+
 func (s *SettingService) GetSecret() ([]byte, error) {
 	secret, err := s.getString("secret")
 	if secret == "" || secret == defaultValueMap["secret"] {
@@ -963,6 +972,11 @@ func (s *SettingService) GetSubSingboxAutoDetect() (bool, error) {
 
 func (s *SettingService) GetSubSingboxUserAgentRegex() (string, error) {
 	return s.getString("subSingboxUserAgentRegex")
+}
+
+// GetSubWireguardUserAgentRegex names the apps whose subscription body keeps WireGuard; "" is none.
+func (s *SettingService) GetSubWireguardUserAgentRegex() (string, error) {
+	return s.getString("subWireguardUserAgentRegex")
 }
 
 // GetSubSingboxTemplate is the base sing-box profile the entries are merged into; "" is the built-in one.
@@ -1854,6 +1868,11 @@ func validateSubUserAgentRegexes(allSetting *entity.AllSetting) error {
 	if err != nil {
 		return err
 	}
+	wireguardPattern, err := validateSubUserAgentRegex("WireGuard", allSetting.SubWireguardUserAgentRegex, "")
+	if err != nil {
+		return err
+	}
+	allSetting.SubWireguardUserAgentRegex = wireguardPattern
 	allSetting.SubJsonUserAgentRegex = jsonPattern
 	allSetting.SubClashUserAgentRegex = clashPattern
 	allSetting.SubSingboxUserAgentRegex = singboxPattern

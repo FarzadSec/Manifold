@@ -33,7 +33,6 @@ import {
   type BulkDetachResult,
 } from '@/schemas/client';
 import { DefaultsPayloadSchema } from '@/schemas/defaults';
-import { TRAFFIC_POLL_INTERVAL_S } from '@/lib/traffic/poll-interval';
 
 // One row sent to POST /clients/:email/externalLinks.
 export type ExternalLinkInput = {
@@ -97,28 +96,7 @@ const DEFAULT_SUMMARY: ClientsSummary = {
   deactive: [],
 };
 
-export interface ClientSpeedEntry {
-  up: number;
-  down: number;
-}
-
-type ClientSpeedSource = 'xray' | 'tuic';
-
 type ClientStatRow = ClientTraffic & { email?: string };
-
-export function sameSpeedMap(
-  a: Record<string, ClientSpeedEntry>,
-  b: Record<string, ClientSpeedEntry>,
-): boolean {
-  const aKeys = Object.keys(a);
-  if (aKeys.length !== Object.keys(b).length) return false;
-  for (const key of aKeys) {
-    const left = a[key];
-    const right = b[key];
-    if (!right || left.up !== right.up || left.down !== right.down) return false;
-  }
-  return true;
-}
 
 function buildQS(p: ClientQueryParams): string {
   const sp = new URLSearchParams();
@@ -315,31 +293,6 @@ export function useClients(options: UseClientsOptions = {}) {
   // settings request still lets the page fall back and render.
   const settingsReady = defaultsQuery.isFetched;
 
-  const [clientSpeedBySource, setClientSpeedBySource] = useState<
-    Partial<Record<ClientSpeedSource, Record<string, ClientSpeedEntry>>>
-  >({});
-  const clientSpeedExpiryTimers = useRef<Partial<Record<ClientSpeedSource, number>>>({});
-  const clientSpeedSourceVersions = useRef<Record<ClientSpeedSource, number>>({ xray: 0, tuic: 0 });
-  const clientSpeed = useMemo(() => {
-    const combined: Record<string, ClientSpeedEntry> = {};
-    for (const source of Object.values(clientSpeedBySource)) {
-      if (!source) continue;
-      for (const [email, speed] of Object.entries(source)) {
-        const current = combined[email] ?? { up: 0, down: 0 };
-        combined[email] = { up: current.up + speed.up, down: current.down + speed.down };
-      }
-    }
-    return combined;
-  }, [clientSpeedBySource]);
-
-  useEffect(
-    () => () => {
-      for (const timer of Object.values(clientSpeedExpiryTimers.current)) {
-        if (timer !== undefined) window.clearTimeout(timer);
-      }
-    },
-    [],
-  );
   const summary = listQuery.data?.summary ?? DEFAULT_SUMMARY;
 
   const invalidateAll = useCallback(() => {
@@ -775,61 +728,9 @@ export function useClients(options: UseClientsOptions = {}) {
   const applyTrafficEvent = useCallback(
     (payload: unknown) => {
       if (!payload || typeof payload !== 'object') return;
-      const p = payload as {
-        onlineClients?: string[];
-        clientTraffics?: { email: string; up: number; down: number }[];
-        clientTrafficSource?: 'xray' | 'tuic';
-        clientTrafficIntervalMs?: number;
-      };
-      if (Array.isArray(p.onlineClients)) {
-        queryClient.setQueryData(keys.clients.onlines(), p.onlineClients);
-      }
-      if (Array.isArray(p.clientTraffics)) {
-        // Xray reports a row per client whether or not it moved a byte, so most of
-        // this map used to be zeros. A missing entry and a zero entry render
-        // identically (isActiveSpeed treats both as inactive), so the zeros are
-        // dropped and an unchanged result returns the previous object — which lets
-        // React bail out of the update instead of re-rendering the table.
-        const next: Record<string, ClientSpeedEntry> = {};
-        const source = p.clientTrafficSource === 'tuic' ? 'tuic' : 'xray';
-        const sampleIntervalMs =
-          typeof p.clientTrafficIntervalMs === 'number' &&
-          Number.isFinite(p.clientTrafficIntervalMs) &&
-          p.clientTrafficIntervalMs > 0
-            ? p.clientTrafficIntervalMs
-            : TRAFFIC_POLL_INTERVAL_S * 1000;
-        const sampleIntervalSeconds = sampleIntervalMs / 1000;
-        for (const ct of p.clientTraffics) {
-          if (!ct || !ct.email) continue;
-          const up = ct.up || 0;
-          const down = ct.down || 0;
-          if (up === 0 && down === 0) continue;
-          const current = next[ct.email] ?? { up: 0, down: 0 };
-          next[ct.email] = {
-            up: current.up + up / sampleIntervalSeconds,
-            down: current.down + down / sampleIntervalSeconds,
-          };
-        }
-        setClientSpeedBySource((prev) =>
-          sameSpeedMap(prev[source] ?? {}, next) ? prev : { ...prev, [source]: next },
-        );
-
-        const version = ++clientSpeedSourceVersions.current[source];
-        const previousTimer = clientSpeedExpiryTimers.current[source];
-        if (previousTimer !== undefined) window.clearTimeout(previousTimer);
-        clientSpeedExpiryTimers.current[source] = window.setTimeout(
-          () => {
-            if (clientSpeedSourceVersions.current[source] !== version) return;
-            delete clientSpeedExpiryTimers.current[source];
-            setClientSpeedBySource((prev) => {
-              if (!prev[source]) return prev;
-              const nextSources = { ...prev };
-              delete nextSources[source];
-              return nextSources;
-            });
-          },
-          Math.min(sampleIntervalMs * 2, 120_000),
-        );
+      const { onlineClients } = payload as { onlineClients?: string[] };
+      if (Array.isArray(onlineClients)) {
+        queryClient.setQueryData(keys.clients.onlines(), onlineClients);
       }
     },
     [queryClient],
@@ -919,7 +820,6 @@ export function useClients(options: UseClientsOptions = {}) {
     exportClients,
     importClients,
     setEnable,
-    clientSpeed,
     applyTrafficEvent,
     applyClientStatsEvent,
   };

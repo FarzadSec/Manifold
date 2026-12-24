@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"slices"
 	"sort"
 	"strconv"
@@ -75,7 +76,12 @@ type ClientPageParams struct {
 	// Owner filters by owning account: "panel" or an account id; ScopeOwner forces one for a reseller.
 	Owner      string `form:"owner"`
 	ScopeOwner *int   `form:"-" json:"-"`
+	// Speeds is each moving user's live speed, which ClientSortSpeed orders by.
+	Speeds map[string]int64 `form:"-" json:"-"`
 }
+
+// ClientSortSpeed orders the list by live speed, which no column holds.
+const ClientSortSpeed = "speed"
 
 func (p ClientPageParams) ownerScope() *int {
 	if p.ScopeOwner != nil {
@@ -481,16 +487,85 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	}, nil
 }
 
+func (q clientQuery) pageIDs(params ClientPageParams, onlines []string, offset, limit int) ([]int, error) {
+	if params.Sort == ClientSortSpeed {
+		return q.pageIDsBySpeed(params, onlines, offset, limit)
+	}
+	tx, _ := q.applyParams(q.from(), params, onlines)
+	var ids []int
+	err := q.applyOrder(tx, params.Sort, params.Order).Offset(offset).Limit(limit).Pluck("c.id", &ids).Error
+	return ids, err
+}
+
+// pageIDsBySpeed puts the moving users of the filtered list in order of speed, ahead of all others
+// or, ascending, behind them. The users that stand still keep the list's own order.
+func (q clientQuery) pageIDsBySpeed(params ClientPageParams, onlines []string, offset, limit int) ([]int, error) {
+	type mover struct {
+		ID    int
+		Email string
+	}
+	emails := make([]string, 0, len(params.Speeds))
+	for email := range params.Speeds {
+		emails = append(emails, email)
+	}
+	var movers []mover
+	for _, batch := range chunkStrings(emails, sqlInChunk) {
+		tx, _ := q.applyParams(q.from(), params, onlines)
+		var rows []mover
+		if err := tx.Where("c.email IN ?", batch).Select("c.id AS id, c.email AS email").Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		movers = append(movers, rows...)
+	}
+	descending := params.Order == "descend"
+	slices.SortFunc(movers, func(a, b mover) int {
+		bySpeed := cmp.Compare(params.Speeds[a.Email], params.Speeds[b.Email])
+		if descending {
+			bySpeed = -bySpeed
+		}
+		return cmp.Or(bySpeed, cmp.Compare(a.ID, b.ID))
+	})
+	moving := make([]int, len(movers))
+	for i, m := range movers {
+		moving[i] = m.ID
+	}
+	still := func(offset, limit int) ([]int, error) {
+		tx, _ := q.applyParams(q.from(), params, onlines)
+		for _, batch := range chunkInts(moving, sqlInChunk) {
+			tx = tx.Where("c.id NOT IN ?", batch)
+		}
+		var ids []int
+		err := q.applyOrder(tx, "", "").Offset(offset).Limit(limit).Pluck("c.id", &ids).Error
+		return ids, err
+	}
+	if descending {
+		ids := slices.Clone(moving[min(offset, len(moving)):min(offset+limit, len(moving))])
+		if len(ids) == limit {
+			return ids, nil
+		}
+		rest, err := still(max(offset-len(moving), 0), limit-len(ids))
+		return append(ids, rest...), err
+	}
+	ids, err := still(offset, limit)
+	if err != nil || len(ids) == limit {
+		return ids, err
+	}
+	tx, _ := q.applyParams(q.from(), params, onlines)
+	var all int64
+	if err := tx.Count(&all).Error; err != nil {
+		return nil, err
+	}
+	from := max(offset-(int(all)-len(moving)), 0)
+	return append(ids, moving[min(from, len(moving)):min(from+limit-len(ids), len(moving))]...), nil
+}
+
 // pageRows resolves the requested page to client ids, then loads the records,
 // attachments and traffic for those ids only. A page never exceeds
 // clientPageMaxSize rows, which stays under sqlInChunk, so the follow-up IN
 // lists need no chunking.
 func (q clientQuery) pageRows(params ClientPageParams, onlines []string, offset, limit int) ([]ClientSlim, error) {
-	tx, _ := q.applyParams(q.from(), params, onlines)
-	var ids []int
-	if err := q.applyOrder(tx, params.Sort, params.Order).
-		Offset(offset).Limit(limit).
-		Pluck("c.id", &ids).Error; err != nil {
+	ids, err := q.pageIDs(params, onlines, offset, limit)
+	if err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {

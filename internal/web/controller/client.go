@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/live"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
@@ -141,6 +142,9 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		params.ScopeOwner = &actor.UserId
 	} else if params.Owner == "mine" {
 		params.Owner = strconv.Itoa(actor.UserId)
+	}
+	if params.Sort == service.ClientSortSpeed {
+		params.Speeds = live.Get().UserTotals()
 	}
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {

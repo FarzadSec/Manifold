@@ -78,6 +78,9 @@ type SUBController struct {
 	singboxUserAgent  *regexp.Regexp
 	subSingboxService *SubSingboxService
 
+	// wireguardUserAgent names the apps that get WireGuard entries too; nil for none.
+	wireguardUserAgent *regexp.Regexp
+
 	subService      *SubService
 	subJsonService  *SubJsonService
 	subClashService *SubClashService
@@ -101,6 +104,8 @@ type subControllerConfig struct {
 	subSingboxAutoDetect     bool
 	subSingboxUserAgentRegex string
 	subSingboxTemplate       string
+
+	subWireguardUserAgentRegex string
 
 	subClashAutoDetect     bool
 	subClashUserAgentRegex string
@@ -148,6 +153,11 @@ func WithSUBSingbox(enabled bool, path string, autoDetect bool, regex, template 
 		config.subSingboxAutoDetect, config.subSingboxUserAgentRegex = autoDetect, regex
 		config.subSingboxTemplate = template
 	}
+}
+
+// WithSUBWireguardUserAgentRegex gives the apps whose agent matches the WireGuard entries too.
+func WithSUBWireguardUserAgentRegex(value string) SUBControllerOption {
+	return func(config *subControllerConfig) { config.subWireguardUserAgentRegex = value }
 }
 
 func WithSUBPath(value string) SUBControllerOption {
@@ -352,6 +362,8 @@ func NewSUBController(g *gin.RouterGroup, options ...SUBControllerOption) *SUBCo
 		singboxEnabled:    config.subSingboxEnabled && config.subSingboxPath != "",
 		singboxAutoDetect: config.subSingboxAutoDetect,
 		singboxUserAgent:  compileUserAgentRegex("sing-box", config.subSingboxUserAgentRegex, service.DefaultSubSingboxUserAgentRegex),
+
+		wireguardUserAgent: compileUserAgentRegex("WireGuard", config.subWireguardUserAgentRegex, ""),
 
 		appLimiter:           newAppLoginLimiter(),
 		releaseSettingsCache: releaseSettingsCache,
@@ -562,8 +574,7 @@ func (a *SUBController) subs(c *gin.Context) {
 	logSubscriptionRoute(userAgent, "raw")
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	subReq := a.subService.ForRequest(host)
-	subReq.subscriptionBody = true
+	subReq := a.subService.forBody(host, a.bodyOptions(c)...)
 	subReq.omitServerDescription = !IsHappClient(userAgent) && !IsIncyClient(userAgent)
 	subs, _, _, traffic, err := subReq.getSubs(subId)
 	if err != nil || subs == nil {
@@ -875,7 +886,7 @@ func (a *SUBController) serveJson(c *gin.Context, alwaysReturnArray bool, conten
 func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, contentType string, rawDownload bool) bool {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	jsonSub, header, err := a.subJsonService.GetJson(subId, host, alwaysReturnArray)
+	jsonSub, header, err := a.subJsonService.GetJson(subId, host, alwaysReturnArray, a.bodyOptions(c)...)
 	if err != nil {
 		writeSubError(c, err)
 		return true
@@ -926,7 +937,7 @@ func (a *SUBController) subSingbox(c *gin.Context) {
 func (a *SUBController) serveSingboxBody(c *gin.Context, rawDownload bool) bool {
 	subID := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	profile, header, err := a.subSingboxService.GetSingbox(subID, host)
+	profile, header, err := a.subSingboxService.GetSingbox(subID, host, a.bodyOptions(c)...)
 	if err != nil {
 		writeSubError(c, err)
 		return true
@@ -986,9 +997,9 @@ func (a *SUBController) serveClashBody(c *gin.Context, rawDownload bool, legacy 
 	var clashSub, header string
 	var err error
 	if legacy {
-		clashSub, header, err = a.subClashService.GetClashLegacy(subId, host)
+		clashSub, header, err = a.subClashService.GetClashLegacy(subId, host, a.bodyOptions(c)...)
 	} else {
-		clashSub, header, err = a.subClashService.GetClash(subId, host)
+		clashSub, header, err = a.subClashService.GetClash(subId, host, a.bodyOptions(c)...)
 	}
 	if err != nil {
 		if errors.Is(err, errNoLegacyClashProxies) {

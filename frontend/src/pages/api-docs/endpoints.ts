@@ -535,6 +535,22 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/server/speeds',
+        summary:
+          'Live speed in bytes per second: every inbound (idle ones with zeros, node inbounds included), the total, and every user that is moving data, over all protocols together and per engine. An account without the inbounds permission, such as a reseller, gets its users only. The panel measures only while somebody asks or watches, so the first call after 15 quiet seconds takes about three seconds.',
+        params: [
+          {
+            name: 'email',
+            in: 'query',
+            type: 'string',
+            optional: true,
+            desc: 'Answer this user alone; repeat the parameter for several. A user missing from the answer is not moving data.',
+          },
+        ],
+        responseSchema: 'LiveReport',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/server/fail2banStatus',
         summary:
           'Reports whether per-client IP limits can be enforced on this host. The panel uses it to gate the "IP Limit" field, since enforcement depends on Fail2ban being installed.',

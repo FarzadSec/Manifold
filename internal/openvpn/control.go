@@ -34,6 +34,8 @@ type session struct {
 	closing     bool
 	authorized  time.Time
 	in, out     int64
+	// readAt is when OpenVPN last reported in and out.
+	readAt time.Time
 	// addrs are the tunnel addresses OpenVPN gave the session.
 	addrs []netip.Prefix
 }
@@ -289,6 +291,9 @@ func (c *control) recordByteCount(fields string) {
 	}
 	c.mu.Lock()
 	c.billLocked(cid, in, out)
+	if s := c.sessions[cid]; s != nil {
+		s.readAt = c.now()
+	}
 	c.mu.Unlock()
 }
 

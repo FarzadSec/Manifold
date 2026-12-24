@@ -75,17 +75,14 @@ import type {
   ExternalLinkInput,
 } from '@/hooks/useClients';
 import ClientTrafficCell from '@/components/clients/ClientTrafficCell';
-import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedTag';
+import { UserSpeedCell, UserSpeedLine } from '@/components/clients/ClientSpeedTag';
+import { useLiveRequest } from '@/api/liveSpeeds';
 import ClientCardComment from '@/components/clients/ClientCardComment';
 import AppSidebar from '@/layouts/AppSidebar';
 import { FileManager, HttpUtil, IntlUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
-import {
-  SPEED_COLUMN_WIDTH,
-  SPEED_TAG_CLASS_NAME,
-  SPEED_TAG_STYLE,
-} from '@/components/utility/speedTagStyle';
+import { SPEED_COLUMN_WIDTH } from '@/components/utility/speedTagStyle';
 const ClientFormModal = lazy(() => import('./ClientFormModal'));
 const ClientInfoModal = lazy(() => import('./ClientInfoModal'));
 const ClientQrModal = lazy(() => import('./ClientQrModal'));
@@ -315,6 +312,12 @@ const SORT_OPTIONS: {
     labelKey: 'pages.clients.sortEmailZA',
   },
   {
+    value: 'speed:descend',
+    column: 'speed',
+    order: 'descend',
+    labelKey: 'pages.clients.sortFastest',
+  },
+  {
     value: 'traffic:descend',
     column: 'traffic',
     order: 'descend',
@@ -391,7 +394,6 @@ export default function ClientsPage() {
     exportClients,
     importClients,
     setEnable,
-    clientSpeed,
     applyTrafficEvent,
     applyClientStatsEvent,
     refresh,
@@ -402,6 +404,7 @@ export default function ClientsPage() {
     traffic: applyTrafficEvent,
     client_stats: applyClientStatsEvent,
   });
+  useLiveRequest({ emails: clients.map((client) => client.email) });
 
   // Node list for the Nodes filter; the section only renders when the panel
   // actually manages nodes (#4997).
@@ -1193,6 +1196,13 @@ export default function ClientsPage() {
         ),
       },
       {
+        title: t('pages.clients.speed'),
+        key: 'speed',
+        width: SPEED_COLUMN_WIDTH,
+        align: 'center',
+        render: (_v, record) => <UserSpeedCell email={record.email} />,
+      },
+      {
         title: t('pages.access.owner'),
         key: 'owner',
         width: 120,
@@ -1264,23 +1274,6 @@ export default function ClientsPage() {
         ),
       },
       {
-        title: t('pages.clients.speed'),
-        key: 'speed',
-        width: SPEED_COLUMN_WIDTH,
-        align: 'center',
-        render: (_v, record) => {
-          const speed = clientSpeed[record.email];
-          if (!isActiveSpeed(speed)) {
-            return (
-              <Tag color="default" className={SPEED_TAG_CLASS_NAME} style={SPEED_TAG_STYLE}>
-                —
-              </Tag>
-            );
-          }
-          return <ClientSpeedTag speed={speed} tableCell />;
-        },
-      },
-      {
         title: t('pages.clients.remaining'),
         key: 'remaining',
         width: 130,
@@ -1313,7 +1306,6 @@ export default function ClientsPage() {
       allGroups,
       datepicker,
       trafficDiff,
-      clientSpeed,
     ],
   );
 
@@ -2026,15 +2018,7 @@ export default function ClientsPage() {
                                     enabled={row.enable}
                                     trafficDiff={trafficDiff}
                                   />
-                                  {(() => {
-                                    const speed = clientSpeed[row.email];
-                                    if (!isActiveSpeed(speed)) return null;
-                                    return (
-                                      <div className="client-card-speed">
-                                        <ClientSpeedTag speed={speed} />
-                                      </div>
-                                    );
-                                  })()}
+                                  <UserSpeedLine email={row.email} />
                                 </div>
                               );
                             })}

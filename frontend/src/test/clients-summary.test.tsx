@@ -3,26 +3,13 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { sameSpeedMap, useClients } from '@/hooks/useClients';
+import { useClients } from '@/hooks/useClients';
 import { makeTestQueryClient } from '@/test/test-utils';
 import { HttpUtil, Msg } from '@/utils';
 import type { ClientsSummary } from '@/schemas/client';
 
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe('websocket payload identity preservation', () => {
-  const speed = (up: number, down: number) => ({ up, down });
-
-  it('treats an unchanged speed map as unchanged', () => {
-    const a = { 'a@x': speed(1, 2), 'b@x': speed(3, 4) };
-    expect(sameSpeedMap(a, { 'a@x': speed(1, 2), 'b@x': speed(3, 4) })).toBe(true);
-    expect(sameSpeedMap(a, { 'a@x': speed(1, 2) })).toBe(false);
-    expect(sameSpeedMap(a, { 'a@x': speed(1, 2), 'b@x': speed(3, 5) })).toBe(false);
-    expect(sameSpeedMap(a, { 'a@x': speed(1, 2), 'c@x': speed(3, 4) })).toBe(false);
-    expect(sameSpeedMap({}, {})).toBe(true);
-  });
 });
 
 describe('client summary always reflects the server, never a client_stats recompute (#6116)', () => {
@@ -114,72 +101,5 @@ describe('client summary always reflects the server, never a client_stats recomp
     });
 
     expect(result.current.summary).toEqual(serverSummary);
-  });
-
-  it('combines independently sampled TUIC and Xray speeds and replaces each source snapshot', async () => {
-    const result = await loadedHook();
-
-    act(() => {
-      result.current.applyTrafficEvent({
-        clientTraffics: [{ email: 'shared@example.test', up: 100, down: 150 }],
-      });
-    });
-    expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 20, down: 30 });
-
-    act(() => {
-      result.current.applyTrafficEvent({
-        clientTrafficSource: 'tuic',
-        clientTrafficIntervalMs: 10_000,
-        clientTraffics: [
-          { email: 'shared@example.test', up: 300, down: 100 },
-          { email: 'shared@example.test', up: 100, down: 100 },
-        ],
-      });
-    });
-    expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 60, down: 50 });
-
-    act(() => {
-      result.current.applyTrafficEvent({
-        clientTraffics: [{ email: 'shared@example.test', up: 50, down: 25 }],
-      });
-    });
-    expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 50, down: 25 });
-
-    act(() => {
-      result.current.applyTrafficEvent({
-        clientTrafficSource: 'tuic',
-        clientTrafficIntervalMs: 10_000,
-        clientTraffics: [],
-      });
-    });
-    expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 10, down: 5 });
-  });
-
-  it('expires stale per-source speeds without clearing the other source', async () => {
-    const result = await loadedHook();
-    vi.useFakeTimers();
-    try {
-      act(() => {
-        result.current.applyTrafficEvent({
-          clientTrafficSource: 'xray',
-          clientTrafficIntervalMs: 1_000,
-          clientTraffics: [{ email: 'shared@example.test', up: 100, down: 200 }],
-        });
-        result.current.applyTrafficEvent({
-          clientTrafficSource: 'tuic',
-          clientTrafficIntervalMs: 2_000,
-          clientTraffics: [{ email: 'shared@example.test', up: 300, down: 400 }],
-        });
-      });
-      expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 250, down: 400 });
-
-      act(() => vi.advanceTimersByTime(2_000));
-      expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 150, down: 200 });
-
-      act(() => vi.advanceTimersByTime(2_000));
-      expect(result.current.clientSpeed).toEqual({});
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

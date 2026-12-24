@@ -30,6 +30,7 @@ import VitalTile, { labeledFigure } from './VitalTile';
 import ThroughputCard from './ThroughputCard';
 import ConnectionsCard from './ConnectionsCard';
 import SystemStrip from './SystemStrip';
+import LiveTrafficCard from './LiveTrafficCard';
 import TunnelsCard from './TunnelsCard';
 import BusinessStrip from './BusinessStrip';
 import { mean, peak, useOverviewHistory } from './useOverviewHistory';
@@ -50,6 +51,7 @@ export default function IndexPage() {
 }
 
 function PanelOverview() {
+  const { can } = useAccess();
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const { status, fetched, fetchError, refresh } = useStatusQuery();
@@ -286,6 +288,8 @@ function PanelOverview() {
                       />
                     </div>
                   </Card>
+
+                  {can('pool:read') && <LiveTrafficCard />}
 
                   <div className="ov-mid">
                     <ThroughputCard

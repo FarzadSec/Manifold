@@ -721,6 +721,7 @@ func (p *process) Start() (err error) {
 	}
 
 	cmd := exec.CommandContext(context.Background(), GetBinaryPath(), "-c", configPath)
+	cmd.Env = coreEnvironment()
 	cmd.Stdout = p.logWriter
 	cmd.Stderr = p.logWriter
 
@@ -733,6 +734,19 @@ func (p *process) Start() (err error) {
 	p.refreshAPIPort()
 
 	return nil
+}
+
+// spliceVariable switches Xray's kernel copy of a VLESS Vision download.
+const spliceVariable = "XRAY_BUF_SPLICE"
+
+// coreEnvironment is the panel's own with splice off: Xray counts spliced bytes only when their
+// connection ends, too late for quotas and live speed, and never when it is restarted before.
+func coreEnvironment() []string {
+	env := os.Environ()
+	if _, set := os.LookupEnv(spliceVariable); set {
+		return env
+	}
+	return append(env, spliceVariable+"=disable")
 }
 
 // writeFileAtomic writes data to path via a same-directory temp file that is

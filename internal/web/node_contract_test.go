@@ -377,6 +377,18 @@ func TestMasterNodeContract(t *testing.T) {
 						t.Fatalf("node clients = %v, want c3 gone", got)
 					}
 				}},
+				{"FetchLiveSpeeds reads the speed of the node's inbounds", []string{"FetchLiveSpeeds"}, func() error {
+					report, err := master.FetchLiveSpeeds(ctx)
+					if err != nil {
+						return err
+					}
+					for _, in := range report.Inbounds {
+						if in.Tag == contractTag && report.Total != nil {
+							return nil
+						}
+					}
+					return fmt.Errorf("node reported %+v without its inbound", report)
+				}, nil},
 				{"DeleteClient removes the client everywhere", []string{"DeleteClient"}, func() error {
 					return master.DeleteClient(ctx, "c2")
 				}, func(t *testing.T) {
