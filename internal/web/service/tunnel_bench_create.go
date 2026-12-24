@@ -547,7 +547,8 @@ func (s *TunnelService) withinLeave(forwards []tunnel.PortForward) error {
 		kept = append(kept, [2]int{port, port})
 	}
 	for _, l := range tunnelListeners() {
-		if l.Port != 22 && slices.ContainsFunc(forwards, func(f tunnel.PortForward) bool { return f.TargetIn([2]int{l.Port, l.Port}) }) && programOf(l) == "sshd" {
+		// Ubuntu has systemd listen for SSH since 22.10.
+		if l.Port != 22 && slices.ContainsFunc(forwards, func(f tunnel.PortForward) bool { return f.TargetIn([2]int{l.Port, l.Port}) }) && slices.Contains([]string{"sshd", "systemd"}, programOf(l)) {
 			kept = append(kept, [2]int{l.Port, l.Port})
 		}
 	}

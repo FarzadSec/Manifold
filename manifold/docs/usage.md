@@ -286,7 +286,7 @@ While it runs, the page shows the stage, the round, the time left and the data m
 **Create tunnel** on any row makes that tunnel with the settings it was measured with. Check the name and the ports; on the panel's side they are filled in from its inbounds. Then choose who makes the other end:
 
 - a relay this panel manages, when there is one;
-- the other server of the test, when its admin left **Let the other server create a tunnel here after the test** on when making the link. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
+- the other server of the test, when its admin turned **Let the other server create a tunnel here after the test** on when making the link. Do that only when both servers are yours: it is as much trust as a pairing code. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
 - you, by taking the pairing code to the other server.
 
 The window then follows both ends until the tunnel is up, and says which port to open if it does not come up. Tunnels can also be created from an older test in **History**, and from either of the two servers.
