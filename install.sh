@@ -21,6 +21,7 @@ START_SERVICE=1
 INSTALL_DEPS=1
 TUNE_KERNEL=1
 SYSCTL_TUNING=/etc/sysctl.d/00-manifold-tune.conf
+IPLIMIT_JAIL=/etc/fail2ban/jail.d/manifold-ipl.conf
 DEFAULT_SUB_PORT=2096
 SUB_PORT=""
 FIRST_INSTALL=0
@@ -676,6 +677,17 @@ tune_kernel() {
     fi
 }
 
+# older_than INSTALLED VERSION: whether the version found on the server came before VERSION.
+older_than() {
+    [ -n "$1" ] && [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+}
+
+# say_what_changed INSTALLED: what an update changes for customers without anybody touching a setting.
+say_what_changed() {
+    [ "$EDITION" != tunnel ] && [ ! -f "$IPLIMIT_JAIL" ] && older_than "$1" 0.28.0 || return 0
+    warn "from 0.28.0 on, clients' IP limits are enforced without Fail2ban too. If you had set some that never took effect here, look through them on the Clients page"
+}
+
 # ensure_pg_client: a panel on PostgreSQL backs up and restores with pg_dump, pg_restore and psql.
 ensure_pg_client() {
     [ "$INSTALL_DEPS" -eq 1 ] && panel_on_postgres || return 0
@@ -801,6 +813,8 @@ main() {
         [ -f "$PACKAGE" ] || die "package not found: ${PACKAGE}"
     fi
 
+    local installed
+    installed=$("${INSTALL_DIR}/manifold" -v 2>/dev/null) || installed=""
     install_files "$WORK_DIR"
     install_dependencies
     first_setup
@@ -817,6 +831,7 @@ main() {
     fi
     start_service
     print_summary
+    say_what_changed "$installed"
 }
 
 # Runs when executed or piped into bash, not when sourced by a test.

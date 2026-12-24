@@ -168,7 +168,9 @@ manifold help            # everything else
 
 ## Client IP limits
 
-The per-client IP limit is enforced by Fail2ban. Set it up once:
+The panel enforces the per-client IP limit by itself, with nftables: a surplus address is shut out of the client's inbounds for ten minutes. Before 0.28.0 this needed Fail2ban, and limits set on a server without it had no effect; **they have one from 0.28.0 on**, so look through them when you update.
+
+Fail2ban can still do it instead, for as long as you choose and on every port:
 
 ```bash
 manifold iplimit install

@@ -258,6 +258,85 @@ func TestTunnelBenchCreateByTheLinksLeave(t *testing.T) {
 	}
 }
 
+// The panel that serves the accounts makes a link, and its holder asks for an end whose ports lead
+// to a machine of its network, or to what the panel itself is run through; both were saved.
+func TestTunnelBenchLinksLeaveCoversPlainServicesAlone(t *testing.T) {
+	b := savedBench(t, tunnel.RoleClient)
+	secret := strings.Repeat("5a", 32)
+	b.grant = &benchGrant{
+		id: createdFrom, token: secret, until: time.Now().Add(benchGrantFor), made: map[string]int{},
+		self: tunnel.BenchSide{Role: tunnel.RoleClient, Addr4: "203.0.113.10"}, peer: tunnel.BenchSide{Role: tunnel.RoleServer, Addr4: "198.51.100.7"},
+	}
+	if err := (&SettingService{}).SetPort(2053); err != nil {
+		t.Fatal(err)
+	}
+	listeners, program := tunnelListeners, programOf
+	tunnelListeners = func() []tunnel.Listener {
+		return []tunnel.Listener{{Proto: "tcp", Port: 2222}, {Proto: "tcp", Port: 8443}}
+	}
+	programOf = func(l tunnel.Listener) string { return map[int]string{2222: "sshd", 8443: "nginx"}[l.Port] }
+	t.Cleanup(func() { tunnelListeners, programOf = listeners, program })
+	ask := func(key string, f tunnel.PortForward) error {
+		raw, _ := json.Marshal(benchSetup{Key: key, PairID: tunnel.NewPairID(), Token: tunnel.NewToken(), Name: "x", Ports: []int{80, 61003, 61005, 61007}, Forwards: []tunnel.PortForward{f}})
+		_, err := b.peer(BenchPeerSetup, raw)
+		return err
+	}
+	for _, key := range []string{"l3:awg:client", "reverse:tcpmux", "gre"} {
+		for name, f := range map[string]tunnel.PortForward{
+			"another machine":        {Listen: "8080", Host: "10.0.0.5", Target: "80", Proto: "tcp"},
+			"the panel":              {Listen: "8080", Target: "2053"},
+			"Xray's API":             {Listen: "8080", Target: "62789"},
+			"a range over Xray's":    {Listen: "62700-62799"},
+			"SSH":                    {Listen: "8022", Target: "22"},
+			"SSH on another port":    {Listen: "8022", Target: "2222"},
+			"the tunnels' own check": {Listen: "61990"},
+		} {
+			if err := ask(key, f); err == nil || !strings.Contains(err.Error(), "use the pairing code") {
+				t.Errorf("%s to %s: %v", key, name, err)
+			}
+		}
+	}
+	if n := len(storedTunnels(t)); n != 0 {
+		t.Fatalf("%d tunnels were saved", n)
+	}
+	if err := ask("l3:awg:client", tunnel.PortForward{Listen: "443", Target: "8443"}); err != nil {
+		t.Fatalf("an ordinary service: %v", err)
+	}
+	// The port the tunnel itself waits on is none that needs a privilege, though 80 was free.
+	if port := storedTunnels(t)[0].Settings.Port; port < 1024 {
+		t.Errorf("the tunnel took port %d", port)
+	}
+}
+
+// The server that uses a leave takes the port and addresses the other one picks: any network
+// named there would be routed into the tunnel.
+func TestTunnelBenchCreateTakesOnlyWhatItOffered(t *testing.T) {
+	for name, place := range map[string]benchPlace{
+		"another network": {Port: 0, Net4: netip.MustParsePrefix("8.8.8.0/30"), Net6: netip.MustParsePrefix("fd4d:4680::4/126")},
+		"a wide network":  {Port: 0, Net4: netip.MustParsePrefix("10.80.0.0/16"), Net6: netip.MustParsePrefix("fd4d:4680::4/126")},
+		"another port":    {Port: 22, Net4: netip.MustParsePrefix("10.80.3.4/30"), Net6: netip.MustParsePrefix("fd4d:4680::4/126")},
+	} {
+		b := savedBench(t, tunnel.RoleServer)
+		undone := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var asked benchSetup
+			_ = json.NewDecoder(r.Body).Decode(&asked)
+			undone = undone || strings.HasSuffix(r.URL.Path, BenchPeerUndo)
+			answer := place
+			if answer.Port == 0 && len(asked.Ports) > 0 {
+				answer.Port = asked.Ports[0]
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "obj": answer})
+		}))
+		b.partner = &benchPartner{id: createdFrom, peer: benchPeer{base: srv.URL + "/", token: "t", client: srv.Client()}, until: time.Now().Add(time.Minute)}
+		_, err := b.create(TunnelBenchCreateRequest{Id: createdFrom, Key: "l3:xdi:client", Name: "best", ForwardsText: "443", Other: BenchOtherLink})
+		if err == nil || !strings.Contains(err.Error(), "not offered") || len(storedTunnels(t)) != 0 || !undone {
+			t.Errorf("%s: %v, %d tunnels here, taken back there %v", name, err, len(storedTunnels(t)), undone)
+		}
+		srv.Close()
+	}
+}
+
 // The leave a link gives covers what its test can build, aimed at the test's other server,
 // for a while, and nothing else of this panel.
 func TestTunnelBenchLinksLeaveIsLimited(t *testing.T) {

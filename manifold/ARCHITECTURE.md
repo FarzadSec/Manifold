@@ -46,7 +46,7 @@ Decision log:
 
 - 2026-12-24 — "Create tunnel" sends the name of a result, not its settings. The panel takes them from its own stored report, makes a new secret, and picks tunnel addresses and a port free on both servers, first one the test itself used, since that is known to cross the path and the provider's firewall. Settings posted by the page could be any settings
 
-- 2026-12-24 — The maker of a test link may let the other server set up its end afterwards. It is a switch on the link, on by default and said in plain words under it. The leave is held in memory for one hour, ends with the panel or when the maker takes it back, and serves at most five tunnels. It names a candidate of the catalogue and settings the test tries; the maker's server builds the end itself, always aimed at the test's other server. The link's credential reaches nothing else: the operations of the test answer 410 once it has ended
+- 2026-12-24 — The maker of a test link may let the other server set up its end afterwards. It is a switch on the link, off until its admin turns it on: a BackPack reverse tunnel lets the relay's end name what the client's end connects to, and BackPack has no list to limit that, so the leave is as much trust as a pairing code, which the switch says. The end that serves the ports refuses a machine behind it and the ports the panel itself is run through (its own, Xray's API, SSH). The leave is held in memory for one hour, ends with the panel or when the maker takes it back, and serves at most five tunnels. It names a candidate of the catalogue and settings the test tries; the maker's server builds the end itself, always aimed at the test's other server. The link's credential reaches nothing else: the operations of the test answer 410 once it has ended
 
 - 2026-12-24 — Both servers must speak the same test (`BenchProto` 2 and the same catalogue). An older panel is refused in the first call, with the versions of both. A candidate that one side does not know used to fail in the middle of a test, as if the path had stopped it
 
@@ -416,7 +416,7 @@ Requirement: root, the `wireguard-tools` package and the kernel WireGuard module
 - Plans (`plans`) fill a new user's limits, length (fixed or from first use), reset, inbounds, group and name prefix or suffix.
 - The audit log (`audit_entries`) always holds sign-ins, failed and new-address sign-ins and two-factor changes; while change logging is on, every change a person makes, with secrets redacted, kept for the retention (90 days by default).
 - Pages: Admins, Roles, Plans, Audit log; the users page gains an owner column, an owner filter, change owner, a plan picker and, for main admins, an owner picker; a reseller's overview shows its allowance and users; every account has its own password and two-factor dialog.
-- `GET /panel/api/server/speeds` needs `users:read`; inbounds and totals in it need `pool:read`. An account that reads its own users only gets those. `monitor` and `node-sync` tokens may call it.
+- `GET /panel/api/server/speeds` needs `users:read`; inbounds and totals in it need `pool:read`. An account that reads its own users only gets those. `monitor` and `node-sync` tokens may call it; a `monitor` token gets no users.
 
 ### 4.7 Events and webhooks (built, 0.10.0)
 

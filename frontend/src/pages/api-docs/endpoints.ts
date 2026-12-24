@@ -537,7 +537,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/server/speeds',
         summary:
-          'Live speed in bytes per second: every inbound (idle ones with zeros, node inbounds included), the total, and every user that is moving data, over all protocols together and per engine. An account without the inbounds permission, such as a reseller, gets its users only. The panel measures only while somebody asks or watches, so the first call after 15 quiet seconds takes about three seconds.',
+          'Live speed in bytes per second: every inbound (idle ones with zeros, node inbounds included), the total, and every user that is moving data, over all protocols together and per engine. An account without the inbounds permission, such as a reseller, gets its users only; a token of the monitor scope gets the inbounds and the total without users. The panel measures only while somebody asks or watches, so the first call after 15 quiet seconds takes about three seconds.',
         params: [
           {
             name: 'email',

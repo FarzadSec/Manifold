@@ -487,7 +487,12 @@ func (c *benchCreation) withLink(benchID string) (*TunnelBenchCreated, error) {
 		}
 		return nil, common.NewErrorf("the other server did not take its end: %v", err)
 	}
-	t, err := c.build(place)
+	var t tunnel.Tunnel
+	if !slices.Contains(ask.Ports, place.Port) || !fromPool(place.Net4, createdPool4, 30) || !fromPool(place.Net6, createdPool6, 126) {
+		err = errors.New("the other server picked a port or addresses it was not offered")
+	} else {
+		t, err = c.build(place)
+	}
 	if err == nil {
 		var row *model.TunnelEnd
 		if row, t, err = c.s.addPaired(c.pairID, requestOf(t, 0)); err == nil {
@@ -534,6 +539,30 @@ func (b *benchState) peerGrant(op string, body []byte) (any, error) {
 	return tunnel.TunnelStatus{ID: id, State: tunnel.StateConnecting}, nil
 }
 
+// withinLeave holds the other server to services of this one: no machine behind it, and not the
+// ports this server is run through, which its admin alone may forward.
+func (s *TunnelService) withinLeave(forwards []tunnel.PortForward) error {
+	kept := append(tunnel.PanelPorts(), [2]int{22, 22}, [2]int{reservedAPIPort(), reservedAPIPort()})
+	if port, err := s.settingService.GetPort(); err == nil {
+		kept = append(kept, [2]int{port, port})
+	}
+	for _, l := range tunnelListeners() {
+		// Ubuntu has systemd listen for SSH since 22.10.
+		if l.Port != 22 && slices.ContainsFunc(forwards, func(f tunnel.PortForward) bool { return f.TargetIn([2]int{l.Port, l.Port}) }) && slices.Contains([]string{"sshd", "systemd"}, programOf(l)) {
+			kept = append(kept, [2]int{l.Port, l.Port})
+		}
+	}
+	for _, f := range forwards {
+		if strings.TrimSpace(f.Host) != "" {
+			return common.NewErrorf("the leave of a test link covers this server alone, not %s behind it; use the pairing code", f.Host)
+		}
+		if f.TargetIn(kept...) {
+			return common.NewErrorf("port %s is one this server is run through, which a test link's leave does not cover; use the pairing code", firstNonEmpty(f.Target, f.Listen))
+		}
+	}
+	return nil
+}
+
 func (g *benchGrant) setup(s *TunnelService, ask benchSetup) (*benchPlace, error) {
 	if len(g.made) >= benchGrantTunnels {
 		return nil, common.NewErrorf("this test already made %d tunnels here", len(g.made))
@@ -545,6 +574,11 @@ func (g *benchGrant) setup(s *TunnelService, ask benchSetup) (*benchPlace, error
 	if !validBenchSecret(ask.Token) {
 		return nil, errors.New("the tunnel's secret is missing")
 	}
+	if g.self.Role == tunnel.RoleClient {
+		if err := s.withinLeave(ask.Forwards); err != nil {
+			return nil, err
+		}
+	}
 	used := s.usedPrefixes()
 	for _, raw := range ask.Used {
 		if p, err := netip.ParsePrefix(raw); err == nil {
@@ -555,7 +589,9 @@ func (g *benchGrant) setup(s *TunnelService, ask benchSetup) (*benchPlace, error
 	if place.Net4, place.Net6, err = freeNets(used); err != nil {
 		return nil, err
 	}
-	at := slices.IndexFunc(ask.Ports[:min(len(ask.Ports), 32)], s.tunnelPortFree)
+	at := slices.IndexFunc(ask.Ports[:min(len(ask.Ports), 32)], func(port int) bool {
+		return port >= 1024 && port <= 65535 && s.tunnelPortFree(port)
+	})
 	if at < 0 {
 		return nil, common.NewError("no port is free on both servers for the tunnel")
 	}

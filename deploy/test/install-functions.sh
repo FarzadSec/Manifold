@@ -321,6 +321,17 @@ check "an update changes nothing in the kernel" "$TUNED" ""
 check "and names the command" "$(grep -c 'manifold tune on' <<<"$hint")" "1"
 unset -f fake_manifold
 
+# IP limits that never took effect start to: said once, on the update that brings it, and only there.
+IPLIMIT_JAIL="$work/no-jail"
+told() { EDITION="${2:-full}" say_what_changed "$1" 2>&1 | grep -c "IP limits are enforced"; }
+check "an update from before 0.28.0 says that IP limits take effect" "$(told 0.27.0)" "1"
+check "also from 0.9.0, which is older than 0.28.0" "$(told 0.9.0)" "1"
+check "an update from 0.28.0 on does not" "$(told 0.28.0 || true)$(told 0.30.1 || true)" "00"
+check "nor a first install" "$(told "" || true)" "0"
+check "nor a relay, which has no users" "$(told 0.27.0 tunnel || true)" "0"
+touch "$IPLIMIT_JAIL"
+check "nor a server whose Fail2ban enforced them all along" "$(told 0.27.0 || true)" "0"
+
 # The kernel's own L2TP is asked for where a package has it, and only when it is missing.
 ASKED="" FAKE_COMMANDS="modinfo"
 install_package() { ASKED="${ASKED}[$*]"; }

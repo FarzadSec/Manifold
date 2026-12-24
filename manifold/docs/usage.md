@@ -286,7 +286,7 @@ While it runs, the page shows the stage, the round, the time left and the data m
 **Create tunnel** on any row makes that tunnel with the settings it was measured with. Check the name and the ports; on the panel's side they are filled in from its inbounds. Then choose who makes the other end:
 
 - a relay this panel manages, when there is one;
-- the other server of the test, when its admin left **Let the other server create a tunnel here after the test** on when making the link. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
+- the other server of the test, when its admin turned **Let the other server create a tunnel here after the test** on when making the link. Do that only when both servers are yours: it is as much trust as a pairing code. This works for one hour after the test, for up to five tunnels, and **Stop allowing** on that server ends it;
 - you, by taking the pairing code to the other server.
 
 The window then follows both ends until the tunnel is up, and says which port to open if it does not come up. Tunnels can also be created from an older test in **History**, and from either of the two servers.
@@ -426,7 +426,7 @@ Everything the interface does goes through the HTTP API. The API Docs page lists
 
 For a sales bot, `GET /panel/api/clients/subEntries/:subId` returns the same links as `subLinks/:subId`, in the same order, each with the inbound it comes from and that inbound's app location: `{"link", "inboundId", "protocol", "locationId", "location", "countryCode", "city", "sortOrder"}`. `locationId` is 0 for an inbound in no location and `inboundId` 0 for a client's external link. A bot can then send one location's OpenVPN or WireGuard file and point to the file pages above for the rest.
 
-`GET /panel/api/server/speeds` answers the same numbers in bytes per second. Add `?email=<client>` for one user, repeated for several. The first call after a quiet time takes about three seconds. A token of the `monitor` scope may call it.
+`GET /panel/api/server/speeds` answers the same numbers in bytes per second. Add `?email=<client>` for one user, repeated for several. The first call after a quiet time takes about three seconds. A token of the `monitor` scope gets the inbounds and the total, without users.
 
 ## Certificates
 
