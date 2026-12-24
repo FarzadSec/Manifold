@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -334,6 +336,40 @@ func TestTunnelBenchCreateTakesOnlyWhatItOffered(t *testing.T) {
 			t.Errorf("%s: %v, %d tunnels here, taken back there %v", name, err, len(storedTunnels(t)), undone)
 		}
 		srv.Close()
+	}
+}
+
+// A pck tunnel saved on a port another one had just left stood there broken for a minute. The
+// refusal names the port, so "Create tunnel" on a managed relay goes on to the next.
+func TestAPckEndIsNotPutOnAPortStillClosing(t *testing.T) {
+	s := initTunnelDB(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = served.Close()
+	_, _ = io.Copy(io.Discard, c)
+	_ = c.Close()
+	_ = l.Close()
+	end := func(transport string) TunnelRequest {
+		return TunnelRequest{Name: transport, Kind: tunnel.KindReverse, Role: tunnel.RoleServer, Enable: true, Settings: tunnel.TunnelSettings{
+			Engine: tunnel.EngineV2, Transport: transport, Dialer: tunnel.RoleClient, Port: port, Token: tunnel.NewToken(),
+		}}
+	}
+	if _, err := s.Add(end("pck")); err == nil || !strings.Contains(err.Error(), "port "+strconv.Itoa(port)) {
+		t.Errorf("a pck end: %v", err)
+	}
+	if _, err := s.Add(end("tcpmux")); err != nil {
+		t.Errorf("a tcpmux end, which does not mind them: %v", err)
 	}
 }
 
