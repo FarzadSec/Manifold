@@ -19,6 +19,14 @@ func (t Tunnel) craftedPort() int {
 	return t.Settings.Port
 }
 
+// CraftedListen is the port such an end waits on, 0 when it dials or is of another kind.
+func (t Tunnel) CraftedListen() int {
+	if dialerOf(t) == t.Role {
+		return 0
+	}
+	return t.craftedPort()
+}
+
 // clearCraftedRules takes away the rules BackPack made for these ports. Stopped by a signal it
 // ends before it has done so, and they would go on dropping what a later tunnel there sends.
 func clearCraftedRules(ports ...int) {

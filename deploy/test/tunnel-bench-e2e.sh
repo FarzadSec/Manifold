@@ -403,7 +403,11 @@ for key in $(field "$report" '" ".join(x["key"] for x in r["obj"]["last"]["resul
     id="$(field "$made" 'r["obj"]["tunnel"]["id"]')"
     CREATED=("$id")
     as_measured "$report" "$made" "$key" || relay_fail "the tunnel is not the one measured"
-    wait_until 60 "both ends of $key on the managed relay to come up" both_ends_up "$id"
+    for ((i = 0; i < 60; i++)); do
+        both_ends_up "$id" && break
+        sleep 1
+    done
+    both_ends_up "$id" || relay_fail "$key on the managed relay did not come up: $(api GET "/panel/api/tunnels/bench/created/$id")"
     wait_until 20 "$key on the managed relay to carry both" carries "$port" "$key"
     must_succeed "$(api POST "/panel/api/tunnels/del/$id")" "deleting $key"
     echo "  $key, by the managed relay: up on both servers and carrying"
