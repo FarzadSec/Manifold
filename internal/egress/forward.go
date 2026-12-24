@@ -190,6 +190,20 @@ func mssRules(devices string) []string {
 	return rules
 }
 
+// staysInside drops what is on its way to a target by any way but its tunnel: with the tunnel gone it would leave
+// by the default route, past the masquerade, and conntrack would hold its sender to that once the tunnel is back.
+func staysInside(targets []Target) chain {
+	c := chain{name: "stays_inside", head: "type filter hook forward priority filter; policy accept;"}
+	for _, t := range targets {
+		way := ""
+		if !t.Local {
+			way = fmt.Sprintf("oifname != %q ", t.Device)
+		}
+		c.rules = append(c.rules, fmt.Sprintf("%s daddr %s %sdrop", family(t.Addr), t.Addr, way))
+	}
+	return c
+}
+
 // forwardTable is the relay end of one tunnel's ports: what arrives for them on any other
 // interface goes to target through device, optionally from this host's address.
 func forwardTable(owner, device string, target netip.Addr, rules []PortForward, masquerade bool) *table {
@@ -211,7 +225,7 @@ func forwardTable(owner, device string, target netip.Addr, rules []PortForward, 
 			rules: []string{"oifname " + dev + " masquerade"},
 		})
 	}
-	t.chains = append(t.chains,
+	t.chains = append(t.chains, staysInside([]Target{{Device: device, Addr: target}}),
 		chain{name: "clamp_mss", head: "type filter hook forward priority mangle; policy accept;", rules: mssRules(dev)},
 		chain{
 			name: "count_routed", head: "type filter hook forward priority filter; policy accept;",

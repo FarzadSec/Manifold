@@ -3,17 +3,24 @@
 package tunnel
 
 import (
-	"io"
+	"encoding/json"
 	"os"
 	"time"
 )
 
-// runBalanceHelper drives tunnels and groups as the service's loop does, until standard input ends.
+// runBalanceHelper drives tunnels and groups as the service's loop does, until standard input ends; what
+// comes there before is what the admin saved since.
 func runBalanceHelper(m *Manager, in fbGroups) {
-	ended := make(chan struct{})
+	saved := make(chan fbGroups)
 	go func() {
-		_, _ = io.Copy(io.Discard, os.Stdin)
-		close(ended)
+		defer close(saved)
+		for d := json.NewDecoder(os.Stdin); ; {
+			var next fbGroups
+			if d.Decode(&next) != nil {
+				return
+			}
+			saved <- next
+		}
 	}()
 	groups, tunnels := time.NewTicker(GroupCheckEvery), time.NewTicker(15*time.Second)
 	defer groups.Stop()
@@ -21,8 +28,12 @@ func runBalanceHelper(m *Manager, in fbGroups) {
 	m.ReconcileGroups(in.Groups)
 	for {
 		select {
-		case <-ended:
-			return
+		case next, ok := <-saved:
+			if !ok {
+				return
+			}
+			in = next
+			m.Reconcile(in.Tunnels)
 		case <-tunnels.C:
 			if len(in.Tunnels) > 0 {
 				m.Reconcile(in.Tunnels)

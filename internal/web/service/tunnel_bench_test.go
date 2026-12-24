@@ -15,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 )
 
@@ -407,7 +409,18 @@ func TestTunnelBenchLinkServesOneServer(t *testing.T) {
 
 // Links drew their ports from 30000 to 54999, inside the range outgoing connections take
 // theirs from, so on a busy server one held a port of the span and the test could not start.
+// Above those, one link in thirty held Xray's API port, which every full panel listens on: the
+// server that makes the link does not see it on the other, and the test could not start there.
 func TestTunnelBenchLinkKeepsItsPortsOffBusyRanges(t *testing.T) {
+	panelOwn := map[int]string{
+		tunnel.HealthPort: "the health check", defaultXrayAPIPort: "Xray's API", panelEgressBasePort: "the panel's egress",
+		amneziawgnet.EgressBasePort: "AmneziaWG's egress",
+	}
+	for id := 1; id <= 1000; id++ {
+		panelOwn[nodeEgressBasePort+id] = "a node's egress"
+		panelOwn[tuic.SOCKSPortForInbound(id)] = "a TUIC relay"
+		panelOwn[amneziawgnet.SOCKSPortForInbound(id)] = "an AmneziaWG relay"
+	}
 	cases := []struct {
 		name      string
 		ephemeral [2]int
@@ -432,8 +445,14 @@ func TestTunnelBenchLinkKeepsItsPortsOffBusyRanges(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if first, last := link.Port, link.Port+tunnel.BenchPortSpan-1; first < c.within[0] || last > c.within[1] {
+				first, last := link.Port, link.Port+tunnel.BenchPortSpan-1
+				if first < c.within[0] || last > c.within[1] {
 					t.Fatalf("the link's ports %d to %d are outside %d to %d", first, last, c.within[0], c.within[1])
+				}
+				for port, what := range panelOwn {
+					if port >= first && port <= last {
+						t.Fatalf("the link's ports %d to %d hold %d, %s of the other panel", first, last, port, what)
+					}
 				}
 			}
 		})

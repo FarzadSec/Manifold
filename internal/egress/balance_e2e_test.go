@@ -698,3 +698,44 @@ func TestRealUpdateTakesOverAnOlderPanelsRulesWithoutCuttingAnyone(t *testing.T)
 		t.Errorf("the connections that were there are not counted: %+v", use.Members)
 	}
 }
+
+// A tunnel that goes away for a moment, as when BackPack starts anew, left its clients' packets to the default route:
+// they went out in the clear, past the masquerade, and conntrack held each client to that after the tunnel was back.
+func TestRealPacketsStayInsideATunnelThatIsGone(t *testing.T) {
+	needEgressE2E(t)
+	rules := udpPorts(1001)
+	for name, apply := range map[string]func(t *testing.T){
+		"one tunnel": func(t *testing.T) {
+			if err := ApplyForwards("tf1", balTarget(1).Device, balTarget(1).Addr, rules, true); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a group": func(t *testing.T) { mustApply(t, balanced(rules, false, Share{1, 1})) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := balanceNet(t, 2)
+			a.answerUDP(t, 1, 1001)
+			sh(t, "ip", "-n", balRelay, "route", "add", "default", "via", "10.92.0.2")
+			sh(t, "ip", "netns", "exec", balUser, "nft", "add table ip out; add counter ip out leaked; add chain ip out in { type filter hook prerouting priority raw; }; add rule ip out in ip daddr 10.80.0.0/16 counter name leaked drop")
+			apply(t)
+			s := startSteady(t, 0, 1001)
+			time.Sleep(300 * time.Millisecond)
+			if silence, origin := s.state(); origin != 1 || silence > 200*time.Millisecond {
+				t.Fatalf("before the tunnel goes, origin %d answers, silent for %s", origin, silence)
+			}
+			sh(t, "ip", "-n", balRelay, "link", "set", "mfb1", "down")
+			time.Sleep(500 * time.Millisecond)
+			sh(t, "ip", "-n", balRelay, "link", "set", "mfb1", "up")
+			time.Sleep(2 * time.Second)
+			s.reset()
+			time.Sleep(500 * time.Millisecond)
+			if silence, _ := s.state(); silence > 200*time.Millisecond {
+				t.Errorf("the tunnel is back for 2.5 s and its client hears nothing for %s", silence)
+			}
+			out, err := exec.CommandContext(context.Background(), "ip", "netns", "exec", balUser, "nft", "list", "counter", "ip", "out", "leaked").CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "packets 0 ") {
+				t.Errorf("packets for the tunnel went out beside it: %s %v", out, err)
+			}
+		})
+	}
+}

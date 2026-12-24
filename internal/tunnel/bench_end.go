@@ -55,6 +55,10 @@ var linuxEphemeral = [2]int{32768, 60999}
 // inboundFormPorts is where the inbound forms draw a new inbound's random port.
 var inboundFormPorts = [2]int{10000, 60000}
 
+// panelPorts are what a panel listens on for itself, which one server cannot see of the other:
+// the tunnels' health check, Xray's API and the egress bridges, TUIC's and AmneziaWG's relays.
+var panelPorts = [][2]int{{HealthPort, HealthPort}, {62789, 63800}, {64001, 65000}, {65101, 65535}}
+
 const benchLowestPort = 10000
 
 // EphemeralPorts is the range this server's kernel takes outgoing connections' ports from.
@@ -75,12 +79,12 @@ func EphemeralPorts() [2]int {
 	return [2]int{lo, hi}
 }
 
-// PickBenchBase picks the first port of a test's span that free accepts, off the ports that
-// outgoing connections on either server and new inbounds take, where any such span is left.
+// PickBenchBase picks the first port of a test's span that free accepts, always off panelPorts and,
+// where such a span is left, off the ports of outgoing connections and of new inbounds.
 func PickBenchBase(ephemeral [2]int, free func(base int) error) (int, error) {
 	passes := [][][2]int{{ephemeral, linuxEphemeral, inboundFormPorts}, {ephemeral, linuxEphemeral}, nil}
 	for _, keepOff := range passes {
-		spans := benchSpans(keepOff)
+		spans := benchSpans(append(keepOff, panelPorts...))
 		total := 0
 		for _, s := range spans {
 			total += s[1] - s[0] + 1

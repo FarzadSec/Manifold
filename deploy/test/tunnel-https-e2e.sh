@@ -51,6 +51,9 @@ helper_there() {
     [ "$(field "$(api GET /panel/api/tunnels/engines)" "all(h['installed'] for h in r['obj']['helpers'])")" = "True" ]
 }
 
+# The installed panel is reached at the address this gives the host.
+log "network"
+network
 log "panel"
 start_panel
 
