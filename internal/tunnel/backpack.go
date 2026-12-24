@@ -71,18 +71,35 @@ func mappings(forwards []PortForward, loopback bool) []string {
 			target = f.Target
 		}
 		switch {
-		case loopback && f.Host != "":
-			out = append(out, f.Listen+"="+hostPort(f.Host, target))
-		case loopback && strings.Contains(target, "-"):
-			out = append(out, f.Listen+"="+target)
+		case loopback && f.Host == "" && target == f.Listen && strings.Contains(target, "-"):
+			out = append(out, f.Listen)
 		case loopback:
-			out = append(out, f.Listen+"=127.0.0.1:"+target)
+			out = append(out, eachPort("", f, target)...)
 		case f.Host == "" && f.Target != "":
 			out = append(out, f.Listen+"="+target)
 		default:
 			// For another machine the port crosses as it is: the far end sends it on from there.
 			out = append(out, f.Listen)
 		}
+	}
+	return out
+}
+
+// eachPort names every port of a forward, on one address or on all, with its own target: BackPack hands
+// the text after the = to the client end as it is, and v2 stops at a range on an address.
+func eachPort(on string, f PortForward, target string) []string {
+	from, err := parsePorts(f.Listen)
+	to, terr := parsePorts(target)
+	if err != nil || terr != nil {
+		return nil
+	}
+	host := f.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	out := make([]string, 0, from.high-from.low+1)
+	for i := range from.high - from.low + 1 {
+		out = append(out, on+strconv.Itoa(from.low+i)+"="+hostPort(host, strconv.Itoa(to.low+i)))
 	}
 	return out
 }
@@ -136,12 +153,10 @@ func returnTransport(t Tunnel) (string, bool) {
 	return "", false
 }
 
-// extraPorts are mappings a relay end serves beside its own forwards, and whether they need UDP.
+// extraPorts are mappings a relay end serves beside its own forwards, and what they carry.
 type extraPorts struct {
 	mappings []string
-	udp      bool
-	// grouped says some of them are a group's, which may need TCP where the end's own ports do not.
-	grouped bool
+	tcp, udp bool
 }
 
 // reverseCarries says which protocols a reverse relay end forwards: the udp transport only UDP,

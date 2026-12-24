@@ -140,27 +140,23 @@ func groupListenAddr(id int) (netip.Addr, bool) {
 	return netip.AddrFrom4([4]byte{169, 254, byte(64 + id>>8), byte(id)}), true
 }
 
-// groupMappings are a group's ports as a reverse relay end serves them on addr: the same port,
+// groupPorts are a group's ports as a reverse relay end serves them on addr: the same port,
 // sent to the client end's target, so the group's DNAT only changes the address.
-func groupMappings(addr netip.Addr, forwards []PortForward) (out []string, udp bool) {
+func groupPorts(addr netip.Addr, forwards []PortForward) extraPorts {
+	var out extraPorts
 	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoESP {
 			continue
 		}
-		udp = udp || f.Proto == ProtoUDP || f.Proto == ProtoBoth
-		listen := addr.String() + ":" + f.Listen
-		switch {
-		case strings.Contains(f.Listen, "-") && f.Target != "":
-			out = append(out, listen+"="+f.Target)
-		case strings.Contains(f.Listen, "-"):
-			out = append(out, listen)
-		case f.Target != "":
-			out = append(out, listen+"=127.0.0.1:"+f.Target)
-		default:
-			out = append(out, listen+"=127.0.0.1:"+f.Listen)
+		out.tcp = out.tcp || f.Proto != ProtoUDP
+		out.udp = out.udp || f.Proto != ProtoTCP
+		target := f.Target
+		if target == "" {
+			target = f.Listen
 		}
+		out.mappings = append(out.mappings, eachPort(addr.String()+":", f, target)...)
 	}
-	return out, udp
+	return out
 }
 
 // applyGroupAddrs gives the group interface exactly addrs, making it first and removing it
@@ -235,10 +231,8 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 			if e == nil || e.disabled || !e.t.MapsPorts() || !CanJoinGroup(e.t) || !ok {
 				continue
 			}
-			mappings, udp := groupMappings(addr, g.Forwards)
-			x := served[id]
-			x.mappings, x.udp = append(x.mappings, mappings...), x.udp || udp
-			served[id] = x
+			x, more := served[id], groupPorts(addr, g.Forwards)
+			served[id] = extraPorts{mappings: append(x.mappings, more.mappings...), tcp: x.tcp || more.tcp, udp: x.udp || more.udp}
 		}
 	}
 	var addrs []netip.Addr
@@ -262,7 +256,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) {
 			continue
 		}
 		want := served[id]
-		if slices.Equal(want.mappings, e.grouped.mappings) && want.udp == e.grouped.udp {
+		if slices.Equal(want.mappings, e.grouped.mappings) && want.tcp == e.grouped.tcp && want.udp == e.grouped.udp {
 			continue
 		}
 		e.grouped = want

@@ -37,7 +37,12 @@ func splitForwards(forwards []PortForward) (on, off []PortForward) {
 }
 
 func namesHosts(s TunnelSettings) bool {
-	return slices.ContainsFunc(slices.Concat(switchedOn(s.Forwards), switchedOn(s.ReverseForwards)), func(f PortForward) bool { return f.Host != "" })
+	return reachesMachines(s.Forwards) || reachesMachines(s.ReverseForwards)
+}
+
+// reachesMachines reports whether a port that is on goes to a machine behind the far end.
+func reachesMachines(forwards []PortForward) bool {
+	return slices.ContainsFunc(switchedOn(forwards), func(f PortForward) bool { return f.Host != "" })
 }
 
 func hostPort(host, port string) string {

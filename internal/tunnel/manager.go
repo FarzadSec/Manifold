@@ -426,7 +426,8 @@ func (m *Manager) configFor(e *entry) string {
 	if !e.t.MapsPorts() || e.t.Role != RoleServer {
 		return renderBackPackWith(e.t, extraPorts{}, at)
 	}
-	extra := extraPorts{mappings: append([]string{healthMapping(e.t.ID)}, e.grouped.mappings...), udp: e.grouped.udp, grouped: len(e.grouped.mappings) > 0}
+	extra := e.grouped
+	extra.mappings = append([]string{healthMapping(e.t.ID)}, extra.mappings...)
 	return renderBackPackWith(e.t, extra, at)
 }
 

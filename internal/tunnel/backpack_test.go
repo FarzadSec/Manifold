@@ -13,7 +13,7 @@ import (
 func TestBackPackConfigFollowsTheEnd(t *testing.T) {
 	server := normalized(t, Tunnel{ID: 5, Name: "r", Kind: KindReverse, Role: RoleServer, Settings: TunnelSettings{
 		Transport: "tcpmux", Port: 8443, Token: "0123456789abcdef0123", ProxyProtocol: true,
-		Forwards: []PortForward{{Listen: "443"}, {Listen: "8080", Target: "80", Proto: ProtoBoth}, {Listen: "9000-9009", Target: "19000-19009"}},
+		Forwards: []PortForward{{Listen: "443"}, {Listen: "8080", Target: "80", Proto: ProtoBoth}, {Listen: "9000-9001", Target: "19000-19001"}},
 	}})
 	client := Mirror(server, "relay.example.com")
 	client.ID = 9
@@ -29,7 +29,7 @@ func TestBackPackConfigFollowsTheEnd(t *testing.T) {
 	}{
 		{"reverse relay", server, []string{
 			"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "tcpmux"`, `token = "0123456789abcdef0123"`,
-			`ports = ["443=127.0.0.1:443", "8080=127.0.0.1:80", "9000-9009=19000-19009"]`,
+			`ports = ["443=127.0.0.1:443", "8080=127.0.0.1:80", "9000=127.0.0.1:19000", "9001=127.0.0.1:19001"]`,
 			"accept_udp = true", "proxy_protocol = true", "skip_optz = true", "web_port = 0",
 		}, []string{"[client]"}},
 		{"reverse client", client, []string{

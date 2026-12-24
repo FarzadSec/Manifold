@@ -135,13 +135,14 @@ func carriesOf(forwards []PortForward) (tcp, udp bool) {
 type exposure struct {
 	mappings []string
 	tcp, udp bool
+	// hosts says a port goes to another machine than the far end itself.
+	hosts bool
 }
 
 func exposureOf(t Tunnel, forwards []PortForward, extra extraPorts, loopback bool) exposure {
-	x := exposure{mappings: append(mappings(forwards, loopback), extra.mappings...)}
+	x := exposure{mappings: append(mappings(forwards, loopback), extra.mappings...), hosts: reachesMachines(forwards)}
 	x.tcp, x.udp = carriesOf(forwards)
-	// What a group adds may be of either protocol, so it opens TCP unless the transport has none.
-	x.tcp = x.tcp || extra.grouped
+	x.tcp = x.tcp || extra.tcp
 	x.udp = x.udp || extra.udp
 	if t.Kind == KindReverse && t.Settings.Transport == "udp" {
 		x.tcp, x.udp = false, true
@@ -390,8 +391,12 @@ func renderPckV2(t Tunnel, exposes bool, port int, token string, x exposure) str
 	b.text("token", token)
 	b.text("carrier", CarrierPCK)
 	b.text("preset", t.Settings.Preset)
-	if exposes {
+	switch {
+	case exposes:
 		b.ports(x)
+	case x.hosts:
+		// Without it the far end serves only itself; the other side holds the tunnel's secret.
+		b.flag("pck_remote_targets", true)
 	}
 	return b.String()
 }

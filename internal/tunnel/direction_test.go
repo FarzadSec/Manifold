@@ -135,7 +135,7 @@ func TestBackPackConfigForEachDirection(t *testing.T) {
 		{
 			name: "relay, the client end dials",
 			end:  relayClientDials,
-			main: []string{"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "wssmux"`, `ports = ["443=127.0.0.1:443", "2053-2054=2053-2054"]`, "accept_udp = true"},
+			main: []string{"[server]\n", `bind_addr = "0.0.0.0:8443"`, `transport = "wssmux"`, `ports = ["443=127.0.0.1:443", "2053-2054"]`, "accept_udp = true"},
 			ret:  []string{"[direct]\n", `role = "kharej"`, `addr = "0.0.0.0:8444"`, `transport = "wss"`, `token = "` + ret + `"`, "nodelay = true"},
 		},
 		{
@@ -153,7 +153,7 @@ func TestBackPackConfigForEachDirection(t *testing.T) {
 			end:  relayDials,
 			main: []string{
 				"[direct]\n", `role = "iran"`, `addr = "origin.example.com:8443"`, `transport = "stealth"`, `token = "` + testToken + `"`,
-				`ports = ["443=127.0.0.1:443", "2053-2054=2053-2054"]`, "accept_udp = true", "nodelay = true",
+				`ports = ["443=127.0.0.1:443", "2053-2054"]`, "accept_udp = true", "nodelay = true",
 			},
 			ret:     []string{"[client]\n", `remote_addr = "origin.example.com:8444"`, `transport = "stealth"`, `token = "` + ret + `"`, "skip_optz = true"},
 			notMain: []string{"skip_optz", "web_port"},

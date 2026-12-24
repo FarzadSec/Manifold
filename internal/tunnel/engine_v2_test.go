@@ -353,7 +353,7 @@ func mustJSON(t *testing.T, v any) string {
 // BackPack v2 has one key for what all of a tunnel's ports carry.
 func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 	port := func(proto string) PortForward { return PortForward{Listen: "443", Proto: proto} }
-	group := extraPorts{mappings: []string{"169.254.64.3:993=127.0.0.1:993"}, grouped: true}
+	group := extraPorts{mappings: []string{"169.254.64.3:993=127.0.0.1:993"}, tcp: true}
 	for _, c := range []struct {
 		name     string
 		forwards []PortForward
@@ -365,6 +365,8 @@ func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 		{"udp alone", []PortForward{port(ProtoUDP)}, extraPorts{}, `"udp"`},
 		{"udp beside tcp", []PortForward{port(ProtoTCP), {Listen: "51820", Proto: ProtoUDP}}, extraPorts{}, `"both"`},
 		{"udp alone beside a group's", []PortForward{port(ProtoUDP)}, group, `"both"`},
+		{"udp alone beside a group's udp", []PortForward{port(ProtoUDP)}, extraPorts{mappings: group.mappings, udp: true}, `"udp"`},
+		{"tcp that is off beside udp", []PortForward{port(ProtoUDP), {Listen: "8443", Proto: ProtoTCP, Off: true}}, extraPorts{}, `"udp"`},
 	} {
 		end, err := normalized2(TunnelSettings{Transport: "tcpmux", Forwards: c.forwards}, RoleServer)
 		if err != nil {

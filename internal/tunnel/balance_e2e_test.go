@@ -34,6 +34,10 @@ const (
 
 func fbOrigin(n int) string { return fmt.Sprintf("fborigin%d", n) }
 
+func netnsDel(ns string) error {
+	return exec.CommandContext(context.Background(), "ip", "netns", "del", ns).Run()
+}
+
 func buildBalanceNet(t *testing.T, origins int) {
 	t.Helper()
 	names := []string{fbUser, fbRelay}
@@ -42,7 +46,7 @@ func buildBalanceNet(t *testing.T, origins int) {
 	}
 	drop := func() {
 		for _, ns := range names {
-			_ = exec.CommandContext(context.Background(), "ip", "netns", "del", ns).Run()
+			_ = netnsDel(ns)
 		}
 	}
 	drop()
@@ -160,6 +164,7 @@ func TestBalanceRelayHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newManager(t.TempDir(), func() string { return os.Getenv("XUI_BACKPACK_BIN") })
+	m.binary2 = func() string { return os.Getenv("XUI_BACKPACK2_BIN") }
 	if len(in.Tunnels) > 0 {
 		defer m.StopAll()
 		m.Reconcile(in.Tunnels)
