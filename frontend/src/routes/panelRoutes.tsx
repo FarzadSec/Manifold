@@ -14,6 +14,7 @@ import {
   ExportOutlined,
   GlobalOutlined,
   ImportOutlined,
+  LineChartOutlined,
   ProfileOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
@@ -31,6 +32,7 @@ const IndexPage = lazy(() =>
   isTunnelEdition() ? import('@/pages/relay/RelayOverviewPage') : import('@/pages/index/IndexPage'),
 );
 const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
+const LiveTrafficPage = lazy(() => import('@/pages/live/LiveTrafficPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
@@ -82,6 +84,14 @@ export const PANEL_ROUTES: PanelRoute[] = [
     titleKey: 'menu.inbounds',
     icon: ImportOutlined,
     component: InboundsPage,
+    perm: 'pool:read',
+  },
+  {
+    path: '/live',
+    section: 'network',
+    titleKey: 'menu.live',
+    icon: LineChartOutlined,
+    component: LiveTrafficPage,
     perm: 'pool:read',
   },
   {

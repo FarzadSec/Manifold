@@ -1,0 +1,54 @@
+.live-trend {
+  display: block;
+  width: 100%;
+  max-width: 160px;
+  height: 28px;
+  direction: ltr;
+}
+
+.live-trend-base {
+  stroke: var(--mf-line-soft, var(--ant-color-border));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.live-trend-line {
+  fill: none;
+  stroke: var(--mf-accent, var(--ant-color-primary));
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.live-trend-area {
+  fill: var(--mf-accent, var(--ant-color-primary));
+  opacity: 0.14;
+}
+
+.live-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-rate .anticon {
+  font-size: 11px;
+}
+
+.live-rate-down .anticon {
+  color: var(--live-down, var(--ant-color-primary));
+}
+
+.live-rate-up .anticon {
+  color: var(--live-up, var(--ant-color-warning));
+}
+
+.live-rate.is-idle {
+  color: var(--ant-color-text-tertiary);
+}
+
+.live-rate.is-idle .anticon {
+  color: inherit;
+}

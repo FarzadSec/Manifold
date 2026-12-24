@@ -6088,6 +6088,31 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "InboundFrame": {
+    "description": "InboundFrame is one inbound's speed in a socket frame; the page has its name already.",
+    "properties": {
+      "down": {
+        "example": 1250000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "up": {
+        "example": 125000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "down",
+      "id",
+      "up"
+    ],
+    "type": "object"
+  },
   "InboundOption": {
     "properties": {
       "awgServer": {
@@ -6184,6 +6209,52 @@ export const SCHEMAS: Record<string, unknown> = {
       "ssMethod",
       "tag",
       "tlsFlowCapable"
+    ],
+    "type": "object"
+  },
+  "InboundSpeed": {
+    "description": "InboundSpeed is what one inbound passes right now.",
+    "properties": {
+      "down": {
+        "example": 1250000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "nodeId": {
+        "description": "NodeId is the node that serves the inbound, absent for this server.",
+        "example": 2,
+        "nullable": true,
+        "type": "integer"
+      },
+      "protocol": {
+        "example": "vless",
+        "type": "string"
+      },
+      "remark": {
+        "example": "Germany",
+        "type": "string"
+      },
+      "tag": {
+        "example": "inbound-443",
+        "type": "string"
+      },
+      "up": {
+        "example": 125000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "down",
+      "id",
+      "protocol",
+      "remark",
+      "tag",
+      "up"
     ],
     "type": "object"
   },
@@ -6364,6 +6435,131 @@ export const SCHEMAS: Record<string, unknown> = {
       "port",
       "remark",
       "routes"
+    ],
+    "type": "object"
+  },
+  "LiveFrame": {
+    "description": "LiveFrame is what a watching page gets every two seconds: everything it asked for and may see, so\nwhat is missing stands still. Total is there for an account that may read the inbounds.",
+    "properties": {
+      "at": {
+        "example": 1766534400000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "inbounds": {
+        "items": {
+          "$ref": "#/components/schemas/InboundFrame"
+        },
+        "type": "array"
+      },
+      "intervalMs": {
+        "example": 2000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "top": {
+        "items": {
+          "$ref": "#/components/schemas/UserSpeed"
+        },
+        "type": "array"
+      },
+      "total": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Speed"
+          }
+        ],
+        "nullable": true
+      },
+      "users": {
+        "items": {
+          "$ref": "#/components/schemas/UserSpeed"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "at",
+      "intervalMs",
+      "top",
+      "users"
+    ],
+    "type": "object"
+  },
+  "LiveReport": {
+    "description": "LiveReport is the live speed of everything the caller may see, in bytes per second. An inbound that\nstands still is listed with zeros, a user that does is left out.",
+    "properties": {
+      "at": {
+        "description": "At is when the speeds were taken, in Unix milliseconds.",
+        "example": 1766534400000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "inbounds": {
+        "items": {
+          "$ref": "#/components/schemas/InboundSpeed"
+        },
+        "type": "array"
+      },
+      "intervalMs": {
+        "description": "IntervalMs is how often they are taken while somebody looks.",
+        "example": 2000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Speed"
+          }
+        ],
+        "nullable": true
+      },
+      "users": {
+        "items": {
+          "$ref": "#/components/schemas/UserSpeed"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "at",
+      "intervalMs",
+      "users"
+    ],
+    "type": "object"
+  },
+  "LiveWatch": {
+    "description": "LiveWatch is what a page asks of the live speeds. A frame then holds that and no more, so its\nsize follows the page and not the number of users.",
+    "properties": {
+      "emails": {
+        "description": "Emails are the users in view.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "engine": {
+        "type": "string"
+      },
+      "inbounds": {
+        "description": "Inbounds asks for every inbound's speed and the total.",
+        "type": "boolean"
+      },
+      "nodeId": {
+        "nullable": true,
+        "type": "integer"
+      },
+      "top": {
+        "description": "Top asks for this many of the fastest users, of one engine or node when named.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "emails",
+      "engine",
+      "inbounds",
+      "top"
     ],
     "type": "object"
   },
@@ -8585,6 +8781,26 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "Speed": {
+    "description": "Speed is bytes per second from the user's point of view.",
+    "properties": {
+      "down": {
+        "example": 1250000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "up": {
+        "example": 125000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "down",
+      "up"
+    ],
+    "type": "object"
+  },
   "SubBalancer": {
     "description": "SubBalancer is one extra JSON-subscription config document whose members are\nthe selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.",
     "properties": {
@@ -10321,6 +10537,37 @@ export const SCHEMAS: Record<string, unknown> = {
       "limited",
       "online",
       "total"
+    ],
+    "type": "object"
+  },
+  "UserSpeed": {
+    "description": "UserSpeed is what one user moves right now over all protocols and servers; Engines splits it by\nxray, wireguard, openvpn, l2tp, tuic, mtproto and amneziawg.",
+    "properties": {
+      "down": {
+        "example": 1250000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "email": {
+        "example": "user1",
+        "type": "string"
+      },
+      "engines": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Speed"
+        },
+        "type": "object"
+      },
+      "up": {
+        "example": 125000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "down",
+      "email",
+      "up"
     ],
     "type": "object"
   },

@@ -97,6 +97,28 @@ func run(root, outDir string) error {
 			),
 		},
 		{
+			Path: resolveRel(root, "internal/livespeed"),
+			StructAllow: setOf(
+				"Speed",
+				"InboundSpeed",
+				"UserSpeed",
+				"LiveReport",
+			),
+		},
+		{
+			Path: resolveRel(root, "internal/web/live"),
+			StructAllow: setOf(
+				"InboundFrame",
+				"LiveFrame",
+			),
+			AliasAllow: setOf(),
+		},
+		{
+			Path:        resolveRel(root, "internal/web/websocket"),
+			StructAllow: setOf("LiveWatch"),
+			AliasAllow:  setOf(),
+		},
+		{
 			Path: resolveRel(root, "internal/xray/geodata"),
 			StructAllow: setOf(
 				"GeoFile",

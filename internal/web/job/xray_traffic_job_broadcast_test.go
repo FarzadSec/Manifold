@@ -1,59 +1,91 @@
 package job
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
-func TestSplitMovedClientTraffics(t *testing.T) {
-	rows := []*xray.ClientTraffic{
-		{Email: "idle@x", Up: 0, Down: 0},
-		{Email: "up@x", Up: 1024, Down: 0},
-		{Email: "down@x", Up: 0, Down: 2048},
-		nil,
-		{Email: "both@x", Up: 512, Down: 512},
-		{Email: "alsoidle@x", Up: 0, Down: 0},
+// An idle account Xray lists with zeros is not online by it.
+func TestOnlyAccountsThatMovedBytesAreActive(t *testing.T) {
+	emails, active := activeClients([]*xray.ClientTraffic{
+		{Email: "idle@x"}, {Email: "up@x", Up: 1024}, {Email: "down@x", Down: 2048}, nil,
+	})
+	if want := []string{"up@x", "down@x"}; !slices.Equal(emails, want) || len(active) != 2 || !active["up@x"] || !active["down@x"] {
+		t.Fatalf("active = %v %v, want %v", emails, active, want)
+	}
+}
+
+type hubServer struct {
+	global.WebServer
+	hub *websocket.Hub
+}
+
+func (s hubServer) GetWSHub() any { return s.hub }
+
+// With Xray stopped the job returned before it told the pages anything, so the usage of OpenVPN,
+// WireGuard and L2TP users stood still until a reload.
+func TestUsageReachesThePagesWhileXrayIsStopped(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XUI_DB_FOLDER", dir)
+	dbtest.InitDB(t, filepath.Join(dir, "x-ui.db"))
+	inbound := &model.Inbound{UserId: 1, Tag: "ovpn", Port: 1194, Protocol: model.OpenVPN, Enable: true, Up: 5, Down: 700, Settings: "{}"}
+	if err := database.GetDB().Create(inbound).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Create(&xray.ClientTraffic{InboundId: inbound.Id, Email: "vpn@x", Enable: true, Up: 5, Down: 700}).Error; err != nil {
+		t.Fatal(err)
+	}
+	hub := websocket.NewHub()
+	go hub.Run()
+	t.Cleanup(hub.Stop)
+	previous := global.GetWebServer()
+	global.SetWebServer(hubServer{hub: hub})
+	t.Cleanup(func() { global.SetWebServer(previous) })
+	page := websocket.NewClient("page", websocket.FullAudience)
+	hub.Register(page)
+	for !websocket.HasClients() {
+		time.Sleep(time.Millisecond)
 	}
 
-	moved, emails, active := splitMovedClientTraffics(rows)
+	NewXrayTrafficJob().Run()
 
-	t.Run("only the rows that moved bytes are broadcast", func(t *testing.T) {
-		got := make([]string, 0, len(moved))
-		for _, ct := range moved {
-			got = append(got, ct.Email)
-		}
-		want := []string{"up@x", "down@x", "both@x"}
-		if !slices.Equal(got, want) {
-			t.Fatalf("moved = %v, want %v", got, want)
-		}
-	})
-
-	t.Run("the active list and set agree with the broadcast rows", func(t *testing.T) {
-		want := []string{"up@x", "down@x", "both@x"}
-		if !slices.Equal(emails, want) {
-			t.Fatalf("activeEmails = %v, want %v", emails, want)
-		}
-		if len(active) != len(want) {
-			t.Fatalf("deltaActive has %d entries, want %d", len(active), len(want))
-		}
-		for _, e := range want {
-			if !active[e] {
-				t.Fatalf("deltaActive missing %q", e)
+	got := map[string]json.RawMessage{}
+	for len(got) < 2 {
+		select {
+		case raw := <-page.Send:
+			var msg struct {
+				Type    string
+				Payload json.RawMessage
 			}
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				t.Fatal(err)
+			}
+			got[msg.Type] = msg.Payload
+		case <-time.After(3 * time.Second):
+			t.Fatalf("the page got only %v", got)
 		}
-		if active["idle@x"] {
-			t.Fatal("an idle client must not count as active")
-		}
-	})
-
-	t.Run("an all-idle poll broadcasts nothing", func(t *testing.T) {
-		moved, emails, active := splitMovedClientTraffics([]*xray.ClientTraffic{
-			{Email: "a@x"}, {Email: "b@x"},
-		})
-		if len(moved) != 0 || len(emails) != 0 || len(active) != 0 {
-			t.Fatalf("expected an empty split, got %d/%d/%d", len(moved), len(emails), len(active))
-		}
-	})
+	}
+	var stats struct {
+		Clients  []struct{ Down int64 }
+		Inbounds []struct{ Down int64 }
+	}
+	if err := json.Unmarshal(got["client_stats"], &stats); err != nil {
+		t.Fatal(err)
+	}
+	if len(stats.Clients) != 1 || stats.Clients[0].Down != 700 || len(stats.Inbounds) != 1 || stats.Inbounds[0].Down != 700 {
+		t.Fatalf("client_stats = %s", got["client_stats"])
+	}
+	if _, sent := got["traffic"]; !sent {
+		t.Fatalf("no online state was sent: %v", got)
+	}
 }

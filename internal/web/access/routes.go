@@ -125,6 +125,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/inbounds/wireguard/import"):        need(PoolWrite),
 
 	key("GET", "/server/status"):                              staff(StatsRead),
+	key("GET", "/server/speeds"):                              need(UsersRead),
 	key("GET", "/server/cpuHistory/:bucket"):                  staff(StatsRead),
 	key("GET", "/server/history/:metric/:bucket"):             staff(StatsRead),
 	key("GET", "/server/xrayMetricsState"):                    staff(StatsRead),

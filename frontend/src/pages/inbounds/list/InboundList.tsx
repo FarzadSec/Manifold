@@ -34,6 +34,9 @@ import { buildRowActionsMenu } from './RowActions';
 import { useInboundColumns } from './useInboundColumns';
 import { buildHostRemarksByInboundId, formatHostRemarksLabel } from './helpers';
 import InboundStatsModal from './InboundStatsModal';
+import { useLiveRequest, useLiveSpeeds } from '@/api/liveSpeeds';
+import type { LiveSpeeds } from '@/api/liveSpeeds';
+import Rate from '@/components/live/Rate';
 import type { DBInboundRecord, GeneralAction, InboundListProps, RowAction } from './types';
 import './InboundList.css';
 
@@ -47,11 +50,28 @@ function HostRemarksSuffix({ remarks }: { remarks: string[] }) {
   );
 }
 
+function CardSpeed({ speeds, id }: { speeds: LiveSpeeds; id: number }) {
+  const { t } = useTranslation();
+  if (!speeds.known) return null;
+  const speed = speeds.inbounds.get(id);
+  return (
+    <div className="card-live">
+      {speed ? (
+        <>
+          <Rate direction="down" value={speed.down} />
+          <Rate direction="up" value={speed.up} />
+        </>
+      ) : (
+        t('pages.live.idle')
+      )}
+    </div>
+  );
+}
+
 export default function InboundList({
   dbInbounds,
   clientCount,
   lastOnlineMap: _lastOnlineMap,
-  inboundSpeed,
   expireDiff,
   trafficDiff,
   pageSize,
@@ -66,6 +86,8 @@ export default function InboundList({
   onBulkDelete,
 }: InboundListProps) {
   const { t } = useTranslation();
+  useLiveRequest({ inbounds: true });
+  const live = useLiveSpeeds();
   const [statsRecord, setStatsRecord] = useState<DBInboundRecord | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([]);
   // Node filter (#4997): 'all' shows everything, 0 is the local-panel
@@ -181,7 +203,7 @@ export default function InboundList({
     hostRemarksByInboundId,
     linkCounts,
     clientCount,
-    inboundSpeed,
+    live,
     subEnable,
     expireDiff,
     trafficDiff,
@@ -374,6 +396,7 @@ export default function InboundList({
                         </Dropdown>
                       </div>
                     </div>
+                    <CardSpeed speeds={live} id={record.id} />
                   </div>
                 ))}
               </>
@@ -410,7 +433,7 @@ export default function InboundList({
         hasActiveNode={hasActiveNode}
         nodesById={nodesById}
         clientCount={clientCount}
-        inboundSpeed={inboundSpeed}
+        speed={statsRecord ? live.inbounds.get(statsRecord.id) : undefined}
         trafficDiff={trafficDiff}
         expireDiff={expireDiff}
         onClose={() => setStatsRecord(null)}

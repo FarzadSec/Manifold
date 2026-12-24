@@ -1589,6 +1589,11 @@ export const EXAMPLES: Record<string, unknown> = {
     "sortOrder": 0,
     "xver": 0
   },
+  "InboundFrame": {
+    "down": 1250000,
+    "id": 3,
+    "up": 125000
+  },
   "InboundOption": {
     "awgServer": null,
     "enable": true,
@@ -1611,6 +1616,15 @@ export const EXAMPLES: Record<string, unknown> = {
     "wgDns": "",
     "wgMtu": 0,
     "wgPublicKey": ""
+  },
+  "InboundSpeed": {
+    "down": 1250000,
+    "id": 3,
+    "nodeId": 2,
+    "protocol": "vless",
+    "remark": "Germany",
+    "tag": "inbound-443",
+    "up": 125000
   },
   "InboundTrafficSummary": {
     "down": 2097152,
@@ -1674,6 +1688,67 @@ export const EXAMPLES: Record<string, unknown> = {
         "target": "127.0.0.1:2053"
       }
     ]
+  },
+  "LiveFrame": {
+    "at": 1766534400000,
+    "inbounds": [
+      {
+        "down": 1250000,
+        "id": 3,
+        "up": 125000
+      }
+    ],
+    "intervalMs": 2000,
+    "top": [
+      {
+        "down": 1250000,
+        "email": "user1",
+        "engines": {},
+        "up": 125000
+      }
+    ],
+    "total": null,
+    "users": [
+      {
+        "down": 1250000,
+        "email": "user1",
+        "engines": {},
+        "up": 125000
+      }
+    ]
+  },
+  "LiveReport": {
+    "at": 1766534400000,
+    "inbounds": [
+      {
+        "down": 1250000,
+        "id": 3,
+        "nodeId": 2,
+        "protocol": "vless",
+        "remark": "Germany",
+        "tag": "inbound-443",
+        "up": 125000
+      }
+    ],
+    "intervalMs": 2000,
+    "total": null,
+    "users": [
+      {
+        "down": 1250000,
+        "email": "user1",
+        "engines": {},
+        "up": 125000
+      }
+    ]
+  },
+  "LiveWatch": {
+    "emails": [
+      ""
+    ],
+    "engine": "",
+    "inbounds": false,
+    "nodeId": null,
+    "top": 0
   },
   "LogEntry": {
     "DateTime": "2025-01-01T12:00:00Z",
@@ -2222,6 +2297,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 0,
     "key": "",
     "value": ""
+  },
+  "Speed": {
+    "down": 1250000,
+    "up": 125000
   },
   "SubBalancer": {
     "createdAt": 1710000000000,
@@ -2926,6 +3005,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "limited": 6,
     "online": 41,
     "total": 120
+  },
+  "UserSpeed": {
+    "down": 1250000,
+    "email": "user1",
+    "engines": {},
+    "up": 125000
   },
   "UserUsage": {
     "down": 4194304,

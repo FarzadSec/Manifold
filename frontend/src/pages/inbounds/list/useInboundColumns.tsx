@@ -15,7 +15,7 @@ import {
   SPEED_TAG_CLASS_NAME,
   SPEED_TAG_STYLE,
 } from '@/components/utility/speedTagStyle';
-import { InboundSpeedTag, isActiveSpeed } from './InboundSpeedTag';
+import { InboundSpeedTag } from './InboundSpeedTag';
 import {
   readStreamHints,
   networkLabel,
@@ -25,7 +25,8 @@ import {
   mixedNetworkLabel,
   formatHostRemarksLabel,
 } from './helpers';
-import type { ClientCountEntry, DBInboundRecord, InboundSpeedEntry, RowAction } from './types';
+import type { LiveSpeeds } from '@/api/liveSpeeds';
+import type { ClientCountEntry, DBInboundRecord, RowAction } from './types';
 
 interface UseInboundColumnsParams {
   hasAnyRemark: boolean;
@@ -35,7 +36,7 @@ interface UseInboundColumnsParams {
   hostRemarksByInboundId: Map<number, string[]>;
   linkCounts: Map<string, number>;
   clientCount: Record<number, ClientCountEntry>;
-  inboundSpeed: Record<number, InboundSpeedEntry>;
+  live: LiveSpeeds;
   subEnable: boolean;
   expireDiff: number;
   trafficDiff: number;
@@ -51,7 +52,7 @@ export function useInboundColumns({
   hostRemarksByInboundId,
   linkCounts,
   clientCount,
-  inboundSpeed,
+  live,
   subEnable,
   expireDiff,
   trafficDiff,
@@ -74,7 +75,7 @@ export function useInboundColumns({
       (clientCount[record.id] || fallbackClientCount(record))?.clients ?? 0;
 
     const speedTotal = (record: DBInboundRecord) => {
-      const speed = inboundSpeed[record.id];
+      const speed = live.inbounds.get(record.id);
       return speed ? speed.up + speed.down : 0;
     };
 
@@ -302,6 +303,24 @@ export function useInboundColumns({
         },
       },
       {
+        title: t('pages.inbounds.speed'),
+        key: 'speed',
+        align: 'center',
+        width: SPEED_COLUMN_WIDTH,
+        sorter: (a, b) => speedTotal(a) - speedTotal(b),
+        render: (_, record) => {
+          const speed = live.inbounds.get(record.id);
+          if (!speed) {
+            return (
+              <Tag color="default" className={SPEED_TAG_CLASS_NAME} style={SPEED_TAG_STYLE}>
+                {live.known ? t('pages.live.idle') : '—'}
+              </Tag>
+            );
+          }
+          return <InboundSpeedTag speed={speed} withTooltip tableCell />;
+        },
+      },
+      {
         title: t('clients'),
         key: 'clients',
         align: 'left',
@@ -446,24 +465,6 @@ export function useInboundColumns({
         ),
       },
       {
-        title: t('pages.inbounds.speed'),
-        key: 'speed',
-        align: 'center',
-        width: SPEED_COLUMN_WIDTH,
-        sorter: (a, b) => speedTotal(a) - speedTotal(b),
-        render: (_, record) => {
-          const speed = inboundSpeed[record.id];
-          if (!isActiveSpeed(speed)) {
-            return (
-              <Tag color="default" className={SPEED_TAG_CLASS_NAME} style={SPEED_TAG_STYLE}>
-                —
-              </Tag>
-            );
-          }
-          return <InboundSpeedTag speed={speed} withTooltip tableCell />;
-        },
-      },
-      {
         title: t('pages.inbounds.expireDate'),
         key: 'expiryTime',
         align: 'center',
@@ -501,7 +502,7 @@ export function useInboundColumns({
     hostRemarksByInboundId,
     linkCounts,
     clientCount,
-    inboundSpeed,
+    live,
     subEnable,
     expireDiff,
     trafficDiff,

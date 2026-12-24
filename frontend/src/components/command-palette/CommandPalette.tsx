@@ -67,6 +67,7 @@ interface PaletteItem {
 // does rather than by its title.
 export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/': ['overview', 'dashboard', 'cpu', 'ram', 'memory', 'traffic', 'speed'],
+  '/live': ['live', 'speed', 'traffic', 'throughput', 'bandwidth', 'rate'],
   '/inbounds': [
     'inbounds',
     'ports',
