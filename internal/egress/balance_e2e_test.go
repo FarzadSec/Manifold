@@ -86,6 +86,8 @@ func balClient(i int) string { return fmt.Sprintf("10.92.%d.%d", 1+i/250, 1+i%25
 type arrivals struct {
 	mu sync.Mutex
 	at map[string]int
+	// asked is how many questions were sent: each has a source port of its own, below the kernel's range.
+	asked int
 }
 
 func (a *arrivals) put(q string, origin int) {
@@ -138,7 +140,10 @@ func (a *arrivals) askUDP(t *testing.T, tag string, clients, port int) []int {
 	key := func(i int) string { return fmt.Sprintf("%s %s %d", tag, balClient(i), port) }
 	inNamespace(t, balUser, func() {
 		for i := range clients {
-			c, err := net.DialUDP("udp4", &net.UDPAddr{IP: net.ParseIP(balClient(i))}, &net.UDPAddr{IP: net.IPv4(10, 92, 0, 1), Port: port})
+			// A port a client had before is, to conntrack, the old connection, which stays where it is.
+			from := &net.UDPAddr{IP: net.ParseIP(balClient(i)), Port: 10000 + a.asked}
+			a.asked++
+			c, err := net.DialUDP("udp4", from, &net.UDPAddr{IP: net.IPv4(10, 92, 0, 1), Port: port})
 			if err != nil {
 				t.Error(err)
 				return
