@@ -119,6 +119,9 @@ func hasReturn(t Tunnel) bool {
 	return t.MapsPorts() && len(switchedOn(t.Settings.ReverseForwards)) > 0
 }
 
+// HasReturn reports whether a tunnel's client end ports need the second tunnel.
+func (t Tunnel) HasReturn() bool { return hasReturn(t) }
+
 // ReturnPort is where the return tunnel listens, beside the tunnel's own port.
 func ReturnPort(port int) int {
 	if port < 65535 {

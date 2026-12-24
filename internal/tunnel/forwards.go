@@ -268,5 +268,9 @@ func RestartsBackPack(from, to Tunnel) bool {
 	if !isBackPack(from.Kind) {
 		return false
 	}
-	return renderBackPack(from) != renderBackPack(to) || renderReturn(from) != renderReturn(to)
+	runsOn := func(t Tunnel) string {
+		beside, _ := certificateFiles(t)
+		return renderBackPack(t) + renderReturn(t) + beside.fingerprint()
+	}
+	return runsOn(from) != runsOn(to)
 }

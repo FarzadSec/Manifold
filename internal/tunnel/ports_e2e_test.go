@@ -142,6 +142,7 @@ func TestRealPortListsReachWhatTheyName(t *testing.T) {
 				{Listen: "6200", Target: "7200", Proto: carried, Host: "10.93.0.2"},
 				{Listen: "6300-6301", Target: "7300-7301", Proto: carried, Host: "10.93.0.2"},
 				{Listen: "6500", Proto: carried, Off: true},
+				{Listen: "6600", Proto: carried},
 			}
 			relay := normalized(t, Tunnel{ID: 1, Name: "ports", Kind: kindOf(s), Role: RoleServer, Enabled: true, Settings: s})
 			panel := Mirror(relay, "10.80.1.1")
@@ -169,6 +170,17 @@ func TestRealPortListsReachWhatTheyName(t *testing.T) {
 					}
 				}
 				break
+			}
+			// The port test asks the relay's own port, and has to tell a service that is not there from one that is.
+			if relay.MapsPorts() && protos[0] == ProtoTCP {
+				inNS(t, fbRelay, func() error {
+					for port, state := range map[string]string{"6001": portOpen, "6600": portRefused} {
+						if got := dialThroughProxy("127.0.0.1:" + port); got != state {
+							wrong = append(wrong, fmt.Sprintf("the port test says of %s %q, want %q", port, got, state))
+						}
+					}
+					return nil
+				})
 			}
 			if slices.Sort(wrong); len(wrong) > 0 {
 				t.Errorf("%s\nrelay: %s\nfar end: %s", strings.Join(wrong, "\n"), lastOf(near()), lastOf(far()))

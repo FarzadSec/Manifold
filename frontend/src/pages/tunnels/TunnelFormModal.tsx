@@ -312,7 +312,7 @@ export default function TunnelFormModal({
   const showForwards = role === 'server' || !isTunnelEdition();
   const clientPorts = 'forwards' in reverseForwards ? reverseForwards.forwards : [];
   const relayPorts = 'forwards' in forwards ? forwards.forwards : [];
-  const withReturn = mapsPorts(shape) && clientPorts.length > 0;
+  const withReturn = mapsPorts(shape) && clientPorts.some((f) => !f.off);
   const proxyProtocolWorks = protocol
     ? !!protocol.proxy
     : kind === 'reverse' && !relayDials && !['ws', 'wss', 'udp'].includes(transport ?? '');
