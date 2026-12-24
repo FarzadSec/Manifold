@@ -40,7 +40,7 @@ func TestApplyForwardsSendsThePortsThroughTheTunnel(t *testing.T) {
 		"\t\tudp dport 2201 dnat to 10.80.0.2:22\n",
 		"\t\ttcp dport 10000-10009 dnat to 10.80.0.2\n",
 		"\t\tudp dport 3000-3002 dnat to 10.80.0.2 : udp dport map { 3000 : 4000, 3001 : 4001, 3002 : 4002 }\n",
-		"\t\tiifname != \"mft3\" fib daddr type local jump forwards\n",
+		"\t\tiifname != \"mft3\" fib daddr type local jump to_target\n",
 		"\t\toifname \"mft3\" masquerade\n",
 		"\t\tiifname \"mft3\" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu\n",
 		"\t\toifname \"mft3\" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu\n",
@@ -70,7 +70,7 @@ func TestChangedForwardsKeepTheTableAndItsCounters(t *testing.T) {
 		forward: `-A FORWARD -i mft3 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment "manifold:tf3" -j ACCEPT` + "\n" +
 			`-A FORWARD -o mft3 -m comment --comment "manifold:tf3" -j ACCEPT`,
 		table: "table ip manifold_tf3 {\n\tcounter f_tcp_443_443_up {\n\t\tpackets 10 bytes 5000\n\t}\n\tcounter f_tcp_80_80_up {\n\t\tpackets 1 bytes 60\n\t}\n" +
-			"\tchain account {\n\t}\n\n\tchain forwards {\n\t\ttcp dport 443 dnat to 10.80.0.2:443\n\t}\n\n\tchain old {\n\t}\n}\n",
+			"\tchain count_bytes {\n\t}\n\n\tchain to_target {\n\t\ttcp dport 443 dnat to 10.80.0.2:443\n\t}\n\n\tchain old {\n\t}\n}\n",
 		flows: []Flow{
 			{Proto: "tcp", Src: user, Dst: relay, DstPort: 443, ReplySrc: origin, ReplyPort: 443, Open: true},
 			{Proto: "tcp", Src: user, Dst: relay, DstPort: 80, ReplySrc: origin, ReplyPort: 80, Open: true},
@@ -85,7 +85,7 @@ func TestChangedForwardsKeepTheTableAndItsCounters(t *testing.T) {
 		t.Fatalf("the table was not changed in place:\n%s", strings.Join(tx, "\n--\n"))
 	}
 	for _, want := range []string{
-		"flush chain ip manifold_tf3 forwards\n", "delete chain ip manifold_tf3 old\n", "delete counter ip manifold_tf3 f_tcp_80_80_up\n",
+		"flush chain ip manifold_tf3 to_target\n", "delete chain ip manifold_tf3 old\n", "delete counter ip manifold_tf3 f_tcp_80_80_up\n",
 		"\t\ttcp dport 8443 dnat to 10.80.0.2:8443\n",
 	} {
 		if !strings.Contains(tx[0], want) {
@@ -182,7 +182,7 @@ func TestApplyBalanceSpreadsNewConnectionsOverTheTunnels(t *testing.T) {
 	}
 	tx := f.written()[0]
 	for _, want := range []string{
-		"\t\tiifname != { \"mft1\", \"mft2\" } fib daddr type local jump group\n",
+		"\t\tiifname != { \"mft1\", \"mft2\" } fib daddr type local jump to_members\n",
 		"\t\ttcp dport { 443, 10000-10009 } goto pick_tcp\n",
 		"\t\tnumgen inc mod 2 vmap { 0 : goto m1_tcp, 1 : goto m2_tcp }\n",
 		"\t\tudp dport { 2201 } goto pick_udp\n",
@@ -294,14 +294,14 @@ func TestBalancedForwardsMixALinkAndALocalListener(t *testing.T) {
 	}
 	ruleset := f.written()[0]
 	for _, want := range []string{
-		"\t\tiifname != \"mft1\" fib daddr type local jump group\n",
+		"\t\tiifname != \"mft1\" fib daddr type local jump to_members\n",
 		"\t\ttcp dport 8443 dnat to 10.80.0.2:2096\n",
 		"\t\ttcp dport 8443 dnat to 169.254.64.5:8443\n",
 		"\t\tudp dport 10000-10002 dnat to 10.80.0.2 : udp dport map { 10000 : 20000, 10001 : 20001, 10002 : 20002 }\n",
 		"\t\tudp dport 10000-10002 dnat to 169.254.64.5\n",
 		"oifname \"mft1\" masquerade\n",
-		"\t\tip daddr { 169.254.64.5 } jump account\n",
-		"\t\tip saddr { 169.254.64.5 } jump account\n",
+		"\t\tip daddr { 169.254.64.5 } jump count_bytes\n",
+		"\t\tip saddr { 169.254.64.5 } jump count_bytes\n",
 	} {
 		if !strings.Contains(ruleset, want) {
 			t.Fatalf("ruleset lacks %q:\n%s", want, ruleset)

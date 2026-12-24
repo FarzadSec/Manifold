@@ -14,7 +14,8 @@ type Counter struct {
 	Bytes   uint64
 }
 
-// chain is one nft chain: head is a base chain's type and hook, empty for one only jumped to.
+// chain is one nft chain: head is a base chain's type and hook, empty for one only jumped to. Its name
+// has an underscore, since a plain word can be a keyword to some nft: "group" and "mss" are to 1.0.2.
 type chain struct {
 	name  string
 	head  string
@@ -116,7 +117,7 @@ func parseTable(listing string) existing {
 }
 
 // accountChain marks a table as one this version wrote, whose counters outlive a change of its rules.
-const accountChain = "account"
+const accountChain = "count_bytes"
 
 // install puts the table in the kernel in one transaction, so no packet meets a half-written one, and
 // returns the counters it found there.

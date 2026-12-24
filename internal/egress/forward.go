@@ -195,7 +195,7 @@ func mssRules(devices string) []string {
 func forwardTable(owner, device string, target netip.Addr, rules []PortForward, masquerade bool) *table {
 	t := &table{family: family(target), name: tableName(owner)}
 	dev := fmt.Sprintf("%q", device)
-	to := chain{name: "forwards"}
+	to := chain{name: "to_target"}
 	for _, f := range rules {
 		to.rules = append(to.rules, f.dnat(Target{Device: device, Addr: target}))
 	}
@@ -203,7 +203,7 @@ func forwardTable(owner, device string, target netip.Addr, rules []PortForward, 
 	t.counters = counters
 	t.chains = append(account, to, chain{
 		name: "prerouting", head: "type nat hook prerouting priority dstnat; policy accept;",
-		rules: []string{"iifname != " + dev + " " + localOnly + "jump forwards"},
+		rules: []string{"iifname != " + dev + " " + localOnly + "jump to_target"},
 	})
 	if masquerade {
 		t.chains = append(t.chains, chain{
@@ -214,7 +214,7 @@ func forwardTable(owner, device string, target netip.Addr, rules []PortForward, 
 	t.chains = append(t.chains,
 		chain{name: "clamp_mss", head: "type filter hook forward priority mangle; policy accept;", rules: mssRules(dev)},
 		chain{
-			name: "traffic", head: "type filter hook forward priority filter; policy accept;",
+			name: "count_routed", head: "type filter hook forward priority filter; policy accept;",
 			rules: []string{"oifname " + dev + " jump " + accountChain, "iifname " + dev + " jump " + accountChain},
 		})
 	return t

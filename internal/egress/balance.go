@@ -162,7 +162,7 @@ func (b Balance) table() *table {
 	devices := deviceSet(b.Members)
 	counters, account := accounting(b.Rules, b.Members)
 	t.counters, t.chains = counters, account
-	entry := chain{name: "group"}
+	entry := chain{name: "to_members"}
 	for _, proto := range []string{"tcp", "udp", ProtoESP} {
 		var ports []string
 		for _, f := range b.Rules {
@@ -199,7 +199,7 @@ func (b Balance) table() *table {
 	}
 	t.chains = append(t.chains, entry, chain{
 		name: "prerouting", head: "type nat hook prerouting priority dstnat; policy accept;",
-		rules: []string{notFromTunnel + localOnly + "jump group"},
+		rules: []string{notFromTunnel + localOnly + "jump to_members"},
 	})
 	if devices != "" {
 		if b.Masquerade {
@@ -211,7 +211,7 @@ func (b Balance) table() *table {
 		t.chains = append(t.chains,
 			chain{name: "clamp_mss", head: "type filter hook forward priority mangle; policy accept;", rules: mssRules(devices)},
 			chain{
-				name: "traffic", head: "type filter hook forward priority filter; policy accept;",
+				name: "count_routed", head: "type filter hook forward priority filter; policy accept;",
 				rules: []string{"oifname " + devices + " jump " + accountChain, "iifname " + devices + " jump " + accountChain},
 			})
 	}
@@ -224,9 +224,9 @@ func (b Balance) table() *table {
 	if len(local) > 0 {
 		at := strings.Join(local, ", ")
 		t.chains = append(t.chains,
-			chain{name: "traffic_in", head: "type filter hook input priority filter; policy accept;", rules: []string{fam + " daddr { " + at + " } jump " + accountChain}},
+			chain{name: "count_in", head: "type filter hook input priority filter; policy accept;", rules: []string{fam + " daddr { " + at + " } jump " + accountChain}},
 			// The reply still carries the listener's own address here: the DNAT is undone after this hook.
-			chain{name: "traffic_out", head: "type filter hook output priority filter; policy accept;", rules: []string{fam + " saddr { " + at + " } jump " + accountChain}})
+			chain{name: "count_out", head: "type filter hook output priority filter; policy accept;", rules: []string{fam + " saddr { " + at + " } jump " + accountChain}})
 	}
 	return t
 }

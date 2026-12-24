@@ -23,7 +23,7 @@ func ApplyOnward(owner, device string, rules []Onward) error {
 		return fmt.Errorf("egress: no port to send on")
 	}
 	plain := make([]PortForward, 0, len(rules))
-	to := chain{name: "forwards"}
+	to := chain{name: "to_target"}
 	for _, r := range rules {
 		if err := validForward(r.PortForward); err != nil {
 			return err
@@ -42,7 +42,7 @@ func ApplyOnward(owner, device string, rules []Onward) error {
 	t := &table{family: family(rules[0].Host), name: tableName(owner), counters: counters, chains: append(account, to,
 		chain{
 			name: "prerouting", head: "type nat hook prerouting priority dstnat; policy accept;",
-			rules: []string{"iifname " + dev + " " + localOnly + "jump forwards"},
+			rules: []string{"iifname " + dev + " " + localOnly + "jump to_target"},
 		},
 		chain{
 			name: "postrouting", head: "type nat hook postrouting priority srcnat; policy accept;",
@@ -50,7 +50,7 @@ func ApplyOnward(owner, device string, rules []Onward) error {
 		},
 		chain{name: "clamp_mss", head: "type filter hook forward priority mangle; policy accept;", rules: mssRules(dev)},
 		chain{
-			name: "traffic", head: "type filter hook forward priority filter; policy accept;",
+			name: "count_routed", head: "type filter hook forward priority filter; policy accept;",
 			rules: []string{"oifname " + dev + " jump " + accountChain, "iifname " + dev + " jump " + accountChain},
 		})}
 	before, err := t.install()
@@ -92,7 +92,7 @@ func CountPorts(owner string, rules []PortForward) error {
 	}
 	t := &table{family: "inet", name: tableName(owner), chains: []chain{{name: accountChain}}}
 	for _, way := range []struct{ name, hook, port string }{{"up", "input", "dport"}, {"down", "output", "sport"}} {
-		c := chain{name: "traffic_" + way.name, head: "type filter hook " + way.hook + " priority filter; policy accept;"}
+		c := chain{name: "count_" + way.name, head: "type filter hook " + way.hook + " priority filter; policy accept;"}
 		for _, proto := range []string{"tcp", "udp"} {
 			var ports []string
 			for _, f := range rules {
