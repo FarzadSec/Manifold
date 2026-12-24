@@ -710,6 +710,13 @@ func (d *benchDriver) measureFinalists(ctx context.Context) error {
 // not last; on a path that cuts everything, trying every tunnel would take an hour.
 const moreAfterHold = 4
 
+// picks are the rows the test would recommend now, overall and for TCP and UDP services: of
+// rows too close to tell apart, the first of the catalogue.
+func (d *benchDriver) picks() []int {
+	p := tunnel.SettleBench(slices.Clone(d.results))
+	return slices.DeleteFunc(appendNew(nil, p.Best, p.TCP, p.UDP), func(i int) bool { return i < 0 })
+}
+
 func (d *benchDriver) cutByPath() bool {
 	return d.path.Hold.State == tunnel.BenchHoldCut || d.path.Hold.State == tunnel.BenchHoldSlowed
 }
@@ -770,7 +777,7 @@ func (d *benchDriver) anyLasted() bool {
 // holdBest checks what lasts: a long flow, a connection left idle and the way back after a
 // restart. Whatever ends up first must have been through it, and have been measured in full.
 func (d *benchDriver) holdBest(ctx context.Context) error {
-	todo := d.notHeld(appendNew(leaders(d.results, d.prof.held, overallScore), d.tops()...))
+	todo := d.notHeld(appendNew(d.picks(), leaders(d.results, d.prof.held, overallScore)...))
 	for range moreAfterHold + 1 {
 		held := len(d.notHeld(todo))
 		if err := d.hold(ctx, todo); err != nil {
@@ -792,7 +799,7 @@ func (d *benchDriver) holdBest(ctx context.Context) error {
 				return err
 			}
 		}
-		if todo = d.notHeld(d.tops()); !d.anyLasted() {
+		if todo = d.notHeld(d.picks()); !d.anyLasted() {
 			todo = appendNew(todo, d.looks()...)
 		}
 		if len(todo) == 0 {
