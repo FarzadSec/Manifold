@@ -81,11 +81,14 @@ type TunnelSettings struct {
 	RemoteAddr string `json:"remoteAddr,omitempty" example:"198.51.100.7"`
 	// PublicAddr is how the other side reaches this server; empty means the detected public address.
 	PublicAddr string `json:"publicAddr,omitempty" example:"203.0.113.10"`
-	LocalIP    string `json:"localIp,omitempty" example:"10.80.0.2/30"`
-	PeerIP     string `json:"peerIp,omitempty" example:"10.80.0.1"`
-	MTU        int    `json:"mtu,omitempty" example:"1476"`
-	TTL        int    `json:"ttl,omitempty" example:"255"`
-	Key        uint32 `json:"key,omitempty" example:"0"`
+	// PeerAddr is the other server's IP address when this server's firewall is to let that
+	// server reach the tunnel port; a tunnel made from a tunnel test has it.
+	PeerAddr string `json:"peerAddr,omitempty" example:"198.51.100.7"`
+	LocalIP  string `json:"localIp,omitempty" example:"10.80.0.2/30"`
+	PeerIP   string `json:"peerIp,omitempty" example:"10.80.0.1"`
+	MTU      int    `json:"mtu,omitempty" example:"1476"`
+	TTL      int    `json:"ttl,omitempty" example:"255"`
+	Key      uint32 `json:"key,omitempty" example:"0"`
 
 	Transport string `json:"transport,omitempty" example:"tcpmux"`
 	Carrier   string `json:"carrier,omitempty" example:"udp"`
@@ -280,6 +283,11 @@ func Normalize(t Tunnel) (Tunnel, error) {
 	}
 	if s.Engine != EngineV1 && s.Engine != EngineV2 {
 		return t, fmt.Errorf("tunnel: BackPack engine %d is not one this panel has; it may come from a newer one", s.Engine)
+	}
+	if s.PeerAddr = strings.TrimSpace(s.PeerAddr); s.PeerAddr != "" {
+		if _, err := netip.ParseAddr(s.PeerAddr); err != nil {
+			return t, fmt.Errorf("tunnel: the other server's address %q must be an IP address", s.PeerAddr)
+		}
 	}
 	switch {
 	case IsKernel(t.Kind):
@@ -679,6 +687,9 @@ func Mirror(t Tunnel, publicAddr string) Tunnel {
 		if s.Transport == TransportNative && s.SNI != "" {
 			m.RemoteAddr = s.SNI
 		}
+	}
+	if _, err := netip.ParseAddr(publicAddr); s.PeerAddr != "" && err == nil {
+		m.PeerAddr = publicAddr
 	}
 	return Tunnel{PairID: t.PairID, Name: t.Name, Kind: t.Kind, Role: Opposite(t.Role), Enabled: true, Settings: m}
 }

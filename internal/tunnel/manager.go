@@ -91,6 +91,8 @@ type Manager struct {
 	health *echoResponder
 	// healthInput and groupAddrs are what the firewall and the group interface were last given.
 	healthInput, groupAddrs string
+	// peersOpen is what the firewall lets in for each tunnel that names the other server.
+	peersOpen map[int]string
 }
 
 var (
@@ -161,6 +163,7 @@ func (m *Manager) Reconcile(desired []Tunnel) {
 	}
 	m.sweepLocked(wanted)
 	m.answerProbesLocked()
+	m.openPeersLocked()
 }
 
 // openHealthInput and closeHealthInput change the host firewall; tests replace them.

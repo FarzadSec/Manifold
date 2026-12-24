@@ -3071,7 +3071,7 @@
       "relayNotAnswering": "Not answering",
       "bench": {
         "title": "Tunnel test",
-        "intro": "Find the best tunnel to another server before you set one up. Make a test link on one server and run it on the other: every kind of tunnel is built between the two in turn and measured over TCP and UDP, alone and under load, and the test then recommends the best with the settings it found best.",
+        "intro": "Find the best tunnel to another server before you set one up. Make a test link on one server and run it on the other. The test looks at the path itself, builds every kind of tunnel between the two servers, measures the best ones in turn, and lists them best first. Any of them can be created from the list with the settings it was measured with.",
         "makeLink": "Make a test link",
         "runLink": "Run a test link",
         "history": "History",
@@ -3081,7 +3081,7 @@
         "waiting": "Waiting for the other server to run this link",
         "withdraw": "Withdraw the link",
         "expires": "Expires {time}",
-        "ports": "The test uses ports {from} to {to}, TCP and UDP, on both servers, and GRE, IPIP and SIT. It opens them in the firewall for the other server only, and only while it runs.",
+        "ports": "The test uses ports {from} to {to}, TCP and UDP, on both servers, and ICMP, GRE, IPIP and SIT. It opens them in the firewall for the other server only, and only while it runs.",
         "side": "This server is",
         "sideClient": "The panel that serves the accounts (origin)",
         "sideServer": "The relay users connect to",
@@ -3091,33 +3091,37 @@
         "addr6": "This server's IPv6",
         "addrHint": "The address the other server builds tunnels to. Empty uses the detected one.",
         "minutes": "Valid for (minutes)",
-        "runHint": "Paste the link made on the other server. This server then builds each tunnel with it in turn, measures it and recommends the best.",
+        "allow": "Let the other server create a tunnel here after the test",
+        "allowHint": "For an hour after the test, the server that runs this link can set up this server's end of a tunnel it measured: pointed at that server only, on a free port, forwarding the ports chosen there. Turn it off to set that end up yourself with a pairing code.",
+        "runHint": "Paste the link made on the other server. This server then builds each tunnel with it, measures them and lists them best first. Both panels must run the same version.",
         "code": "Test link",
         "profile": "Test",
-        "profileDetail": "About {minutes} min, at most {bytes} between the servers.",
+        "profileDetail": "About {minutes} min and at most {bytes} between the servers. A path that cuts connections can take up to twice as long.",
         "profiles": {
           "quick": "Quick",
           "standard": "Standard",
           "thorough": "Thorough"
         },
+        "profileHints": {
+          "quick": "A short look at every tunnel, then two rounds for the best three.",
+          "standard": "A short look at every tunnel, three rounds for the best five, settings tried on the best two, and long flows through the best three.",
+          "thorough": "Longer phases and more streams: four rounds for the best eight, settings tried on the best three, and long flows through the best five."
+        },
         "tunnels": "Tunnels to test",
         "families": {
           "kernel": "Kernel links",
           "reverse": "BackPack reverse",
-          "l3": "BackPack layer 3"
+          "l3": "BackPack direct"
         },
         "start": "Start the test",
         "cancel": "Cancel the test",
         "cancelConfirm": "Stop the test on both servers?",
         "stageNames": {
-          "screen": "Screening every tunnel",
-          "full": "Measuring the best in full",
-          "tune": "Tuning the MTU of the best"
-        },
-        "stages": {
-          "screen": "Screened",
-          "full": "Full test",
-          "tune": "Tuned"
+          "path": "Looking at the path between the servers",
+          "screen": "A short look at every tunnel",
+          "tune": "Trying settings on the best",
+          "full": "Measuring the best in turn",
+          "hold": "Checking that the best last"
         },
         "phases": {
           "setup": "connecting",
@@ -3125,11 +3129,20 @@
           "download": "download",
           "upload": "upload",
           "load": "under load",
-          "udp": "UDP"
+          "udp": "UDP",
+          "mtu": "packet size",
+          "sustain": "long flow",
+          "reconnect": "reconnecting",
+          "helpers": "fetching helper programs"
         },
         "progress": "{done} of {total}",
+        "round": "Round {n} of {of}",
+        "left": "About {time} left",
+        "seconds": "{n} seconds",
+        "minutesLeft": "{n} minutes",
         "peer": "Other server: {peer}",
         "moved": "Data moved: {bytes}",
+        "movedOf": "Data moved: {bytes} of at most {most}",
         "ranHere": "Ran here",
         "ranThere": "Run by the other server",
         "states": {
@@ -3139,26 +3152,144 @@
           "failed": "Failed",
           "cancelled": "Cancelled"
         },
-        "resultStates": {
-          "ok": "Works",
-          "failed": "Failed",
-          "skipped": "Skipped",
-          "pending": "Not tested"
+        "errors": {
+          "version": "The two panels run different versions of the tunnel test. Update the older one with manifold update, then make a new link.",
+          "peerGone": "The other server no longer holds this test: it was cancelled there, its panel restarted, or its link expired.",
+          "nothingWorked": "No tunnel carried anything between the two servers. The reasons are below.",
+          "noAddress": "This server's public address could not be found. Enter it when you run the link.",
+          "cancelled": "The test was cancelled.",
+          "peerQuiet": "The other server stopped answering in the middle of the test."
+        },
+        "pathSentence": "The path between the two servers {does}.",
+        "path": {
+          "clean": "is clean: nothing on it is lost, slowed or blocked",
+          "loss": "loses about {loss} of packets",
+          "lossSome": "loses packets",
+          "perFlow": "holds each connection to about {rate}",
+          "perFlowSome": "holds each connection back",
+          "udpBlocked": "blocks UDP",
+          "tcpBlocked": "blocks plain TCP connections",
+          "narrowMtu": "carries packets of at most {mtu} bytes",
+          "cutsFlows": "cuts a connection after about {seconds} seconds or {size}",
+          "slowsFlows": "slows a long connection down to about {rate}",
+          "unsteady": "changes speed from one minute to the next",
+          "unknown": "could not be judged, since nothing crossed it"
+        },
+        "suits": {
+          "clean": "Any tunnel suits it; the kernel links cost the servers least.",
+          "loss": "Tunnels that repair loss suit it: kcp, and the direct carriers with error correction (FEC).",
+          "perFlow": "Tunnels that use many connections suit it: tcp and ws, or tcpmux with each connection striped over several.",
+          "udpBlocked": "Tunnels over TCP suit it: tcp, tcpmux, ws, wss, stealth and the HTTPS ones.",
+          "tcpBlocked": "Tunnels over UDP or a protocol of their own suit it: kcp, quic, awg and the kernel links.",
+          "narrowMtu": "Every kind works once its MTU fits, and the tunnels below were built to fit.",
+          "cutsFlows": "Tunnels that hide what they are suit it: stealth, wss, the HTTPS ones, or tcpmux with encryption.",
+          "slowsFlows": "Tunnels that hide what they are or spread over many connections suit it: stealth, wss, tcp, or tcpmux with striping.",
+          "unsteady": "Choose by steadiness rather than speed: a small ± and a long flow that holds.",
+          "unknown": "Check that each server reaches the other and that no provider firewall stands between them."
+        },
+        "suitsMeasured": "Best suited to it, as measured: {names}.",
+        "barePath": "Without a tunnel: {figures}",
+        "notes": "Good to know",
+        "noteTexts": {
+          "firewall": "The firewall of {where} could not be opened for the test. Some tunnels may have failed for that alone.",
+          "busyNet": "Other traffic on {where}: {value} Mbps. It takes from every result; test again when the server is quiet.",
+          "busyCpu": "Processor of {where}: {value}% busy with other work, which slows the fastest tunnels most.",
+          "pathClosed": "The path could not be looked at without a tunnel: {where} takes no direct connection, as behind NAT. What it does is worked out from the tunnels.",
+          "narrowMtu": "The path carries packets of at most {value} bytes. The tunnels were built to fit it."
+        },
+        "sideNames": {
+          "client": "the panel's server",
+          "server": "the relay"
+        },
+        "views": {
+          "all": "All services",
+          "tcp": "TCP services",
+          "udp": "UDP services"
+        },
+        "viewHints": {
+          "all": "TCP counts for 60% of the score and UDP for 40%.",
+          "tcp": "For VLESS, VMess, Trojan and OpenVPN over TCP.",
+          "udp": "For WireGuard, L2TP, OpenVPN over UDP and Hysteria."
         },
         "best": "Recommended tunnel",
-        "bestHint": "The best for every inbound: it carries TCP and UDP well. Open it in the tunnel form, add the ports to forward and save.",
-        "bestTcp": "Best for TCP inbounds",
-        "bestUdp": "Best for UDP inbounds",
-        "useTunnel": "Create this tunnel",
-        "useOnPanel": "Create it on the Manifold panel that serves the accounts: its tunnel test holds the same result, with a button that fills the tunnel form.",
-        "tunedMtu": "{mtu}, found best by the tuning round",
-        "mtuDefault": "Default",
         "dialsClient": "the panel dials",
         "dialsServer": "the relay dials",
         "udpOnly": "UDP only",
         "tcpOnly": "TCP only",
-        "notes": "Notes",
-        "tuning": "MTU tuning",
+        "estimated": "Short look",
+        "estimatedHint": "Not among the best, so it was measured only briefly. Its score is worked out from that, on the same scale as the others.",
+        "hold": {
+          "ok": "Long flow holds",
+          "slowed": "Long flow slowed",
+          "cut": "Long flow cut",
+          "none": "Not checked"
+        },
+        "holdHints": {
+          "ok": "A long transfer kept its speed to the end.",
+          "slowed": "A long transfer started fast and was slowed down on the way.",
+          "cut": "A long transfer stopped before its end: the path cuts it.",
+          "none": "Only the best tunnels are put through a long transfer."
+        },
+        "idleOk": "Still works after {seconds} idle seconds",
+        "idleDead": "Idle connection dies",
+        "failedRounds": "{n} of {of} rounds failed",
+        "spreadHint": "How much its speed changed over {n} rounds",
+        "neverBack": "Did not come back",
+        "tried": "Settings tried",
+        "ownDefaults": "Defaults",
+        "kept": "kept",
+        "didNotWork": "Did not work ({count})",
+        "noneYet": "No tunnel has worked yet",
+        "reasons": {
+          "noKernel": "The kernel of {where} does not support it",
+          "linkExists": "A link of this kind to the other server already exists on {where}",
+          "noBackpack": "BackPack is missing on {where}",
+          "noHelper": "A helper program is missing on {where}",
+          "noIpv6": "Both servers need a public IPv6 address",
+          "noAnswer": "Nothing crossed it",
+          "stopped": "BackPack stopped by itself on {where}",
+          "stalled": "It connected and then carried no data",
+          "refused": "It could not be started on {where}",
+          "unknown": "It failed"
+        },
+        "fixes": {
+          "noKernel": "Install the extra kernel modules (linux-modules-extra) there and restart that server, or use a BackPack tunnel.",
+          "linkExists": "The kernel allows one such link between two servers. Disable the existing one to test this kind.",
+          "noBackpack": "Bring it back with manifold update on that server.",
+          "noHelper": "It could not be downloaded there. Point at a tunnel's name to see which file to put where, then test again.",
+          "noIpv6": "Give both servers a public IPv6 address, or use a kind that runs over IPv4.",
+          "noAnswer_ip": "The path or a provider's firewall drops this protocol. If a provider has a firewall of its own, allow GRE (47), IPIP (4) and SIT (41) in it; otherwise use another kind.",
+          "noAnswer_udp": "The path or a provider's firewall drops UDP. If a provider has a firewall of its own, allow UDP in it; otherwise use a kind that runs over TCP.",
+          "noAnswer_tcp": "The path or a provider's firewall drops these connections. If a provider has a firewall of its own, allow the test's ports in it; otherwise a filter recognises them.",
+          "noAnswer_icmp": "The path or a server drops ping. Allow ICMP on both sides, or use another kind.",
+          "stopped": "Point at a tunnel's name to read what BackPack said.",
+          "stalled": "The path lets it connect and then swallows its data, usually the work of a filter. Choose a tunnel from the list above.",
+          "refused": "Point at a tunnel's name to read why.",
+          "unknown": "Point at a tunnel's name to read why."
+        },
+        "createTunnel": "Create tunnel",
+        "createHint": "The tunnel is made with the settings that were measured best, a new secret, free tunnel addresses and a free port. Check the name and the ports.",
+        "openForm": "Change other settings",
+        "otherEnd": "The other end",
+        "farEnd": {
+          "relay": "This panel sets it up on a relay it manages",
+          "link": "The test's other server sets it up by itself (allowed until {time})",
+          "code": "I import a pairing code there myself"
+        },
+        "whyCode": "To have the other server set up its end by itself, turn that on when you make its test link, or add it as a relay on this panel.",
+        "created": {
+          "bothUp": "The tunnel is up on both servers.",
+          "localUp": "The tunnel is up.",
+          "waiting": "Created. Waiting for both ends to connect…",
+          "waitingCode": "This end is ready. Import the code below on the other server.",
+          "notUp": "The tunnel has not come up yet.",
+          "checkPort": "It worked during the test, so check that port {port} is open in the firewall of {where} and of its provider.",
+          "checkKernel": "It worked during the test, so check that the firewalls of both servers and their providers allow this protocol.",
+          "here": "Here, {side}",
+          "there": "There, {side}"
+        },
+        "granted": "Until {time}, {peer} may set up this server's end of a tunnel the test measured.",
+        "revoke": "Stop allowing",
         "empty": "No test has run here yet.",
         "historyEmpty": "No tests yet.",
         "view": "View",
@@ -3168,22 +3299,22 @@
         "cancelled": "The tunnel test was stopped",
         "columns": {
           "tunnel": "Tunnel",
-          "state": "Result",
-          "tcp": "TCP ↓/↑ Mbps",
-          "load": "Under load ↓/↑",
-          "latency": "Latency · jitter · loss",
-          "udp": "UDP ↓/↑ Mbps",
-          "udpQuality": "UDP latency · loss",
           "score": "Score",
+          "tcp": "TCP, Mbps",
+          "udp": "UDP, Mbps",
+          "delay": "Latency",
+          "lasting": "Stability",
+          "load": "Under load",
+          "latency": "Latency · jitter · loss",
+          "loadLatency": "Latency under load",
+          "udpQuality": "UDP latency · loss",
+          "hold": "Long flow, start → end",
+          "idle": "Idle connection",
+          "reconnect": "Back after a restart",
+          "setup": "Connected in",
           "when": "When",
-          "peer": "Other server"
-        },
-        "bestTcpHint": "VLESS, VMess, Trojan and OpenVPN over TCP.",
-        "bestUdpHint": "WireGuard, L2TP, OpenVPN over UDP and Hysteria.",
-        "profileHints": {
-          "quick": "Screens every tunnel and measures the best three in full; no MTU tuning.",
-          "standard": "Screens every tunnel, measures the best five in full and tunes the MTU of the best two.",
-          "thorough": "Longer phases and more streams: the best eight in full and the MTU of the best three."
+          "peer": "Other server",
+          "state": "Result"
         }
       },
       "l2tpPreset": "Add L2TP/IPsec ports",

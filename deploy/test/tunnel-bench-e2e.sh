@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end check of the tunnel test: two real panels, each the other's peer, build
 # every kind of tunnel between them and measure it, as an admin runs it from the pages.
+# Tunnels are then created from its results, by the link's leave and by pairing code, from
+# either server, and each has to carry a file through a forwarded port.
 #
 #   sudo deploy/test/tunnel-bench-e2e.sh /path/to/manifold /path/to/bin-folder
 #
@@ -34,7 +36,19 @@ if [ "${EXPECT_KERNEL_LINKS:-1}" = 1 ]; then
 fi
 KEYS="[$KEYS]"
 
+# The ports the created tunnels forward, each to the same port of a file server here.
+FORWARDS=(18461 18462 18463)
+FILES_PID=""
+CREATED=()
+
 engine_cleanup() {
+    if [ -n "$FILES_PID" ]; then
+        kill "$FILES_PID" 2>/dev/null || true
+    fi
+    # The installed service outlives the script, so the ends made on it go again.
+    for id in "${CREATED[@]}"; do
+        api POST "/panel/api/tunnels/del/$id" >/dev/null 2>&1 || true
+    done
     if [ -n "$RELAY_PID" ]; then
         kill "$RELAY_PID" 2>/dev/null || true
         wait "$RELAY_PID" 2>/dev/null || true
@@ -90,6 +104,37 @@ test_finished() {
     [ "$(field "$state" 'r["obj"].get("active") is None and r["obj"].get("last") is not None')" = "True" ]
 }
 
+# create API_FUNCTION RESULT_KEY OTHER PORT: make a tunnel from a result of the test, as its
+# "Create tunnel" button does, forwarding PORT, and print the panel's answer.
+create() {
+    "$1" POST /panel/api/tunnels/bench/create "$(python3 - "$test_id" "$2" "$3" "$4" <<'PY'
+import json, sys
+bench, key, other, port = sys.argv[1:]
+print(json.dumps({"id": bench, "key": key, "name": "from-test-" + port, "forwardsText": port, "other": other}))
+PY
+)"
+}
+
+both_ends_up() {
+    [ "$(field "$(api GET "/panel/api/tunnels/bench/created/$1")" \
+        '(r["obj"].get("local") or {}).get("state") == "up" and (r["obj"].get("remote") or {}).get("state") == "up"')" = "True" ]
+}
+
+end_up() {
+    [ "$(field "$("$1" GET /panel/api/tunnels/status)" "any(x['id'] == $2 and x['state'] == 'up' for x in r['obj'])")" = "True" ]
+}
+
+# carries PORT: a file crosses the tunnel from this host to a user at the relay's port, whole.
+carries() {
+    ip netns exec "$CLIENT_NS" curl -fsS -m 60 -o "$WORK/got" "http://127.0.0.1:$1/file" &&
+        cmp -s "$WORK/files/file" "$WORK/got"
+}
+
+peer_status() {
+    curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $inv_token" \
+        -H 'Content-Type: application/json' -d '{}' "$RELAY_BASE/panel/api/tunnels/bench/peer/$1"
+}
+
 no_test_links() {
     ! ip -o link show | grep -q ': mfx[0-9]' && ! ip netns exec "$CLIENT_NS" ip -o link show | grep -q ': mfx[0-9]'
 }
@@ -102,7 +147,7 @@ start_relay
 
 log "the relay makes a test link"
 link="$(relay_api POST /panel/api/tunnels/bench/link \
-    "{\"role\":\"server\",\"url\":\"${RELAY_BASE}/\",\"addr4\":\"${RELAY_ADDR}\",\"minutes\":30}")"
+    "{\"role\":\"server\",\"url\":\"${RELAY_BASE}/\",\"addr4\":\"${RELAY_ADDR}\",\"minutes\":30,\"allow\":true}")"
 must_succeed "$link" "making the test link"
 code="$(field "$link" 'r["obj"]["code"]')"
 port="$(field "$link" 'r["obj"]["port"]')"
@@ -130,6 +175,16 @@ for key, x in sorted(results.items()):
         key, x["state"], x["tcp"], x["downMbps"], x["upMbps"], x["udp"], x["udpDownMbps"], x["udpUpMbps"],
         x["score"], x.get("error") or x.get("warning") or ""))
 problems = []
+order = [x["score"] for x in r["results"]]
+if order != sorted(order, reverse=True):
+    problems.append("the list is not ranked by score: %r" % order)
+if not r.get("path") or not r["path"]["tcp"] or not r["path"]["udp"]:
+    problems.append("the bare path was not measured: %r" % (r.get("path"),))
+if r["bytes"] > r["maxBytes"]:
+    problems.append("%d bytes moved, more than the %d stated before the start" % (r["bytes"], r["maxBytes"]))
+first = r["results"][0]
+if first["stage"] != "full" or first["rounds"] < 2 or first["hold"].get("state") != "ok":
+    problems.append("the first in the list was not measured in rounds and held: %r" % (first,))
 if r["state"] != "done" or not r["initiator"] or r["role"] != "client":
     problems.append("state %s, initiator %s, role %s, error %r" % (r["state"], r["initiator"], r["role"], r.get("error")))
 for key, x in results.items():
@@ -174,8 +229,72 @@ body = sys.argv[1].split("://", 1)[1]
 print(json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))["token"])
 PY
 )"
-status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $inv_token" \
-    -H 'Content-Type: application/json' -d '{}' "$RELAY_BASE/panel/api/tunnels/bench/peer/report")"
+# The leave lets the other server make its end of a result, and take no part in another test.
+for op in hello end task report close; do
+    status="$(peer_status "$op")"
+    [ "$status" = 410 ] || relay_fail "after the test the link's credential still does $op on the relay: $status"
+done
+
+log "tunnels are created from the results, and each carries a file"
+test_id="$(field "$report" 'r["obj"]["last"]["id"]')"
+mkdir -p "$WORK/files"
+head -c 4000000 /dev/urandom >"$WORK/files/file"
+python3 - "$WORK/files" "${FORWARDS[@]}" <<'PY' &
+import functools, http.server, sys, threading
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+handler.func.log_message = lambda *a: None
+servers = [http.server.ThreadingHTTPServer(("0.0.0.0", int(p)), handler) for p in sys.argv[2:]]
+for s in servers[1:]:
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+servers[0].serve_forever()
+PY
+FILES_PID=$!
+
+# The first of the list, then a kind of its own network interface, by the leave the link gave.
+second=l3:awg:client
+if [ "${EXPECT_KERNEL_LINKS:-1}" = 1 ]; then
+    second=gre
+fi
+at=0
+for key in "$origin_best" "$second"; do
+    made="$(create api "$key" link "${FORWARDS[$at]}")"
+    must_succeed "$made" "creating $key from the test"
+    id="$(field "$made" 'r["obj"]["tunnel"]["id"]')"
+    CREATED+=("$id")
+    python3 - "$report" "$made" "$key" <<'PY' || relay_fail "the tunnel is not the one measured"
+import json, sys
+report, made, key = json.loads(sys.argv[1])["obj"]["last"], json.loads(sys.argv[2])["obj"], sys.argv[3]
+won = next(x for x in report["results"] if x["key"] == key)
+s = made["tunnel"]["settings"]
+for name in ("mtu", "preset", "encryption", "stripe", "fecData", "fecParity"):
+    if won.get(name) and s.get(name) != won[name]:
+        sys.exit("%s: measured with %s %r, created with %r" % (key, name, won[name], s.get(name)))
+PY
+    wait_until 60 "both ends of the created $key to come up" both_ends_up "$id"
+    wait_until 20 "a file to cross the created $key" carries "${FORWARDS[$at]}"
+    echo "  $key up on both servers, 4 MB carried through port ${FORWARDS[$at]}"
+    at=$((at + 1))
+done
+
+# From the other server's copy of the report, and by hand: a pairing code taken to the panel.
+made="$(create relay_api l3:awg:client code "${FORWARDS[2]}")"
+must_succeed "$made" "creating a tunnel from the relay's history"
+relay_end="$(field "$made" 'r["obj"]["tunnel"]["id"]')"
+imported="$(curl -fsS -b "$JAR" -c "$JAR" -H "X-CSRF-Token: $TOKEN" \
+    --data-urlencode "code=$(field "$made" 'r["obj"]["code"]')" "$BASE/panel/api/tunnels/import")"
+must_succeed "$imported" "importing the pairing code"
+id="$(field "$imported" 'r["obj"]["id"]')"
+CREATED+=("$id")
+wait_until 60 "the relay's end to come up" end_up relay_api "$relay_end"
+wait_until 60 "the panel's end to come up" end_up api "$id"
+wait_until 20 "a file to cross the tunnel made by pairing code" carries "${FORWARDS[2]}"
+echo "  l3:awg:client from the relay by pairing code, 4 MB carried through port ${FORWARDS[2]}"
+
+log "the relay takes its leave back"
+must_succeed "$(relay_api POST /panel/api/tunnels/bench/cancel)" "taking the leave back"
+status="$(peer_status created)"
 [ "$status" = 401 ] || relay_fail "the spent link's credential still reaches the relay: $status"
+refused="$(create api "$origin_best" link 18464)"
+[ "$(field "$refused" 'r["success"]')" = "False" ] || relay_fail "a tunnel was made on the relay without its leave: $refused"
 
 log "tunnel test e2e passed (ports ${port} to $((port + 79)))"

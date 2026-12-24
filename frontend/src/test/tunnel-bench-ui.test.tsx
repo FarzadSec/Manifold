@@ -1,123 +1,260 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-import { BenchReportView } from '@/pages/tunnels/TunnelBenchCard';
-import TunnelBenchCard from '@/pages/tunnels/TunnelBenchCard';
-import TunnelFormModal from '@/pages/tunnels/TunnelFormModal';
-import { pickToRequest } from '@/pages/tunnels/benchInfo';
-import type { TunnelBenchPick, TunnelBenchReport, TunnelBenchState } from '@/generated/types';
+import TunnelBenchCard, { BenchReportView } from '@/pages/tunnels/TunnelBenchCard';
+import type { BenchResult, TunnelBenchReport, TunnelBenchState } from '@/generated/types';
 import { HttpUtil, Msg } from '@/utils';
-import { fieldLabels, renderWithProviders } from './test-utils';
+import { renderWithProviders } from './test-utils';
 
 // Values sit in Unicode isolates inside translated text; what a reader sees has none.
-const withoutIsolates = {
-  normalizer: (text: string) => text.replace(/[\u2068\u2069]/g, '').trim(),
-};
+const plain = (text: string) => text.replace(/[\u2068\u2069]/g, '').trim();
+const withoutIsolates = { normalizer: plain };
 
-const best: TunnelBenchPick = {
-  key: 'l3:udp:client',
-  kind: 'l3',
-  carrier: 'udp',
-  dialer: 'client',
-  mtu: 1360,
-  score: 92.4,
-  remoteAddr: '198.51.100.7',
-  tuned: true,
-};
+function result(over: Partial<BenchResult>): BenchResult {
+  return {
+    key: 'l3:xdi:client',
+    kind: 'l3',
+    carrier: 'xdi',
+    dialer: 'client',
+    engine: 2,
+    state: 'ok',
+    stage: 'full',
+    score: 92.4,
+    tcpScore: 90,
+    udpScore: 96,
+    tcp: true,
+    udp: true,
+    downMbps: 100,
+    upMbps: 100,
+    loadDownMbps: 100,
+    loadUpMbps: 100,
+    loadLatencyMs: 50,
+    latencyMs: 40,
+    jitterMs: 1,
+    loss: 0,
+    udpDownMbps: 80,
+    udpUpMbps: 80,
+    udpLatencyMs: 40,
+    udpJitterMs: 1,
+    udpLoss: 0,
+    udpDownLoss: 0,
+    udpUpLoss: 0,
+    streams: 8,
+    streamErrors: 0,
+    setupMs: 300,
+    packetMtu: 1360,
+    bytes: 1,
+    rounds: 3,
+    failedRounds: 0,
+    spread: 6,
+    hold: { state: 'ok', idle: 'ok' },
+    ...over,
+  } as BenchResult;
+}
 
 function report(over: Partial<TunnelBenchReport>): TunnelBenchReport {
   return {
     id: 'abcdef0123456789abcdef01',
+    proto: 2,
     state: 'done',
-    stage: 'tune',
+    stage: 'hold',
     initiator: true,
     role: 'client',
     peer: '198.51.100.7',
-    peerVersion: '0.22.0',
+    peerVersion: '0.28.0',
     profile: 'standard',
     current: '',
     phase: '',
     done: 10,
     total: 10,
+    round: 0,
+    rounds: 0,
+    leftSeconds: 0,
     results: [],
     tuning: [],
-    best,
+    findings: [],
+    notes: [],
     warnings: [],
     bytes: 1 << 30,
+    maxBytes: 1 << 31,
+    addr4: '203.0.113.10',
+    addr6: '',
+    peerAddr4: '198.51.100.7',
+    peerAddr6: '',
+    port: 61000,
     startedAt: 1,
     finishedAt: 2,
     ...over,
   };
 }
 
+const best = result({ mtu: 1360, tuned: true });
+const second = result({
+  key: 'reverse:tcpmux',
+  kind: 'reverse',
+  carrier: undefined,
+  transport: 'tcpmux',
+  dialer: undefined,
+  score: 70,
+  tcpScore: 95,
+  udpScore: 40,
+  hold: { state: 'cut', idle: 'dead' },
+});
+
+const answers: Record<string, unknown> = {};
+beforeEach(() => {
+  for (const key of Object.keys(answers)) delete answers[key];
+  vi.mocked(HttpUtil.get).mockImplementation(async (url: string) =>
+    url in answers ? new Msg(true, '', answers[url]) : new Msg(true, '', []),
+  );
+});
+
+function openCreate(name: string) {
+  const row = screen.getByText(name).closest('tr') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { name: /Create tunnel/ }));
+}
+
 describe('tunnel test report', () => {
-  it('opens the recommended tunnel in the form on the panel that serves the accounts', () => {
-    const onUse = vi.fn();
-    renderWithProviders(<BenchReportView report={report({})} onUsePick={onUse} />);
-    expect(screen.getByText('Recommended tunnel')).toBeTruthy();
-    expect(screen.getByText('1360, found best by the tuning round', withoutIsolates)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Create this tunnel' }));
-    expect(onUse).toHaveBeenCalledWith(best);
-  });
-
-  it('on the relay, says where to create it instead', () => {
+  it('lists every working tunnel best first, for TCP services by their own score', async () => {
     renderWithProviders(
-      <BenchReportView report={report({ role: 'server', initiator: false })} onUsePick={vi.fn()} />,
-    );
-    expect(screen.queryByRole('button', { name: 'Create this tunnel' })).toBeNull();
-    expect(
-      screen.getByText(/Create it on the Manifold panel that serves the accounts/),
-    ).toBeTruthy();
-  });
-
-  it('fills the tunnel form with the pick, which saves as that tunnel', async () => {
-    const post = vi.mocked(HttpUtil.post).mockResolvedValue(new Msg(true, '', {}));
-    vi.mocked(HttpUtil.get).mockImplementation(async (url: string) =>
-      url === '/panel/api/tunnels/suggest'
-        ? new Msg(true, '', {
-            localIp: '10.80.0.2/30',
-            peerIp: '10.80.0.1',
-            port: 24000,
-            token: 'ab'.repeat(24),
-            address: '203.0.113.10',
-          })
-        : new Msg(true, '', {}),
-    );
-    const onClose = vi.fn();
-    renderWithProviders(
-      <TunnelFormModal
-        open
-        tunnel={null}
-        draft={pickToRequest(best, 'l3-udp-client')}
-        relays={[]}
-        onClose={onClose}
+      <BenchReportView
+        report={report({
+          results: [
+            best,
+            second,
+            result({ key: 'gre', kind: 'gre', state: 'failed', reason: 'noAnswer' }),
+          ],
+          findings: ['loss', 'udpBlocked'],
+          path: { loss: 3, tcp: true, udp: false } as TunnelBenchReport['path'],
+        })}
+        onOpenForm={vi.fn()}
       />,
     );
-    await waitFor(() => expect(fieldLabels()).toContain('Carrier'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
-    const [url, body] = post.mock.calls.at(-1)!;
-    expect(url).toBe('/panel/api/tunnels/add');
-    expect(body).toMatchObject({
-      name: 'l3-udp-client',
-      kind: 'l3',
-      role: 'client',
-      settings: {
-        carrier: 'udp',
-        dialer: 'client',
-        mtu: 1360,
-        remoteAddr: '198.51.100.7',
-        localIp: '10.80.0.2/30',
-        port: 24000,
+    const names = () => screen.getAllByText(/BackPack .* · /).map((el) => el.textContent);
+    expect(names()).toEqual(['BackPack L3 · xdi', 'BackPack reverse · tcpmux']);
+    expect(screen.getAllByRole('button', { name: /Create tunnel/ })).toHaveLength(2);
+    expect(
+      screen.getByText(
+        'The path between the two servers loses about 3% of packets and blocks UDP.',
+        withoutIsolates,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Did not work (1)')).toBeTruthy();
+    fireEvent.click(screen.getByText('TCP services'));
+    await waitFor(() =>
+      expect(names()).toEqual(['BackPack reverse · tcpmux', 'BackPack L3 · xdi']),
+    );
+  });
+
+  it('makes the tunnel with a name and ports alone, and says when both ends are up', async () => {
+    answers['/panel/api/tunnels/inboundPorts'] = [
+      {
+        id: 1,
+        remark: 'a',
+        protocol: 'vless',
+        tag: 'a',
+        port: 443,
+        forwards: [{ listen: '443', proto: 'tcp' }],
       },
+      {
+        id: 2,
+        remark: 'w',
+        protocol: 'wireguard',
+        tag: 'w',
+        port: 51820,
+        forwards: [{ listen: '51820', proto: 'udp' }],
+      },
+    ];
+    answers['/panel/api/tunnels/relays'] = [
+      { id: 7, name: 'uk', url: 'https://198.51.100.7:2053/x/', version: '', createdAt: 0 },
+    ];
+    answers['/panel/api/tunnels/bench/created/12'] = {
+      local: { id: 12, state: 'up', latencyMs: 41, loss: 0, rxBytes: 0, txBytes: 0, since: 0 },
+      remote: { id: 3, state: 'up', latencyMs: 41, loss: 0, rxBytes: 0, txBytes: 0, since: 0 },
+      remoteKnown: true,
+      port: 61003,
+      listener: 'server',
+    };
+    const post = vi
+      .mocked(HttpUtil.post)
+      .mockResolvedValue(new Msg(true, '', { tunnel: { id: 12 }, other: 'relay' }));
+    renderWithProviders(
+      <BenchReportView report={report({ results: [best, second] })} onOpenForm={vi.fn()} />,
+    );
+    // The relay list is read when the report shows, before a tunnel is chosen.
+    await waitFor(() => expect(HttpUtil.get).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 50));
+    openCreate('BackPack L3 · xdi');
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByDisplayValue('443, 51820/both')).toBeTruthy());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create tunnel' }));
+    await waitFor(() =>
+      expect(within(dialog).getByText('The tunnel is up on both servers.')).toBeTruthy(),
+    );
+    const [url, body] = post.mock.calls.at(-1)!;
+    expect(url).toBe('/panel/api/tunnels/bench/create');
+    expect(body).toEqual({
+      id: 'abcdef0123456789abcdef01',
+      key: 'l3:xdi:client',
+      name: 'xdi-198.51.100.7',
+      forwardsText: '443, 51820/both',
+      other: 'relay',
+      relayId: 7,
     });
+  });
+
+  it('on the relay, creates its own end and shows the code for the other one', async () => {
+    const post = vi
+      .mocked(HttpUtil.post)
+      .mockResolvedValue(
+        new Msg(true, '', { tunnel: { id: 4 }, other: 'code', code: 'manifold-tunnel://abc' }),
+      );
+    answers['/panel/api/tunnels/bench/created/4'] = { remoteKnown: false, port: 0 };
+    renderWithProviders(
+      <BenchReportView
+        report={report({ role: 'server', initiator: false, results: [second] })}
+        onOpenForm={vi.fn()}
+      />,
+    );
+    openCreate('BackPack reverse · tcpmux');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create tunnel' }));
+    expect(await within(dialog).findByDisplayValue('manifold-tunnel://abc')).toBeTruthy();
+    expect(post.mock.calls.at(-1)![1]).toMatchObject({ other: 'code', relayId: 0 });
+  });
+
+  it('offers the other server only while its link allows it', async () => {
+    const grant = {
+      id: 'abcdef0123456789abcdef01',
+      until: Date.now() + 1e6,
+      peer: '198.51.100.7',
+      given: false,
+    };
+    const view = (g: typeof grant) =>
+      renderWithProviders(
+        <BenchReportView report={report({ results: [best] })} grant={g} onOpenForm={vi.fn()} />,
+      );
+    const own = view(grant);
+    openCreate('BackPack L3 · xdi');
+    expect(await screen.findByLabelText(/sets it up by itself/)).toHaveProperty('checked', true);
+    own.unmount();
+    view({ ...grant, id: 'another test' });
+    openCreate('BackPack L3 · xdi');
+    await screen.findByRole('dialog');
+    expect(screen.queryByLabelText(/sets it up by itself/)).toBeNull();
   });
 });
 
 describe('tunnel test card', () => {
+  const state = (over: Partial<TunnelBenchState>): TunnelBenchState => ({
+    catalogue: [],
+    profiles: [],
+    ...over,
+  });
+
   it('shows the link waiting for the other server, with its ports', async () => {
-    const state: TunnelBenchState = {
-      active: report({ state: 'waiting', best: null, role: 'server', initiator: false }),
+    answers['/panel/api/tunnels/bench/state'] = state({
+      active: report({ state: 'waiting', role: 'server', initiator: false }),
       link: {
         code: 'manifold-tunnel-test://abc',
         role: 'server',
@@ -126,22 +263,74 @@ describe('tunnel test card', () => {
         addr6: '',
         port: 41000,
         expires: Date.now() + 60_000,
+        allow: true,
       },
-      catalogue: [],
-      profiles: [],
-    };
-    vi.mocked(HttpUtil.get).mockImplementation(async (url: string) =>
-      url === '/panel/api/tunnels/bench/state' ? new Msg(true, '', state) : new Msg(true, '', {}),
-    );
-    renderWithProviders(<TunnelBenchCard onUsePick={vi.fn()} />);
+    });
+    renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
     await waitFor(() =>
       expect(screen.getByText('Waiting for the other server to run this link')).toBeTruthy(),
     );
     expect(screen.getByDisplayValue('manifold-tunnel-test://abc')).toBeTruthy();
-    expect(screen.getByText(/uses ports 41000 to 41079/, withoutIsolates)).toBeTruthy();
+    expect(screen.getByText(/uses ports 41000 to 41128/, withoutIsolates)).toBeTruthy();
     // A link waiting here holds the server; another test cannot start beside it.
     expect(screen.getByRole('button', { name: /Run a test link/ }).hasAttribute('disabled')).toBe(
       true,
     );
+  });
+
+  it('says how long is left, and what a test of the chosen tunnels takes before it starts', async () => {
+    answers['/panel/api/tunnels/bench/state'] = state({
+      active: report({
+        state: 'running',
+        stage: 'full',
+        round: 2,
+        rounds: 3,
+        leftSeconds: 250,
+        done: 5,
+      }),
+    });
+    const running = renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
+    expect(await screen.findByText('About 4 minutes left', withoutIsolates)).toBeTruthy();
+    expect(screen.getByText('Round 2 of 3', withoutIsolates)).toBeTruthy();
+    running.unmount();
+
+    const candidates = ['gre', 'gretap', 'ipip'].map((key) => ({ key, kind: key }));
+    answers['/panel/api/tunnels/bench/state'] = state({
+      catalogue: candidates,
+      profiles: [
+        {
+          name: 'standard',
+          finalists: 5,
+          rounds: 3,
+          tuned: 2,
+          maxBytes: 0,
+          minutes: 0,
+          baseBytes: 1024 ** 3,
+          candidateBytes: 512 * 1024 ** 2,
+          baseSeconds: 300,
+          candidateSeconds: 60,
+        },
+      ],
+    });
+    renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Run a test link/ }).hasAttribute('disabled')).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Run a test link/ }));
+    expect(
+      await screen.findByText(
+        'About 8 min and at most 2.50 GB between the servers.',
+        withoutIsolates,
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'GRETAP' }));
+    expect(
+      await screen.findByText(
+        'About 7 min and at most 2.00 GB between the servers.',
+        withoutIsolates,
+      ),
+    ).toBeTruthy();
   });
 });

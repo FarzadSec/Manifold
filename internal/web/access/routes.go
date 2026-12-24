@@ -264,6 +264,8 @@ var routeRules = map[string]Rule{
 	key("GET", "/tunnels/bench/state"):        need(TunnelsRead),
 	key("GET", "/tunnels/bench/history"):      need(TunnelsRead),
 	key("GET", "/tunnels/bench/report/:id"):   need(TunnelsRead),
+	key("GET", "/tunnels/bench/created/:id"):  need(TunnelsRead),
+	key("POST", "/tunnels/bench/create"):      need(TunnelsWrite),
 	key("POST", "/tunnels/bench/link"):        need(TunnelsWrite),
 	key("POST", "/tunnels/bench/start"):       need(TunnelsWrite),
 	key("POST", "/tunnels/bench/cancel"):      need(TunnelsWrite),

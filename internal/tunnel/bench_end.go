@@ -134,11 +134,11 @@ func benchBaseAt(spans [][2]int, n int) int {
 const BenchFirewallOwner = "bench"
 
 // BenchOpening is what a test lets in from the other server while it runs: its ports,
-// the protocols of GRE, IPIP and SIT, and whatever arrives through a test interface.
+// the protocols of ICMP, GRE, IPIP and SIT, and whatever arrives through a test interface.
 func BenchOpening(peer []netip.Addr, base int) egress.InputOpening {
 	return egress.InputOpening{
 		From: peer, FirstPort: base, LastPort: base + BenchPortSpan - 1,
-		Protocols: []string{"gre", "4", "41"}, Devices: []string{"mfx+", "bpawgmfx+"},
+		Protocols: []string{"1", "gre", "4", "41"}, Devices: []string{"mfx+", "bpawgmfx+"},
 	}
 }
 
@@ -214,9 +214,21 @@ func writeBenchConfig(t Tunnel, path string) error {
 // Tunnel is the end as it runs.
 func (e *BenchEnd) Tunnel() Tunnel { return e.t }
 
-// Err says why a BackPack end stopped on its own; nil while it runs, and for a kernel link.
+// ErrBenchNoLink is a kernel link BackPack was to make that the kernel did not give it.
+var ErrBenchNoLink = errors.New("the kernel did not make the link")
+
+// Err says why a BackPack end does not work on its own account: it stopped, or it runs on
+// without the kernel link it was to make. nil while nothing is wrong here.
 func (e *BenchEnd) Err() error {
-	if e.child == nil || e.child.running() {
+	if e.child == nil {
+		return nil
+	}
+	if e.child.running() {
+		if e.t.Kind == KindL3 && carrierV2(e.t.Settings.Carrier).kernel() {
+			if _, err := host.read(sysNet(e.t.Device(), "mtu")); err != nil {
+				return fmt.Errorf("%w: %s", ErrBenchNoLink, e.child.log.lastLine())
+			}
+		}
 		return nil
 	}
 	if line := e.child.log.lastLine(); line != "" {

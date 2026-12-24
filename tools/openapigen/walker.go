@@ -116,6 +116,9 @@ func buildFields(fld *ast.Field, overrides []walkOverride) []Field {
 	doc := collectDoc(fld.Doc, fld.Comment)
 
 	for _, n := range fld.Names {
+		if !n.IsExported() {
+			continue
+		}
 		fname := jsonName
 		if fname == "" {
 			fname = lowerFirst(n.Name)

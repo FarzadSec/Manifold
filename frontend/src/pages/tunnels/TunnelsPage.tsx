@@ -40,7 +40,6 @@ import { keys } from '@/api/queryKeys';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
 import type {
   PortForward,
-  TunnelBenchPick,
   TunnelPairing,
   TunnelRelay,
   TunnelRequest,
@@ -53,7 +52,6 @@ import TunnelFormModal from './TunnelFormModal';
 import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
-import { pickToRequest } from './benchInfo';
 import { TunnelQuality } from './TunnelPaths';
 import { STATE_COLORS, endpointOf, kindLabel, stateOf } from './tunnelInfo';
 
@@ -166,9 +164,9 @@ export default function TunnelsPage() {
     void refresh();
   }
 
-  function openPick(pick: TunnelBenchPick) {
+  function openDraft(next: TunnelRequest) {
     setEditing(null);
-    setDraft(pickToRequest(pick, pick.key.replaceAll(':', '-')));
+    setDraft(next);
     setFormOpen(true);
   }
 
@@ -379,7 +377,7 @@ export default function TunnelsPage() {
                     />
                   </Card>
                   <TunnelGroupsCard tunnels={tunnels.data ?? []} relays={relays.data ?? []} />
-                  <TunnelBenchCard onUsePick={openPick} />
+                  <TunnelBenchCard onOpenForm={openDraft} />
                 </>
               )}
             </Spin>

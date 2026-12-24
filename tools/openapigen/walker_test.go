@@ -68,3 +68,34 @@ func TestKeepAliveOverrideEmitsNumberOrString(t *testing.T) {
 		t.Fatalf("generated JSON schema keepAlive = %s, err = %v", schema.String(), err)
 	}
 }
+
+// encoding/json writes an embedded struct's fields into the outer object at every depth, and
+// never an unexported one; the generated types once nested the second level under a name.
+func TestEmbeddedFieldsLandWhereTheJSONHasThem(t *testing.T) {
+	dir := t.TempDir()
+	source := "package tunnel\n" +
+		"type Tuning struct { MTU int `json:\"mtu,omitempty\"` }\n" +
+		"type Candidate struct { Key string `json:\"key\"`; Tuning }\n" +
+		"type Result struct { Candidate; Score float64 `json:\"score\"`; scale hidden }\n" +
+		"type hidden struct{ a, b float64 }\n"
+	if err := os.WriteFile(filepath.Join(dir, "result.go"), []byte(source), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	schemas, _, err := walkPackages([]packageRequest{{Path: dir, StructAllow: setOf("Tuning", "Candidate", "Result")}})
+	if err != nil {
+		t.Fatalf("walk fixture: %v", err)
+	}
+	var types bytes.Buffer
+	if err := emitTypes(&types, flattenEmbedded(schemas), nil); err != nil {
+		t.Fatal(err)
+	}
+	_, result, _ := strings.Cut(types.String(), "export interface Result {")
+	result, _, _ = strings.Cut(result, "}")
+	var fields []string
+	for _, line := range strings.Split(strings.TrimSpace(result), "\n") {
+		fields = append(fields, strings.TrimSpace(line))
+	}
+	if got := strings.Join(fields, " "); got != "key: string; mtu?: number; score: number;" {
+		t.Fatalf("Result has %q", got)
+	}
+}

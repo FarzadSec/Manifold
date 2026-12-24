@@ -52,6 +52,8 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.GET("/bench/state", a.benchState)
 	g.GET("/bench/history", a.benchHistory)
 	g.GET("/bench/report/:id", a.benchReport)
+	g.GET("/bench/created/:id", a.benchCreated)
+	g.POST("/bench/create", a.benchCreate)
 	g.POST("/bench/link", a.benchLink)
 	g.POST("/bench/start", a.benchStart)
 	g.POST("/bench/cancel", a.benchCancel)
@@ -85,7 +87,11 @@ func (a *TunnelController) benchLink(c *gin.Context) {
 		return
 	}
 	link, err := a.benchService.MakeLink(req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.bench.linkFailed"), link, err)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.bench.linkFailed"), err)
+		return
+	}
+	jsonObj(c, link, nil)
 }
 
 func (a *TunnelController) benchStart(c *gin.Context) {
@@ -95,7 +101,35 @@ func (a *TunnelController) benchStart(c *gin.Context) {
 		return
 	}
 	r, err := a.benchService.Start(req)
-	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.bench.startFailed"), r, err)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.bench.startFailed"), err)
+		return
+	}
+	jsonObj(c, r, nil)
+}
+
+// benchCreate makes a tunnel from one result of a test, with the settings it was measured with.
+func (a *TunnelController) benchCreate(c *gin.Context) {
+	var req service.TunnelBenchCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	made, err := a.benchService.Create(req)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), made, nil)
+}
+
+func (a *TunnelController) benchCreated(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	ends, err := a.benchService.Created(id)
+	jsonObj(c, ends, err)
 }
 
 func (a *TunnelController) benchCancel(c *gin.Context) {

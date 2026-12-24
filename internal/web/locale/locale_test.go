@@ -3,6 +3,7 @@ package locale
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -44,5 +45,13 @@ func TestInitLocalizerWhileServingRequests(t *testing.T) {
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Body.String() != "Hello" {
 		t.Fatalf("after re-initialisation the bundle answers %q, want Hello", rec.Body.String())
+	}
+}
+
+// go-i18n refuses a file that names a key other, one, few or many beside ordinary ones, and
+// the panel then does not start at all; only a running panel used to show it.
+func TestTheShippedTranslationsLoad(t *testing.T) {
+	if err := InitLocalizer(os.DirFS(".."), fixedLang("fa-IR")); err != nil {
+		t.Fatal(err)
 	}
 }

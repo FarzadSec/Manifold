@@ -41,29 +41,76 @@ const (
 // TunnelBenchReport is a tunnel test as this server sees it, under way or finished. Both
 // servers hold one; the server that runs the test sends its own to the other as it goes.
 type TunnelBenchReport struct {
-	Id          string               `json:"id" example:"5d1c0a9e7b2f4c11a0e3d8f6"`
-	State       string               `json:"state" example:"running"`
-	Stage       string               `json:"stage" example:"screen"`
-	Initiator   bool                 `json:"initiator" example:"true"`
-	Role        string               `json:"role" example:"client"`
-	Peer        string               `json:"peer" example:"198.51.100.7"`
-	PeerVersion string               `json:"peerVersion" example:"0.22.0"`
-	Profile     string               `json:"profile" example:"standard"`
-	Current     string               `json:"current" example:"reverse:tcpmux"`
-	Phase       string               `json:"phase" example:"download"`
-	Done        int                  `json:"done" example:"12"`
-	Total       int                  `json:"total" example:"36"`
+	Id string `json:"id" example:"5d1c0a9e7b2f4c11a0e3d8f6"`
+	// Proto is the test's own version; a report without one is from before results shared a scale.
+	Proto       int    `json:"proto" example:"2"`
+	State       string `json:"state" example:"running"`
+	Stage       string `json:"stage" example:"screen"`
+	Initiator   bool   `json:"initiator" example:"true"`
+	Role        string `json:"role" example:"client"`
+	Peer        string `json:"peer" example:"198.51.100.7"`
+	PeerVersion string `json:"peerVersion" example:"0.28.0"`
+	Profile     string `json:"profile" example:"standard"`
+	Current     string `json:"current" example:"reverse:tcpmux"`
+	Phase       string `json:"phase" example:"download"`
+	Done        int    `json:"done" example:"12"`
+	Total       int    `json:"total" example:"36"`
+	Round       int    `json:"round" example:"2"`
+	Rounds      int    `json:"rounds" example:"3"`
+	// LeftSeconds is about how long the test still takes, by the pace it has gone at so far.
+	LeftSeconds int                  `json:"leftSeconds" example:"340"`
 	Results     []tunnel.BenchResult `json:"results"`
 	Tuning      []tunnel.BenchResult `json:"tuning"`
-	Best        *TunnelBenchPick     `json:"best,omitempty"`
-	BestTCP     *TunnelBenchPick     `json:"bestTcp,omitempty"`
-	BestUDP     *TunnelBenchPick     `json:"bestUdp,omitempty"`
-	Warnings    []string             `json:"warnings"`
-	Error       string               `json:"error,omitempty" example:""`
-	Bytes       int64                `json:"bytes" example:"1073741824"`
-	StartedAt   int64                `json:"startedAt" example:"1763300000000"`
-	FinishedAt  int64                `json:"finishedAt" example:"1763300900000"`
+	Path        *tunnel.BenchPath    `json:"path,omitempty"`
+	// Findings name what the path between the servers does, the most telling first.
+	Findings []string          `json:"findings" example:"[\"loss\",\"perFlow\"]"`
+	Best     *TunnelBenchPick  `json:"best,omitempty"`
+	BestTCP  *TunnelBenchPick  `json:"bestTcp,omitempty"`
+	BestUDP  *TunnelBenchPick  `json:"bestUdp,omitempty"`
+	Warnings []string          `json:"warnings"`
+	Notes    []TunnelBenchNote `json:"notes"`
+	Error    string            `json:"error,omitempty" example:""`
+	// ErrorCode names the error for the page to say in the admin's language.
+	ErrorCode string `json:"errorCode,omitempty" example:""`
+	Bytes     int64  `json:"bytes" example:"1073741824"`
+	MaxBytes  int64  `json:"maxBytes" example:"6442450944"`
+	// The two servers' addresses as the test used them, and the first of its ports.
+	Addr4      string `json:"addr4" example:"203.0.113.10"`
+	Addr6      string `json:"addr6" example:""`
+	PeerAddr4  string `json:"peerAddr4" example:"198.51.100.7"`
+	PeerAddr6  string `json:"peerAddr6" example:""`
+	Port       int    `json:"port" example:"62140"`
+	StartedAt  int64  `json:"startedAt" example:"1763300000000"`
+	FinishedAt int64  `json:"finishedAt" example:"1763300900000"`
 }
+
+// Codes of what an admin should know of a test beside its results.
+const (
+	benchNoteFirewall = "firewall"
+	benchNoteBusyNet  = "busyNet"
+	benchNoteBusyCPU  = "busyCpu"
+	benchNoteNoPath   = "pathClosed"
+	benchNoteNarrow   = "narrowMtu"
+)
+
+// TunnelBenchNote is one of those, about one server (client or server) when it has a side.
+type TunnelBenchNote struct {
+	Code  string  `json:"code" example:"busyNet"`
+	Side  string  `json:"side,omitempty" example:"server"`
+	Value float64 `json:"value,omitempty" example:"84.5"`
+	Text  string  `json:"text,omitempty" example:""`
+}
+
+// Codes of why a test ended without a result.
+const (
+	benchErrVersion   = "version"
+	benchErrGone      = "peerGone"
+	benchErrNothing   = "nothingWorked"
+	benchErrAddress   = "noAddress"
+	benchErrCancelled = "cancelled"
+	benchErrQuiet     = "peerQuiet"
+	benchErrOther     = "other"
+)
 
 // TunnelBenchPick is a tunnel the test recommends, with the settings it found best, as
 // the tunnel form of the panel that serves the accounts (the client end) takes them.
@@ -77,7 +124,7 @@ type TunnelBenchPick struct {
 	Score     float64 `json:"score" example:"92.4"`
 	// RemoteAddr is what the client end dials: the relay's address, or empty when it listens.
 	RemoteAddr string `json:"remoteAddr,omitempty" example:"198.51.100.7"`
-	// Tuned says the MTU came from the tuning round rather than the kind's default.
+	// Tuned says one of its settings beat the kind's default when both were measured in turn.
 	Tuned bool `json:"tuned" example:"true"`
 }
 
@@ -90,6 +137,7 @@ type TunnelBenchLink struct {
 	Addr6   string `json:"addr6" example:""`
 	Port    int    `json:"port" example:"62140"`
 	Expires int64  `json:"expires" example:"1763301800000"`
+	Allow   bool   `json:"allow" example:"true"`
 }
 
 // TunnelBenchLinkRequest is what making a test link takes; empty fields are detected.
@@ -99,6 +147,9 @@ type TunnelBenchLinkRequest struct {
 	Addr4   string `json:"addr4" example:"198.51.100.7"`
 	Addr6   string `json:"addr6" example:""`
 	Minutes int    `json:"minutes" example:"30"`
+	// Allow lets the other server set up this server's end of a tunnel the test measured, for
+	// an hour after it, aimed at that server alone.
+	Allow bool `json:"allow" example:"true"`
 }
 
 // TunnelBenchStartRequest starts a test from the other server's link; empty addresses
@@ -115,11 +166,26 @@ type TunnelBenchStartRequest struct {
 type TunnelBenchProfile struct {
 	Name      string `json:"name" example:"standard"`
 	Finalists int    `json:"finalists" example:"5"`
+	Rounds    int    `json:"rounds" example:"3"`
 	Tuned     int    `json:"tuned" example:"2"`
-	// MaxBytes is the most data the test can move between the two servers, each candidate
-	// at its cap; a slower path moves less.
+	// MaxBytes is the most data the test moves between the two servers with every tunnel
+	// chosen, each at its cap; a slower path moves less.
 	MaxBytes int64 `json:"maxBytes" example:"6442450944"`
 	Minutes  int   `json:"minutes" example:"14"`
+	// A test of fewer tunnels takes the base and one candidate share for each.
+	BaseBytes        int64 `json:"baseBytes" example:"4294967296"`
+	CandidateBytes   int64 `json:"candidateBytes" example:"37748736"`
+	BaseSeconds      int   `json:"baseSeconds" example:"520"`
+	CandidateSeconds int   `json:"candidateSeconds" example:"8"`
+}
+
+// TunnelBenchGrant says a test's maker let the other server set up one end of a result.
+type TunnelBenchGrant struct {
+	Id    string `json:"id" example:"5d1c0a9e7b2f4c11a0e3d8f6"`
+	Until int64  `json:"until" example:"1763304500000"`
+	Peer  string `json:"peer" example:"198.51.100.7"`
+	// Given is true on the server that allowed it, false on the one that may use it.
+	Given bool `json:"given" example:"false"`
 }
 
 // TunnelBenchState is what the tunnel test page shows: the test under way or its link,
@@ -128,14 +194,20 @@ type TunnelBenchState struct {
 	Active    *TunnelBenchReport      `json:"active,omitempty"`
 	Link      *TunnelBenchLink        `json:"link,omitempty"`
 	Last      *TunnelBenchReport      `json:"last,omitempty"`
+	Grant     *TunnelBenchGrant       `json:"grant,omitempty"`
 	Catalogue []tunnel.BenchCandidate `json:"catalogue"`
 	Profiles  []TunnelBenchProfile    `json:"profiles"`
 }
 
+// benchProfile is what each stage of a test measures: path, screen, tune and full are plans
+// of their own, hold says how long a flow must last.
 type benchProfile struct {
-	name             string
-	screen, full     tunnel.BenchPlan
-	finalists, tuned int
+	name                     string
+	path, screen, tune, full tunnel.BenchPlan
+	hold                     tunnel.BenchPlan
+	finalists, rounds        int
+	// tuned is how many candidates have settings tried on them and tries how many each.
+	tuned, tries, held, runoff int
 }
 
 const mib = 1 << 20
@@ -143,21 +215,30 @@ const mib = 1 << 20
 var benchProfiles = []benchProfile{
 	{
 		name:      "quick",
-		screen:    tunnel.BenchPlan{Setup: 12 * time.Second, Phase: time.Second, Cap: 8 * mib, UDPCap: 4 * mib, Pings: 10, UDPPings: 25, UDPSteps: 1},
-		full:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 3 * time.Second, Cap: 32 * mib, UDPCap: 32 * mib, Streams: 4},
-		finalists: 3,
+		path:      tunnel.BenchPlan{Setup: 6 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPPings: 80, Hold: 10 * time.Second, HoldCap: 12 * mib},
+		screen:    tunnel.BenchPlan{Setup: 12 * time.Second, Phase: time.Second, Cap: 6 * mib, UDPCap: 3 * mib, Pings: 8, UDPPings: 20, UDPSteps: 1},
+		tune:      tunnel.BenchPlan{Setup: 12 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPCap: 4 * mib, Pings: 8, UDPPings: 30, UDPSteps: 1, Streams: 4},
+		full:      tunnel.BenchPlan{Setup: 12 * time.Second, Phase: 2 * time.Second, Cap: 16 * mib, UDPCap: 12 * mib, Pings: 12, UDPPings: 40, UDPSteps: 2, Streams: 4},
+		hold:      tunnel.BenchPlan{Setup: 12 * time.Second, Hold: 12 * time.Second, HoldCap: 20 * mib},
+		finalists: 3, rounds: 2, tuned: 1, tries: 2, held: 2, runoff: 1,
 	},
 	{
 		name:      "standard",
-		screen:    tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 1500 * time.Millisecond, Cap: 16 * mib, UDPCap: 8 * mib, Pings: 10, UDPPings: 25, UDPSteps: 1},
-		full:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 6 * time.Second, Cap: 64 * mib, UDPCap: 64 * mib, Streams: 8},
-		finalists: 5, tuned: 2,
+		path:      tunnel.BenchPlan{Setup: 8 * time.Second, Phase: 2500 * time.Millisecond, Cap: 24 * mib, UDPPings: 120, Hold: 15 * time.Second, HoldCap: 24 * mib},
+		screen:    tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPCap: 6 * mib, Pings: 10, UDPPings: 25, UDPSteps: 1},
+		tune:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 2 * time.Second, Cap: 16 * mib, UDPCap: 6 * mib, Pings: 10, UDPPings: 40, UDPSteps: 1, Streams: 6},
+		full:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 3 * time.Second, Cap: 24 * mib, UDPCap: 16 * mib, Pings: 15, UDPPings: 60, UDPSteps: 2, Streams: 8},
+		hold:      tunnel.BenchPlan{Setup: 15 * time.Second, Hold: 20 * time.Second, HoldCap: 48 * mib},
+		finalists: 5, rounds: 3, tuned: 2, tries: 2, held: 3, runoff: 2,
 	},
 	{
 		name:      "thorough",
-		screen:    tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 2 * time.Second, Cap: 32 * mib, UDPCap: 16 * mib, Pings: 20, UDPPings: 50, UDPSteps: 2},
-		full:      tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 10 * time.Second, Cap: 128 * mib, UDPCap: 128 * mib, Streams: 16},
-		finalists: 8, tuned: 3,
+		path:      tunnel.BenchPlan{Setup: 10 * time.Second, Phase: 4 * time.Second, Cap: 48 * mib, UDPPings: 200, Hold: 25 * time.Second, HoldCap: 48 * mib},
+		screen:    tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 2 * time.Second, Cap: 24 * mib, UDPCap: 12 * mib, Pings: 15, UDPPings: 50, UDPSteps: 2},
+		tune:      tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 3 * time.Second, Cap: 32 * mib, UDPCap: 12 * mib, Pings: 12, UDPPings: 50, UDPSteps: 2, Streams: 8},
+		full:      tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 5 * time.Second, Cap: 64 * mib, UDPCap: 48 * mib, Pings: 20, UDPPings: 100, UDPSteps: 3, Streams: 16},
+		hold:      tunnel.BenchPlan{Setup: 20 * time.Second, Hold: 30 * time.Second, HoldCap: 96 * mib},
+		finalists: 8, rounds: 4, tuned: 3, tries: 3, held: 5, runoff: 2,
 	},
 }
 
@@ -176,35 +257,71 @@ func planBytes(p tunnel.BenchPlan) int64 {
 	if p.Streams > 0 {
 		n += 2 * p.Cap
 	}
-	udp := p.UDPCap
-	if udp <= 0 {
-		udp = p.Cap
-	}
-	return n + 2*udp
+	return n + 2*p.UDPCap
 }
 
 // planSeconds is about how long one measurement of a candidate that answers takes.
 func planSeconds(p tunnel.BenchPlan) float64 {
-	pings, udpPings := 20, 50
-	if p.Pings > 0 {
-		pings = p.Pings
-	}
-	if p.UDPPings > 0 {
-		udpPings = p.UDPPings
-	}
 	phases := 2.0
 	if p.Streams > 0 {
 		phases = 3
 	}
-	return 4 + float64(pings)*0.1 + float64(udpPings)*0.02 + (phases+2)*p.Phase.Seconds()
+	udp := 2 * (float64(p.UDPSteps)*max(p.Phase.Seconds()/float64(max(p.UDPSteps, 1)), 0.5) + 1)
+	return 1 + float64(p.Pings)*0.12 + float64(p.UDPPings)*0.02 + phases*(p.Phase.Seconds()+0.3) + udp
 }
 
+// extraFinalists are the best for TCP and for UDP alone, measured in full beside the best overall.
+const extraFinalists = 2
+
+// A path may cut or slow what led; the next in line is then measured over lateRounds rounds
+// and held too, for as many as lateFinalists within the volume told before the start.
+const (
+	lateFinalists = 2
+	lateRounds    = 2
+)
+
+func (p benchProfile) lateBytes() int64 { return lateRounds*planBytes(p.full) + p.hold.HoldCap }
+
+func (p benchProfile) lateSeconds() float64 {
+	return lateRounds*planSeconds(p.full) + max(p.hold.Hold, minIdle).Seconds()
+}
+
+func (p benchProfile) screenSeconds() float64 { return planSeconds(p.screen) + 1 }
+
+// faultyTimes is how many times as long as stated a test may take on a path whose faults
+// have it try more tunnels; the page says so before the start.
+const faultyTimes = 2
+
+// tuneRuns is what trying one setting costs: it and the one before it, measured in turn twice.
+const tuneRuns = 4
+
+func (p benchProfile) baseBytes(candidates int) int64 {
+	full := int64(min(p.finalists+extraFinalists, candidates))
+	n := 3*p.path.Cap + p.path.HoldCap + full*int64(p.rounds)*planBytes(p.full)
+	n += int64(min(2, candidates)*p.runoff) * planBytes(p.full)
+	n += int64(min(p.tuned, candidates)*p.tries*tuneRuns) * planBytes(p.tune)
+	n += int64(min(lateFinalists, candidates)) * p.lateBytes()
+	return n + int64(min(p.held, candidates))*p.hold.HoldCap
+}
+
+func (p benchProfile) baseSeconds(candidates int) float64 {
+	path := 6 + 4*p.path.Phase.Seconds() + p.path.Hold.Seconds()
+	full := float64(min(p.finalists+extraFinalists, candidates)*p.rounds) * planSeconds(p.full)
+	tune := float64(min(p.tuned, candidates)*p.tries*tuneRuns) * planSeconds(p.tune)
+	held := float64(min(p.held, candidates)) * (p.hold.Hold.Seconds() + 6)
+	return path + full + tune + held + 10
+}
+
+// view is the profile for the whole catalogue, with what each candidate less saves.
 func (p benchProfile) view(candidates int) TunnelBenchProfile {
-	finalists := min(p.finalists+2, candidates)
-	runs := p.tuned * 3
-	bytes := int64(candidates)*planBytes(p.screen) + int64(finalists+runs)*planBytes(p.full)
-	secs := float64(candidates)*planSeconds(p.screen) + float64(finalists+runs)*planSeconds(p.full)
-	return TunnelBenchProfile{Name: p.name, Finalists: p.finalists, Tuned: p.tuned, MaxBytes: bytes, Minutes: int(secs/60) + 1}
+	bytes, secs := p.baseBytes(candidates), p.baseSeconds(candidates)
+	each := p.screenSeconds()
+	return TunnelBenchProfile{
+		Name: p.name, Finalists: p.finalists, Rounds: p.rounds, Tuned: p.tuned,
+		MaxBytes:  bytes + int64(candidates)*planBytes(p.screen),
+		Minutes:   int((secs+each*float64(candidates))/60) + 1,
+		BaseBytes: bytes, CandidateBytes: planBytes(p.screen), BaseSeconds: int(secs), CandidateSeconds: int(each + 0.5),
+	}
 }
 
 // benchSelf is what a test needs to know of this server; tests substitute it. The
@@ -264,17 +381,17 @@ type benchHost struct {
 	server  interface{ Close() error }
 	ends    map[int]benchEnd
 	built   map[int]tunnel.Tunnel
-	job     *benchJob
+	jobs    map[string]*benchJob
 	seen    time.Time
 	report  TunnelBenchReport
 }
 
-// benchJob is a measurement this server runs as the relay, for the server that drives.
+// benchJob is a piece of work this server does for the one that drives the test.
 type benchJob struct {
 	slot    int
 	done    bool
 	phase   string
-	metrics tunnel.BenchMetrics
+	outcome tunnel.BenchOutcome
 	cancel  func()
 }
 
@@ -296,7 +413,11 @@ type benchState struct {
 	host   *benchHost
 	run    *benchRun
 	last   *TunnelBenchReport
-	idle   time.Duration
+	// grant lets the other server of the last test set up this server's end of a result;
+	// partner is the same as the server that may use it holds it.
+	grant   *benchGrant
+	partner *benchPartner
+	idle    time.Duration
 	// pollEvery is how often the driver asks the relay how its measurement goes.
 	pollEvery time.Duration
 	cleaned   bool
@@ -311,7 +432,7 @@ var defaultBench = &benchState{
 	client:    benchHTTPClient,
 	now:       time.Now,
 	idle:      90 * time.Second,
-	pollEvery: time.Second,
+	pollEvery: 500 * time.Millisecond,
 }
 
 // TunnelBenchService runs tunnel tests between this server and another.
@@ -372,7 +493,7 @@ func (b *benchState) view() TunnelBenchState {
 			code, _ := b.host.inv.Code()
 			out.Link = &TunnelBenchLink{
 				Code: code, Role: b.host.inv.Role, Url: b.host.inv.URL, Addr4: b.host.inv.Addr4, Addr6: b.host.inv.Addr6,
-				Port: b.host.inv.Port, Expires: b.host.inv.Expires,
+				Port: b.host.inv.Port, Expires: b.host.inv.Expires, Allow: b.host.inv.Allow,
 			}
 		}
 	}
@@ -380,6 +501,7 @@ func (b *benchState) view() TunnelBenchState {
 		r := copyReport(*b.last)
 		out.Last = &r
 	}
+	out.Grant = b.grantViewLocked()
 	return out
 }
 
@@ -387,6 +509,8 @@ func copyReport(r TunnelBenchReport) TunnelBenchReport {
 	r.Results = slices.Clone(r.Results)
 	r.Tuning = slices.Clone(r.Tuning)
 	r.Warnings = slices.Clone(r.Warnings)
+	r.Notes = slices.Clone(r.Notes)
+	r.Findings = slices.Clone(r.Findings)
 	return r
 }
 
@@ -419,7 +543,7 @@ func (b *benchState) makeLink(req TunnelBenchLinkRequest) (*TunnelBenchLink, err
 	token := make([]byte, 32)
 	_, _ = rand.Read(token)
 	inv := tunnel.BenchInvite{
-		Version: 1, ID: tunnel.NewPairID(), URL: panelURL, Token: hex.EncodeToString(token), Pin: pin,
+		Version: tunnel.BenchProto, ID: tunnel.NewPairID(), Product: b.self().Version, Allow: req.Allow, URL: panelURL, Token: hex.EncodeToString(token), Pin: pin,
 		Role: req.Role, Addr4: addr4, Addr6: addr6, Expires: b.now().Add(time.Duration(minutes) * time.Minute).UnixMilli(),
 	}
 	if hn, err := os.Hostname(); err == nil {
@@ -430,6 +554,7 @@ func (b *benchState) makeLink(req TunnelBenchLinkRequest) (*TunnelBenchLink, err
 	if b.run != nil || (b.host != nil && b.host.claimed) {
 		return nil, errBenchBusy
 	}
+	b.grant, b.partner = nil, nil
 	if b.host != nil {
 		b.closeHostLocked(BenchCancelled, "replaced by a new link")
 	}
@@ -440,10 +565,11 @@ func (b *benchState) makeLink(req TunnelBenchLinkRequest) (*TunnelBenchLink, err
 		return nil, common.NewError(err.Error())
 	}
 	b.host = &benchHost{
-		inv: inv, ends: map[int]benchEnd{}, built: map[int]tunnel.Tunnel{}, self: tunnel.BenchSide{Role: inv.Role, Addr4: addr4, Addr6: addr6},
+		inv: inv, ends: map[int]benchEnd{}, built: map[int]tunnel.Tunnel{}, jobs: map[string]*benchJob{}, self: tunnel.BenchSide{Role: inv.Role, Addr4: addr4, Addr6: addr6},
 		report: TunnelBenchReport{
-			Id: inv.ID, State: BenchWaiting, Role: inv.Role, Results: []tunnel.BenchResult{}, Tuning: []tunnel.BenchResult{},
-			Warnings: []string{}, StartedAt: b.now().UnixMilli(),
+			Id: inv.ID, Proto: tunnel.BenchProto, State: BenchWaiting, Role: inv.Role, Results: []tunnel.BenchResult{},
+			Tuning: []tunnel.BenchResult{}, Findings: []string{}, Notes: []TunnelBenchNote{}, Warnings: []string{},
+			Addr4: addr4, Addr6: addr6, Port: inv.Port, StartedAt: b.now().UnixMilli(),
 		},
 	}
 	b.watching.Add(1)
@@ -455,7 +581,7 @@ func (b *benchState) makeLink(req TunnelBenchLinkRequest) (*TunnelBenchLink, err
 	if err != nil {
 		return nil, err
 	}
-	return &TunnelBenchLink{Code: code, Role: inv.Role, Url: inv.URL, Addr4: addr4, Addr6: addr6, Port: inv.Port, Expires: inv.Expires}, nil
+	return &TunnelBenchLink{Code: code, Role: inv.Role, Url: inv.URL, Addr4: addr4, Addr6: addr6, Port: inv.Port, Expires: inv.Expires, Allow: inv.Allow}, nil
 }
 
 // freeBase picks the first port of a span that nothing on this server uses.
@@ -519,7 +645,13 @@ func (b *benchState) tokenMatches(token string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	h := b.host
-	if h == nil || token == "" || (!h.claimed && b.now().UnixMilli() > h.inv.Expires) {
+	if token == "" {
+		return false
+	}
+	if g := b.grantLocked(); g != nil && subtle.ConstantTimeCompare([]byte(token), []byte(g.token)) == 1 {
+		return true
+	}
+	if h == nil || (!h.claimed && b.now().UnixMilli() > h.inv.Expires) {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(token), []byte(h.inv.Token)) == 1
@@ -539,6 +671,10 @@ func (b *benchState) cancel() error {
 		return nil
 	case b.host != nil:
 		b.closeHostLocked(BenchCancelled, "cancelled on this server")
+		b.mu.Unlock()
+		return nil
+	case b.grantLocked() != nil:
+		b.grant = nil
 		b.mu.Unlock()
 		return nil
 	}
@@ -578,12 +714,16 @@ func (b *benchState) closeHostLocked(state, reason string) {
 		return
 	}
 	b.host = nil
-	if h.job != nil && !h.job.done {
-		h.job.cancel()
+	for _, job := range h.jobs {
+		if !job.done {
+			job.cancel()
+		}
 	}
+	var stopping sync.WaitGroup
 	for _, end := range h.ends {
-		end.Stop()
+		stopping.Go(end.Stop)
 	}
+	stopping.Wait()
 	if h.server != nil {
 		_ = h.server.Close()
 	}
@@ -597,15 +737,24 @@ func (b *benchState) closeHostLocked(state, reason string) {
 	if r.State == BenchWaiting || r.State == BenchRunning {
 		r.State = state
 		if state != BenchDone && r.Error == "" {
-			r.Error = reason
+			r.Error, r.ErrorCode = reason, benchErrCancelled
+			if state == BenchFailed {
+				r.ErrorCode = benchErrQuiet
+			}
 		}
 	}
 	if r.FinishedAt == 0 {
 		r.FinishedAt = b.now().UnixMilli()
 	}
-	r.Current, r.Phase = "", ""
+	r.Current, r.Phase, r.LeftSeconds = "", "", 0
 	b.last = &r
 	saveBenchReport(r)
+	if h.inv.Allow && r.State == BenchDone {
+		b.grant = &benchGrant{
+			id: h.inv.ID, token: h.inv.Token, self: h.self, peer: h.driver, port: h.inv.Port,
+			until: b.now().Add(benchGrantFor), made: map[string]int{},
+		}
+	}
 }
 
 // saveBenchReport keeps a finished test in this server's history.
@@ -653,10 +802,10 @@ func (s TunnelBenchService) Delete(id int) error {
 }
 
 // pickFor turns a result into the tunnel the client end would create, given the relay's addresses.
-func pickFor(r tunnel.BenchResult, score float64, relay tunnel.BenchSide, tuned bool) *TunnelBenchPick {
+func pickFor(r tunnel.BenchResult, score float64, relay tunnel.BenchSide) *TunnelBenchPick {
 	p := &TunnelBenchPick{
 		Key: r.Key, Kind: r.Kind, Transport: r.Transport, Carrier: r.Carrier, Dialer: r.Dialer,
-		MTU: r.MTU, Score: score, Tuned: tuned,
+		MTU: r.MTU, Score: score, Tuned: r.Tuned,
 	}
 	addr := relay.Addr4
 	if r.NeedsIPv6() {
