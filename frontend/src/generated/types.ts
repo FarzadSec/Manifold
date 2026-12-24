@@ -1191,6 +1191,52 @@ export interface GeodataTokenIssue {
   token: string;
 }
 
+export interface GroupMemberPath {
+  latencyMs: number;
+  loss: number;
+  proto: string;
+  reason: string;
+  share: number;
+  state: string;
+  until?: number;
+}
+
+export interface GroupMemberStatus {
+  backup: boolean;
+  draining: boolean;
+  latencyMs: number;
+  loss: number;
+  mtu: number;
+  name: string;
+  pairId: string;
+  protocols: GroupMemberPath[];
+  traffic: GroupMemberTrafficView;
+  tunnelId: number;
+}
+
+export interface GroupMemberTrafficView {
+  connections: number;
+  downBytes: number;
+  upBytes: number;
+}
+
+export interface GroupStatus {
+  error?: string;
+  id: number;
+  members: GroupMemberStatus[];
+  ports: PortUse[];
+  switches: GroupSwitch[];
+}
+
+export interface GroupSwitch {
+  from: number[];
+  proto: string;
+  t: number;
+  to: number[];
+  tunnel: number;
+  why: string;
+}
+
 export interface HappLinkResult {
   encryptedLink: string;
 }
@@ -1840,10 +1886,29 @@ export interface Plan {
   userLimit: number;
 }
 
-export interface PortForward {
+export interface PortCheck {
   listen: string;
+  program?: string;
+  proto: string;
+  state: string;
+}
+
+export interface PortForward {
+  host?: string;
+  listen: string;
+  note?: string;
+  off?: boolean;
   proto?: string;
   target?: string;
+}
+
+export interface PortUse {
+  connections: number;
+  counted: boolean;
+  downBytes: number;
+  listen: string;
+  proto: string;
+  upBytes: number;
 }
 
 export interface ProbeResultUI {
@@ -2125,8 +2190,10 @@ export interface TunnelBenchState {
 }
 
 export interface TunnelCheck {
+  conflict?: TunnelPortConflict | null;
   error?: string;
   forwards: PortForward[];
+  restarts: boolean;
   returnPort: number;
   reverseForwards: PortForward[];
 }
@@ -2141,6 +2208,7 @@ export interface TunnelCheckRequest {
 export interface TunnelGroup {
   backups: number[];
   createdAt: number;
+  draining: number[];
   enable: boolean;
   id: number;
   members: number[];
@@ -2149,10 +2217,27 @@ export interface TunnelGroup {
   pairId: string;
   relayId: number;
   sticky: boolean;
+  weights: number[];
+}
+
+export interface TunnelGroupDrain {
+  cut: boolean;
+  drain: boolean;
+  tunnelId: number;
+}
+
+export interface TunnelGroupLive {
+  error?: string;
+  id: number;
+  members: GroupMemberStatus[];
+  pairId: string;
+  ports: PortUse[];
+  switches: GroupSwitch[];
 }
 
 export interface TunnelGroupRequest {
   backups: number[];
+  draining: number[];
   enable: boolean;
   forwards: PortForward[];
   members: number[];
@@ -2160,11 +2245,13 @@ export interface TunnelGroupRequest {
   name: string;
   relayId: number;
   sticky: boolean;
+  weights: number[];
 }
 
 export interface TunnelGroupView {
   backups: number[];
   createdAt: number;
+  draining: number[];
   enable: boolean;
   forwards: PortForward[];
   id: number;
@@ -2174,6 +2261,7 @@ export interface TunnelGroupView {
   pairId: string;
   relayId: number;
   sticky: boolean;
+  weights: number[];
 }
 
 export interface TunnelHistory {
@@ -2199,6 +2287,29 @@ export interface TunnelInboundPorts {
 export interface TunnelPairing {
   address: string;
   code: string;
+}
+
+export interface TunnelPort {
+  host?: string;
+  known: boolean;
+  listen: string;
+  note?: string;
+  off?: boolean;
+  proto?: string;
+  served?: PortCheck[];
+  side: string;
+  target?: string;
+  through?: PortCheck[];
+  use?: PortUse | null;
+}
+
+export interface TunnelPortConflict {
+  free: number;
+  holder: string;
+  name?: string;
+  onRelay?: string;
+  port: number;
+  proto: string;
 }
 
 export interface TunnelRelay {

@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"math"
 	"net"
 	"net/netip"
 	"strings"
@@ -190,5 +191,44 @@ func TestEchoRateIsCapped(t *testing.T) {
 	}
 	if !b.take(now.Add(time.Second / echoRate)) {
 		t.Fatal("the bucket did not refill")
+	}
+}
+
+// A tunnel back from an outage of seconds counted as degraded until the lost echoes left the window, most of a minute
+// later; one echo lost of the first four made a new one degraded.
+func TestAnOutageThatEndedIsNotLoss(t *testing.T) {
+	window := func(echoes string) *window {
+		w := &window{}
+		for _, c := range echoes {
+			w.add(result{rtt: 40 * time.Millisecond, lost: c == 'x'})
+		}
+		return w
+	}
+	for _, tc := range []struct {
+		name, echoes, state string
+		loss                float64
+	}{
+		{"back after an outage", "........xxxxxx.", StateUp, 0},
+		{"back twice", "...xxx..xxxx...", StateUp, 0},
+		{"down now", ".........xxx", StateDown, 25},
+		{"down again after it came back", "...xxx..xxx", StateDown, 54.5},
+		{"one lost of the first four", "...x", StateUp, 25},
+		{"two lost before any answered", "xx", StateConnecting, 100},
+		{"three lost before any answered", "xxx", StateDown, 100},
+		{"lossy without an outage", "..x.xx.x..xx", StateDegraded, 50},
+		{"lossy since it came back", "xxxx.x.xx.xx.", StateDegraded, 55.6},
+	} {
+		loss, _, state := judge(window(tc.echoes))
+		if state != tc.state || math.Abs(loss-tc.loss) > 0.05 {
+			t.Errorf("%s: %s with %.1f %% lost, want %s with %.1f %%", tc.name, state, loss, tc.state, tc.loss)
+		}
+	}
+}
+
+func TestPatienceFollowsThePath(t *testing.T) {
+	for rtt, want := range map[time.Duration]time.Duration{0: 2 * time.Second, 40 * time.Millisecond: time.Second, 400 * time.Millisecond: 1600 * time.Millisecond, 900 * time.Millisecond: 2 * time.Second} {
+		if got := patience(rtt); got != want {
+			t.Errorf("a path of %s is given %s, want %s", rtt, got, want)
+		}
 	}
 }

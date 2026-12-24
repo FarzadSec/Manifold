@@ -1291,6 +1291,57 @@ export const GeodataTokenIssueSchema = z.object({
 });
 export type GeodataTokenIssue = z.infer<typeof GeodataTokenIssueSchema>;
 
+export const GroupMemberPathSchema = z.object({
+  latencyMs: z.number(),
+  loss: z.number(),
+  proto: z.string(),
+  reason: z.string(),
+  share: z.number(),
+  state: z.string(),
+  until: z.number().int().optional(),
+});
+export type GroupMemberPath = z.infer<typeof GroupMemberPathSchema>;
+
+export const GroupMemberStatusSchema = z.object({
+  backup: z.boolean(),
+  draining: z.boolean(),
+  latencyMs: z.number(),
+  loss: z.number(),
+  mtu: z.number().int(),
+  name: z.string(),
+  pairId: z.string(),
+  protocols: z.array(z.lazy(() => GroupMemberPathSchema)),
+  traffic: z.lazy(() => GroupMemberTrafficViewSchema),
+  tunnelId: z.number().int(),
+});
+export type GroupMemberStatus = z.infer<typeof GroupMemberStatusSchema>;
+
+export const GroupMemberTrafficViewSchema = z.object({
+  connections: z.number().int(),
+  downBytes: z.number().int(),
+  upBytes: z.number().int(),
+});
+export type GroupMemberTrafficView = z.infer<typeof GroupMemberTrafficViewSchema>;
+
+export const GroupStatusSchema = z.object({
+  error: z.string().optional(),
+  id: z.number().int(),
+  members: z.array(z.lazy(() => GroupMemberStatusSchema)),
+  ports: z.array(z.lazy(() => PortUseSchema)),
+  switches: z.array(z.lazy(() => GroupSwitchSchema)),
+});
+export type GroupStatus = z.infer<typeof GroupStatusSchema>;
+
+export const GroupSwitchSchema = z.object({
+  from: z.array(z.number().int()),
+  proto: z.string(),
+  t: z.number().int(),
+  to: z.array(z.number().int()),
+  tunnel: z.number().int(),
+  why: z.string(),
+});
+export type GroupSwitch = z.infer<typeof GroupSwitchSchema>;
+
 export const HappLinkResultSchema = z.object({
   encryptedLink: z.string(),
 });
@@ -1990,12 +2041,33 @@ export const PlanSchema = z.object({
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
-export const PortForwardSchema = z.object({
+export const PortCheckSchema = z.object({
   listen: z.string(),
+  program: z.string().optional(),
+  proto: z.string(),
+  state: z.string(),
+});
+export type PortCheck = z.infer<typeof PortCheckSchema>;
+
+export const PortForwardSchema = z.object({
+  host: z.string().optional(),
+  listen: z.string(),
+  note: z.string().optional(),
+  off: z.boolean().optional(),
   proto: z.string().optional(),
   target: z.string().optional(),
 });
 export type PortForward = z.infer<typeof PortForwardSchema>;
+
+export const PortUseSchema = z.object({
+  connections: z.number().int(),
+  counted: z.boolean(),
+  downBytes: z.number().int(),
+  listen: z.string(),
+  proto: z.string(),
+  upBytes: z.number().int(),
+});
+export type PortUse = z.infer<typeof PortUseSchema>;
 
 export const ProbeResultUISchema = z.object({
   cpuPct: z.number(),
@@ -2298,8 +2370,10 @@ export const TunnelBenchStateSchema = z.object({
 export type TunnelBenchState = z.infer<typeof TunnelBenchStateSchema>;
 
 export const TunnelCheckSchema = z.object({
+  conflict: z.lazy(() => TunnelPortConflictSchema).nullable().optional(),
   error: z.string().optional(),
   forwards: z.array(z.lazy(() => PortForwardSchema)),
+  restarts: z.boolean(),
   returnPort: z.number().int(),
   reverseForwards: z.array(z.lazy(() => PortForwardSchema)),
 });
@@ -2316,6 +2390,7 @@ export type TunnelCheckRequest = z.infer<typeof TunnelCheckRequestSchema>;
 export const TunnelGroupSchema = z.object({
   backups: z.array(z.number().int()),
   createdAt: z.number().int(),
+  draining: z.array(z.number().int()),
   enable: z.boolean(),
   id: z.number().int(),
   members: z.array(z.number().int()),
@@ -2324,11 +2399,30 @@ export const TunnelGroupSchema = z.object({
   pairId: z.string(),
   relayId: z.number().int(),
   sticky: z.boolean(),
+  weights: z.array(z.number().int()),
 });
 export type TunnelGroup = z.infer<typeof TunnelGroupSchema>;
 
+export const TunnelGroupDrainSchema = z.object({
+  cut: z.boolean(),
+  drain: z.boolean(),
+  tunnelId: z.number().int(),
+});
+export type TunnelGroupDrain = z.infer<typeof TunnelGroupDrainSchema>;
+
+export const TunnelGroupLiveSchema = z.object({
+  error: z.string().optional(),
+  id: z.number().int(),
+  members: z.array(z.lazy(() => GroupMemberStatusSchema)),
+  pairId: z.string(),
+  ports: z.array(z.lazy(() => PortUseSchema)),
+  switches: z.array(z.lazy(() => GroupSwitchSchema)),
+});
+export type TunnelGroupLive = z.infer<typeof TunnelGroupLiveSchema>;
+
 export const TunnelGroupRequestSchema = z.object({
   backups: z.array(z.number().int()),
+  draining: z.array(z.number().int()),
   enable: z.boolean(),
   forwards: z.array(z.lazy(() => PortForwardSchema)),
   members: z.array(z.number().int()),
@@ -2336,12 +2430,14 @@ export const TunnelGroupRequestSchema = z.object({
   name: z.string(),
   relayId: z.number().int(),
   sticky: z.boolean(),
+  weights: z.array(z.number().int()),
 });
 export type TunnelGroupRequest = z.infer<typeof TunnelGroupRequestSchema>;
 
 export const TunnelGroupViewSchema = z.object({
   backups: z.array(z.number().int()),
   createdAt: z.number().int(),
+  draining: z.array(z.number().int()),
   enable: z.boolean(),
   forwards: z.array(z.lazy(() => PortForwardSchema)),
   id: z.number().int(),
@@ -2351,6 +2447,7 @@ export const TunnelGroupViewSchema = z.object({
   pairId: z.string(),
   relayId: z.number().int(),
   sticky: z.boolean(),
+  weights: z.array(z.number().int()),
 });
 export type TunnelGroupView = z.infer<typeof TunnelGroupViewSchema>;
 
@@ -2382,6 +2479,31 @@ export const TunnelPairingSchema = z.object({
   code: z.string(),
 });
 export type TunnelPairing = z.infer<typeof TunnelPairingSchema>;
+
+export const TunnelPortSchema = z.object({
+  host: z.string().optional(),
+  known: z.boolean(),
+  listen: z.string(),
+  note: z.string().optional(),
+  off: z.boolean().optional(),
+  proto: z.string().optional(),
+  served: z.array(z.lazy(() => PortCheckSchema)).optional(),
+  side: z.string(),
+  target: z.string().optional(),
+  through: z.array(z.lazy(() => PortCheckSchema)).optional(),
+  use: z.lazy(() => PortUseSchema).nullable().optional(),
+});
+export type TunnelPort = z.infer<typeof TunnelPortSchema>;
+
+export const TunnelPortConflictSchema = z.object({
+  free: z.number().int(),
+  holder: z.string(),
+  name: z.string().optional(),
+  onRelay: z.string().optional(),
+  port: z.number().int(),
+  proto: z.string(),
+});
+export type TunnelPortConflict = z.infer<typeof TunnelPortConflictSchema>;
 
 export const TunnelRelaySchema = z.object({
   createdAt: z.number().int(),

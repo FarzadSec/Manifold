@@ -56,9 +56,6 @@ func TestNormalizeRefusesWhatCouldNotRun(t *testing.T) {
 		{"a /31 leaves no peer", func(t *Tunnel) { t.Settings.LocalIP = "10.80.0.2/31" }, "leaves no room"},
 		{"SIT with IPv4 inside", func(t *Tunnel) { t.Kind = KindSIT }, "must be IPv6"},
 		{"key on IPIP", func(t *Tunnel) { t.Kind, t.Settings.Key = KindIPIP, 7 }, "only GRE links carry a key"},
-		{"range remapped on a kernel link", func(t *Tunnel) {
-			t.Settings.Forwards = []PortForward{{Listen: "1000-1009", Target: "2000-2009"}}
-		}, "to the same ports only"},
 		{"port forwarded twice", func(t *Tunnel) {
 			t.Settings.Forwards = []PortForward{{Listen: "440-450"}, {Listen: "443", Proto: ProtoBoth}}
 		}, "port 443 is forwarded twice"},

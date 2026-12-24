@@ -23,6 +23,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  ApartmentOutlined,
   ApiOutlined,
   CloudServerOutlined,
   DeleteOutlined,
@@ -39,7 +40,6 @@ import AppSidebar from '@/layouts/AppSidebar';
 import { keys } from '@/api/queryKeys';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
 import type {
-  PortForward,
   TunnelBenchPick,
   TunnelPairing,
   TunnelRelay,
@@ -53,9 +53,11 @@ import TunnelFormModal from './TunnelFormModal';
 import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
+import TunnelPortsModal from './TunnelPortsModal';
 import { pickToRequest } from './benchInfo';
 import { TunnelQuality } from './TunnelPaths';
 import { STATE_COLORS, endpointOf, kindLabel, stateOf } from './tunnelInfo';
+import { forwardsText } from '@/pages/index/TunnelsCard';
 
 interface RelayDraft {
   id: number;
@@ -86,6 +88,7 @@ export default function TunnelsPage() {
     result: TunnelPairing;
   } | null>(null);
   const [pairingAddress, setPairingAddress] = useState('');
+  const [portsOf, setPortsOf] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [importCode, setImportCode] = useState('');
   const [relaysOpen, setRelaysOpen] = useState(false);
@@ -240,21 +243,20 @@ export default function TunnelsPage() {
       key: 'forwards',
       responsive: ['lg'],
       render: (_, row) => {
-        const text = (list: PortForward[] | undefined) =>
-          (list ?? []).map((f) => (f.target ? `${f.listen}→${f.target}` : f.listen)).join(', ');
-        const relay = text(row.settings.forwards);
-        const client = text(row.settings.reverseForwards);
-        if (!client) return relay ? <bdi dir="ltr">{relay}</bdi> : '-';
+        const relay = forwardsText(row.settings.forwards);
+        const client = forwardsText(row.settings.reverseForwards);
         return (
           <>
-            {relay && (
+            {(relay !== '-' || client === '-') && (
               <div>
                 <bdi dir="ltr">{relay}</bdi>
               </div>
             )}
-            <div>
-              {t('pages.tunnels.reverseForwardListen')}: <bdi dir="ltr">{client}</bdi>
-            </div>
+            {client !== '-' && (
+              <div>
+                {t('pages.tunnels.reverseForwardListen')}: <bdi dir="ltr">{client}</bdi>
+              </div>
+            )}
           </>
         );
       },
@@ -270,6 +272,14 @@ export default function TunnelsPage() {
             aria-label={t('enable')}
             onChange={(v) => void toggle(row, v)}
           />
+          <Tooltip title={t('pages.tunnels.portsButton')}>
+            <Button
+              type="text"
+              aria-label={t('pages.tunnels.portsButton')}
+              icon={<ApartmentOutlined aria-hidden />}
+              onClick={() => setPortsOf(row.id)}
+            />
+          </Tooltip>
           <Tooltip title={t('pages.tunnels.pairingCode')}>
             <Button
               type="text"
@@ -301,6 +311,7 @@ export default function TunnelsPage() {
     },
   ];
 
+  const portsTunnel = tunnels.data?.find((x) => x.id === portsOf);
   const pageClass = ['tunnels-page', isDark ? 'is-dark' : '', isUltra ? 'is-ultra' : '']
     .filter(Boolean)
     .join(' ');
@@ -396,6 +407,15 @@ export default function TunnelsPage() {
             if (saved) void refresh();
           }}
         />
+
+        {portsTunnel && (
+          <TunnelPortsModal
+            key={portsTunnel.id}
+            tunnel={portsTunnel}
+            onClose={() => setPortsOf(0)}
+            onSaved={() => void refresh()}
+          />
+        )}
 
         <Modal
           open={!!pairing}

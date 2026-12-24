@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +31,10 @@ type system interface {
 	has(name string) bool
 	enableIPv4Forwarding() error
 	enableIPv6Forwarding() error
-	deleteConntrack(ipv6 bool, stale []PortForward) error
+	// deleteConntrack drops the tracked connections that match and says how many there were.
+	deleteConntrack(ipv6 bool, match func(Flow) bool) (int, error)
+	conntrack(ipv6 bool) ([]Flow, error)
+	localAddrs() ([]netip.Addr, error)
 }
 
 var host system = osSystem{}
@@ -117,8 +121,7 @@ func apply(owner string, t traffic) error {
 	if err := host.enableIPv4Forwarding(); err != nil {
 		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
 	}
-	removeForwardRules(owner)
-	addForwardRules("iptables", owner, t.forward)
+	syncForwardRules("iptables", owner, t.forward)
 	return nil
 }
 
@@ -179,23 +182,55 @@ func natTransaction(owner, rule string, mss []string) string {
 		"\t}\n%s}\n", table, rule, mssChain(mss))
 }
 
-// addForwardRules is best effort: with a FORWARD policy of ACCEPT the rules
+// syncForwardRules is best effort: with a FORWARD policy of ACCEPT the rules
 // are redundant, so a host without iptables still forwards.
-func addForwardRules(tool, owner string, matches [][]string) {
-	addTaggedRules(tool, owner, "FORWARD", matches)
+func syncForwardRules(tool, owner string, matches [][]string) {
+	other := "ip6tables"
+	if tool == other {
+		other = "iptables"
+	}
+	syncTagged(tool, "FORWARD", owner, matches)
+	removeTagged(other, "FORWARD", owner)
 }
 
-func addTaggedRules(tool, owner, chain string, matches [][]string) {
-	if !host.has(tool) {
+// syncTagged leaves in chain exactly the owner's accepts for matches. What is there already stays, and new ones
+// go in before old ones go: with a policy of DROP every connection stopped while they were written anew.
+func syncTagged(tool, chain, owner string, matches [][]string) {
+	have, ok := listTagged(tool, chain, owner)
+	if !ok {
 		return
 	}
+	accept := []string{"-m", "comment", "--comment", forwardTag(owner), "-j", "ACCEPT"}
+	kept := make([]bool, len(have))
 	for _, match := range matches {
-		args := append([]string{"-w", "5", "-I", chain, "1"}, match...)
-		args = append(args, "-m", "comment", "--comment", forwardTag(owner), "-j", "ACCEPT")
+		want := append(slices.Clone(match), accept...)
+		at := -1
+		for i := range have {
+			if !kept[i] && at < 0 && sameRule(have[i], want) {
+				at = i
+			}
+		}
+		if at >= 0 {
+			kept[at] = true
+			continue
+		}
+		args := append([]string{"-w", "5", "-I", chain, "1"}, want...)
 		if out, err := host.run("", tool, args...); err != nil {
 			logger.Warning("egress: adding ", chain, " accept for ", owner, ": ", err, " ", out)
 		}
 	}
+	for i, rule := range have {
+		if !kept[i] {
+			deleteTagged(tool, chain, owner, rule)
+		}
+	}
+}
+
+// sameRule compares a rule as iptables lists it with one as it is given: a listed address names its prefix.
+func sameRule(listed, given []string) bool {
+	return slices.EqualFunc(listed, given, func(a, b string) bool {
+		return a == b || a == b+"/32" || a == b+"/128"
+	})
 }
 
 // removeForwardRules deletes every FORWARD rule carrying the owner's comment,
@@ -206,13 +241,27 @@ func removeForwardRules(owner string) {
 }
 
 func removeTagged(tool, chain, owner string) {
+	have, _ := listTagged(tool, chain, owner)
+	for _, rule := range have {
+		deleteTagged(tool, chain, owner, rule)
+	}
+}
+
+func deleteTagged(tool, chain, owner string, rule []string) {
+	if out, err := host.run("", tool, append([]string{"-w", "5", "-D", chain}, rule...)...); err != nil {
+		logger.Warning("egress: removing ", chain, " accept for ", owner, ": ", err, " ", out)
+	}
+}
+
+// listTagged reads the rules of chain that carry the owner's comment; ok is false when the tool cannot say.
+func listTagged(tool, chain, owner string) (rules [][]string, ok bool) {
 	if !host.has(tool) {
-		return
+		return nil, false
 	}
 	listing, err := host.run("", tool, "-w", "5", "-S", chain)
 	if err != nil {
 		logger.Warning("egress: listing ", chain, " rules: ", err, " ", listing)
-		return
+		return nil, false
 	}
 	tag := forwardTag(owner)
 	for _, line := range strings.Split(listing, "\n") {
@@ -224,14 +273,11 @@ func removeTagged(tool, chain, owner string) {
 		for i := range fields {
 			fields[i] = strings.Trim(fields[i], `"`)
 		}
-		if !hasComment(fields, tag) {
-			continue
-		}
-		fields[0] = "-D"
-		if out, err := host.run("", tool, append([]string{"-w", "5"}, fields...)...); err != nil {
-			logger.Warning("egress: removing ", chain, " accept for ", owner, ": ", err, " ", out)
+		if hasComment(fields, tag) {
+			rules = append(rules, fields[2:])
 		}
 	}
+	return rules, true
 }
 
 func hasComment(fields []string, tag string) bool {

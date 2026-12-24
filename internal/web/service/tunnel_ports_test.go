@@ -1,8 +1,10 @@
 package service
 
 import (
+	"net/netip"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -50,7 +52,7 @@ func TestCheckReadsTheListsAndFindsWhatASaveWouldRefuse(t *testing.T) {
 		{
 			name:    "a port an inbound holds",
 			req:     TunnelCheckRequest{Tunnel: relayEnd(9000), ForwardsText: "9440-9450"},
-			wantErr: "port 9443 is used by an inbound on this server",
+			wantErr: "port 9443 is used by an inbound on this server; port 9451 is free",
 		},
 		{
 			name:         "an inbound of another node does not hold this server's port",
@@ -60,7 +62,7 @@ func TestCheckReadsTheListsAndFindsWhatASaveWouldRefuse(t *testing.T) {
 		{
 			name:    "a port another tunnel holds",
 			req:     TunnelCheckRequest{Tunnel: relayEnd(9000), ForwardsText: "443"},
-			wantErr: `port 443 is already used by tunnel "relay"`,
+			wantErr: `port 443 is already used by tunnel "relay"; port 2083 is free`,
 		},
 		{
 			name:         "the tunnel's own ports, when it is edited",
@@ -123,5 +125,97 @@ func TestInboundPortsSayWhatEachProtocolNeeds(t *testing.T) {
 	}
 	if !reflect.DeepEqual(byTag, want) {
 		t.Fatalf("inbound ports = %+v\nwant %+v", byTag, want)
+	}
+}
+
+// A port is a number and a protocol: TCP 443 was refused beside a Hysteria inbound on UDP 443, and a program that was
+// not the panel's own was found only when users did not get through.
+func TestAPortIsRefusedOnlyForWhatReallyHoldsIt(t *testing.T) {
+	s := initTunnelDB(t)
+	for _, ib := range []model.Inbound{
+		{Port: 443, Enable: true, Protocol: model.Hysteria, Tag: "hy", Remark: "fast"},
+		{Port: 8080, Enable: true, Protocol: model.VLESS, Tag: "vless", Remark: "web"},
+	} {
+		if err := database.GetDB().Create(&ib).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	any4, loopback := netip.MustParseAddr("0.0.0.0"), netip.MustParseAddr("127.0.0.1")
+	tunnelListeners = func() []tunnel.Listener {
+		return []tunnel.Listener{
+			{Proto: "tcp", Addr: any4, Port: 9000},
+			{Proto: "tcp", Addr: loopback, Port: 9100},
+			{Proto: "udp", Addr: any4, Port: 60123},
+			{Proto: "tcp", Addr: netip.MustParseAddr("169.254.64.3"), Port: 9200},
+		}
+	}
+	kernel := greRelay(1)
+	reverse := relayEnd(8443)
+	for _, tc := range []struct {
+		name, ports string
+		tunnel      TunnelRequest
+		want        *TunnelPortConflict
+	}{
+		{"TCP beside UDP", "443", kernel, nil},
+		{"UDP on UDP", "443/udp", kernel, &TunnelPortConflict{Port: 443, Proto: "udp", Holder: heldByInbound, Name: "fast", Free: 8443}},
+		{"BackPack opens every port for UDP once one needs it", "443, 53/both", reverse, &TunnelPortConflict{Port: 443, Proto: "udp", Holder: heldByInbound, Name: "fast", Free: 2083}},
+		{"a program's port", "9000", kernel, &TunnelPortConflict{Port: 9000, Proto: "tcp", Holder: heldByProgram, Free: 9001}},
+		{"inside a range", "8000-8100", kernel, &TunnelPortConflict{Port: 8080, Proto: "tcp", Holder: heldByInbound, Name: "web", Free: 8101}},
+		{"a program on loopback, which the relay's rules pass by", "9100", kernel, nil},
+		{"a program on loopback, which BackPack cannot share with", "9100", reverse, &TunnelPortConflict{Port: 9100, Proto: "tcp", Holder: heldByProgram, Free: 9101}},
+		{"a socket of this server's own queries", "60000-60200/udp", kernel, nil},
+		{"a group's own listener", "9200", kernel, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := s.Check(TunnelCheckRequest{Tunnel: tc.tunnel, ForwardsText: tc.ports})
+			if tc.want == nil {
+				if got.Error != "" {
+					t.Fatalf("refused: %s", got.Error)
+				}
+				return
+			}
+			if got.Conflict == nil || *got.Conflict != *tc.want || got.Error == "" {
+				t.Fatalf("conflict %+v (%s), want %+v", got.Conflict, got.Error, tc.want)
+			}
+		})
+	}
+	// The tunnel's own BackPack listens on its ports: editing it must not find itself in the way.
+	reverse.Settings.Forwards, reverse.Settings.Token = forwardsOn("7000"), "0123456789abcdef0123"
+	v, err := s.Add(reverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnelListeners = func() []tunnel.Listener { return []tunnel.Listener{{Proto: "tcp", Addr: any4, Port: 7000}} }
+	got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000, 7001"})
+	if got.Error != "" || !got.Restarts {
+		t.Fatalf("editing the tunnel says %+v, want no conflict and a restart of its BackPack", got)
+	}
+	// A group had BackPack open the tunnel's ports for UDP too, which the tunnel's own list does not say.
+	program := "backpack-linux-"
+	prevProgram := programOf
+	programOf = func(tunnel.Listener) string { return program }
+	t.Cleanup(func() { programOf = prevProgram })
+	tunnelListeners = func() []tunnel.Listener { return []tunnel.Listener{{Proto: "udp", Addr: any4, Port: 7000}} }
+	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000/both"}); got.Error != "" {
+		t.Fatalf("the tunnel's own BackPack is in its way: %s", got.Error)
+	}
+	program = "dnsmasq"
+	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000/both"}); got.Conflict == nil || got.Conflict.Name != "dnsmasq" {
+		t.Fatalf("another program on the port's UDP side: %+v", got)
+	}
+	if got := s.Check(TunnelCheckRequest{Id: v.Id, Tunnel: reverse, ForwardsText: "7000"}); got.Restarts {
+		t.Fatal("the same ports are said to restart BackPack")
+	}
+}
+
+// Fifty thousand ports were looked up one by one in the database at every key the admin pressed.
+func TestALongRangeIsCheckedAtOnce(t *testing.T) {
+	s := initTunnelDB(t)
+	start := time.Now()
+	if got := s.Check(TunnelCheckRequest{Tunnel: greRelay(1), ForwardsText: "10000-60000/udp"}); got.Error != "" {
+		t.Fatal(got.Error)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("checking a range took %s", took)
 	}
 }

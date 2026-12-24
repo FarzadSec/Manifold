@@ -44,20 +44,30 @@ func (s nsSystem) enableIPv4Forwarding() error {
 	return err
 }
 
-func (s nsSystem) deleteConntrack(ipv6 bool, stale []PortForward) error {
+func inHandle[T any](s nsSystem, fn func(*netlink.Handle) (T, error)) (T, error) {
+	var none T
 	ns, err := netns.GetFromName(s.ns)
 	if err != nil {
-		return err
+		return none, err
 	}
 	defer ns.Close()
 	h, err := netlink.NewHandleAt(ns)
 	if err != nil {
-		return err
+		return none, err
 	}
 	defer h.Close()
-	_, err = h.ConntrackDeleteFilters(netlink.ConntrackTable, inetFamily(ipv6), unforwarded(stale))
-	return err
+	return fn(h)
 }
+
+func (s nsSystem) deleteConntrack(ipv6 bool, match func(Flow) bool) (int, error) {
+	return inHandle(s, func(h *netlink.Handle) (int, error) { return deleteConntrackIn(h, ipv6, match) })
+}
+
+func (s nsSystem) conntrack(ipv6 bool) ([]Flow, error) {
+	return inHandle(s, func(h *netlink.Handle) ([]Flow, error) { return conntrackIn(h, ipv6) })
+}
+
+func (s nsSystem) localAddrs() ([]netip.Addr, error) { return inHandle(s, localAddrsIn) }
 
 func (s nsSystem) enableIPv6Forwarding() error {
 	_, err := s.run("", "sysctl", "-qw", "net.ipv6.conf.all.forwarding=1")

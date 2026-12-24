@@ -21,6 +21,11 @@ type groupRelay struct {
 	groups    []string
 	withdrawn []string
 	missing   bool
+	// features is what the relay says it can do, "" for one before 0.28.
+	features string
+	// refuses is its answer to a tunnel it is asked about, imported counts those it was sent.
+	refuses  string
+	imported int
 }
 
 func (f *groupRelay) handler() http.Handler {
@@ -28,7 +33,15 @@ func (f *groupRelay) handler() http.Handler {
 		_ = r.ParseForm()
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.features != "" {
+			w.Header().Set(TunnelFeaturesHeader, f.features)
+		}
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/tunnels/import/check") && f.refuses != "":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":` + f.refuses + `}`))
+			return
+		case strings.HasSuffix(r.URL.Path, "/tunnels/import"):
+			f.imported++
 		case strings.HasSuffix(r.URL.Path, "/tunnels/groups/import") && f.missing:
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -209,5 +222,88 @@ func TestARelayRunsAPlacedGroupOnItsOwnEnds(t *testing.T) {
 	database.GetDB().Model(&model.TunnelGroup{}).Count(&count)
 	if count != 0 {
 		t.Fatalf("%d groups after the withdrawal", count)
+	}
+}
+
+// An older relay ignores what it does not know: it would share evenly what the admin weighed, send new users
+// to a tunnel being emptied and open a port that is off, and nobody would be told.
+func TestAnOlderRelayIsToldApartBeforeAnythingIsSaved(t *testing.T) {
+	s := initTunnelDB(t)
+	relay := &groupRelay{}
+	srv := httptest.NewServer(relay.handler())
+	t.Cleanup(srv.Close)
+	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
+	a, _ := s.Add(relayedGre(1, uk.Id))
+	b, err := s.Add(relayedGre(2, uk.Id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := func(change func(*TunnelGroupRequest)) error {
+		req := TunnelGroupRequest{Name: "g", RelayId: uk.Id, Mode: tunnel.ModeBalance, Members: []int{a.Id, b.Id}, Forwards: forwardsOn("443"), Enable: true}
+		change(&req)
+		_, err := s.SaveGroup(0, req)
+		return err
+	}
+	tunnels := relay.imported
+	news := map[string]func(*TunnelGroupRequest){
+		"weights":  func(r *TunnelGroupRequest) { r.Mode = tunnel.ModeWeighted },
+		"draining": func(r *TunnelGroupRequest) { r.Draining = []int{a.Id} },
+		"a moved range": func(r *TunnelGroupRequest) {
+			r.Forwards = []tunnel.PortForward{{Listen: "1000-1009", Target: "2000-2009"}}
+		},
+	}
+	for name, change := range news {
+		if err := group(change); err == nil || !strings.Contains(err.Error(), "older than 0.28.0") {
+			t.Errorf("%s on an older relay: %v", name, err)
+		}
+	}
+	behind := relayedGre(3, uk.Id)
+	behind.Settings.Forwards = []tunnel.PortForward{{Listen: "443", Host: "192.168.1.5"}}
+	if _, err := s.Add(behind); err == nil || !strings.Contains(err.Error(), "older than 0.28.0") {
+		t.Errorf("a port for another machine on an older relay: %v", err)
+	}
+	var saved int64
+	database.GetDB().Model(&model.TunnelGroup{}).Count(&saved)
+	if saved != 0 || len(relay.groups) != 0 || relay.imported != tunnels {
+		t.Fatalf("%d groups saved, %d placed, %d tunnels sent for what the relay cannot do", saved, len(relay.groups), relay.imported-tunnels)
+	}
+	if err := group(func(r *TunnelGroupRequest) {
+		r.Forwards = []tunnel.PortForward{{Listen: "443"}, {Listen: "8443", Off: true}}
+	}); err != nil {
+		t.Fatalf("what an older relay can do was refused: %v", err)
+	}
+	if strings.Contains(relay.groups[0], "8443") {
+		t.Fatalf("the relay was sent a port that is off, which it would open: %s", relay.groups[0])
+	}
+
+	relay.features = TunnelFeatures
+	for name, change := range news {
+		if err := group(change); err != nil {
+			t.Errorf("%s on a relay that can: %v", name, err)
+		}
+	}
+}
+
+// The relay's ports are its own: that nginx has 443 there came out only after the tunnel was saved here.
+func TestTheRelayIsAskedBeforeATunnelIsSaved(t *testing.T) {
+	s := initTunnelDB(t)
+	relay := &groupRelay{features: TunnelFeatures, refuses: `{"error":"port 443 is in use","conflict":{"port":443,"proto":"tcp","holder":"program","name":"nginx","free":8443}}`}
+	srv := httptest.NewServer(relay.handler())
+	t.Cleanup(srv.Close)
+	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
+	req := relayedGre(1, uk.Id)
+	req.Settings.Forwards = forwardsOn("443")
+	const want = "uk: port 443 is in use by another program on this server (nginx); port 8443 is free"
+	if _, err := s.Add(req); err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	check := s.Check(TunnelCheckRequest{Tunnel: req, ForwardsText: "443"})
+	if check.Conflict == nil || check.Conflict.OnRelay != "uk" || check.Conflict.Free != 8443 || check.Error != want {
+		t.Fatalf("the form is told %+v", check)
+	}
+	var saved int64
+	database.GetDB().Model(&model.TunnelEnd{}).Count(&saved)
+	if saved != 0 || relay.imported != 0 {
+		t.Fatalf("%d tunnels saved and %d sent", saved, relay.imported)
 	}
 }

@@ -47,22 +47,25 @@ func tomlList(items []string) string {
 }
 
 // mappings renders forwards in BackPack's port syntax; reverse and direct tunnels name the
-// loopback of the far end, a layer-3 one leaves the host to mean the peer.
+// loopback of the far end, or the machine behind it, a layer-3 one leaves the host to mean the peer.
 func mappings(forwards []PortForward, loopback bool) []string {
 	out := make([]string, 0, len(forwards))
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		target := f.Listen
 		if f.Target != "" {
 			target = f.Target
 		}
 		switch {
+		case loopback && f.Host != "":
+			out = append(out, f.Listen+"="+hostPort(f.Host, target))
 		case loopback && strings.Contains(target, "-"):
 			out = append(out, f.Listen+"="+target)
 		case loopback:
 			out = append(out, f.Listen+"=127.0.0.1:"+target)
-		case f.Target != "":
+		case f.Host == "" && f.Target != "":
 			out = append(out, f.Listen+"="+target)
 		default:
+			// For another machine the port crosses as it is: the far end sends it on from there.
 			out = append(out, f.Listen)
 		}
 	}
@@ -70,7 +73,7 @@ func mappings(forwards []PortForward, loopback bool) []string {
 }
 
 func acceptsUDP(forwards []PortForward) bool {
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoBoth || f.Proto == ProtoUDP {
 			return true
 		}
@@ -81,7 +84,7 @@ func acceptsUDP(forwards []PortForward) bool {
 // hasReturn reports whether a reverse tunnel carries client end ports, which BackPack
 // exposes on one side of a tunnel only: they travel through a second one, the return tunnel.
 func hasReturn(t Tunnel) bool {
-	return t.Kind == KindReverse && len(t.Settings.ReverseForwards) > 0
+	return t.Kind == KindReverse && len(switchedOn(t.Settings.ReverseForwards)) > 0
 }
 
 // ReturnPort is where the return tunnel listens, beside the tunnel's own port.

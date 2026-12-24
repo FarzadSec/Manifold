@@ -386,6 +386,27 @@ jobs:
         if: ${{ !cancelled() }}
         run: sudo deploy/test/tunnel-bench-e2e.sh build/manifold build/bin
 
+  # The relay's rules on the oldest nftables the panel is installed on (1.0.2), whose parser takes
+  # less than the one of ubuntu-latest: a table it refuses is a relay that forwards nothing.
+  nft-oldest:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Forwards and balancing between real namespaces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nftables iptables
+          nft --version
+          go test -c -o build/egress.test ./internal/egress/
+          sudo XUI_EGRESS_E2E=1 ./build/egress.test -test.run TestReal -test.v > /tmp/egress.log 2>&1 \
+            || { tail -n 80 /tmp/egress.log; exit 1; }
+          grep -E '^(---|===|PASS|FAIL|ok)' /tmp/egress.log
+          if grep -q -- '--- SKIP' /tmp/egress.log; then echo "the egress test was skipped"; exit 1; fi
+
   # Brief native-fuzz smoke on the security-/parser-critical decoders. Each runs the
   # generated corpus plus 30s of exploration; a crash here is a real input-handling bug.
   fuzz-smoke:

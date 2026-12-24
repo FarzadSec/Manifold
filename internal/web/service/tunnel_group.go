@@ -26,11 +26,15 @@ type TunnelGroupView struct {
 
 // TunnelGroupRequest saves a group.
 type TunnelGroupRequest struct {
-	Name     string               `json:"name" example:"origins"`
-	Mode     string               `json:"mode" example:"failover"`
-	Members  []int                `json:"members" example:"[1,2]"`
-	Backups  []int                `json:"backups" example:"[3]"`
-	Sticky   bool                 `json:"sticky" example:"false"`
+	Name    string `json:"name" example:"origins"`
+	Mode    string `json:"mode" example:"failover"`
+	Members []int  `json:"members" example:"[1,2]"`
+	Backups []int  `json:"backups" example:"[3]"`
+	Sticky  bool   `json:"sticky" example:"false"`
+	// Weights are the members' in weighted mode, 1 to 100 in their order; none has them measured.
+	Weights []int `json:"weights" example:"[80,20]"`
+	// Draining members and backups take no new connection and keep those they have.
+	Draining []int                `json:"draining" example:"[]"`
 	Forwards []tunnel.PortForward `json:"forwards"`
 	Enable   bool                 `json:"enable" example:"true"`
 	// RelayId places the group on that managed relay; its members are this panel's ends of that relay's tunnels.
@@ -45,6 +49,8 @@ type PlacedTunnelGroup struct {
 	Members  []string             `json:"members" example:"[\"abcdef0123456789abcdef01\"]"`
 	Backups  []string             `json:"backups" example:"[]"`
 	Sticky   bool                 `json:"sticky" example:"true"`
+	Weights  []int                `json:"weights,omitempty" example:"[80,20]"`
+	Draining []string             `json:"draining,omitempty" example:"[]"`
 	Forwards []tunnel.PortForward `json:"forwards"`
 	Enable   bool                 `json:"enable" example:"true"`
 }
@@ -52,7 +58,7 @@ type PlacedTunnelGroup struct {
 func groupFromRow(row *model.TunnelGroup) tunnel.Group {
 	var forwards []tunnel.PortForward
 	_ = json.Unmarshal([]byte(row.Forwards), &forwards)
-	return tunnel.Group{ID: row.Id, Name: row.Name, Mode: row.Mode, Members: row.Members, Backups: row.Backups, Sticky: row.Sticky, Forwards: forwards, Enabled: row.Enable}
+	return tunnel.Group{ID: row.Id, Name: row.Name, Mode: row.Mode, Members: row.Members, Backups: row.Backups, Sticky: row.Sticky, Weights: row.Weights, Draining: row.Draining, Forwards: forwards, Enabled: row.Enable}
 }
 
 func groupView(row model.TunnelGroup) TunnelGroupView {
@@ -62,6 +68,12 @@ func groupView(row model.TunnelGroup) TunnelGroupView {
 	}
 	if row.Backups == nil {
 		row.Backups = []int{}
+	}
+	if row.Weights == nil {
+		row.Weights = []int{}
+	}
+	if row.Draining == nil {
+		row.Draining = []int{}
 	}
 	if g.Forwards == nil {
 		g.Forwards = []tunnel.PortForward{}
@@ -90,21 +102,6 @@ func (s *TunnelService) desiredGroups() ([]tunnel.Group, error) {
 	out := make([]tunnel.Group, 0, len(rows))
 	for i := range rows {
 		out = append(out, groupFromRow(&rows[i]))
-	}
-	return out, nil
-}
-
-// groupPorts are the ports every group but except takes on this relay, by group name.
-func groupPorts(except int) (map[int]string, error) {
-	var rows []model.TunnelGroup
-	if err := database.GetDB().Where("id <> ? AND relay_id = 0", except).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := map[int]string{}
-	for i := range rows {
-		for port := range groupFromRow(&rows[i]).ListenPorts() {
-			out[port] = rows[i].Name
-		}
 	}
 	return out, nil
 }
@@ -150,20 +147,35 @@ func (s *TunnelService) checkGroup(id, relayID int, g tunnel.Group) error {
 		family = v4
 	}
 	if relayID > 0 {
+		return s.relayTakes(relayID, g)
+	}
+	claim := portClaim{holds: g.Holds(), groupID: id}
+	var row model.TunnelGroup
+	if id > 0 && database.GetDB().First(&row, id).Error == nil {
+		claim.had = groupFromRow(&row).Holds()
+	}
+	conflict, err := s.portConflict(claim)
+	if conflict != nil {
+		return conflict
+	}
+	return err
+}
+
+// relayTakes refuses, before anything is saved, a group an older relay would run as something else:
+// it ignores the weights and the draining it does not know, and would open ports that are off.
+func (s *TunnelService) relayTakes(relayID int, g tunnel.Group) error {
+	shifted := slices.ContainsFunc(g.Forwards, func(f tunnel.PortForward) bool { return strings.Contains(f.Listen, "-") && f.Target != "" })
+	if g.Mode != tunnel.ModeWeighted && len(g.Draining) == 0 && !shifted {
 		return nil
 	}
-	ports := g.ListenPorts()
-	others, err := groupPorts(id)
+	able, err := s.relayHas(relayID, featureGroups)
 	if err != nil {
-		return err
+		return common.NewErrorf("the relay has to say first whether it can weigh and drain tunnels, and it did not answer: %v", err)
 	}
-	for port := range ports {
-		if name, taken := others[port]; taken {
-			return common.NewErrorf("port %d is already used by group %q", port, name)
-		}
+	if !able {
+		return common.NewError("this relay is older than 0.28.0, which brought weights, draining and ranges sent to other ports; update the relay first")
 	}
-	// A group's ports go through the same checks as one tunnel's forwards.
-	return s.checkConflicts(tunnel.Tunnel{ID: -1, Role: tunnel.RoleServer, Settings: tunnel.TunnelSettings{Forwards: g.Forwards}})
+	return nil
 }
 
 // reverseCanCarry refuses forwards a BackPack reverse tunnel cannot carry: ESP, and TCP over its
@@ -182,7 +194,7 @@ func reverseCanCarry(t tunnel.Tunnel, forwards []tunnel.PortForward) error {
 
 // SaveGroup creates (id 0) or replaces a group and applies it here, or places it on its relay.
 func (s *TunnelService) SaveGroup(id int, req TunnelGroupRequest) (*TunnelGroupView, error) {
-	g, err := tunnel.NormalizeGroup(tunnel.Group{ID: id, Name: req.Name, Mode: req.Mode, Members: req.Members, Backups: req.Backups, Sticky: req.Sticky, Forwards: req.Forwards, Enabled: req.Enable})
+	g, err := tunnel.NormalizeGroup(tunnel.Group{ID: id, Name: req.Name, Mode: req.Mode, Members: req.Members, Backups: req.Backups, Sticky: req.Sticky, Weights: req.Weights, Draining: req.Draining, Forwards: req.Forwards, Enabled: req.Enable})
 	if err != nil {
 		return nil, common.NewError(err.Error())
 	}
@@ -206,7 +218,7 @@ func (s *TunnelService) SaveGroup(id int, req TunnelGroupRequest) (*TunnelGroupV
 	}
 	forwards, _ := json.Marshal(g.Forwards)
 	row.Name, row.Mode, row.Members, row.Backups, row.Sticky, row.Forwards, row.Enable = g.Name, g.Mode, g.Members, g.Backups, g.Sticky, string(forwards), g.Enabled
-	row.RelayId = req.RelayId
+	row.Weights, row.Draining, row.RelayId = g.Weights, g.Draining, req.RelayId
 	if err := database.GetDB().Save(&row).Error; err != nil {
 		return nil, err
 	}
@@ -265,9 +277,15 @@ func placedGroup(row *model.TunnelGroup) (PlacedTunnelGroup, error) {
 	if err != nil {
 		return PlacedTunnelGroup{}, err
 	}
+	draining, err := pairIDs(g.Draining)
+	if err != nil {
+		return PlacedTunnelGroup{}, err
+	}
+	// A relay before 0.28 does not know the switch and would open a port that is off, so it is not told of it.
+	open := slices.DeleteFunc(slices.Clone(g.Forwards), func(f tunnel.PortForward) bool { return f.Off })
 	return PlacedTunnelGroup{
 		PairID: row.PairId, Name: g.Name, Mode: g.Mode, Members: members, Backups: backups,
-		Sticky: g.Sticky, Forwards: g.Forwards, Enable: g.Enabled,
+		Sticky: g.Sticky, Weights: g.Weights, Draining: draining, Forwards: open, Enable: g.Enabled && len(open) > 0,
 	}, nil
 }
 
@@ -320,13 +338,18 @@ func (s *TunnelService) ImportGroup(p PlacedTunnelGroup) (*TunnelGroupView, erro
 	if err != nil {
 		return nil, err
 	}
+	draining, err := localIDs(p.Draining)
+	if err != nil {
+		return nil, err
+	}
 	row := model.TunnelGroup{}
 	err = database.GetDB().Where("pair_id = ? AND relay_id = 0", p.PairID).First(&row).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
 	v, err := s.SaveGroup(row.Id, TunnelGroupRequest{
-		Name: p.Name, Mode: p.Mode, Members: members, Backups: backups, Sticky: p.Sticky, Forwards: p.Forwards, Enable: p.Enable,
+		Name: p.Name, Mode: p.Mode, Members: members, Backups: backups, Sticky: p.Sticky,
+		Weights: p.Weights, Draining: draining, Forwards: p.Forwards, Enable: p.Enable,
 	})
 	if err != nil {
 		return nil, err
@@ -359,4 +382,105 @@ func groupsUsing(tunnelID int) []string {
 		}
 	}
 	return out
+}
+
+// groupWatcher is what the running manager says of its groups; an engine of a test need not.
+type groupWatcher interface {
+	GroupStatuses() []tunnel.GroupStatus
+	CutGroupMember(groupID, tunnelID int) int
+}
+
+// TunnelGroupLive is how a group runs now; PairId names it to the panel that placed it.
+type TunnelGroupLive struct {
+	tunnel.GroupStatus
+	PairId string `json:"pairId" example:"9f3c2a7b1d4e5f6071829304"`
+}
+
+// GroupsLive reports how every group that runs on this server is doing.
+func (s *TunnelService) GroupsLive() ([]TunnelGroupLive, error) {
+	out := []TunnelGroupLive{}
+	w, ok := tunnelManager().(groupWatcher)
+	if !ok {
+		return out, nil
+	}
+	var rows []model.TunnelGroup
+	if err := database.GetDB().Where("relay_id = 0").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	pairs := map[int]string{}
+	for _, r := range rows {
+		pairs[r.Id] = r.PairId
+	}
+	for _, st := range w.GroupStatuses() {
+		out = append(out, TunnelGroupLive{GroupStatus: st, PairId: pairs[st.ID]})
+	}
+	return out, nil
+}
+
+// RelayGroupsLive reads, from one relay, how the groups that run there are doing.
+func (s *TunnelService) RelayGroupsLive(relayID int) ([]TunnelGroupLive, error) {
+	out := []TunnelGroupLive{}
+	return out, s.relayCall(relayID, http.MethodGet, "groups/status", nil, &out)
+}
+
+// TunnelGroupDrain takes one tunnel of a group out for new connections, or back in.
+type TunnelGroupDrain struct {
+	TunnelId int  `json:"tunnelId" example:"1"`
+	Drain    bool `json:"drain" example:"true"`
+	// Cut also ends the connections it still has.
+	Cut bool `json:"cut" example:"false"`
+}
+
+// DrainGroupMember changes which tunnels of a group are being emptied, here or on its relay.
+func (s *TunnelService) DrainGroupMember(id int, req TunnelGroupDrain) (*TunnelGroupView, error) {
+	var row model.TunnelGroup
+	if err := database.GetDB().First(&row, id).Error; err != nil {
+		return nil, common.NewError("no such group")
+	}
+	g := groupFromRow(&row)
+	if !slices.Contains(g.Members, req.TunnelId) && !slices.Contains(g.Backups, req.TunnelId) {
+		return nil, common.NewErrorf("tunnel %d is not in group %q", req.TunnelId, g.Name)
+	}
+	draining := slices.DeleteFunc(slices.Clone(g.Draining), func(m int) bool { return m == req.TunnelId })
+	if req.Drain {
+		draining = append(draining, req.TunnelId)
+	}
+	v, err := s.SaveGroup(id, TunnelGroupRequest{
+		Name: g.Name, Mode: g.Mode, Members: g.Members, Backups: g.Backups, Sticky: g.Sticky, Weights: g.Weights,
+		Draining: draining, Forwards: g.Forwards, Enable: g.Enabled, RelayId: row.RelayId,
+	})
+	if err != nil || !req.Cut {
+		return v, err
+	}
+	var end model.TunnelEnd
+	if err := database.GetDB().First(&end, req.TunnelId).Error; err != nil {
+		return v, err
+	}
+	if row.RelayId > 0 {
+		return v, relayGroupCallError(s.relayCall(row.RelayId, http.MethodPost, "groups/cut", url.Values{"pairId": {row.PairId}, "tunnel": {end.PairId}}, nil))
+	}
+	// The rules must send new connections elsewhere first, or what is cut comes straight back.
+	s.Reconcile()
+	if w, ok := tunnelManager().(groupWatcher); ok {
+		w.CutGroupMember(id, req.TunnelId)
+	}
+	return v, nil
+}
+
+// CutPlacedMember ends the connections a placed group still has on one tunnel of this relay, for
+// the panel that placed it.
+func (s *TunnelService) CutPlacedMember(pairID, tunnelPairID string) error {
+	var row model.TunnelGroup
+	if err := database.GetDB().Where("pair_id = ? AND relay_id = 0", strings.TrimSpace(pairID)).First(&row).Error; err != nil {
+		return common.NewError("no such group")
+	}
+	var end model.TunnelEnd
+	if err := database.GetDB().Where("pair_id = ?", strings.TrimSpace(tunnelPairID)).First(&end).Error; err != nil {
+		return common.NewErrorf("this relay has no end of tunnel %s", tunnelPairID)
+	}
+	s.Reconcile()
+	if w, ok := tunnelManager().(groupWatcher); ok {
+		w.CutGroupMember(row.Id, end.Id)
+	}
+	return nil
 }

@@ -2150,14 +2150,18 @@ type Addon struct {
 }
 
 // TunnelGroup is a set of this relay's tunnels to several origins that share forwarded
-// ports, in failover or balance; Settings holds the forwards as tunnel settings do.
+// ports, in failover, balance or weighted; Settings holds the forwards as tunnel settings do.
 type TunnelGroup struct {
-	Id        int    `json:"id" gorm:"primaryKey;autoIncrement" example:"1"`
-	Name      string `json:"name" gorm:"not null" example:"origins"`
-	Mode      string `json:"mode" gorm:"not null;default:failover" example:"failover"`
-	Members   []int  `json:"members" gorm:"serializer:json" example:"[1,2]"`
-	Backups   []int  `json:"backups" gorm:"serializer:json" example:"[3]"`
-	Sticky    bool   `json:"sticky" gorm:"not null;default:false" example:"false"`
+	Id      int    `json:"id" gorm:"primaryKey;autoIncrement" example:"1"`
+	Name    string `json:"name" gorm:"not null" example:"origins"`
+	Mode    string `json:"mode" gorm:"not null;default:failover" example:"failover"`
+	Members []int  `json:"members" gorm:"serializer:json" example:"[1,2]"`
+	Backups []int  `json:"backups" gorm:"serializer:json" example:"[3]"`
+	Sticky  bool   `json:"sticky" gorm:"not null;default:false" example:"false"`
+	// Weights are the members' in weighted mode, in their order; none has them measured.
+	Weights []int `json:"weights" gorm:"serializer:json" example:"[80,20]"`
+	// Draining members and backups take no new connection.
+	Draining  []int  `json:"draining" gorm:"serializer:json" example:"[]"`
 	Forwards  string `json:"-" gorm:"type:text"`
 	Enable    bool   `json:"enable" example:"true"`
 	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli" example:"1763300000000"`

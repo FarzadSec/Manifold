@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"text/tabwriter"
 
@@ -91,14 +92,23 @@ func forwardsText(s tunnel.TunnelSettings) string {
 func portsText(forwards []tunnel.PortForward) string {
 	parts := make([]string, 0, len(forwards))
 	for _, f := range forwards {
+		target := f.Target
+		if target == "" {
+			target = f.Listen
+		}
+		text := f.Listen
 		switch {
 		case f.Proto == tunnel.ProtoESP:
-			parts = append(parts, "esp")
-		case f.Target != "" && f.Target != f.Listen:
-			parts = append(parts, f.Listen+"→"+f.Target)
-		default:
-			parts = append(parts, f.Listen)
+			text = "esp"
+		case f.Host != "":
+			text += "→" + net.JoinHostPort(f.Host, target)
+		case target != f.Listen:
+			text += "→" + target
 		}
+		if f.Off {
+			text += " (off)"
+		}
+		parts = append(parts, text)
 	}
 	if len(parts) == 0 {
 		return "-"

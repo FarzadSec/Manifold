@@ -45,6 +45,8 @@ const groups: TunnelGroupView[] = [
     mode: 'balance',
     members: [3, 4],
     backups: [],
+    weights: [],
+    draining: [],
     enable: true,
     forwards: [{ listen: '443', proto: 'tcp' }],
     pairId: '',

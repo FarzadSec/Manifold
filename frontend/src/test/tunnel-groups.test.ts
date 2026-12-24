@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TunnelView } from '@/generated/types';
+import type { GroupMemberStatus, TunnelView } from '@/generated/types';
 import {
   L2TP_FORWARDS,
   activeMembers,
   groupCandidates,
-  keptForwards,
+  moveMember,
+  ratesBetween,
+  unlikeMTUs,
 } from '@/pages/tunnels/groupMembers';
+import { addPorts } from '@/pages/tunnels/portList';
 
 const tunnel = (id: number, kind: string, role: string, state?: string) =>
   ({
@@ -44,14 +47,17 @@ describe('tunnel groups', () => {
 
   it('marks where the relay sends the ports now', () => {
     expect(activeMembers('failover', [1, 2, 3], [], tunnels)).toEqual([2]);
-    expect(activeMembers('balance', [1, 2, 3], [], tunnels)).toEqual([2, 3]);
+    expect(activeMembers('balance', [1, 2, 3], [], tunnels)).toEqual([2]);
+    expect(activeMembers('balance', [1, 3], [], tunnels)).toEqual([3]);
     expect(activeMembers('balance', [1], [], tunnels)).toEqual([1]);
+    expect(activeMembers('balance', [2, 3], [], tunnels, [2])).toEqual([3]);
   });
 
-  // As the relay decides it: backups only while no member answers, then every member if none does.
+  // As the relay decides it: a backup fully up before a degraded member, every member if none answers.
   it('turns to the backups only when no member answers', () => {
     expect(activeMembers('balance', [2], [3], tunnels)).toEqual([2]);
-    expect(activeMembers('balance', [1], [2, 3], tunnels)).toEqual([2, 3]);
+    expect(activeMembers('balance', [1], [2, 3], tunnels)).toEqual([2]);
+    expect(activeMembers('balance', [3], [2], tunnels)).toEqual([2]);
     expect(activeMembers('failover', [1], [2, 3], tunnels)).toEqual([2]);
     expect(
       activeMembers(
@@ -64,10 +70,35 @@ describe('tunnel groups', () => {
   });
 });
 
-describe('forward rows', () => {
-  // ESP names no port, so a save must not drop it with the empty rows.
-  it('keeps the ESP row of the L2TP preset', () => {
-    const rows = [...L2TP_FORWARDS, { listen: ' ', target: '', proto: 'tcp' }];
-    expect(keptForwards(rows).map((f) => f.proto)).toEqual(['udp', 'udp', 'esp']);
+const member = (tunnelId: number, up: number, down: number, mtu = 0) =>
+  ({
+    tunnelId,
+    mtu,
+    traffic: { connections: 0, upBytes: up, downBytes: down },
+  }) as GroupMemberStatus;
+
+describe('how a group runs', () => {
+  it('reads rates from two counts and skips one whose counters began again', () => {
+    const before = [member(1, 1000, 5000), member(2, 9000, 9000)];
+    const now = [member(1, 6000, 25000), member(2, 10, 10), member(3, 5, 5)];
+    expect(ratesBetween(before, now, 5)).toEqual({ 1: { up: 1000, down: 4000 } });
+  });
+
+  it('names the smallest MTU only where UDP can meet tunnels of different ones', () => {
+    const mixed = [member(1, 0, 0, 1476), member(2, 0, 0, 1380), member(3, 0, 0, 0)];
+    expect(unlikeMTUs(mixed, [{ listen: '51820', proto: 'udp' }])).toBe(1380);
+    expect(unlikeMTUs(mixed, [{ listen: '443', proto: 'tcp' }])).toBe(0);
+    expect(unlikeMTUs(mixed, [{ listen: '53', proto: 'udp', off: true }])).toBe(0);
+    expect(unlikeMTUs([mixed[0], mixed[2]], [{ listen: '53', proto: 'both' }])).toBe(0);
+  });
+
+  it('moves a member within the list and no further', () => {
+    expect(moveMember([5, 6, 7], 2, -1)).toEqual([5, 7, 6]);
+    expect(moveMember([5, 6, 7], 0, -1)).toEqual([5, 6, 7]);
+  });
+
+  // ESP names no port, and the L2TP preset is nothing without it.
+  it('adds IKE, NAT traversal and ESP to the ports typed already', () => {
+    expect(addPorts('500/udp, 443', L2TP_FORWARDS, 'gre')).toBe('500/udp, 443, 4500/udp, esp');
   });
 });

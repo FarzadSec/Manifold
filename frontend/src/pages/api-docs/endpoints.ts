@@ -2567,7 +2567,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/tunnels/check',
         summary:
-          'What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096 or esp) and the reason a save would be refused, empty when it would not. With an id the tunnel being edited is left out of the port checks.',
+          "What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096, 443:192.168.10.5:80 for a machine behind the far end, or esp; a leading ! keeps an item switched off) and the reason a save would be refused, empty when it would not. A port that is taken comes with who holds it, a program of the server included, and a free one near it; with a relayId the relay checks its own ports. restarts says whether the save restarts the tunnel's BackPack. With an id the tunnel being edited is left out of the port checks.",
         body: '{\n  "id": 0,\n  "tunnel": {\n    "name": "uk-relay",\n    "kind": "reverse",\n    "role": "client",\n    "enable": true,\n    "relayId": 0,\n    "settings": { "transport": "tcpmux", "port": 8443, "remoteAddr": "relay.example.com" }\n  },\n  "forwardsText": "443, 2053-2096/both",\n  "reverseForwardsText": "9090:19090"\n}',
         responseSchema: 'TunnelCheck',
       },
@@ -2626,6 +2626,40 @@ export const sections: readonly Section[] = [
           },
         ],
         responseSchema: 'TunnelView',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/import/check',
+        summary:
+          'Whether a pairing code could be imported here, without importing it: the reason it would be refused, and which port is taken by what. A managing panel asks its relay before it saves. Reachable with the tunnel token.',
+        params: [
+          {
+            name: 'code',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'A code starting with manifold-tunnel://.',
+            pattern: '^manifold-tunnel://.+',
+          },
+        ],
+        responseSchema: 'TunnelCheck',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnels/ports/:id',
+        summary:
+          "A tunnel's forwards in both directions with what each carried since its rules were made and the connections open on it now. The relay's side is read from the relay when this panel manages it. Reachable with the tunnel token.",
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Tunnel ID.' }],
+        responseSchema: 'TunnelPort',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/ports/:id/check',
+        summary:
+          'The same list with each forward tried: through is what the end that listens met behind the tunnel, served is what waits on the target at the far end. The first port of a range stands for it, and UDP that says nothing back is unknown. Takes a few seconds. Reachable with the tunnel token.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Tunnel ID.' }],
+        responseSchema: 'TunnelPort',
+        responseSchemaArray: true,
       },
       {
         method: 'POST',
@@ -2711,16 +2745,52 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/tunnels/groups',
         summary:
-          "This relay's tunnel groups: several relay ends to different origins sharing forwarded ports. failover sends everything to the first member that answers its probe, balance gives each new connection to the next member that answers; when none answers, all members are used.",
+          "This relay's tunnel groups: several relay ends to different origins sharing forwarded ports. failover sends everything to the first member that answers its probe, balance gives each new connection to the next member that answers, weighted shares them by the members' weights, or by measured ones when it names none. Each protocol goes to the members that carry it; when none answers, new connections stay where the last ones went.",
         responseSchema: 'TunnelGroupView',
         responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnels/groups/status',
+        summary:
+          'How every group that runs on this server is doing: per member and protocol its state, latency, loss, share of the new connections and why it is or is not used, its open connections and bytes, what each port carried, and the latest switches with their reason. Reachable with the tunnel token.',
+        responseSchema: 'TunnelGroupLive',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnels/relays/:id/groups',
+        summary:
+          "The same for the groups that run on a relay this panel manages. Tunnel ids are the relay's own; pairId matches them to this panel's.",
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Relay ID.' }],
+        responseSchema: 'TunnelGroupLive',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/groups/drain/:id',
+        summary:
+          'Empty one tunnel of a group for maintenance: it takes no new connection and keeps those it has, unless cut ends them. drain false takes it back in. Works for a group placed on a relay too.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Group ID.' }],
+        body: '{\n  "tunnelId": 1,\n  "drain": true,\n  "cut": false\n}',
+        responseSchema: 'TunnelGroupView',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/groups/cut',
+        summary:
+          'End the connections a placed group still has on one tunnel of this relay, for the panel that placed it. Reachable with the tunnel token.',
+        params: [
+          { name: 'pairId', in: 'body (form)', type: 'string', desc: 'Pair ID of the group.' },
+          { name: 'tunnel', in: 'body (form)', type: 'string', desc: 'Pair ID of the tunnel.' },
+        ],
       },
       {
         method: 'POST',
         path: '/panel/api/tunnels/groups/save',
         summary:
           "Create (id 0) or replace a group of 2 to 16 tunnels with a tunnel address (kernel links or BackPack layer 3). Without relayId the members are this relay's ends and the ports are checked against tunnels, other groups, inbounds and the panel. With relayId the members are this panel's ends of that managed relay's tunnels, and the group is placed on the relay, which checks its ports and runs it.",
-        body: '{\n  "id": 0,\n  "name": "origins",\n  "mode": "failover",\n  "relayId": 0,\n  "members": [1, 2],\n  "forwards": [{ "listen": "443", "proto": "tcp" }],\n  "enable": true\n}',
+        body: '{\n  "id": 0,\n  "name": "origins",\n  "mode": "failover",\n  "relayId": 0,\n  "members": [1, 2],\n  "backups": [],\n  "sticky": false,\n  "weights": [],\n  "draining": [],\n  "forwards": [{ "listen": "443", "proto": "tcp" }],\n  "enable": true\n}',
         responseSchema: 'TunnelGroupView',
       },
       {
@@ -2740,7 +2810,7 @@ export const sections: readonly Section[] = [
             name: 'group',
             in: 'body (form)',
             type: 'string',
-            desc: 'The group as JSON: pairId, name, mode, members and backups (pair ids), sticky, forwards, enable.',
+            desc: 'The group as JSON: pairId, name, mode, members and backups (pair ids), sticky, weights, draining (pair ids), forwards, enable.',
           },
         ],
         responseSchema: 'TunnelGroupView',

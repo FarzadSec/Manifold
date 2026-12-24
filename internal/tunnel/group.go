@@ -17,7 +17,13 @@ const (
 	ModeFailover = "failover"
 	// ModeBalance gives each new connection to the next member that answers.
 	ModeBalance = "balance"
+	// ModeWeighted gives each member new connections by its weight: the admin's, or, when the group
+	// names none, what its latency, loss and load now say it is worth.
+	ModeWeighted = "weighted"
 )
+
+// weightMax is the largest weight a member takes; the least is 1, and draining takes one out.
+const weightMax = 100
 
 // Group is a set of this relay's tunnels to several origins that share forwarded ports.
 type Group struct {
@@ -26,8 +32,12 @@ type Group struct {
 	Mode    string
 	Members []int
 	// Backups carry the ports only while no member answers; Sticky keeps each client on one tunnel.
-	Backups  []int
-	Sticky   bool
+	Backups []int
+	Sticky  bool
+	// Weights are the members' in ModeWeighted, in their order; none has them measured.
+	Weights []int
+	// Draining members and backups take no new connection and keep those they have.
+	Draining []int
 	Forwards []PortForward
 	Enabled  bool
 }
@@ -41,13 +51,27 @@ func NormalizeGroup(g Group) (Group, error) {
 	if g.Mode == "" {
 		g.Mode = ModeFailover
 	}
-	if g.Mode != ModeFailover && g.Mode != ModeBalance {
-		return g, fmt.Errorf("tunnel: mode %q must be %s or %s", g.Mode, ModeFailover, ModeBalance)
+	if g.Mode != ModeFailover && g.Mode != ModeBalance && g.Mode != ModeWeighted {
+		return g, fmt.Errorf("tunnel: mode %q must be %s, %s or %s", g.Mode, ModeFailover, ModeBalance, ModeWeighted)
+	}
+	if g.Mode != ModeWeighted {
+		g.Weights = nil
+	}
+	if len(g.Weights) > 0 && len(g.Weights) != len(g.Members) {
+		return g, fmt.Errorf("tunnel: %d weights for %d tunnels: give each one its own, or none to have them measured", len(g.Weights), len(g.Members))
 	}
 	members := make([]int, 0, len(g.Members))
-	for _, id := range g.Members {
+	var weights []int
+	for i, id := range g.Members {
 		if id > 0 && !slices.Contains(members, id) {
 			members = append(members, id)
+			if len(g.Weights) == 0 {
+				continue
+			}
+			if w := g.Weights[i]; w < 1 || w > weightMax {
+				return g, fmt.Errorf("tunnel: weight %d must be between 1 and %d", w, weightMax)
+			}
+			weights = append(weights, g.Weights[i])
 		}
 	}
 	backups := make([]int, 0, len(g.Backups))
@@ -59,11 +83,23 @@ func NormalizeGroup(g Group) (Group, error) {
 	if len(members) == 0 || len(members)+len(backups) < 2 || len(members)+len(backups) > 16 {
 		return g, errors.New("tunnel: a group joins 2 to 16 tunnels, at least one of them not a backup")
 	}
-	g.Members, g.Backups = members, backups
+	g.Members, g.Backups, g.Weights = members, backups, weights
+	draining := make([]int, 0, len(g.Draining))
+	for _, id := range g.Draining {
+		if (slices.Contains(members, id) || slices.Contains(backups, id)) && !slices.Contains(draining, id) {
+			draining = append(draining, id)
+		}
+	}
+	g.Draining = draining
 	// A group's ports are DNAT rules to its tunnels' addresses, as a kernel link's are.
-	forwards, err := normalizeForwards(KindGRE, "", g.Forwards)
+	forwards, err := normalizeForwards(KindGRE, TunnelSettings{}, g.Forwards)
 	if err != nil {
 		return g, err
+	}
+	for _, f := range forwards {
+		if f.Host != "" {
+			return g, fmt.Errorf("tunnel: port %s of a group goes to the tunnels' far ends, not to a machine behind them", f.Listen)
+		}
 	}
 	if len(forwards) == 0 {
 		return g, errors.New("tunnel: a group forwards at least one port")
@@ -72,15 +108,15 @@ func NormalizeGroup(g Group) (Group, error) {
 	return g, nil
 }
 
-// ListenPorts are the ports a group takes on the relay.
-func (g Group) ListenPorts() map[int]string {
-	return Tunnel{Role: RoleServer, Settings: TunnelSettings{Forwards: g.Forwards}}.ListenPorts()
+// Holds are the ports a group takes on the relay.
+func (g Group) Holds() []PortHold {
+	return Tunnel{Kind: KindGRE, Role: RoleServer, Settings: TunnelSettings{Forwards: g.Forwards}}.Holds()
 }
 
 // CanJoinGroup reports whether a tunnel end can carry a group's ports: a relay end with an
 // interface and an address on the far side, or a reverse relay end, which listens for them.
 func CanJoinGroup(t Tunnel) bool {
-	if t.Kind == KindReverse {
+	if mapsPorts(t) {
 		_, ok := groupListenAddr(t.ID)
 		return t.Role == RoleServer && ok
 	}
@@ -90,7 +126,7 @@ func CanJoinGroup(t Tunnel) bool {
 // CanCarryRelayGroup reports whether this panel's end can be named in a group it places on the
 // relay: the relay then balances over its own end of the same tunnel.
 func CanCarryRelayGroup(t Tunnel) bool {
-	return t.Role == RoleClient && (t.HasInterface() || t.Kind == KindReverse)
+	return t.Role == RoleClient && (t.HasInterface() || mapsPorts(t))
 }
 
 // groupDevice holds an address per reverse relay end in a group. Link-local, unlike 127.0.0.0/8,
@@ -107,13 +143,15 @@ func groupListenAddr(id int) (netip.Addr, bool) {
 // groupMappings are a group's ports as a reverse relay end serves them on addr: the same port,
 // sent to the client end's target, so the group's DNAT only changes the address.
 func groupMappings(addr netip.Addr, forwards []PortForward) (out []string, udp bool) {
-	for _, f := range forwards {
+	for _, f := range switchedOn(forwards) {
 		if f.Proto == ProtoESP {
 			continue
 		}
 		udp = udp || f.Proto == ProtoUDP || f.Proto == ProtoBoth
 		listen := addr.String() + ":" + f.Listen
 		switch {
+		case strings.Contains(f.Listen, "-") && f.Target != "":
+			out = append(out, listen+"="+f.Target)
 		case strings.Contains(f.Listen, "-"):
 			out = append(out, listen)
 		case f.Target != "":
@@ -173,137 +211,19 @@ var applyGroupAddrs = func(addrs []netip.Addr) error {
 
 func groupOwner(id int) string { return fmt.Sprintf("tg%d", id) }
 
-// How well a group's tunnel carries traffic now, best last; a plain int, so the API
-// type generator, which reads this package, has nothing new to describe.
-const (
-	carryDown = iota
-	carryDegraded
-	carryUp
-)
-
-// chooseTargets is what a group forwards to now: the members fully up, else the backups that are, else
-// the members and then the backups that answer with loss or delay, else every member, so a probe that
-// cannot run never takes the ports away; failover takes the first.
-func chooseTargets(mode string, members, backups []egress.Target, memberHealth, backupHealth []int) []egress.Target {
-	var live []egress.Target
-	for _, step := range []struct {
-		targets []egress.Target
-		health  []int
-		want    int
-	}{
-		{members, memberHealth, carryUp},
-		{backups, backupHealth, carryUp},
-		{members, memberHealth, carryDegraded},
-		{backups, backupHealth, carryDegraded},
-	} {
-		if live = withHealth(step.targets, step.health, step.want); len(live) > 0 {
-			break
-		}
-	}
-	if len(live) == 0 {
-		live = slices.Clone(members)
-	}
-	if mode == ModeFailover {
-		return live[:1]
-	}
-	return live
-}
-
-func withHealth(targets []egress.Target, health []int, want int) []egress.Target {
-	var live []egress.Target
-	for i, t := range targets {
-		if health[i] == want {
-			live = append(live, t)
-		}
-	}
-	return live
-}
-
-// groupProtocols are the paths a group's ports need; ESP rides a kernel link, judged as a whole.
-func groupProtocols(forwards []PortForward) []string {
-	var out []string
-	for _, f := range forwards {
-		for _, p := range []string{PathTCP, PathUDP} {
-			if (f.Proto == p || f.Proto == ProtoBoth) && !slices.Contains(out, p) {
-				out = append(out, p)
-			}
-		}
-		if f.Proto == ProtoESP && !slices.Contains(out, ProtoESP) {
-			out = append(out, ProtoESP)
-		}
-	}
-	return out
-}
-
-// carryFor is how well an end carries a group's protocols: the worst of their probed paths, so a
-// tunnel whose TCP fails is left for TCP ports while its UDP answers; an unprobed path goes by the end.
-func (m *Manager) carryFor(e *entry, protos []string) int {
-	st := m.statusLocked(e)
-	health := carryUp
-	for _, proto := range protos {
-		state := st.State
-		for _, p := range st.Paths {
-			if p.Proto == proto && p.State != StateConnecting {
-				state = p.State
-			}
-		}
-		switch state {
-		case StateUp:
-		case StateDegraded:
-			health = min(health, carryDegraded)
-		default:
-			health = carryDown
-		}
-	}
-	return health
-}
-
-// groupTargetsLocked lists the tunnels of ids that can carry a group, and how well each carries now;
-// a reverse end is reached at its address on the group interface, when that interface is there.
-func (m *Manager) groupTargetsLocked(ids []int, protos []string, groupIface bool) ([]egress.Target, []int) {
-	var targets []egress.Target
-	var health []int
-	for _, id := range ids {
-		e := m.entries[id]
-		if e == nil || e.disabled || e.err != nil || !CanJoinGroup(e.t) {
-			continue
-		}
-		var target egress.Target
-		if e.t.Kind == KindReverse {
-			addr, _ := groupListenAddr(id)
-			if !groupIface || slices.Contains(protos, ProtoESP) {
-				continue
-			}
-			target = egress.Target{Addr: addr, Local: true}
-		} else {
-			peer, err := netip.ParseAddr(e.t.Settings.PeerIP)
-			if err != nil {
-				continue
-			}
-			target = egress.Target{Device: e.t.Device(), Addr: peer}
-		}
-		targets = append(targets, target)
-		health = append(health, m.carryFor(e, protos))
-	}
-	return targets, health
-}
-
 // applyGroupForwards and removeGroupForwards change the relay's rules; tests replace them.
 var (
-	applyGroupForwards  = egress.ApplyBalancedForwards
+	applyGroupForwards  = egress.ApplyBalance
+	forgetGroupFlows    = egress.ForgetFlows
 	removeGroupForwards = func(owner string) {
 		egress.RemoveTables(owner)
 		egress.CloseInput(owner)
 	}
 )
 
-func targetsKey(targets []egress.Target, rules []egress.PortForward, sticky bool) string {
-	return fmt.Sprint(targets, rules, sticky)
-}
-
 // serveGroupsLocked has each reverse relay end of an enabled group listen for the group's ports
 // on its own group address, restarting BackPack only when what it serves changes.
-func (m *Manager) serveGroupsLocked(groups []Group) bool {
+func (m *Manager) serveGroupsLocked(groups []Group) {
 	served := map[int]extraPorts{}
 	for _, g := range groups {
 		if !g.Enabled {
@@ -312,7 +232,7 @@ func (m *Manager) serveGroupsLocked(groups []Group) bool {
 		for _, id := range slices.Concat(g.Members, g.Backups) {
 			e := m.entries[id]
 			addr, ok := groupListenAddr(id)
-			if e == nil || e.disabled || e.t.Kind != KindReverse || !CanJoinGroup(e.t) || !ok {
+			if e == nil || e.disabled || !mapsPorts(e.t) || !CanJoinGroup(e.t) || !ok {
 				continue
 			}
 			mappings, udp := groupMappings(addr, g.Forwards)
@@ -327,18 +247,18 @@ func (m *Manager) serveGroupsLocked(groups []Group) bool {
 		addrs = append(addrs, addr)
 	}
 	slices.SortFunc(addrs, func(a, b netip.Addr) int { return a.Compare(b) })
-	ifaceUp := true
 	if key := fmt.Sprint(addrs); key != m.groupAddrs {
 		if err := applyGroupAddrs(addrs); err != nil {
-			logger.Warning("tunnel groups: ", err)
-			ifaceUp = false
-			m.groupAddrs = "-"
+			if m.groupAddrsErr != err.Error() {
+				logger.Warning("tunnel groups: ", err)
+			}
+			m.groupAddrs, m.groupAddrsErr = "-", err.Error()
 		} else {
-			m.groupAddrs = key
+			m.groupAddrs, m.groupAddrsErr = key, ""
 		}
 	}
 	for id, e := range m.entries {
-		if e.t.Kind != KindReverse || e.t.Role != RoleServer || e.disabled {
+		if !mapsPorts(e.t) || e.t.Role != RoleServer || e.disabled {
 			continue
 		}
 		want := served[id]
@@ -349,55 +269,6 @@ func (m *Manager) serveGroupsLocked(groups []Group) bool {
 		if e.err = m.ensureChild(e); e.err != nil {
 			logger.Warning("tunnel ", id, " (", e.t.Name, "): ", e.err)
 		}
-		e.ensureProber()
-	}
-	return ifaceUp
-}
-
-// ReconcileGroups points each group's ports at the members that answer now; it is run
-// after every tunnel reconcile and on a timer, and changes rules only when the set moves.
-func (m *Manager) ReconcileGroups(groups []Group) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.groups == nil {
-		m.groups = map[int]string{}
-	}
-	groupIface := m.serveGroupsLocked(groups)
-	wanted := map[int]bool{}
-	for _, g := range groups {
-		if !g.Enabled {
-			continue
-		}
-		protos := groupProtocols(g.Forwards)
-		members, health := m.groupTargetsLocked(g.Members, protos, groupIface)
-		backups, backupHealth := m.groupTargetsLocked(g.Backups, protos, groupIface)
-		if len(members) == 0 {
-			members, health, backups, backupHealth = backups, backupHealth, nil, nil
-		}
-		if len(members) == 0 {
-			continue
-		}
-		wanted[g.ID] = true
-		targets := chooseTargets(g.Mode, members, backups, health, backupHealth)
-		rules := portForwards(g.Forwards)
-		key := targetsKey(targets, rules, g.Sticky)
-		if m.groups[g.ID] == key {
-			continue
-		}
-		if err := applyGroupForwards(groupOwner(g.ID), targets, rules, true, g.Sticky); err != nil {
-			logger.Warning("tunnel group ", g.ID, " (", g.Name, "): ", err)
-			delete(m.groups, g.ID)
-			continue
-		}
-		if m.groups[g.ID] != "" {
-			logger.Info("tunnel group ", g.Name, " now forwards to ", len(targets), " of ", len(members), " tunnels")
-		}
-		m.groups[g.ID] = key
-	}
-	for id := range m.groups {
-		if !wanted[id] {
-			removeGroupForwards(groupOwner(id))
-			delete(m.groups, id)
-		}
+		m.ensureProber(e)
 	}
 }

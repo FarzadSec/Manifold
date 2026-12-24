@@ -75,6 +75,8 @@ type entry struct {
 	disabled   bool
 	// grouped is what a reverse relay end serves for the groups it is in.
 	grouped extraPorts
+	// onwardKey and countKey are what applyBeside last installed.
+	onwardKey, countKey string
 }
 
 // Manager runs the tunnels of this server and watches them.
@@ -85,10 +87,17 @@ type Manager struct {
 	entries map[int]*entry
 	reaped  bool
 	// groups is what each group's ports were last pointed at.
-	groups map[int]string
+	groups map[int]*groupRun
 	health *echoResponder
+	// present is what the host held of these rules at the last reconcile; looked is false when it cannot say.
+	present egress.Present
+	looked  bool
+	// changed tells the service that a tunnel's state moved, so that its groups are looked at now.
+	changed chan struct{}
 	// healthInput and groupAddrs are what the firewall and the group interface were last given.
 	healthInput, groupAddrs string
+	// groupAddrsErr is why the group interface could not be given its addresses.
+	groupAddrsErr string
 }
 
 var (
@@ -105,7 +114,7 @@ func GetManager() *Manager {
 }
 
 func newManager(dir string, binary func() string) *Manager {
-	return &Manager{dir: dir, binary: binary, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-"}
+	return &Manager{dir: dir, binary: binary, entries: map[int]*entry{}, health: newEchoResponder(HealthPort), healthInput: "-", groupAddrs: "-", changed: make(chan struct{}, 1)}
 }
 
 func (m *Manager) configPath(id int) string { return filepath.Join(m.dir, fmt.Sprintf("t%d.toml", id)) }
@@ -130,6 +139,8 @@ func (m *Manager) Reconcile(desired []Tunnel) {
 		reapOrphans(m.binary(), m.dir)
 		m.reaped = true
 	}
+	m.present, m.looked = lookAtRules()
+	m.missGroupsLocked()
 	wanted := map[int]bool{}
 	for _, t := range desired {
 		wanted[t.ID] = true
@@ -214,10 +225,11 @@ func (m *Manager) answerProbesLocked() {
 func (m *Manager) applyLocked(e *entry) error {
 	t := e.t
 	if IsKernel(t.Kind) {
-		if err := ensureLink(t); err != nil {
+		made, err := ensureLink(t)
+		if err != nil {
 			return err
 		}
-		if fp := routeFingerprint(t); fp != e.routeFP {
+		if fp := routeFingerprint(t); made || fp != e.routeFP || m.rulesGone(t) {
 			if err := applyRouting(t); err != nil {
 				return err
 			}
@@ -226,12 +238,15 @@ func (m *Manager) applyLocked(e *entry) error {
 	} else if err := m.ensureChild(e); err != nil {
 		return err
 	}
+	if err := e.applyBeside(m.present, m.looked); err != nil {
+		return err
+	}
 	if t.HasInterface() {
 		if _, err := netip.ParseAddr(t.Settings.PeerIP); err != nil {
 			return err
 		}
 	}
-	e.ensureProber()
+	m.ensureProber(e)
 	return nil
 }
 
@@ -253,19 +268,39 @@ func probeTargetOf(e *entry) (probeTarget, bool) {
 	return probeTarget{}, false
 }
 
-func (e *entry) ensureProber() {
+// poke has the service look at the groups again now, from any goroutine.
+func (m *Manager) poke() {
+	select {
+	case m.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Changed delivers when a tunnel's state moved since it was last read.
+func (m *Manager) Changed() <-chan struct{} { return m.changed }
+
+func (m *Manager) ensureProber(e *entry) {
 	target, ok := probeTargetOf(e)
 	if e.prober != nil && (!ok || e.prober.target != target) {
 		e.prober.stop()
 		e.prober = nil
 	}
 	if ok && e.prober == nil {
-		e.prober = startProber(target)
+		e.prober = startProber(target, m.poke)
 	}
 }
 
+// rulesGone reports whether a kernel link's rules are no longer in the host, as after a firewall reload.
+func (m *Manager) rulesGone(t Tunnel) bool {
+	if !m.looked {
+		return false
+	}
+	return (len(t.Exposed()) > 0 && !m.present.Has(forwardOwner(t.ID), true)) ||
+		(t.Role == RoleClient && t.Settings.NAT == NATPreserve && !m.present.Has(replyOwner(t.ID), false))
+}
+
 func routeFingerprint(t Tunnel) string {
-	raw, _ := json.Marshal([]any{t.Role, t.Settings.PeerIP, t.Settings.NAT, t.Exposed(), t.Device()})
+	raw, _ := json.Marshal([]any{t.Role, t.Settings.PeerIP, t.Settings.NAT, portForwards(t.Exposed()), t.Device()})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -330,6 +365,10 @@ func (m *Manager) keepRunning(e *process, binary, path, rendered, label string) 
 		return err
 	}
 	e.child, e.config = c, rendered
+	go func() {
+		<-c.done
+		m.poke()
+	}()
 	e.exits++
 	e.retryAt = time.Now().Add(min(time.Duration(e.exits)*5*time.Second, time.Minute))
 	return nil
@@ -355,15 +394,23 @@ func (m *Manager) teardownLocked(e *entry) {
 		e.child = nil
 	}
 	m.stopReturn(e)
-	e.config, e.routeFP, e.err = "", "", nil
+	// A tunnel that is off is torn down at every reconcile: only the first has rules to withdraw.
+	ran := e.routeFP != "" || e.onwardKey != "" || e.countKey != ""
+	e.config, e.routeFP, e.onwardKey, e.countKey, e.err = "", "", "", "", nil
 	if e.t.ID == 0 {
 		return
 	}
 	if IsKernel(e.t.Kind) {
 		removeLink(e.t.Device())
 	}
-	egress.RemoveTables(forwardOwner(e.t.ID))
-	removeReplyRoute(e.t.ID)
+	for _, owner := range []string{forwardOwner(e.t.ID), onwardOwner(e.t.ID), countOwner(e.t.ID)} {
+		if ran || !m.looked || m.present.Has(owner, false) {
+			egress.RemoveTables(owner)
+		}
+	}
+	if ran || !m.looked || m.present.Has(replyOwner(e.t.ID), false) {
+		removeReplyRoute(e.t.ID)
+	}
 	_ = os.Remove(m.configPath(e.t.ID))
 }
 
@@ -375,8 +422,8 @@ func (m *Manager) sweepLocked(wanted map[int]bool) {
 			_, _ = host.run("ip", "link", "del", "dev", dev)
 		}
 	}
-	for _, prefix := range []string{"tf", "tr"} {
-		for _, owner := range egress.Tables(prefix) {
+	for _, prefix := range []string{"tf", "tr", "th", "tc"} {
+		for _, owner := range m.present.Owners(prefix) {
 			id, err := strconv.Atoi(strings.TrimPrefix(owner, prefix))
 			if err == nil && !wanted[id] {
 				egress.RemoveTables(owner)
@@ -415,7 +462,12 @@ func (m *Manager) RemoveAll() {
 		m.teardownLocked(e)
 		delete(m.entries, id)
 	}
+	m.present, m.looked = lookAtRules()
 	m.sweepLocked(map[int]bool{})
+	for _, owner := range m.present.Owners("tg") {
+		removeGroupForwards(owner)
+	}
+	m.groups = nil
 	m.health.close()
 	closeHealthInput(healthInputOwner)
 	m.healthInput = "-"
