@@ -10,6 +10,8 @@ import (
 )
 
 var (
+	// A restart of the panel in its own process sets these while jobs of the old one still read them.
+	serversMu sync.RWMutex
 	webServer WebServer
 	subServer SubServer
 
@@ -31,21 +33,29 @@ type SubServer interface {
 
 // SetWebServer sets the global web server instance.
 func SetWebServer(s WebServer) {
+	serversMu.Lock()
+	defer serversMu.Unlock()
 	webServer = s
 }
 
 // GetWebServer returns the global web server instance.
 func GetWebServer() WebServer {
+	serversMu.RLock()
+	defer serversMu.RUnlock()
 	return webServer
 }
 
 // SetSubServer sets the global subscription server instance.
 func SetSubServer(s SubServer) {
+	serversMu.Lock()
+	defer serversMu.Unlock()
 	subServer = s
 }
 
 // GetSubServer returns the global subscription server instance.
 func GetSubServer() SubServer {
+	serversMu.RLock()
+	defer serversMu.RUnlock()
 	return subServer
 }
 

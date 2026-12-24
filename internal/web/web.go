@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
@@ -133,7 +134,7 @@ type Server struct {
 	discordService *discord.DiscordService
 	discordGateway *discord.GatewayClient
 
-	wsHub *websocket.Hub
+	wsHub atomic.Pointer[websocket.Hub]
 
 	bus                  *eventbus.Bus
 	cron                 *cron.Cron
@@ -276,8 +277,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	s.api = controller.NewAPIController(g)
 
 	// Initialize WebSocket hub
-	s.wsHub = websocket.NewHub()
-	go s.wsHub.Run()
+	hub := websocket.NewHub()
+	s.wsHub.Store(hub)
+	go hub.Run()
 
 	// Initialize WebSocket controller — service owns per-connection pumps,
 	// controller is HTTP-layer only (auth + upgrade).
@@ -285,7 +287,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsTunnelEdition() {
 		watchLive = nil
 	}
-	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(s.wsHub, watchLive))
+	s.ws = controller.NewWebSocketController(panel.NewWebSocketService(hub, watchLive))
 	// Register WebSocket route with basePath (g already has basePath prefix)
 	g.GET("/ws", s.ws.HandleWebSocket)
 
@@ -946,8 +948,8 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		s.discordGateway.Stop()
 	}
 	// Gracefully stop WebSocket hub
-	if s.wsHub != nil {
-		s.wsHub.Stop()
+	if hub := s.wsHub.Load(); hub != nil {
+		hub.Stop()
 	}
 	if s.listener != nil {
 		// httpServer.Shutdown already closes the listener; ignore closed errors.
@@ -970,7 +972,7 @@ func (s *Server) GetCron() *cron.Cron {
 
 // GetWSHub returns the WebSocket hub instance.
 func (s *Server) GetWSHub() any {
-	return s.wsHub
+	return s.wsHub.Load()
 }
 
 func (s *Server) RestartXray() error {
