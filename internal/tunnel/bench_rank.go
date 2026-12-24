@@ -434,6 +434,10 @@ func SettleBench(results []BenchResult) BenchPicks {
 				*field(&results[i]) = round1(sum / float64(len(tied)))
 			}
 		}
+		// What was seen to last goes before what was not looked at.
+		if at := slices.IndexFunc(tied, func(i int) bool { return results[i].Lasted() }); at > 0 && results[tied[0]].Hold.State == "" {
+			return tied[at]
+		}
 		return tied[0]
 	}
 	overall, tcp, udp := scoreFields()

@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -631,6 +632,11 @@ func udpStart(path, tcp float64) float64 {
 func measureUDP(ctx context.Context, p BenchPlan, phase func(string), m *BenchMetrics) {
 	phase(BenchPhaseUDP)
 	rtts, lost := udpPings(ctx, p, p.UDPPings, 20*time.Millisecond)
+	if lost == p.UDPPings && ctx.Err() == nil {
+		// The packet that opens a flow was lost, and with it the flow: another tells how it does.
+		m.Warning = cmp.Or(m.Warning, "UDP: a flow did not start")
+		rtts, lost = udpPings(ctx, p, p.UDPPings, 20*time.Millisecond)
+	}
 	m.UDPLoss = math.Round(float64(lost)*1000/float64(p.UDPPings)) / 10
 	if len(rtts) > 0 {
 		m.UDPLatencyMs, m.UDPJitterMs = rttStats(rtts)
