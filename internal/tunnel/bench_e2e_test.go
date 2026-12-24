@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +56,31 @@ func TestBenchRelayHelper(t *testing.T) {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
+// benchStateAfter says of a kind that failed whether the path under it and the answering port
+// were still there, a line each.
+func benchStateAfter(t *testing.T, base int) {
+	t.Helper()
+	if !t.Failed() {
+		return
+	}
+	relay := []string{"ip", "netns", "exec", relayNS}
+	for _, args := range [][]string{
+		{"ip", "-br", "addr", "show", "mftuv0"},
+		{"ip", "neigh", "show", "dev", "mftuv0"},
+		{"ip", "route", "get", "192.168.252.2"},
+		append(slices.Clone(relay), "ip", "-br", "addr"), append(slices.Clone(relay), "ip", "neigh"), append(slices.Clone(relay), "iptables", "-S", "INPUT"),
+		append(slices.Clone(relay), "ping", "-c", "2", "-W", "1", "192.168.252.1"),
+	} {
+		out, err := exec.CommandContext(context.Background(), args[0], args[1:]...).CombinedOutput()
+		t.Logf("%s: %s (%v)", strings.Join(args, " "), strings.Join(strings.Fields(string(out)), " "), err)
+	}
+	c, err := dialBench(context.Background(), "127.0.0.1:"+strconv.Itoa(base), []byte("an end-to-end key for the bench test"), benchOpEcho, 0)
+	if err == nil {
+		_ = c.Close()
+	}
+	t.Logf("the answering port from here: %v", err)
+}
+
 // TestRealBenchMeasuresEachKindOfTunnel runs the tunnel test's measurement, over TCP and
 // UDP, through real kernel links and BackPack tunnels of each shape between two namespaces.
 func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
@@ -93,6 +120,7 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	}
 	for n, key := range candidates {
 		t.Run(key, func(t *testing.T) {
+			t.Cleanup(func() { benchStateAfter(t, base) })
 			c, _ := BenchCandidateByKey(key)
 			slot, err := BenchSlotAt(n, base, net4, net6)
 			if err != nil {
