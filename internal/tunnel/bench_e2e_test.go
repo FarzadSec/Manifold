@@ -68,6 +68,8 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 		t.Fatal("XUI_TUNNEL_E2E is set but the test is not running as root")
 	}
 	kernelNetwork(t)
+	// BackPack listens for pck on the default route's interface, which a relay always has.
+	run(t, "ip", "-n", relayNS, "route", "add", "default", "via", "192.168.252.1")
 	// The relay's firewall turns away what it did not ask for, as ufw's default does.
 	for _, tool := range []string{"iptables", "ip6tables"} {
 		run(t, "ip", "netns", "exec", relayNS, tool, "-A", "INPUT", "-i", "lo", "-j", "ACCEPT")
@@ -88,7 +90,6 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	candidates := []string{
 		KindGRE, KindIPIP, KindSIT, KindGRETAP,
 		KindReverse + ":tcpmux", KindReverse + ":udp",
-		// This host is reached off its default route, where BackPack takes no pck: the relay listens for it.
 		KindReverse + ":pck", KindL3 + ":xdi:" + RoleServer, KindL3 + ":awg:" + RoleClient,
 	}
 	for n, key := range candidates {
