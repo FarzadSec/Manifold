@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/netip"
 	"os"
 	"os/exec"
 	"runtime"
@@ -20,6 +19,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -483,7 +483,7 @@ func selectIpsToBan(live []model.ClientIpEntry, limit int) (kept, banned []model
 	}
 	devices := make(map[string]bool, limit)
 	for _, entry := range slices.Backward(live) {
-		device := deviceOfIP(entry.IP)
+		device := service.DeviceOfIP(entry.IP)
 		if !devices[device] && len(devices) == limit {
 			banned = append(banned, entry)
 			continue
@@ -494,17 +494,6 @@ func selectIpsToBan(live []model.ClientIpEntry, limit int) (kept, banned []model
 	slices.Reverse(kept)
 	slices.Reverse(banned)
 	return kept, banned
-}
-
-// deviceOfIP is what one device counts as: an IPv4 address, or the /64 its IPv6 addresses
-// come from, of which it takes new ones as it pleases.
-func deviceOfIP(ip string) string {
-	addr, err := netip.ParseAddr(strings.Trim(ip, "[]"))
-	if err != nil || addr.Is4() || addr.Is4In6() {
-		return ip
-	}
-	prefix, _ := addr.Prefix(64)
-	return prefix.String()
 }
 
 // sharedAddresses are those that three or more clients were seen at: everyone behind a relay
@@ -695,6 +684,7 @@ type pendingBan struct {
 // unproven. bannedSeen advances only for those, so a failed write stays retryable.
 func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 	published := make([]pendingBan, 0, len(bans))
+	defer func() { logIPRefusals(published) }()
 	var logIpFile *os.File
 	defer func() {
 		if logIpFile == nil {
@@ -802,6 +792,15 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	}
 	_ = json.Unmarshal([]byte(inbound.Settings), &settings)
 	return xnet.HasNetwork(settings.Network.Build(), xnet.Network_UDP)
+}
+
+// logIPRefusals tells the admin whom the IP limit disconnected, as a refused login is told.
+func logIPRefusals(bans []pendingBan) {
+	for _, b := range bans {
+		for _, e := range b.candidates {
+			seats.Local().Refuse(seats.Refusal{Account: b.email, Protocol: string(b.inbound.Protocol), Inbound: b.inbound.Id, Remote: e.IP, Reason: seats.ReasonIPLimit})
+		}
+	}
 }
 
 // writeBanLines emits one line per address; the wording is load-bearing, since

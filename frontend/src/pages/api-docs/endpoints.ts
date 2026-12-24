@@ -1833,6 +1833,22 @@ export const sections: readonly Section[] = [
         params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
       },
       {
+        method: 'GET',
+        path: '/panel/api/clients/limits/:email',
+        summary:
+          'What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit.',
+        params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
+        responseSchema: 'ClientLimits',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/disconnect/:email',
+        summary:
+          'End one session of a client, named by its id and node from the limits call; node 0 is this server. The seat is free at once. The client stays enabled, so an app that reconnects by itself may come back; a WireGuard device is kept off for a minute. A session that ended meanwhile is not an error.',
+        params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
+        body: '{\n  "id": "openvpn/3#1/12",\n  "node": 0\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/clients/hwids/:email',
         summary:
@@ -2211,6 +2227,22 @@ export const sections: readonly Section[] = [
         body: '{\n  "elsewhere": { "alice": 1 },\n  "cut": ["l2tp/9#2/s4101"]\n}',
         response:
           '{\n  "success": true,\n  "obj": [\n    { "id": "openvpn/1#1/7", "account": "bob", "protocol": "openvpn", "inbound": 1, "address": "10.8.0.6", "since": "2026-11-19T18:00:00Z", "limit": 2 }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/seats/account/:email',
+        summary:
+          'For a master (node-sync tokens may call it): the sessions an account holds on this node and the connections it was refused here in the last day. now is this server’s clock, which the times go by.',
+        params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
+        responseSchema: 'AccountSeats',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/seats/end/:email',
+        summary:
+          'For a master (node-sync tokens may call it): end one of the account’s sessions on this node. An id that is another account’s, or gone, is left alone.',
+        params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
+        body: '{\n  "id": "openvpn/3#1/12"\n}',
       },
     ],
   },

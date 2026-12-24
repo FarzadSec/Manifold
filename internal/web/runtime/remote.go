@@ -837,6 +837,25 @@ func (r *Remote) SyncSeats(ctx context.Context, plan seats.Plan) (seats.Report, 
 	return report, nil
 }
 
+// AccountSeats asks the node who is connected with an account there, and who was refused.
+func (r *Remote) AccountSeats(ctx context.Context, account string) (seats.AccountSeats, error) {
+	var out seats.AccountSeats
+	env, err := r.do(ctx, http.MethodGet, "panel/api/seats/account/"+url.PathEscape(account), nil)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(env.Obj, &out); err != nil {
+		return out, fmt.Errorf("decode the account's seats: %w", err)
+	}
+	return out, nil
+}
+
+// EndSeat disconnects one of the account's sessions on the node.
+func (r *Remote) EndSeat(ctx context.Context, account, id string) error {
+	_, err := r.do(ctx, http.MethodPost, "panel/api/seats/end/"+url.PathEscape(account), map[string]string{"id": id})
+	return err
+}
+
 // WebCertFiles holds a node's own web TLS certificate and key file paths.
 type WebCertFiles struct {
 	WebCertFile string `json:"webCertFile"`

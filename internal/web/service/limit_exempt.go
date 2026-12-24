@@ -57,3 +57,14 @@ func TrustedInfrastructure() ([]netip.Prefix, error) {
 	}
 	return out, nil
 }
+
+// DeviceOfIP is what one device counts as: an IPv4 address, or the /64 its IPv6 addresses
+// come from, of which it takes new ones as it pleases.
+func DeviceOfIP(ip string) string {
+	addr, err := netip.ParseAddr(strings.Trim(ip, "[]"))
+	if err != nil || addr.Is4() || addr.Is4In6() {
+		return ip
+	}
+	prefix, _ := addr.Prefix(64)
+	return prefix.String()
+}

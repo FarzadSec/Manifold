@@ -97,6 +97,8 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/updateTraffic/:email", a.updateTrafficByEmail)
 	g.POST("/ips/:email", a.getIps)
 	g.POST("/clearIps/:email", a.clearIps)
+	g.GET("/limits/:email", a.getLimits)
+	g.POST("/disconnect/:email", a.disconnect)
 	g.POST("/hwids/:email", a.getHwids)
 	g.DELETE("/hwids/:email", a.clearHwids)
 	g.DELETE("/hwids/:email/:id", a.deleteHwid)
@@ -789,6 +791,24 @@ func (a *ClientController) clearIps(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.logCleanSuccess"), nil)
+}
+
+func (a *ClientController) getLimits(c *gin.Context) {
+	limits, err := a.clientService.Limits(c.Request.Context(), c.Param("email"))
+	jsonObj(c, limits, err)
+}
+
+func (a *ClientController) disconnect(c *gin.Context) {
+	var req service.DisconnectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.clientService.Disconnect(c.Request.Context(), c.Param("email"), req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.clients.connections.ended"), nil)
 }
 
 func (a *ClientController) getHwids(c *gin.Context) {

@@ -182,6 +182,8 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/server/logs/:count":          {http.MethodPost: {}},
 	"/certs/put":                   {http.MethodPost: {}},
 	"/seats/sync":                  {http.MethodPost: {}},
+	"/seats/account/:email":        {http.MethodGet: {}},
+	"/seats/end/:email":            {http.MethodPost: {}},
 	"/clients/resetTraffic/:email": {http.MethodPost: {}},
 	"/clients/bulkResetTraffic":    {http.MethodPost: {}},
 	"/inbounds/resetAllTraffics":   {http.MethodPost: {}},

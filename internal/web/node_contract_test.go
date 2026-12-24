@@ -368,6 +368,30 @@ func TestMasterNodeContract(t *testing.T) {
 						t.Fatalf("node counts %d seats, want its own and the one elsewhere", got)
 					}
 				}},
+				{"AccountSeats and EndSeat show and end the account's own sessions", []string{"AccountSeats", "EndSeat"}, func() error {
+					ledger := seats.Local()
+					for id, account := range map[string]string{"openvpn/1#contract/7": "contract seat+7", "openvpn/1#contract/8": "other"} {
+						ledger.Take(seats.Hold{ID: id, Account: account, Protocol: "openvpn", Remote: "203.0.113.9"}, 0, 0)
+						t.Cleanup(func() { ledger.Release(id) })
+					}
+					held, err := master.AccountSeats(ctx, "contract seat+7")
+					if err != nil {
+						return err
+					}
+					if len(held.Connections) != 1 || held.Connections[0].ID != "openvpn/1#contract/7" || held.Connections[0].Remote != "203.0.113.9" || held.Now == 0 {
+						return fmt.Errorf("node answered %+v", held)
+					}
+					for _, id := range []string{"openvpn/1#contract/7", "openvpn/1#contract/8"} {
+						if err := master.EndSeat(ctx, "contract seat+7", id); err != nil {
+							return err
+						}
+					}
+					return nil
+				}, func(t *testing.T) {
+					if ledger := seats.Local(); ledger.Holds("openvpn/1#contract/7") || !ledger.Holds("openvpn/1#contract/8") {
+						t.Fatal("the node did not end exactly the account's own session")
+					}
+				}},
 				{"RestartXray is accepted by the node", []string{"RestartXray"}, func() error {
 					// No core binary here: only the node's own restart failure may come back.
 					if err := master.RestartXray(ctx); err != nil && !strings.Contains(err.Error(), "rebooting the Xray") {

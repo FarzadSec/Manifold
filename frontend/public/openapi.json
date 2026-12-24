@@ -26,6 +26,35 @@
       }
     },
     "schemas": {
+      "AccountSeats": {
+        "description": "AccountSeats is what one server knows of an account: who is connected, and who was refused.",
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ClientConnection"
+            },
+            "type": "array"
+          },
+          "now": {
+            "description": "Now is the server's clock, so one that is off does not make a session look older or newer.",
+            "example": 1782390000000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "refusals": {
+            "items": {
+              "$ref": "#/components/schemas/ClientRefusal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connections",
+          "now",
+          "refusals"
+        ],
+        "type": "object"
+      },
       "Addon": {
         "description": "Addon is a program installed into the panel through its manifest: it acts with its own\nAPI token, narrowed to the permissions it asked for, and hears events through a webhook.",
         "properties": {
@@ -4280,6 +4309,62 @@
         ],
         "type": "object"
       },
+      "ClientConnection": {
+        "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
+        "properties": {
+          "address": {
+            "description": "Address is the client's inside the tunnel, Remote the public one it connects from.",
+            "example": "10.8.0.6",
+            "type": "string"
+          },
+          "gone": {
+            "description": "Gone is set when the device no longer answers: its seat goes to the next one that asks.",
+            "example": false,
+            "type": "boolean"
+          },
+          "id": {
+            "example": "openvpn/3#1/12",
+            "type": "string"
+          },
+          "inboundName": {
+            "example": "Germany OpenVPN",
+            "type": "string"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          },
+          "nodeName": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "protocol": {
+            "example": "openvpn",
+            "type": "string"
+          },
+          "remote": {
+            "example": "203.0.113.9",
+            "type": "string"
+          },
+          "since": {
+            "example": 1782386400000,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "gone",
+          "id",
+          "inboundName",
+          "node",
+          "nodeName",
+          "protocol",
+          "remote",
+          "since"
+        ],
+        "type": "object"
+      },
       "ClientInbound": {
         "properties": {
           "clientId": {
@@ -4301,6 +4386,76 @@
           "createdAt",
           "flowOverride",
           "inboundId"
+        ],
+        "type": "object"
+      },
+      "ClientLimits": {
+        "description": "ClientLimits is what a client may use and uses now, on this server and its nodes. A limit of\n0 is none.",
+        "properties": {
+          "connections": {
+            "description": "Connections are those that count against the user limit, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ClientConnection"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "example": 2,
+            "type": "integer"
+          },
+          "ips": {
+            "example": 1,
+            "type": "integer"
+          },
+          "limitHwid": {
+            "example": 3,
+            "type": "integer"
+          },
+          "limitIp": {
+            "example": 2,
+            "type": "integer"
+          },
+          "refusals": {
+            "description": "Refusals are the last day's, the latest first.",
+            "items": {
+              "$ref": "#/components/schemas/ClientRefusal"
+            },
+            "type": "array"
+          },
+          "speedLimit": {
+            "example": 20,
+            "type": "integer"
+          },
+          "unanswered": {
+            "description": "Unanswered names the nodes that did not say: offline, or older than this answer.",
+            "example": [
+              "nl-ams-1"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "userLimit": {
+            "example": 1,
+            "type": "integer"
+          },
+          "users": {
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "devices",
+          "ips",
+          "limitHwid",
+          "limitIp",
+          "refusals",
+          "speedLimit",
+          "unanswered",
+          "userLimit",
+          "users"
         ],
         "type": "object"
       },
@@ -4544,6 +4699,70 @@
           "updatedAt",
           "userLimit",
           "uuid"
+        ],
+        "type": "object"
+      },
+      "ClientRefusal": {
+        "description": "ClientRefusal is a connection an account was refused, and how often.",
+        "properties": {
+          "count": {
+            "example": 4,
+            "type": "integer"
+          },
+          "first": {
+            "example": 1782388800000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "inboundName": {
+            "example": "Germany OpenVPN",
+            "type": "string"
+          },
+          "last": {
+            "example": 1782389400000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          },
+          "nodeName": {
+            "example": "de-fra-1",
+            "type": "string"
+          },
+          "protocol": {
+            "example": "openvpn",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "userLimit",
+              "login",
+              "expired",
+              "quota",
+              "disabled",
+              "devices",
+              "ipLimit"
+            ],
+            "example": "userLimit",
+            "type": "string"
+          },
+          "remote": {
+            "example": "203.0.113.77",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "first",
+          "inboundName",
+          "last",
+          "node",
+          "nodeName",
+          "protocol",
+          "reason",
+          "remote"
         ],
         "type": "object"
       },
@@ -4998,6 +5217,24 @@
           "online",
           "onlineCount",
           "total"
+        ],
+        "type": "object"
+      },
+      "DisconnectRequest": {
+        "description": "DisconnectRequest names one connection of a client, as ClientLimits lists it.",
+        "properties": {
+          "id": {
+            "example": "openvpn/3#1/12",
+            "type": "string"
+          },
+          "node": {
+            "example": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "node"
         ],
         "type": "object"
       },
@@ -17514,6 +17751,145 @@
         }
       }
     },
+    "/panel/api/clients/limits/{email}": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit.",
+        "operationId": "get_panel_api_clients_limits_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ClientLimits"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "connections": [
+                      {
+                        "address": "10.8.0.6",
+                        "gone": false,
+                        "id": "openvpn/3#1/12",
+                        "inboundName": "Germany OpenVPN",
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "remote": "203.0.113.9",
+                        "since": 1782386400000
+                      }
+                    ],
+                    "devices": 2,
+                    "ips": 1,
+                    "limitHwid": 3,
+                    "limitIp": 2,
+                    "refusals": [
+                      {
+                        "count": 4,
+                        "first": 1782388800000,
+                        "inboundName": "Germany OpenVPN",
+                        "last": 1782389400000,
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "reason": "userLimit",
+                        "remote": "203.0.113.77"
+                      }
+                    ],
+                    "speedLimit": 20,
+                    "unanswered": [
+                      "nl-ams-1"
+                    ],
+                    "userLimit": 1,
+                    "users": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/disconnect/{email}": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "End one session of a client, named by its id and node from the limits call; node 0 is this server. The seat is free at once. The client stays enabled, so an app that reconnects by itself may come back; a WireGuard device is kept off for a minute. A session that ended meanwhile is not an error.",
+        "operationId": "post_panel_api_clients_disconnect_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "openvpn/3#1/12",
+                "node": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/clients/hwids/{email}": {
       "post": {
         "tags": [
@@ -19587,6 +19963,135 @@
                       "limit": 2
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/seats/account/{email}": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "For a master (node-sync tokens may call it): the sessions an account holds on this node and the connections it was refused here in the last day. now is this server’s clock, which the times go by.",
+        "operationId": "get_panel_api_seats_account_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/AccountSeats"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "connections": [
+                      {
+                        "address": "10.8.0.6",
+                        "gone": false,
+                        "id": "openvpn/3#1/12",
+                        "inboundName": "Germany OpenVPN",
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "remote": "203.0.113.9",
+                        "since": 1782386400000
+                      }
+                    ],
+                    "now": 1782390000000,
+                    "refusals": [
+                      {
+                        "count": 4,
+                        "first": 1782388800000,
+                        "inboundName": "Germany OpenVPN",
+                        "last": 1782389400000,
+                        "node": 0,
+                        "nodeName": "de-fra-1",
+                        "protocol": "openvpn",
+                        "reason": "userLimit",
+                        "remote": "203.0.113.77"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/seats/end/{email}": {
+      "post": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "For a master (node-sync tokens may call it): end one of the account’s sessions on this node. An id that is another account’s, or gone, is left alone.",
+        "operationId": "post_panel_api_seats_end_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "openvpn/3#1/12"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
                 }
               }
             }

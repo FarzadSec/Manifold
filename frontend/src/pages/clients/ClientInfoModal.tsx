@@ -38,6 +38,8 @@ import { tunnelConfigEndpoints, tunnelEndpointLabel } from './tunnelEndpoints';
 import type { HostRecord } from '@/schemas/api/host';
 import { countsClientSessions } from '@/lib/xray/protocol-capabilities';
 import { useAccess } from '@/api/queries/useAccess';
+import { useClientLimits } from '@/api/queries/useClientLimits';
+import ClientConnections from '@/components/clients/ClientConnections';
 import { ClientAppReports } from '@/pages/settings/AppReportsTab';
 import './ClientInfoModal.css';
 
@@ -88,6 +90,16 @@ interface ApiMsg<T = unknown> {
   obj?: T;
 }
 
+// Until the usage is known the limit stands alone; a count is never shown as 0 by guess.
+function LimitTag({ used, limit, unit = '' }: { used?: number; limit?: number; unit?: string }) {
+  const cap = limit ? `${limit}${unit}` : '∞';
+  return (
+    <Tag>
+      <bdi dir="ltr">{used === undefined ? cap : `${used} / ${cap}`}</bdi>
+    </Tag>
+  );
+}
+
 const DEFAULT_SUB: SubSettings = {
   enable: false,
   subURI: '',
@@ -117,6 +129,10 @@ export default function ClientInfoModal({
   const { datepicker } = useDatepicker();
   const { t } = useTranslation();
   const access = useAccess();
+  const { limits, disconnect, disconnecting } = useClientLimits(client?.email ?? '', open);
+  const hasSessions = (client?.inboundIds || []).some((id) =>
+    countsClientSessions(inboundsById[id]?.protocol || ''),
+  );
   const canReadReports = access.can('settings:read') && !access.isReseller;
   const expiryLabel = (ts?: number) => {
     if (!ts) return '∞';
@@ -466,16 +482,24 @@ export default function ClientInfoModal({
                 </tr>
                 <tr>
                   <td>{t('pages.clients.ipLimit')}</td>
-                  <td>{!client.limitIp ? <Tag>∞</Tag> : <Tag>{client.limitIp}</Tag>}</td>
+                  <td>
+                    <LimitTag used={limits?.ips} limit={client.limitIp} />
+                  </td>
                 </tr>
-                {(client.inboundIds || []).some((id) =>
-                  countsClientSessions(inboundsById[id]?.protocol || ''),
-                ) && (
+                {hasSessions && (
                   <tr>
                     <td>{t('pages.clients.userLimit')}</td>
-                    <td>{!client.userLimit ? <Tag>∞</Tag> : <Tag>{client.userLimit}</Tag>}</td>
+                    <td>
+                      <LimitTag used={limits?.users} limit={client.userLimit} />
+                    </td>
                   </tr>
                 )}
+                <tr>
+                  <td>{t('pages.clients.speedLimit')}</td>
+                  <td>
+                    <LimitTag limit={client.speedLimit} unit=" Mbps" />
+                  </td>
+                </tr>
                 <tr>
                   <td>{t('pages.inbounds.IPLimitlog')}</td>
                   <td>
@@ -506,7 +530,9 @@ export default function ClientInfoModal({
                 )}
                 <tr>
                   <td>{t('pages.clients.limitHwid')}</td>
-                  <td>{!client.limitHwid ? <Tag>∞</Tag> : <Tag>{client.limitHwid}</Tag>}</td>
+                  <td>
+                    <LimitTag used={limits?.devices} limit={client.limitHwid} />
+                  </td>
                 </tr>
                 <tr>
                   <td>{t('pages.clients.hwidLog')}</td>
@@ -594,6 +620,16 @@ export default function ClientInfoModal({
                 </tr>
               </tbody>
             </table>
+
+            {limits && (hasSessions || limits.refusals.length > 0) && (
+              <ClientConnections
+                limits={limits}
+                canDisconnect={access.can('users:write')}
+                disconnecting={disconnecting}
+                formatDate={dateLabel}
+                onDisconnect={disconnect}
+              />
+            )}
 
             {showSubscription && subLink && (
               <>

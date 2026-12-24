@@ -16,6 +16,8 @@ const (
 	ReasonDisabled = "disabled"
 	// ReasonDevices is a new device at a subscription whose device limit is reached.
 	ReasonDevices = "devices"
+	// ReasonIPLimit is an address shut out for more of them than the account may use at once.
+	ReasonIPLimit = "ipLimit"
 )
 
 // Refusal is one connection turned away; the same one again only counts up.
