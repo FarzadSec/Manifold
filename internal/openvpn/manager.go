@@ -34,6 +34,7 @@ type managed struct {
 	ctl          *control
 	files        files
 	inst         Instance
+	tag          string
 	structuralFP string
 	usersFP      string
 }
@@ -124,7 +125,7 @@ func (m *Manager) updateLocked(inst Instance) bool {
 		cur.ctl.setUsers(inst.Users)
 		cur.usersFP = usersFP
 	}
-	cur.inst = inst
+	cur.inst, cur.tag = inst, inst.Tag
 	return true
 }
 
@@ -145,7 +146,7 @@ func (m *Manager) startLocked(insts []Instance) map[int]error {
 			continue
 		}
 		cur := started[i]
-		cur.inst, cur.structuralFP, cur.usersFP = inst, fp, inst.usersFingerprint()
+		cur.inst, cur.tag, cur.structuralFP, cur.usersFP = inst, inst.Tag, fp, inst.usersFingerprint()
 		m.servers[inst.Id] = cur
 		m.upkeep.Started(inst.Id, fp)
 		go m.watch(inst.Id, cur)
@@ -264,7 +265,7 @@ func (m *Manager) stopLocked(ids ...int) {
 	for _, cur := range stopped {
 		used, _ := cur.ctl.drain()
 		for email, u := range used {
-			key := account{cur.inst.Tag, email}
+			key := account{cur.tag, email}
 			total := m.owed[key]
 			total.up += u.up
 			total.down += u.down
@@ -353,7 +354,7 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	for _, cur := range m.servers {
 		used, connected := cur.ctl.drain()
 		for email, u := range used {
-			out = append(out, Traffic{Tag: cur.inst.Tag, Email: email, Up: u.up, Down: u.down})
+			out = append(out, Traffic{Tag: cur.tag, Email: email, Up: u.up, Down: u.down})
 		}
 		online = append(online, connected...)
 	}
