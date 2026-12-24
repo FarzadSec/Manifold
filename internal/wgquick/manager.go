@@ -487,6 +487,19 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	return out, online
 }
 
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, cur := range m.ifaces {
+		for email, u := range cur.unbilled {
+			out[email] += u.up + u.down
+		}
+	}
+	return out
+}
+
 // HasRunning reports whether any interface is up.
 func (m *Manager) HasRunning() bool {
 	m.mu.Lock()

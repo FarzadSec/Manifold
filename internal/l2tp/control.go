@@ -185,7 +185,10 @@ func (c *control) watch() {
 		}
 		since := s.read
 		s.read = c.now()
-		rx, _, _ := c.counters(s.ifname)
+		rx, tx, read := c.counters(s.ifname)
+		if read {
+			c.chargeLocked(s, rx, tx)
+		}
 		own, known := c.control(pid)
 		// Where pppd's reading cannot be seen its own echo test decides alone.
 		if spoken := rx + own; spoken > s.spoken || !known {

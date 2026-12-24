@@ -241,6 +241,30 @@ func (m *Manager) CollectTraffic() ([]Traffic, []string) {
 	return out, online
 }
 
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, cur := range m.servers {
+		cur.ctl.mu.Lock()
+		for user, u := range cur.ctl.unbilled {
+			out[user] += u.up + u.down
+		}
+		cur.ctl.mu.Unlock()
+	}
+	return out
+}
+
+// Look has every server report its sessions' counters now instead of at the next interval.
+func (m *Manager) Look() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, cur := range m.servers {
+		cur.ctl.look()
+	}
+}
+
 // SessionAddresses returns the tunnel addresses of every live session, by account.
 func (m *Manager) SessionAddresses() map[string][]netip.Prefix {
 	m.mu.Lock()

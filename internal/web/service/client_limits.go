@@ -1,6 +1,8 @@
 package service
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,4 +47,21 @@ func unservedReason(r model.ClientRecord, traffic []xray.ClientTraffic, nowMs in
 		return seats.ReasonQuota
 	}
 	return seats.ReasonDisabled
+}
+
+// QuotaLeft returns what is left of each account's quota once unbilled is added to it, zero or
+// less when it is spent; accounts without a quota or switched off are left out.
+func (s *InboundService) QuotaLeft(unbilled map[string]int64) (map[string]int64, error) {
+	left := map[string]int64{}
+	for _, batch := range chunkStrings(slices.Sorted(maps.Keys(unbilled)), sqlInChunk) {
+		var rows []xray.ClientTraffic
+		if err := database.GetDB().Select("email", "up", "down", "total").
+			Where("email IN ? AND enable = ? AND total > 0", batch, true).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			left[r.Email] = r.Total - r.Up - r.Down - unbilled[r.Email]
+		}
+	}
+	return left, nil
 }

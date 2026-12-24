@@ -320,7 +320,7 @@ const (
 	cadenceSeatSync      = "@every 2s"
 	cadenceL2TP          = "@every 10s"
 	cadenceTunnels       = "@every 15s"
-	cadenceResellers     = "@every 1m"
+	cadenceResellers     = "@every 5s"
 	cadenceSpeedLimit    = "@every 5s"
 	cadenceNativeRouting = "@every 5s"
 	cadenceAuditPrune    = "@every 1h"
@@ -395,6 +395,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	l2tpJob := job.NewL2TPJob()
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
+	_, _ = s.cron.AddJob(cadenceSeatWatch, job.NewQuotaWatchJob(openvpnJob, wireguardJob, l2tpJob))
 
 	_, _ = s.cron.AddJob(cadenceResellers, job.NewResellerJob())
 

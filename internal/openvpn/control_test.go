@@ -317,6 +317,22 @@ func TestSameDeviceReconnectsAtOnce(t *testing.T) {
 	}
 }
 
+// OpenVPN serves a client for five seconds after client-kill; by its address it goes at once.
+func TestCutSessionIsDroppedOnceItHasHadTheMessage(t *testing.T) {
+	f := newFakeServer(t, User{Name: "alice", Password: "pw"}, User{Name: "bob", Password: "pw"})
+	f.loginFrom(1, "alice", "pw", "untrusted_ip=203.0.113.9", "untrusted_port=40001")
+	f.expect("client-auth-nt 1 1")
+	f.loginFrom(2, "bob", "pw", "untrusted_ip=203.0.113.9", "untrusted_port=40002")
+	f.expect("client-auth-nt 2 1")
+	f.ctl.setUsers(nil)
+	f.expect("client-kill 1 RESTART")
+	f.expect("client-kill 2 RESTART")
+	// Bob's client left by itself: whoever has its address by now is somebody else.
+	f.disconnect(2, 0, 0)
+	f.expect("kill 203.0.113.9:40001")
+	f.settle()
+}
+
 func TestLoginThatWaitedIsRefusedWhenItsAccountWentMeanwhile(t *testing.T) {
 	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
 	l2tp := seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp"}

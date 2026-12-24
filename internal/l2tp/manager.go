@@ -263,6 +263,21 @@ func notifySessionsChanged() {
 	}
 }
 
+// Unbilled returns the bytes each account used since the last collection.
+func (m *Manager) Unbilled() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for _, r := range m.servers {
+		r.ctl.mu.Lock()
+		for name, u := range r.ctl.unbilled {
+			out[r.ctl.displayNameLocked(name)] += u.up + u.down
+		}
+		r.ctl.mu.Unlock()
+	}
+	return out
+}
+
 // CollectTraffic returns each account's usage since the previous call and the
 // accounts connected right now.
 func (m *Manager) CollectTraffic() ([]Traffic, []string) {

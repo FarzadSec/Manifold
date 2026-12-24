@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -28,6 +29,8 @@ const (
 
 	killRestart = "RESTART"
 	killHalt    = "HALT"
+	// The server serves a killed client five seconds longer; it is dropped once it has had the message.
+	killDelivered = time.Second
 
 	// How long a login waits while the devices in its way are asked for a sign of life; clients wait 60 s.
 	loginPatience = 30 * time.Second
@@ -60,6 +63,8 @@ type session struct {
 	in, out     int64
 	// read is when in and out were last known.
 	read time.Time
+	// remote is the client's address and port, which the server drops it by.
+	remote string
 	// addrs are the tunnel addresses OpenVPN gave the session.
 	addrs []netip.Prefix
 }
@@ -129,8 +134,25 @@ func (c *control) cut(cid uint64, message string) {
 	}
 	c.mu.Unlock()
 	if s != nil {
-		c.send(fmt.Sprintf("client-kill %d %s", cid, message))
+		c.kill(cid, s.remote, message)
 	}
+}
+
+// kill tells a client to leave and drops it a moment later: up to five seconds more of a
+// session cut for its quota or its seat went on at full speed.
+func (c *control) kill(cid uint64, remote, message string) {
+	c.send(fmt.Sprintf("client-kill %d %s", cid, message))
+	if remote == "" {
+		return
+	}
+	time.AfterFunc(killDelivered, func() {
+		c.mu.Lock()
+		_, still := c.sessions[cid]
+		c.mu.Unlock()
+		if still {
+			c.send("kill " + remote)
+		}
+	})
 }
 
 func (c *control) grant(cid, kid uint64) { c.send(fmt.Sprintf("client-auth-nt %d %d", cid, kid)) }
@@ -149,7 +171,7 @@ type clientEvent struct {
 var keptEnv = map[string]bool{
 	"username": true, "password": true, "bytes_received": true, "bytes_sent": true,
 	"ifconfig_pool_remote_ip": true, "ifconfig_pool_remote_ip6": true,
-	"untrusted_ip": true, "untrusted_ip6": true, envDevice: true, envHardware: true,
+	"untrusted_ip": true, "untrusted_ip6": true, "untrusted_port": true, envDevice: true, envHardware: true,
 }
 
 // What a client with push-peer-info says of itself: the panel's own name for the device, and
@@ -174,6 +196,15 @@ func deviceOf(env map[string]string) string {
 	}
 	sum := sha256.Sum256([]byte("openvpn device\x00" + id))
 	return hex.EncodeToString(sum[:8])
+}
+
+// remoteEndpoint names a client the way the management command "kill" takes it; the server
+// tells IPv6 clients apart by cid alone.
+func remoteEndpoint(env map[string]string) string {
+	if env["untrusted_ip"] == "" || env["untrusted_port"] == "" {
+		return ""
+	}
+	return env["untrusted_ip"] + ":" + env["untrusted_port"]
 }
 
 func remoteOf(env map[string]string) string {
@@ -343,7 +374,7 @@ func (c *control) authorize(ev *clientEvent) {
 		// The account may have been changed or switched off while the login waited.
 		now, still := c.users[username]
 		if still = still && now.Password == user.Password; still {
-			c.sessions[cid] = &session{user: username, authorized: c.now(), read: c.now()}
+			c.sessions[cid] = &session{user: username, authorized: c.now(), read: c.now(), remote: remoteEndpoint(ev.env)}
 		} else {
 			c.seats.Release(c.seatID(cid))
 		}
@@ -456,14 +487,14 @@ func (c *control) setUsers(users []User) {
 		next[u.Name] = u
 	}
 	c.mu.Lock()
-	var kill []uint64
+	kill := map[uint64]string{}
 	for cid, s := range c.sessions {
 		if s.closing {
 			continue
 		}
 		user, kept := next[s.user]
 		if !kept || user.Password != c.users[s.user].Password {
-			kill = append(kill, cid)
+			kill[cid] = s.remote
 			s.closing = true
 			c.seats.Release(c.seatID(cid))
 		}
@@ -477,9 +508,8 @@ func (c *control) setUsers(users []User) {
 	c.users = next
 	c.mu.Unlock()
 
-	slices.Sort(kill)
-	for _, cid := range kill {
-		c.send(fmt.Sprintf("client-kill %d %s", cid, killRestart))
+	for _, cid := range slices.Sorted(maps.Keys(kill)) {
+		c.kill(cid, kill[cid], killRestart)
 	}
 	// A changed cap is the ledger's to apply: under a lower one the account's newest seats go, on any protocol.
 	for _, u := range limited {
