@@ -216,7 +216,7 @@ func (c *control) handle(conn net.Conn) {
 	var out reply
 	switch req.Op {
 	case "auth":
-		// pppd ends its helper with the call: a client that hung up waits for nothing any more.
+		// A helper that is gone reads no answer; whoever it asked for waits for nothing any more.
 		_ = conn.SetDeadline(time.Time{})
 		gone := make(chan struct{})
 		go func() {
@@ -248,7 +248,7 @@ func (c *control) forgetLogin(name, seat string) {
 	c.seats.Release(seat)
 }
 
-// authorize decides a login; gone is closed when the client hangs up before that.
+// authorize decides a login; gone is closed when its helper ends before that.
 func (c *control) authorize(req request, gone <-chan struct{}) reply {
 	challenge, errC := hex.DecodeString(req.Challenge)
 	response, errR := hex.DecodeString(req.Response)
@@ -264,12 +264,12 @@ func (c *control) authorize(req request, gone <-chan struct{}) reply {
 	}
 	key, ok := verifyMSCHAPv2(user.Password, challenge, response)
 	if !known || !ok {
-		c.refuse(name, known, challenge, response)
+		c.refuse(req.Peer, name, known, challenge, response)
 		return reply{Error: deniedLogin}
 	}
 
 	decided := make(chan bool, 1)
-	hold := seats.Hold{ID: seat, Account: user.Name, Protocol: "l2tp", Inbound: c.inbound}
+	hold := seats.Hold{ID: seat, Account: user.Name, Protocol: "l2tp", Inbound: c.inbound, Remote: req.Peer}
 	c.seats.Request(hold, user.MaxSessions, pendingLoginTTL, loginPatience, func(granted bool) { decided <- granted })
 	select {
 	case ok = <-decided:
@@ -296,8 +296,8 @@ func (c *control) authorize(req request, gone <-chan struct{}) reply {
 }
 
 // refuse records why a login was turned away, for the admin.
-func (c *control) refuse(name string, known bool, challenge, response []byte) {
-	r := seats.Refusal{Account: name, Protocol: "l2tp", Inbound: c.inbound, Reason: seats.ReasonLogin}
+func (c *control) refuse(peer, name string, known bool, challenge, response []byte) {
+	r := seats.Refusal{Account: name, Protocol: "l2tp", Inbound: c.inbound, Remote: peer, Reason: seats.ReasonLogin}
 	if lookup := unserved.Load(); lookup != nil && !known && name != "" {
 		password, reason := (*lookup)(name)
 		if _, ok := verifyMSCHAPv2(password, challenge, response); ok && reason != "" {
@@ -322,13 +322,14 @@ func (c *control) sessionUp(req request) {
 	name := accountOf(req.User)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	login := ""
-	if waiting := c.freshPendingLocked(name); len(waiting) > 0 {
-		login, c.pending[name] = waiting[0].seat, waiting[1:]
-	}
+	waiting := c.freshPendingLocked(name)
+	c.pending[name] = waiting
 	user, known := c.users[name]
 	if req.PID <= 1 || !known || c.closed {
-		c.seats.Release(login)
+		if len(waiting) > 0 {
+			c.seats.Release(waiting[0].seat)
+			c.pending[name] = waiting[1:]
+		}
 		if req.PID > 1 {
 			// The account was switched off between its login and its link coming up.
 			c.kill(req.PID)
@@ -337,7 +338,13 @@ func (c *control) sessionUp(req request) {
 	}
 	seat := c.sessionSeat(req.PID)
 	seat.Account, seat.Remote = user.Name, req.Peer
-	if !c.seats.Move(login, seat, req.Address) {
+	moved := false
+	// The oldest login's link may never come, and its seat be gone: this link is then a later one's.
+	for len(c.pending[name]) > 0 && !moved {
+		moved = c.seats.Move(c.pending[name][0].seat, seat, req.Address)
+		c.pending[name] = c.pending[name][1:]
+	}
+	if !moved {
 		// The login's seat lapsed or went to another connection; the link needs one of its own.
 		if !c.seats.Take(seat, user.MaxSessions, 0) {
 			logger.Infof("l2tp: cutting %s on %s: the account's devices are all connected", user.Name, req.Interface)

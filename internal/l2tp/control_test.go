@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -247,8 +248,81 @@ func TestDeviceThatDialsAgainIsLetInOnceItsOldLinkIsSilent(t *testing.T) {
 	}
 }
 
-// A call that ends while its login waits takes the helper with it. The login got the seat all the
-// same, and the next call of the same phone waited for a link that never came.
+// pppd does not end its helper while that waits for the panel's word, so the panel learns that a
+// call is over from the next one alone. The link of that one was cut as soon as it was up.
+func TestNextCallFromTheSameAddressTakesOver(t *testing.T) {
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
+	call := func() chan reply {
+		answered := make(chan reply, 1)
+		go func() {
+			got, err := ask(socket, request{Op: "auth", User: "alice", Challenge: rfcChallengeHash, Response: rfcNTResponse, Peer: "203.0.113.9"})
+			if err != nil {
+				got.Error = err.Error()
+			}
+			answered <- got
+		}()
+		return answered
+	}
+	if got := <-call(); !got.OK {
+		t.Fatalf("first login: %+v", got)
+	}
+	hook(t, socket, "up", "alice", 4101, "ppp0", nil)
+	given := call()
+	for ctl.seats.Report().Claims == nil {
+		time.Sleep(time.Millisecond)
+	}
+	next := call()
+	if got := <-given; got.OK {
+		t.Fatal("the call that was given up got the seat")
+	}
+	ctl.seats.Release(ctl.sessionSeat(4101).ID)
+	ctl.seats.Judge()
+	if got := <-next; !got.OK {
+		t.Fatalf("the call that waits was refused: %+v", got)
+	}
+	hook(t, socket, "up", "alice", 4103, "ppp2", nil)
+	if killed := host.killedPIDs(); len(killed) != 0 {
+		t.Fatalf("killed %v, want the new link left alone", killed)
+	}
+}
+
+func TestLinkIsNotTakenForThatOfALoginWhoseSeatIsGone(t *testing.T) {
+	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
+	answerTo(t, socket, login("alice"))
+	// Its link never comes, and after a while the next login has the seat.
+	if got, took := answerLater(t, ctl, host, socket, login("alice"), nil); got != granted || took > 13*time.Second {
+		t.Fatalf("after %s: %s", took, got)
+	}
+	hook(t, socket, "up", "alice", 4102, "ppp1", nil)
+	if killed := host.killedPIDs(); len(killed) != 0 {
+		t.Fatalf("killed %v: the link was matched to the login that lost its seat", killed)
+	}
+	if held := ctl.seats.Seats("alice"); len(held) != 1 || held[0].Pending {
+		t.Fatalf("seats = %+v, want the link's", held)
+	}
+}
+
+func TestCallerAddressIsWhatXl2tpdTellsPppd(t *testing.T) {
+	files := map[string]string{
+		"/proc/30/cmdline": "/bin/sh\x00-c\x00manifold l2tp-auth /x.sock\x00", "/proc/30/status": "Name:\tsh\nPPid:\t20\nUid:\t0\n",
+		"/proc/20/cmdline": "/usr/sbin/pppd\x00plugin\x00pppol2tp.so\x00ipparam\x00203.0.113.9\x0010.9.0.1:10.9.0.2\x00", "/proc/20/status": "PPid:\t10\n",
+		"/proc/40/cmdline": "/usr/sbin/pppd\x00nodetach\x00", "/proc/50/cmdline": "bash\x00", "/proc/50/status": "Name:\tbash\nPPid:\t1\n",
+	}
+	read := func(path string) ([]byte, error) {
+		if text, ok := files[path]; ok {
+			return []byte(text), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	for pid, want := range map[int]string{30: "203.0.113.9", 20: "203.0.113.9", 40: "", 50: "", 60: ""} {
+		if got := callerAddress(pid, read); got != want {
+			t.Errorf("caller of %d = %q, want %q", pid, got, want)
+		}
+	}
+}
+
+// A login whose helper is gone got the seat all the same, and the next call of the same phone
+// waited for a link that never came.
 func TestLoginWhoseCallEndedIsForgotten(t *testing.T) {
 	ctl, host, socket := testControl(t, User{Name: "alice", Password: "clientPass", MaxSessions: 1})
 	answerTo(t, socket, login("alice"))
