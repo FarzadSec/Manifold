@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -268,19 +269,22 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 	}
 	claim := portClaim{holds: t.Holds(), tunnelID: t.ID, binds: !tunnel.IsKernel(t.Kind)}
 	ownPrefix, _ := netip.ParsePrefix(t.Settings.LocalIP)
+	var before tunnel.Tunnel
+	if i := slices.IndexFunc(rows, func(r model.TunnelEnd) bool { return r.Id == t.ID }); i >= 0 {
+		if stored, err := tunnelFromRow(&rows[i]); err == nil {
+			before, claim.had = stored, stored.Holds()
+		}
+	}
 	for i := range rows {
 		other, err := tunnelFromRow(&rows[i])
-		if err != nil {
-			continue
-		}
-		if other.ID == t.ID {
-			claim.had = other.Holds()
+		if err != nil || other.ID == t.ID {
 			continue
 		}
 		if t.PairID != "" && other.PairID == t.PairID {
 			return common.NewErrorf("tunnel %q is already this tunnel's end on this server", other.Name)
 		}
-		if tunnel.SameLink(t, other) {
+		// Two that were both on before are a fault to put right, not one this save makes.
+		if tunnel.SameLink(t, other) && !tunnel.SameLink(before, other) {
 			return common.NewErrorf("tunnel %q is already the one %s link the kernel can hold to %s", other.Name, t.Kind, t.Settings.RemoteAddr)
 		}
 		if p, err := netip.ParsePrefix(other.Settings.LocalIP); err == nil && ownPrefix.IsValid() && p.Overlaps(ownPrefix) {
@@ -301,7 +305,14 @@ func (s *TunnelService) save(row *model.TunnelEnd, t tunnel.Tunnel, relayID int)
 	}
 	row.PairId, row.Name, row.Kind, row.Role, row.Enable = t.PairID, t.Name, t.Kind, t.Role, t.Enabled
 	row.RelayId, row.Settings = relayID, string(raw)
-	return database.GetDB().Save(row).Error
+	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(row).Error; err != nil || row.Enable == t.Enabled {
+			return err
+		}
+		// The column's default is on, and GORM leaves an off out of the row it makes.
+		row.Enable = t.Enabled
+		return tx.Model(row).Update("enable", t.Enabled).Error
+	})
 }
 
 // Add stores a new tunnel end, starts it and, when it has a relay, sets up the other end there.

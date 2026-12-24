@@ -131,7 +131,7 @@ func TestTunnelSaveRefusesWhatAnotherUserHolds(t *testing.T) {
 			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.8", LocalIP: "10.80.0.1/29", PeerIP: "10.80.0.3"},
 		}, `overlap those of tunnel "gre"`},
 		{"a second link of a kind to the same server", TunnelRequest{
-			Name: "gre3", Kind: tunnel.KindGRE, Role: tunnel.RoleClient,
+			Name: "gre3", Kind: tunnel.KindGRE, Role: tunnel.RoleClient, Enable: true,
 			Settings: tunnel.TunnelSettings{RemoteAddr: "198.51.100.7", LocalIP: "10.80.1.2/30", PeerIP: "10.80.1.1"},
 		}, `tunnel "gre" is already the one gre link the kernel can hold to 198.51.100.7`},
 	}
@@ -334,5 +334,43 @@ func TestGroupKeepsItsBackupsAndStickiness(t *testing.T) {
 	}
 	if err := s.Delete(ids[2]); err == nil || !strings.Contains(err.Error(), "ipsec") {
 		t.Fatalf("deleting a backup the group lists: %v", err)
+	}
+}
+
+// 0.27 let two keyless GRE links to one server be stored with one of them off. The kernel holds the one that is on,
+// and that one could not be edited any more; what has to be refused is having both on.
+func TestATwinLinkThatIsOffDoesNotBlockTheOneThatIsOn(t *testing.T) {
+	s := initTunnelDB(t)
+	link := func(name string, n int, on bool, ports ...string) TunnelRequest {
+		return TunnelRequest{Name: name, Kind: tunnel.KindGRE, Role: tunnel.RoleClient, Enable: on, Settings: tunnel.TunnelSettings{
+			RemoteAddr: "198.51.100.7", PublicAddr: "203.0.113.10", LocalIP: fmt.Sprintf("10.80.%d.2/30", n), PeerIP: fmt.Sprintf("10.80.%d.1", n), Forwards: forwardsOn(ports...),
+		}}
+	}
+	a, err := s.Add(link("a", 0, true, "443"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Add(link("b", 1, false, "443"))
+	if err != nil {
+		t.Fatalf("a twin that is off: %v", err)
+	}
+	if b.Enable || storedTunnel(t, b.Id).Enabled {
+		t.Fatal("a tunnel that was added switched off is on")
+	}
+	if _, err := s.Update(a.Id, link("a", 0, true, "443", "8443")); err != nil {
+		t.Fatalf("a port for the link that is on: %v", err)
+	}
+	if _, err := s.Update(b.Id, link("b", 1, true, "443")); err == nil || !strings.Contains(err.Error(), `tunnel "a" is already the one gre link`) {
+		t.Fatalf("both on: %v", err)
+	}
+	if _, err := s.Add(link("c", 2, true, "443")); err == nil || !strings.Contains(err.Error(), "already the one gre link") {
+		t.Fatalf("a new twin that is on: %v", err)
+	}
+	// Both on is what 0.27 stored as well; each must be free to change, or neither could be put right.
+	if err := database.GetDB().Model(&model.TunnelEnd{}).Where("id = ?", b.Id).Update("enable", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(a.Id, link("a", 0, true, "9443")); err != nil {
+		t.Fatalf("a change of one of two that were both on before: %v", err)
 	}
 }
