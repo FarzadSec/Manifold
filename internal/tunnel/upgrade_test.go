@@ -38,6 +38,10 @@ func TestEveryV1TunnelHasAPlaceOnV2(t *testing.T) {
 		if got := slices.Contains(changes, UpgradeNoInterface); got != (old.HasInterface() && !moved.HasInterface()) {
 			t.Errorf("%s to %s: said to lose its interface: %t", key, wanted, got)
 		}
+		// Forty phones that stop in a download leave 1.8's relay-dialled tcp running and this one standing still.
+		if got := slices.Contains(changes, UpgradeSharedBuffers); got != (wanted == "l3:pck") {
+			t.Errorf("%s to %s: said to share its buffers among all users: %t", key, wanted, got)
+		}
 		if moved.PairID != old.PairID || moved.Settings.Port != old.Settings.Port || moved.Settings.Token != old.Settings.Token ||
 			FormatPortList(moved.Settings.Forwards) != FormatPortList(old.Settings.Forwards) ||
 			FormatPortList(moved.Settings.ReverseForwards) != FormatPortList(old.Settings.ReverseForwards) {

@@ -3532,6 +3532,7 @@
         "changes": {
           "protocol": "BackPack 2.1'de {from} yok; en yakını {to}.",
           "noInterface": "Tünel adresleri kalkar: yalnız portlar geçer ve karşı ucun 127.0.0.1 adresine varır.",
+          "sharedBuffers": "{to} kullanıcıları birkaç arabelleği paylaşır: birçok telefon indirmenin ortasında veri almayı bırakırsa herkesin bağlantısı durabilir. Böyle olursa istemci ucunun bağlandığı yeni bir tünel oluşturun.",
           "newToken": "Gizli anahtarı 2.1 için fazla kısa, yenisiyle değiştirilir."
         }
       },

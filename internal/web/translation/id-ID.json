@@ -3532,6 +3532,7 @@
         "changes": {
           "protocol": "BackPack 2.1 tidak punya {from}; yang terdekat adalah {to}.",
           "noInterface": "Alamat terowongan hilang: hanya port yang lewat, dan tiba di 127.0.0.1 sisi lain.",
+          "sharedBuffers": "Pengguna {to} berbagi beberapa buffer: bila banyak ponsel berhenti menerima di tengah unduhan, koneksi semua orang bisa ikut berhenti. Jika itu terjadi, buat terowongan baru yang dihubungi dari sisi klien.",
           "newToken": "Rahasianya terlalu pendek untuk 2.1 dan diganti."
         }
       },

@@ -12,6 +12,9 @@ const (
 	UpgradeOtherProtocol = "protocol"
 	// UpgradeNoInterface says the tunnel addresses go: ports then reach the other end's 127.0.0.1.
 	UpgradeNoInterface = "noInterface"
+	// UpgradeSharedBuffers says that phones which stop reading can hold up everyone: direct pck has two
+	// sessions of 8 MiB for all its users, up to half of one for a single user, and no setting for it.
+	UpgradeSharedBuffers = "sharedBuffers"
 	// UpgradeNewToken says the secret is too short for v2 and is replaced.
 	UpgradeNewToken = "newToken"
 )
@@ -68,6 +71,9 @@ func UpgradeV2(t Tunnel, publicAddr string) (Tunnel, []string, error) {
 		}
 		if t.HasInterface() && !moved.HasInterface() {
 			changes = append(changes, UpgradeNoInterface)
+		}
+		if moved.Settings.Carrier == CarrierPCK {
+			changes = append(changes, UpgradeSharedBuffers)
 		}
 		return moved, changes, nil
 	}

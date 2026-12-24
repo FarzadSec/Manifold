@@ -3532,6 +3532,7 @@
         "changes": {
           "protocol": "BackPack 2.1 không có {from}; gần nhất là {to}.",
           "noInterface": "Địa chỉ đường hầm mất đi: chỉ cổng đi qua, và tới 127.0.0.1 của đầu kia.",
+          "sharedBuffers": "Người dùng của {to} dùng chung vài bộ đệm: khi nhiều điện thoại ngừng nhận giữa lúc tải xuống, kết nối của mọi người có thể dừng theo. Nếu gặp tình trạng đó, hãy tạo đường hầm mới do đầu client kết nối.",
           "newToken": "Khóa bí mật quá ngắn cho 2.1 nên được thay."
         }
       },

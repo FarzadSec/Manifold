@@ -41,7 +41,7 @@ type TunnelUpgrade struct {
 	Role string `json:"role" example:"client"`
 	From string `json:"from" example:"l3:udp"`
 	To   string `json:"to" example:"l3:awg"`
-	// Changes are the codes of what else changes: protocol, noInterface, newToken.
+	// Changes are the codes of what else changes: protocol, noInterface, sharedBuffers, newToken.
 	Changes []string `json:"changes" example:"[\"protocol\"]"`
 	RelayId int      `json:"relayId" example:"1"`
 	// Error is why it cannot be moved, "" when it can.
