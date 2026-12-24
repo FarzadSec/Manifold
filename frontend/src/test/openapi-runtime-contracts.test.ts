@@ -99,6 +99,7 @@ describe('generated OpenAPI runtime contracts', () => {
       'nodes',
       'notification',
       'xray_state',
+      'live',
       'invalidate',
     ]);
     expect(events.map((event) => event.type)).not.toContain('clients');
