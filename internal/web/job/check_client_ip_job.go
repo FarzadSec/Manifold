@@ -514,9 +514,8 @@ func sharedAddresses(observed map[string]map[string]int64) map[string]bool {
 	return shared
 }
 
-// stillInUse keeps of the addresses over the limit those used since the newest kept one turned
-// up. A device that changed networks leaves connections behind that time out for minutes, and
-// banning the address they came from locks it out when it comes back there.
+// stillInUse spares the address a device left when it changed networks: its old connections take
+// minutes to time out, and a ban would meet the same device when it comes back there.
 func (j *CheckClientIpJob) stillInUse(email string, kept, banned []model.ClientIpEntry) (used, left []model.ClientIpEntry) {
 	seen := make(map[string]int64, len(kept)+len(banned))
 	for _, e := range slices.Concat(kept, banned) {

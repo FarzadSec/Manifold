@@ -286,9 +286,8 @@ func (l *Ledger) greet(id, address string) {
 
 const answerWithin = 3 * time.Second
 
-// Ask sends a byte to the discard port at a tunnel address and reports whether the device's
-// system said that the port is closed, as most do. WireGuard itself answers any data within
-// ten seconds, whatever the system does; that shows in the peer's counters.
+// Ask reports whether the system at a tunnel address says that its discard port is closed, as
+// most do. WireGuard itself answers any data within ten seconds, which the counters show.
 func Ask(address string) bool {
 	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(context.Background(), "udp", net.JoinHostPort(address, "9"))
 	if err != nil {

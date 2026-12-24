@@ -11,9 +11,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 )
 
-// TrustedInfrastructure lists the addresses of this panel's own servers: both ends of its
-// tunnels, its relays and its nodes. Everyone behind a relay arrives from the relay's address,
-// so it says nothing about how many devices an account uses, and banning it cuts them all off.
+// TrustedInfrastructure lists this panel's own tunnel ends, relays and nodes. Everyone behind a
+// relay arrives from its address, so a ban would cut them all off.
 func TrustedInfrastructure() ([]netip.Prefix, error) {
 	db := database.GetDB()
 	var ends []model.TunnelEnd

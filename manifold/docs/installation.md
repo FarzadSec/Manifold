@@ -91,6 +91,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/FarzadSec/Manifold/main/instal
 | `--version vX.Y.Z` | Install this release instead of the latest |
 | `--package FILE` | Install from a package file instead of downloading |
 | `--no-start` | Install without starting the service |
+| `--no-tune` | Leave the kernel's network settings alone. A first install otherwise runs `manifold tune on`; an update never changes them, so run it once on a server or relay installed before 0.28.0 |
 | `--no-deps` | Do not install system packages; OpenVPN and WireGuard inbounds then need `openvpn`, `wireguard-tools` and `nftables` installed by hand |
 | `--edition full` or `--edition relay` | Manifold or Manifold Relay, without the question; kept on update |
 | `--db sqlite` or `--db postgres` | The database, without the question; `postgres` installs PostgreSQL on the server |

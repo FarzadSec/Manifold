@@ -21,14 +21,15 @@ One control panel for several VPN protocols. A customer has one account with one
 - Taking over a WireGuard server that already runs, WGDashboard's included: users keep their configs, names and usage
 - L2TP/IPsec inbounds: the panel runs the L2TP server and hands strongSwan its IPsec side; a customer types four values into the device's own VPN settings and needs no app. Usage is counted per account, and quota, expiry and the device limit cut a session
 - OpenVPN profiles set by the admin: MTU, ciphers, split tunnelling, `tls-crypt`, `tls-auth` or no control channel key, extra profile lines, and certificates issued with a chosen key type or brought in
-- Tunnels to a relay: kernel GRE, GRETAP, IP6GRE, IP6GRETAP, IPIP and SIT links and BackPack reverse and layer-3 tunnels, with the relay's forwarded ports, their state on the overview, pairing codes, and relays set up by this panel itself
-- A tunnel test between two servers: every tunnel kind built in turn and measured over TCP and UDP, alone and under load, then the best recommended with the MTU and settings it found best, ready to open in the tunnel form
+- Tunnels to a relay: kernel links (GRE, GRETAP, IP6GRE, IP6GRETAP, IPIP, SIT) and the tunnels of BackPack 2.1 (TCP, WebSocket, HTTPS look-alikes, KCP, QUIC, raw packets, AmneziaWG, MASQUE and more), with the relay's forwarded ports, their state on the overview, pairing codes, and relays set up by this panel itself
+- A tunnel test between two servers: every tunnel built in turn and measured over TCP and UDP, the best tuned and held under load, then all of them ranked by score with a button that creates each with the settings it was measured with
+- Tunnel balancers: failover, balance or weights, judged per protocol, that move open connections off a tunnel that died
 - Manifold Relay for the server users connect to: tunnels only, its own small package, chosen at install
 - A full backup that moves a panel to another server, with a check of what the move does to every address users' configs carry
 - One client attached to several inbounds, and client groups
 - Subscription server: share links, JSON and Clash output, and pages with every location's OpenVPN and WireGuard file (`<link>/openvpn`, `<link>/wireguard`)
 - Several servers managed from one panel (nodes over mutual TLS)
-- Per-client IP limit enforced with Fail2ban
+- Per-client IP limit, enforced with nftables or Fail2ban
 - Two-factor login (TOTP), API tokens with scopes, and an OpenAPI description of the API
 - SQLite by default, PostgreSQL optional
 - Notifications through Telegram, Discord and email

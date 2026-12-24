@@ -12,9 +12,8 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// WireGuard drops a handshake from a key it does not hold without a word to anyone, so a peer
-// kept off an interface could knock for ever unseen. The first message of a handshake names
-// the sender's key, sealed to the server's: the panel, which has that key too, reads it there.
+// WireGuard drops the handshake of a peer kept off its interface without a word. Its first message
+// names the sender's key, sealed to the server's, which the panel has too.
 
 const (
 	initiationSize = 148

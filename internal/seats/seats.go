@@ -165,9 +165,8 @@ func Compare(a, b Seat) int {
 	return strings.Compare(a.ID, b.ID)
 }
 
-// Take gives h a seat unless the account's other living seats already fill limit; 0 is no limit.
-// It may cut the connections it replaces, so no lock their Kick takes may be held. With pending
-// above zero the seat lapses unless Confirm or Move keeps it within that time.
+// Take gives h a seat unless living ones fill limit (0 is none); one taken with pending lapses
+// unless it is confirmed in that time. It may Kick others: hold no lock that takes.
 func (l *Ledger) Take(h Hold, limit int, pending time.Duration) bool {
 	l.mu.Lock()
 	ok, cut := l.admitLocked(h, limit, pending)

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Divider, Popconfirm, Tag, Tooltip } from 'antd';
+import { WarningOutlined } from '@ant-design/icons';
 
 import type { ClientLimits, ClientRefusal, DisconnectRequest } from '@/generated/types';
 import './ClientConnections.css';
@@ -80,7 +81,9 @@ export default function ClientConnections({
               {placeOf(session)}{' '}
               {session.gone && (
                 <Tooltip title={t('pages.clients.connections.goneHint')}>
-                  <Tag color="orange">{t('pages.clients.connections.gone')}</Tag>
+                  <Tag icon={<WarningOutlined aria-hidden />}>
+                    {t('pages.clients.connections.gone')}
+                  </Tag>
                 </Tooltip>
               )}
             </div>
