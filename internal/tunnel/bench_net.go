@@ -164,9 +164,8 @@ type BenchServer struct {
 	closed  bool
 }
 
-// ListenBench opens the origin's answering port. allow decides by the address a
-// connection reached and where it came from, so the port serves only what came through a
-// test tunnel or, for the look at the bare path, from the other server itself.
+// ListenBench opens the origin's answering port. By the address a connection reached and its
+// sender's, allow lets in what came through a test tunnel and the other server itself.
 func ListenBench(port int, key []byte, allow func(local, remote netip.Addr) bool) (*BenchServer, error) {
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", ":"+strconv.Itoa(port))
 	if err != nil {

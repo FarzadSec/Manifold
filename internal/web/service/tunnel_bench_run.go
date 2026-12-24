@@ -110,6 +110,8 @@ type benchDriver struct {
 	began      time.Time
 	// greeted and fatal are read by the pusher as well.
 	greeted atomic.Bool
+	// unheard is set while reports do not get through to the other server.
+	unheard atomic.Bool
 	fatalMu sync.Mutex
 	fatal   error
 
@@ -337,7 +339,9 @@ func (d *benchDriver) pusher(ctx context.Context) {
 			continue
 		}
 		r := d.snapshot()
-		if err := d.peer.call(ctx, BenchPeerReport, r, nil); errors.Is(err, errBenchPeerGone) {
+		err := d.peer.call(ctx, BenchPeerReport, r, nil)
+		d.unheard.Store(err != nil)
+		if errors.Is(err, errBenchPeerGone) {
 			d.setFatal(err)
 		}
 	}
@@ -497,16 +501,20 @@ func (d *benchDriver) conclude() error {
 // tellEnd has the other server end the test. A path that swallows full packets lets no report
 // through, so without an answer it is told once more in a call that fits one.
 func (d *benchDriver) tellEnd(req benchCloseRequest) bool {
-	call := func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	call := func(patience time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), patience)
 		defer cancel()
 		return d.peer.call(ctx, BenchPeerClose, req, nil)
 	}
-	if call() == nil {
+	patience := 10 * time.Second
+	if d.unheard.Load() {
+		patience = 2 * time.Second
+	}
+	if call(patience) == nil {
 		return true
 	}
 	req.Report = nil
-	err := call()
+	err := call(10 * time.Second)
 	return err == nil || errors.Is(err, errBenchPeerGone)
 }
 

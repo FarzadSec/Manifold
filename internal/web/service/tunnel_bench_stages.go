@@ -220,8 +220,7 @@ func (d *benchDriver) remoteTask(ctx context.Context, slot int, t tunnel.BenchTa
 }
 
 // line brings candidates up side by side, width at a time, and hands them to use one by one:
-// what waits only connects, so it does not disturb the one being measured. In order when
-// asked; otherwise as they get ready, so a dead one holds nobody up.
+// what waits only connects. Unless ordered, as they get ready, so a dead one holds nobody up.
 func (d *benchDriver) line(ctx context.Context, cands []tunnel.BenchCandidate, width int, ordered bool, setup time.Duration, use func(i int, up *benchUp, fault *benchFault)) error {
 	type arrival struct {
 		up    *benchUp
