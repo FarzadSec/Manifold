@@ -984,6 +984,13 @@
         "pskInvalid": "Použite 8 až 64 písmen, číslic alebo znakov ! @ # $ % ^ & * ( ) _ + = . , : ; ~ -",
         "dnsTooMany": "L2TP odovzdá zariadeniu najviac dva servery DNS."
       },
+      "browser": {
+        "intro": "HTTPS proxy, ktoré prehliadač používa sám: s rozšírením DT Connect ide cez VPN iba prehliadač, bez aplikácie. Používateľ sa tam prihlási odkazom na predplatné. Kým je prístup aplikácie zapnutý, každý používateľ dostane tento vstup automaticky (Nastavenia → Aplikácia).",
+        "domain": "Doména",
+        "domainHint": "Adresa, na ktorú sa prehliadače pripájajú. Musí smerovať na tento server alebo na relay pred ním a certifikát musí byť na toto meno.",
+        "domainInvalid": "Zadajte doménu, napríklad de.example.com, bez https://",
+        "certMissing": "Prehliadač prijme proxy iba s platným certifikátom. Vyberte ho z úložiska certifikátov alebo zadajte jeho súbory."
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2183,6 +2190,8 @@
         "renewUrlDesc": "Kam vedie tlačidlo Obnoviť v aplikácii, napríklad váš predajný bot: https://t.me/your_bot?start=renew.",
         "statsEnable": "Štatistiky pripojenia",
         "statsEnableDesc": "Aplikácia posiela výsledky pokusov o pripojenie (protokol, lokalita, sieť, čas, kód chyby) bez účtu a zariadenia, aby bolo vidieť, kde pripojenie zlyháva.",
+        "browser": "Rozšírenie prehliadača pre všetkých",
+        "browserDesc": "Každý používateľ, nový aj starý, sa automaticky pridá do vstupov Browser bez ohľadu na plán. Dáta, platnosť aj limit používateľov sa počítajú aj tam.",
         "fragment": "Fragmentácia TLS",
         "fragmentDesc": "Aplikácia rozdelí TLS hello konfigurácií V2Ray tejto lokality na malé časti, čo v niektorých sieťach obíde filtrovanie podľa SNI.",
         "stats": {

@@ -195,6 +195,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "volumeBytes": 0
   },
   "AllSetting": {
+    "appBrowser": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -392,6 +393,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "webPort": 1
   },
   "AllSettingView": {
+    "appBrowser": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -665,6 +667,14 @@ export const EXAMPLES: Record<string, unknown> = {
     "upload": 1048576,
     "username": "dana@example.com"
   },
+  "AppBrowserProxy": {
+    "host": "de.example.com",
+    "locationId": 1,
+    "name": "Germany",
+    "password": "kq3v9X2mB7sT1wYcE5rL8uJ0aH4nG6dF-_pZoQiMxVs",
+    "port": 443,
+    "username": "ZGFuYQ.0123456789abcdef"
+  },
   "AppConfig": {
     "link": "vless://11111111-2222-4333-8444-555555555555@de.example.com:8443?type=tcp#vless-de",
     "locationId": 1,
@@ -727,6 +737,16 @@ export const EXAMPLES: Record<string, unknown> = {
     "announce": "Maintenance on Friday",
     "apiMirrors": [
       "https://backup.example.com:2096/sub/k3x9q2m7"
+    ],
+    "browser": [
+      {
+        "host": "de.example.com",
+        "locationId": 1,
+        "name": "Germany",
+        "password": "kq3v9X2mB7sT1wYcE5rL8uJ0aH4nG6dF-_pZoQiMxVs",
+        "port": 443,
+        "username": "ZGFuYQ.0123456789abcdef"
+      }
     ],
     "configs": [
       {

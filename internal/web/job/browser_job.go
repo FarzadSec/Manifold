@@ -1,0 +1,74 @@
+package job
+
+import (
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+)
+
+// BrowserJob keeps the browser inbounds' proxies in line with the panel and stores
+// what their accounts used.
+type BrowserJob struct {
+	inboundService service.InboundService
+}
+
+func NewBrowserJob() *BrowserJob {
+	return new(BrowserJob)
+}
+
+func (j *BrowserJob) Run() {
+	desired, err := j.inboundService.DesiredBrowserInstances()
+	if err != nil {
+		logger.Warning("browser job: get desired instances failed:", err)
+		return
+	}
+	activeTags := make([]string, 0, len(desired))
+	for _, inst := range desired {
+		activeTags = append(activeTags, inst.Tag)
+	}
+	browserproxy.GetManager().Reconcile(desired)
+	online := j.storeTraffic()
+	j.inboundService.RefreshLocalOnlineClients(online, activeTags)
+}
+
+// StoreStoppedTraffic saves what the proxies' sessions used until now.
+func (j *BrowserJob) StoreStoppedTraffic() {
+	j.storeTraffic()
+}
+
+func (j *BrowserJob) storeTraffic() []string {
+	used, online := browserproxy.GetManager().CollectTraffic()
+	rows := make([]engineTraffic, 0, len(used))
+	for _, u := range used {
+		rows = append(rows, engineTraffic(u))
+	}
+	storeEngineTraffic(&j.inboundService, "browser", rows, online)
+	return online
+}
+
+// BrowserAccessJob gives every user the browser inbounds while the app's setting asks for it.
+type BrowserAccessJob struct {
+	appService  service.AppService
+	xrayService service.XrayService
+	lastErr     string
+}
+
+func NewBrowserAccessJob() *BrowserAccessJob {
+	return new(BrowserAccessJob)
+}
+
+func (j *BrowserAccessJob) Run() {
+	needRestart, err := j.appService.GiveBrowserAccess()
+	if needRestart {
+		j.xrayService.SetToNeedRestart()
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	// The same failure every half minute would bury the log.
+	if msg != "" && msg != j.lastErr {
+		logger.Warning("browser access:", msg)
+	}
+	j.lastErr = msg
+}

@@ -91,7 +91,7 @@ export function totalsOf(
   );
 }
 
-const ENGINES = new Set(['wireguard', 'openvpn', 'l2tp', 'tuic', 'mtproto']);
+const ENGINES = new Set(['wireguard', 'openvpn', 'l2tp', 'browser', 'tuic', 'mtproto']);
 
 /** Which engine counts the users of a protocol; Xray counts a user over all of its inbounds. */
 export function engineOf(protocol: string): string {

@@ -984,6 +984,13 @@
         "pskInvalid": "請使用 8 到 64 個字母、數字或 ! @ # $ % ^ & * ( ) _ + = . , : ; ~ - 字元。",
         "dnsTooMany": "L2TP 最多向裝置下發兩個 DNS 伺服器。"
       },
+      "browser": {
+        "intro": "瀏覽器自行使用的 HTTPS 代理：搭配 DT Connect 擴充功能，只有瀏覽器走 VPN，無需安裝應用程式。使用者在擴充功能中以訂閱連結登入。應用程式存取開啟時，所有使用者都會自動取得此入站（設定 → 應用程式）。",
+        "domain": "網域",
+        "domainHint": "瀏覽器連線的位址。它必須指向本伺服器或其前方的中繼，憑證也必須簽發給此名稱。",
+        "domainInvalid": "請輸入類似 de.example.com 的網域，不含 https://",
+        "certMissing": "瀏覽器只接受具有效憑證的代理。請從憑證庫中選擇，或填寫憑證檔案路徑。"
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "應用程式中「續訂」按鈕前往的位址,例如您的銷售機器人:https://t.me/your_bot?start=renew。",
         "statsEnable": "連線統計",
         "statsEnableDesc": "應用程式在不附帶帳號與裝置的情況下傳送連線嘗試的結果(協定、位置、網路、耗時、錯誤碼),以便查看連線在哪裡失敗。",
+        "browser": "所有使用者可用瀏覽器擴充功能",
+        "browserDesc": "無論方案為何，新舊使用者都會自動加入 Browser 入站。流量、到期時間與使用者數限制同樣計算在內。",
         "fragment": "TLS 分片",
         "fragmentDesc": "應用程式將此位置 V2Ray 設定的 TLS hello 拆成小片傳送,可在部分網路中繞過基於 SNI 的過濾。",
         "stats": {

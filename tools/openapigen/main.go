@@ -261,7 +261,7 @@ func run(root, outDir string) error {
 		},
 		{
 			Path:        resolveRel(root, "internal/sub"),
-			StructAllow: setOf("AppProfile", "AppAccount", "AppConfig", "AppPlace"),
+			StructAllow: setOf("AppProfile", "AppAccount", "AppConfig", "AppPlace", "AppBrowserProxy"),
 		},
 		{
 			Path:        resolveRel(root, "internal/subtheme"),

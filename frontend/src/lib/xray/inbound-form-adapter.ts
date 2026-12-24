@@ -8,6 +8,7 @@ import type { InboundSettings } from '@/schemas/protocols/inbound';
 import {
   AmneziawgClientSchema,
   HysteriaClientSchema,
+  BrowserClientSchema,
   L2tpClientSchema,
   MasqueClientSchema,
   MtprotoClientSchema,
@@ -299,6 +300,8 @@ function clientSchemaForProtocol(protocol: string): z.ZodType | null {
       return OpenvpnClientSchema;
     case 'l2tp':
       return L2tpClientSchema;
+    case 'browser':
+      return BrowserClientSchema;
     case 'masque':
       return MasqueClientSchema;
     default:

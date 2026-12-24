@@ -44,6 +44,7 @@ const MULTI_CLIENT_PROTOCOLS = new Set([
   'masque',
   'openvpn',
   'l2tp',
+  'browser',
 ]);
 
 const EMPTY: ClientBulkAddFormValues = {

@@ -550,6 +550,9 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "AllSetting": {
     "properties": {
+      "appBrowser": {
+        "type": "boolean"
+      },
       "appEnable": {
         "type": "boolean"
       },
@@ -1179,6 +1182,7 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "appBrowser",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -1379,6 +1383,9 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "AllSettingView": {
     "properties": {
+      "appBrowser": {
+        "type": "boolean"
+      },
       "appEnable": {
         "type": "boolean"
       },
@@ -2032,6 +2039,7 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "appBrowser",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -2496,6 +2504,44 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "AppBrowserProxy": {
+    "description": "AppBrowserProxy is an HTTPS proxy a browser dials by itself, with a login of this device alone.\nLocationID is absent when its inbound serves no location.",
+    "properties": {
+      "host": {
+        "example": "de.example.com",
+        "type": "string"
+      },
+      "locationId": {
+        "example": 1,
+        "nullable": true,
+        "type": "integer"
+      },
+      "name": {
+        "example": "Germany",
+        "type": "string"
+      },
+      "password": {
+        "example": "kq3v9X2mB7sT1wYcE5rL8uJ0aH4nG6dF-_pZoQiMxVs",
+        "type": "string"
+      },
+      "port": {
+        "example": 443,
+        "type": "integer"
+      },
+      "username": {
+        "example": "ZGFuYQ.0123456789abcdef",
+        "type": "string"
+      }
+    },
+    "required": [
+      "host",
+      "name",
+      "password",
+      "port",
+      "username"
+    ],
+    "type": "object"
+  },
   "AppConfig": {
     "description": "AppConfig is one entry of the subscription. Outbound is set when Xray can run it;\nLocationID is absent when its inbound serves no location, as on an external link.",
     "properties": {
@@ -2741,6 +2787,13 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "browser": {
+        "description": "Browser are the proxies the browser extension dials by itself; the app has no use for them.",
+        "items": {
+          "$ref": "#/components/schemas/AppBrowserProxy"
+        },
+        "type": "array"
+      },
       "configs": {
         "items": {
           "$ref": "#/components/schemas/AppConfig"
@@ -2779,6 +2832,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "account",
+      "browser",
       "configs",
       "locations",
       "notices"
@@ -6715,7 +6769,8 @@ export const SCHEMAS: Record<string, unknown> = {
           "tuic",
           "masque",
           "openvpn",
-          "l2tp"
+          "l2tp",
+          "browser"
         ],
         "example": "vless",
         "type": "string"

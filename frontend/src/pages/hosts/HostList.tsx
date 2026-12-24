@@ -50,6 +50,7 @@ const INBOUND_PROTOCOL_COLORS: Record<string, string> = {
   tuic: 'orange',
   openvpn: 'gold',
   l2tp: 'green',
+  browser: 'cyan',
   masque: 'red',
 };
 

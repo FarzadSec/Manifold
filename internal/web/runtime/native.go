@@ -3,13 +3,14 @@ package runtime
 import (
 	"context"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
 	"github.com/mhsanaei/3x-ui/v3/internal/openvpn"
 	"github.com/mhsanaei/3x-ui/v3/internal/wgquick"
 )
 
-// nativeEngine serves a protocol with a daemon the panel manages, outside Xray.
+// nativeEngine serves a protocol outside Xray: with a daemon the panel manages, or in the panel itself.
 type nativeEngine interface {
 	// apply starts or updates the inbound's server; false means it has nothing to serve.
 	apply(ib *model.Inbound) (served bool, err error)
@@ -20,6 +21,7 @@ var nativeEngines = map[model.Protocol]nativeEngine{
 	model.OpenVPN:   openvpnEngine{},
 	model.WireGuard: wireguardEngine{},
 	model.L2TP:      l2tpEngine{},
+	model.Browser:   browserEngine{},
 }
 
 // IsNativeProtocol reports whether a protocol is served outside Xray by an
@@ -64,6 +66,18 @@ func (l2tpEngine) apply(ib *model.Inbound) (bool, error) {
 }
 
 func (l2tpEngine) remove(inboundID int) { l2tp.GetManager().Remove(inboundID) }
+
+type browserEngine struct{}
+
+func (browserEngine) apply(ib *model.Inbound) (bool, error) {
+	inst, ok := browserproxy.InstanceFromInbound(ib)
+	if !ok {
+		return false, nil
+	}
+	return true, browserproxy.GetManager().Ensure(inst)
+}
+
+func (browserEngine) remove(inboundID int) { browserproxy.GetManager().Remove(inboundID) }
 
 func addNativeInbound(engine nativeEngine, ib *model.Inbound) error {
 	served, err := engine.apply(ib)

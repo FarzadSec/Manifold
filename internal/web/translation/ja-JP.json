@@ -984,6 +984,13 @@
         "pskInvalid": "8〜64 文字の英字、数字、または ! @ # $ % ^ & * ( ) _ + = . , : ; ~ - を使用してください。",
         "dnsTooMany": "L2TP が端末に渡せる DNS サーバーは 2 つまでです。"
       },
+      "browser": {
+        "intro": "ブラウザーが単独で使う HTTPS プロキシです。DT Connect 拡張機能を使うと、アプリなしでブラウザーだけが VPN を通ります。ユーザーはサブスクリプションリンクでサインインします。アプリアクセスが有効な間、全ユーザーにこのインバウンドが自動で割り当てられます（設定 → アプリ）。",
+        "domain": "ドメイン",
+        "domainHint": "ブラウザーが接続するアドレスです。このサーバー、またはその前にあるリレーを指し、証明書もこの名前のものである必要があります。",
+        "domainInvalid": "de.example.com のようなドメインを https:// なしで入力してください",
+        "certMissing": "ブラウザーは有効な証明書がないとプロキシを受け入れません。証明書ストアから選ぶか、ファイルを指定してください。"
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "アプリの「更新」ボタンの移動先(例: 販売ボット https://t.me/your_bot?start=renew)。",
         "statsEnable": "接続統計",
         "statsEnableDesc": "アプリが接続試行の結果(プロトコル、ロケーション、ネットワーク、時間、エラーコード)をアカウントや端末なしで送信し、どこで接続に失敗しているかを確認できます。",
+        "browser": "全ユーザーにブラウザー拡張機能",
+        "browserDesc": "新規・既存を問わず、プランに関係なく全ユーザーが Browser インバウンドに自動で追加されます。通信量、有効期限、ユーザー制限もそこで適用されます。",
         "fragment": "TLS フラグメント",
         "fragmentDesc": "このロケーションの V2Ray 設定の TLS hello を小さく分割して送り、一部のネットワークで SNI ベースのフィルタリングを回避します。",
         "stats": {

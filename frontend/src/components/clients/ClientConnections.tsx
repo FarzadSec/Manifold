@@ -9,6 +9,7 @@ import './ClientConnections.css';
 const PROTOCOL_NAMES: Record<string, string> = {
   openvpn: 'OpenVPN',
   l2tp: 'L2TP',
+  browser: 'Browser',
   wireguard: 'WireGuard',
   subscription: 'SUB',
 };

@@ -80,6 +80,7 @@ import {
   MtprotoFields,
   OpenvpnFields,
   L2tpFields,
+  BrowserFields,
   ShadowsocksFields,
   TuicFields,
   TunFields,
@@ -908,6 +909,8 @@ export default function InboundFormModal({
 
       {protocol === Protocols.L2TP && <L2tpFields />}
 
+      {protocol === Protocols.BROWSER && <BrowserFields />}
+
       {protocol === Protocols.MASQUE && <MasqueSettingsFields />}
 
       {protocol === Protocols.TUN && <TunFields />}
@@ -1292,6 +1295,7 @@ export default function InboundFormModal({
                     Protocols.MASQUE,
                     Protocols.OPENVPN,
                     Protocols.L2TP,
+                    Protocols.BROWSER,
                   ] as string[]
                 ).includes(protocol) ||
                 isFallbackHost ||

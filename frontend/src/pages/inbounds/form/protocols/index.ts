@@ -11,4 +11,5 @@ export { default as AmneziawgFields } from './amneziawg';
 export { default as TuicFields } from './tuic';
 export { default as OpenvpnFields } from './openvpn';
 export { default as L2tpFields } from './l2tp';
+export { default as BrowserFields } from './browser';
 export { default as MasqueStreamFields, MasqueSettingsFields } from './masque';

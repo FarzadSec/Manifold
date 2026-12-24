@@ -7,7 +7,7 @@ import type { CertificateView } from '@/generated/types';
 import { HttpUtil } from '@/utils';
 
 interface StoreCertPickerProps {
-  onPick: (certFile: string, keyFile: string) => void;
+  onPick: (certFile: string, keyFile: string, domains: string[]) => void;
 }
 
 // StoreCertPicker fills an inbound's certificate paths from the certificate store.
@@ -32,7 +32,7 @@ export default function StoreCertPicker({ onPick }: StoreCertPickerProps) {
       value={null}
       onChange={(id) => {
         const c = ready.find((x) => x.id === id);
-        if (c) onPick(c.certFile, c.keyFile);
+        if (c) onPick(c.certFile, c.keyFile, c.domains);
       }}
       options={ready.map((c) => ({ value: c.id, label: `${c.name} · ${c.domains.join(', ')}` }))}
     />

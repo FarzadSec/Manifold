@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
 	"github.com/mhsanaei/3x-ui/v3/internal/livespeed"
@@ -38,6 +39,7 @@ func localSources() []*source {
 		{engine: string(model.WireGuard), read: inProcess(wgquick.GetManager().LiveCounters)},
 		{engine: string(model.OpenVPN), read: inProcess(openvpn.GetManager().LiveCounters)},
 		{engine: string(model.L2TP), read: inProcess(l2tp.GetManager().LiveCounters)},
+		{engine: string(model.Browser), read: inProcess(browserproxy.GetManager().LiveCounters)},
 		{engine: string(model.TUIC), read: inProcess(tuic.GetManager().LiveCounters)},
 		{engine: string(model.MTProto), read: inProcess(mtproto.GetManager().LiveCounters)},
 		{engine: string(model.AmneziaWG), read: inProcess(amneziaWGCounters)},

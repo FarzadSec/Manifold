@@ -984,6 +984,13 @@
         "pskInvalid": "Usa de 8 a 64 letras, dígitos o los caracteres ! @ # $ % ^ & * ( ) _ + = . , : ; ~ -",
         "dnsTooMany": "L2TP entrega a un dispositivo como máximo dos servidores DNS."
       },
+      "browser": {
+        "intro": "Un proxy HTTPS que usan los propios navegadores: con la extensión DT Connect solo el navegador pasa por la VPN, sin la aplicación. El usuario inicia sesión allí con su enlace de suscripción. Mientras el acceso de la app esté activado, todos los usuarios reciben esta entrada automáticamente (Ajustes → App).",
+        "domain": "Dominio",
+        "domainHint": "La dirección a la que se conectan los navegadores. Debe apuntar a este servidor, o al relay que tiene delante, y el certificado debe ser para este nombre.",
+        "domainInvalid": "Escribe un dominio como de.example.com, sin https://",
+        "certMissing": "Un navegador solo acepta el proxy con un certificado válido. Elige uno del almacén de certificados o indica sus archivos."
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "A dónde lleva el botón Renovar de la app, por ejemplo tu bot de ventas: https://t.me/your_bot?start=renew.",
         "statsEnable": "Estadísticas de conexión",
         "statsEnableDesc": "La app envía cómo fueron sus intentos de conexión (protocolo, ubicación, red, tiempo, código de error), sin la cuenta ni el dispositivo, para ver dónde falla la conexión.",
+        "browser": "Extensión del navegador para todos",
+        "browserDesc": "Todos los usuarios, nuevos o antiguos, se añaden automáticamente a las entradas Browser, sea cual sea su plan. El tráfico, el vencimiento y el límite de usuarios también cuentan allí.",
         "fragment": "Fragmentación TLS",
         "fragmentDesc": "La app divide el saludo TLS de las configuraciones V2Ray de esta ubicación en trozos pequeños, lo que evita el filtrado por SNI en algunas redes.",
         "stats": {

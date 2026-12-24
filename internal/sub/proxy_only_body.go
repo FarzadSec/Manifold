@@ -45,7 +45,7 @@ func (s *SubService) leavesOut(protocol model.Protocol) bool {
 		return false
 	}
 	switch protocol {
-	case model.OpenVPN, model.L2TP:
+	case model.OpenVPN, model.L2TP, model.Browser:
 		return true
 	case model.WireGuard, model.AmneziaWG:
 		return s.proxiesOnly

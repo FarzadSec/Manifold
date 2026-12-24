@@ -984,6 +984,13 @@
         "pskInvalid": "Gunakan 8 sampai 64 huruf, angka, atau karakter ! @ # $ % ^ & * ( ) _ + = . , : ; ~ -",
         "dnsTooMany": "L2TP memberi perangkat paling banyak dua server DNS."
       },
+      "browser": {
+        "intro": "Proxy HTTPS yang dipakai langsung oleh peramban: dengan ekstensi DT Connect hanya peramban yang melewati VPN, tanpa aplikasi. Pengguna masuk di sana dengan tautan langganannya. Selama akses aplikasi aktif, setiap pengguna mendapat inbound ini secara otomatis (Pengaturan → Aplikasi).",
+        "domain": "Domain",
+        "domainHint": "Alamat yang dihubungi peramban. Harus mengarah ke server ini atau ke relay di depannya, dan sertifikatnya harus untuk nama ini.",
+        "domainInvalid": "Masukkan domain seperti de.example.com, tanpa https://",
+        "certMissing": "Peramban hanya menerima proxy dengan sertifikat yang sah. Pilih satu dari penyimpanan sertifikat atau isi berkasnya."
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "Tujuan tombol Perpanjang di aplikasi, misalnya bot penjualan Anda: https://t.me/your_bot?start=renew.",
         "statsEnable": "Statistik koneksi",
         "statsEnableDesc": "Aplikasi mengirim hasil percobaan koneksinya (protokol, lokasi, jaringan, waktu, kode galat) tanpa akun atau perangkat, agar terlihat di mana koneksi gagal.",
+        "browser": "Ekstensi peramban untuk semua pengguna",
+        "browserDesc": "Setiap pengguna, baru maupun lama, otomatis ditambahkan ke inbound Browser apa pun paketnya. Trafik, masa berlaku, dan batas pengguna juga dihitung di sana.",
         "fragment": "Fragmen TLS",
         "fragmentDesc": "Aplikasi memecah TLS hello konfigurasi V2Ray lokasi ini menjadi potongan kecil, yang menembus penyaringan berbasis SNI di beberapa jaringan.",
         "stats": {

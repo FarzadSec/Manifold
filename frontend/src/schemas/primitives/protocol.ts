@@ -17,6 +17,7 @@ export const ProtocolSchema = z.enum([
   'masque',
   'openvpn',
   'l2tp',
+  'browser',
 ]);
 export type Protocol = z.infer<typeof ProtocolSchema>;
 
@@ -43,4 +44,5 @@ export const Protocols = Object.freeze({
   MASQUE: 'masque',
   OPENVPN: 'openvpn',
   L2TP: 'l2tp',
+  BROWSER: 'browser',
 });

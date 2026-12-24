@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
@@ -28,16 +29,17 @@ const nativeRouteSniffing = `{"enabled":true,"destOverride":["http","tls","quic"
 
 func nativeRouteTag(tag string) string { return nativeRouteTagPrefix + tag }
 
-// injectNativeRouting gives every local OpenVPN, WireGuard and L2TP inbound that a routing
-// rule names a loopback transparent proxy, and lets those rules match what arrives there.
+// injectNativeRouting gives every local native inbound that a routing rule names a loopback proxy,
+// and lets those rules match what arrives there: a tunnel is steered to it, a browser inbound dials it.
 func injectNativeRouting(cfg *xray.Config, inbounds []*model.Inbound) {
 	if len(cfg.RouterConfig) == 0 {
 		return
 	}
-	native := map[string]bool{}
+	native, dials := map[string]bool{}, map[string]bool{}
 	for _, ib := range inbounds {
 		if ib.Enable && ib.NodeID == nil && ib.Tag != "" && isNativeProtocol(ib.Protocol) {
 			native[ib.Tag] = true
+			dials[ib.Tag] = ib.Protocol == model.Browser
 		}
 	}
 	if len(native) == 0 {
@@ -90,26 +92,36 @@ func injectNativeRouting(cfg *xray.Config, inbounds []*model.Inbound) {
 			port++
 		}
 		used[port] = true
-		cfg.InboundConfigs = append(cfg.InboundConfigs, xray.InboundConfig{
-			Listen:         json_util.RawMessage(`"127.0.0.1"`),
-			Port:           port,
-			Protocol:       "dokodemo-door",
-			Settings:       json_util.RawMessage(`{"network":"tcp,udp","followRedirect":true}`),
-			StreamSettings: json_util.RawMessage(`{"sockopt":{"tproxy":"tproxy"}}`),
-			Sniffing:       json_util.RawMessage(nativeRouteSniffing),
-			Tag:            nativeRouteTag(tag),
-		})
+		in := xray.InboundConfig{
+			Listen:   json_util.RawMessage(`"127.0.0.1"`),
+			Port:     port,
+			Sniffing: json_util.RawMessage(nativeRouteSniffing),
+			Tag:      nativeRouteTag(tag),
+		}
+		if dials[tag] {
+			in.Protocol, in.Settings = "socks", json_util.RawMessage(`{"auth":"noauth","udp":false}`)
+		} else {
+			in.Protocol, in.Settings = "dokodemo-door", json_util.RawMessage(`{"network":"tcp,udp","followRedirect":true}`)
+			in.StreamSettings = json_util.RawMessage(`{"sockopt":{"tproxy":"tproxy"}}`)
+		}
+		cfg.InboundConfigs = append(cfg.InboundConfigs, in)
 	}
 }
 
-// nativeRouteSteers lists, for the proxies in cfg, the local engine traffic to hand them.
-func (s *XrayService) nativeRouteSteers(cfg *xray.Config) ([]egress.Steer, error) {
+// nativeRoutePorts are the loopback ports of the proxies in cfg, by the inbound each is for.
+func nativeRoutePorts(cfg *xray.Config) map[string]int {
 	ports := map[string]int{}
 	for _, in := range cfg.InboundConfigs {
 		if tag, ok := strings.CutPrefix(in.Tag, nativeRouteTagPrefix); ok {
 			ports[tag] = in.Port
 		}
 	}
+	return ports
+}
+
+// nativeRouteSteers lists, for the proxies in cfg, the local engine traffic to hand them.
+func (s *XrayService) nativeRouteSteers(cfg *xray.Config) ([]egress.Steer, error) {
+	ports := nativeRoutePorts(cfg)
 	if len(ports) == 0 {
 		return nil, nil
 	}
@@ -152,6 +164,11 @@ var nativeRouting struct {
 // to none while the core is down, so that traffic falls back to plain NAT instead of a dead port.
 func (s *XrayService) SyncNativeRouting() {
 	var steers []egress.Steer
+	var ports map[string]int
+	if process := currentXrayProcess(); process != nil && process.IsRunning() {
+		ports = nativeRoutePorts(process.GetConfig())
+	}
+	browserproxy.GetManager().SetRoutes(ports)
 	if process := currentXrayProcess(); process != nil && process.IsRunning() {
 		var err error
 		if steers, err = s.nativeRouteSteers(process.GetConfig()); err != nil {

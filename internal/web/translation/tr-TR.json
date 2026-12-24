@@ -984,6 +984,13 @@
         "pskInvalid": "8 ile 64 arasında harf, rakam veya ! @ # $ % ^ & * ( ) _ + = . , : ; ~ - karakterlerini kullanın.",
         "dnsTooMany": "L2TP bir cihaza en fazla iki DNS sunucusu verir."
       },
+      "browser": {
+        "intro": "Tarayıcıların tek başına kullandığı bir HTTPS proxy: DT Connect eklentisiyle uygulama olmadan yalnızca tarayıcı VPN'den geçer. Kullanıcı orada abonelik bağlantısıyla giriş yapar. Uygulama erişimi açıkken her kullanıcı bu girişi otomatik alır (Ayarlar → Uygulama).",
+        "domain": "Alan adı",
+        "domainHint": "Tarayıcıların bağlandığı adres. Bu sunucuyu veya önündeki relay'i göstermeli ve sertifika bu ad için olmalıdır.",
+        "domainInvalid": "de.example.com gibi bir alan adı girin, https:// olmadan",
+        "certMissing": "Tarayıcı proxy'yi yalnızca geçerli bir sertifikayla kabul eder. Sertifika deposundan birini seçin veya dosyalarını girin."
+      },
       "unlink": "Unlink from its copies",
       "unlinkConfirmTitle": "Unlink \"{remark}\" from its copies?",
       "unlinkConfirmContent": "It keeps its settings and users, but edits to it or to the other copies no longer reach each other.",
@@ -2062,6 +2069,8 @@
         "renewUrlDesc": "Uygulamadaki Yenile düğmesinin gittiği yer, örneğin satış botunuz: https://t.me/your_bot?start=renew.",
         "statsEnable": "Bağlantı istatistikleri",
         "statsEnableDesc": "Uygulama bağlantı denemelerinin sonuçlarını (protokol, konum, ağ, süre, hata kodu) hesap ya da cihaz olmadan gönderir; böylece bağlantının nerede başarısız olduğu görülür.",
+        "browser": "Herkes için tarayıcı eklentisi",
+        "browserDesc": "Yeni veya eski her kullanıcı, planı ne olursa olsun Browser girişlerine otomatik eklenir. Trafik, süre ve kullanıcı sınırı orada da sayılır.",
         "fragment": "TLS parçalama",
         "fragmentDesc": "Uygulama bu konumun V2Ray yapılandırmalarının TLS hello mesajını küçük parçalara böler; bu, bazı ağlarda SNI tabanlı filtrelemeyi aşar.",
         "stats": {

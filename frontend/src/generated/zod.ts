@@ -191,6 +191,7 @@ export const AdminViewSchema = z.object({
 export type AdminView = z.infer<typeof AdminViewSchema>;
 
 export const AllSettingSchema = z.object({
+  appBrowser: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -390,6 +391,7 @@ export const AllSettingSchema = z.object({
 export type AllSetting = z.infer<typeof AllSettingSchema>;
 
 export const AllSettingViewSchema = z.object({
+  appBrowser: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -654,6 +656,16 @@ export const AppAccountSchema = z.object({
 });
 export type AppAccount = z.infer<typeof AppAccountSchema>;
 
+export const AppBrowserProxySchema = z.object({
+  host: z.string(),
+  locationId: z.number().int().nullable().optional(),
+  name: z.string(),
+  password: z.string(),
+  port: z.number().int(),
+  username: z.string(),
+});
+export type AppBrowserProxy = z.infer<typeof AppBrowserProxySchema>;
+
 export const AppConfigSchema = z.object({
   link: z.string(),
   locationId: z.number().int().nullable().optional(),
@@ -713,6 +725,7 @@ export const AppProfileSchema = z.object({
   account: z.lazy(() => AppAccountSchema),
   announce: z.string().optional(),
   apiMirrors: z.array(z.string()).optional(),
+  browser: z.array(z.lazy(() => AppBrowserProxySchema)),
   configs: z.array(z.lazy(() => AppConfigSchema)),
   locations: z.array(z.lazy(() => AppPlaceSchema)),
   notices: z.array(z.lazy(() => AppNoticeSchema)),
@@ -1631,7 +1644,7 @@ export const InboundSchema = z.object({
   nodeId: z.number().int().nullable().optional(),
   originNodeGuid: z.string().optional(),
   port: z.number().int().min(0).max(65535),
-  protocol: z.enum(['vmess', 'vless', 'trojan', 'shadowsocks', 'wireguard', 'hysteria', 'http', 'mixed', 'tunnel', 'tun', 'mtproto', 'amneziawg', 'tuic', 'masque', 'openvpn', 'l2tp']),
+  protocol: z.enum(['vmess', 'vless', 'trojan', 'shadowsocks', 'wireguard', 'hysteria', 'http', 'mixed', 'tunnel', 'tun', 'mtproto', 'amneziawg', 'tuic', 'masque', 'openvpn', 'l2tp', 'browser']),
   remark: z.string(),
   settings: z.unknown(),
   shareAddr: z.string(),

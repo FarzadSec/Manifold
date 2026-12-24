@@ -58,13 +58,15 @@ type AppPlace struct {
 // AppProfile is what GET .../app/v1/profile answers a signed-in device. Notices
 // are the panel's published notices, newest first.
 type AppProfile struct {
-	Account    AppAccount        `json:"account"`
-	Title      string            `json:"title,omitempty" example:"DataCraft"`
-	SupportURL string            `json:"supportUrl,omitempty" example:"https://t.me/support"`
-	Announce   string            `json:"announce,omitempty" example:"Maintenance on Friday"`
-	Locations  []AppPlace        `json:"locations"`
-	Configs    []AppConfig       `json:"configs"`
-	Notices    []model.AppNotice `json:"notices"`
+	Account    AppAccount  `json:"account"`
+	Title      string      `json:"title,omitempty" example:"DataCraft"`
+	SupportURL string      `json:"supportUrl,omitempty" example:"https://t.me/support"`
+	Announce   string      `json:"announce,omitempty" example:"Maintenance on Friday"`
+	Locations  []AppPlace  `json:"locations"`
+	Configs    []AppConfig `json:"configs"`
+	// Browser are the proxies the browser extension dials by itself; the app has no use for them.
+	Browser []AppBrowserProxy `json:"browser"`
+	Notices []model.AppNotice `json:"notices"`
 	// APIMirrors are this subscription's link on the panel's other addresses, tried when its own fails.
 	APIMirrors []string `json:"apiMirrors,omitempty" example:"[\"https://backup.example.com:2096/sub/k3x9q2m7\"]"`
 	RenewURL   string   `json:"renewUrl,omitempty" example:"https://t.me/datacraft_bot?start=renew"`
@@ -205,7 +207,7 @@ func (a *SUBController) appProfile(c *gin.Context) {
 	_, host, _, _ := a.subService.ResolveRequest(c)
 	subReq := a.subService.ForRequest(host)
 	subReq.subscriptionBody = false
-	subReq.signedInApp = true
+	subReq.signedInApp, subReq.appDevice = true, session.HwidHash
 	links, _, _, _, traffic, err := subReq.subLinks(subID)
 	if err != nil {
 		appServiceError(c, err)
@@ -218,7 +220,9 @@ func (a *SUBController) appProfile(c *gin.Context) {
 	}
 	configs := appConfigs(links, locationOf)
 	locations := []AppPlace{}
-	if ids := appLocationIDs(configs); len(ids) > 0 {
+	ids := appLocationIDs(configs)
+	configs, browser := takeBrowserProxies(configs)
+	if len(ids) > 0 {
 		all, err := a.appService.Locations()
 		if err != nil {
 			appServiceError(c, err)
@@ -261,6 +265,7 @@ func (a *SUBController) appProfile(c *gin.Context) {
 		Announce:   metadata.Announce,
 		Locations:  locations,
 		Configs:    configs,
+		Browser:    browser,
 		Notices:    notices,
 		APIMirrors: appMirrorLinks(mirrors, subID),
 		RenewURL:   renewURL,

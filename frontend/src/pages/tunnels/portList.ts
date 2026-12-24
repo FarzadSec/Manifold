@@ -413,6 +413,8 @@ export function inboundFamily(protocol: string): string {
       return 'WireGuard';
     case 'l2tp':
       return 'L2TP/IPsec';
+    case 'browser':
+      return 'Browser';
     default:
       return 'Xray';
   }
