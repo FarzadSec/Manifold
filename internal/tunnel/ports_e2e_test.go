@@ -374,3 +374,60 @@ func TestRealGroupFollowsItsTunnelsToBackPack2(t *testing.T) {
 	}
 	t.Logf("all three carry the group again %s after the move", time.Since(moved).Round(100*time.Millisecond))
 }
+
+// ufw and firewalld write their INPUT chain anew when they are reloaded. A relay that lets in only what it is told
+// then lost the tunnel's own port, the groups' and the health checks, and got them back when the panel restarted.
+func TestRealInputRulesComeBackAfterAFirewallReload(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" {
+		t.Skip("set XUI_BACKPACK2_BIN to the BackPack 2 release binary")
+	}
+	buildBalanceNet(t, 2)
+	groupDeviceOrStandIn(t)
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef"
+	var ends []Tunnel
+	for i, s := range []TunnelSettings{
+		{Engine: EngineV2, Transport: "tcpmux", PeerAddr: "10.80.1.2"},
+		{Engine: EngineV2, Carrier: CarrierXDI, Dialer: RoleServer, RemoteAddr: "10.80.2.2", LocalIP: "10.81.2.1/30", PeerIP: "10.81.2.2"},
+	} {
+		underlay(t, i+1)
+		s.Port, s.Token = 20444+i, token
+		ends = append(ends, normalized(t, Tunnel{ID: i + 1, Name: fmt.Sprintf("t%d", i+1), Kind: kindOf(s), Role: RoleServer, Enabled: true, Settings: s}))
+	}
+	output := helperProcess(t, fbRelay, fbGroups{Tunnels: ends, Groups: []Group{
+		{ID: 1, Name: "g", Mode: ModeBalance, Members: []int{1, 2}, Enabled: true, Forwards: []PortForward{{Listen: "443", Proto: ProtoBoth}}},
+	}})
+	inputs := func() []string {
+		out, err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "iptables", "-S", "INPUT").CombinedOutput()
+		if err != nil {
+			t.Fatalf("iptables: %v %s", err, out)
+		}
+		var ours []string
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, "manifold:") {
+				ours = append(ours, line)
+			}
+		}
+		slices.Sort(ours)
+		return ours
+	}
+	var before []string
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		all := strings.Join(inputs(), "\n")
+		if strings.Contains(all, "manifold:tp1") && strings.Contains(all, "manifold:tg1") && strings.Contains(all, "manifold:tunnelhealth") {
+			before = inputs()
+			break
+		}
+	}
+	if len(before) == 0 {
+		t.Fatalf("not all three are let in: %v\n%s", inputs(), lastOf(output()))
+	}
+	run(t, "ip", "netns", "exec", fbRelay, "iptables", "-F", "INPUT")
+	var after []string
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline) && !slices.Equal(after, before); time.Sleep(500 * time.Millisecond) {
+		after = inputs()
+	}
+	if !slices.Equal(after, before) {
+		t.Fatalf("40 s after the reload the relay lets in\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
+	}
+}

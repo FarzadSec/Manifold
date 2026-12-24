@@ -212,7 +212,8 @@ func (m *Manager) answerProbesLocked() {
 	m.health.serve(slices.Compact(addrs), allow)
 	slices.SortFunc(peers, func(a, b netip.Addr) int { return a.Compare(b) })
 	key := fmt.Sprint(peers)
-	if key == m.healthInput {
+	opening := egress.InputOpening{From: peers, FirstPort: HealthPort, LastPort: HealthPort}
+	if key == m.healthInput && (!m.looked || m.present.Opened(healthInputOwner, opening)) {
 		return
 	}
 	m.healthInput = key
@@ -220,7 +221,7 @@ func (m *Manager) answerProbesLocked() {
 		closeHealthInput(healthInputOwner)
 		return
 	}
-	if err := openHealthInput(healthInputOwner, egress.InputOpening{From: peers, FirstPort: HealthPort, LastPort: HealthPort}); err != nil {
+	if err := openHealthInput(healthInputOwner, opening); err != nil {
 		logger.Warning("tunnel: letting the far ends' health checks in: ", err)
 	}
 }

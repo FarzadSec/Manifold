@@ -272,19 +272,29 @@ func (b Balance) targets() []Target {
 // ApplyBalance installs ports that go to several tunnels. A later call for the same owner changes the set in one
 // step: connections stay on the member they are on while it is in the set, and those of one that left are cut.
 func ApplyBalance(b Balance) error {
+	settle, err := InstallBalance(b)
+	if err == nil {
+		settle()
+	}
+	return err
+}
+
+// InstallBalance is ApplyBalance but for the cutting, which settle does: it reads every connection of the host,
+// and is not needed when only the picks changed, since the members and ports still say the same of each.
+func InstallBalance(b Balance) (settle func(), err error) {
 	if err := b.check(); err != nil {
-		return err
+		return nil, err
 	}
 	if !host.has("nft") {
-		return ErrNoNftables
+		return nil, ErrNoNftables
 	}
 	before, err := b.table().install()
 	if err != nil {
-		return fmt.Errorf("egress: forwarding ports over %d tunnels: %w", len(b.Members), err)
+		return nil, fmt.Errorf("egress: forwarding ports over %d tunnels: %w", len(b.Members), err)
 	}
 	first := b.Members[0].Addr
 	if err := enableForwarding(first); err != nil {
-		return err
+		return nil, err
 	}
 	var forward, input [][]string
 	for _, m := range b.Members {
@@ -296,8 +306,7 @@ func ApplyBalance(b Balance) error {
 	}
 	syncForwardRules(filterTool(first), b.Owner, forward)
 	syncTagged("iptables", "INPUT", b.Owner, input)
-	settleFlows(first.Is6(), before, b.Rules, b.targets())
-	return nil
+	return func() { settleFlows(first.Is6(), before, b.Rules, b.targets()) }, nil
 }
 
 // Use is what the counters of an owner's table have seen since it was made; a forward's key names no target.

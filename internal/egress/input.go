@@ -47,6 +47,26 @@ func (o InputOpening) check() error {
 	return nil
 }
 
+// rules are the matches of an opening for iptables, which takes its IPv4 sources, or for ip6tables.
+func (o InputOpening) rules(tool string) [][]string {
+	ports := strconv.Itoa(o.FirstPort) + ":" + strconv.Itoa(o.LastPort)
+	var rules [][]string
+	for _, a := range o.From {
+		if a.Unmap().Is4() != (tool == "iptables") {
+			continue
+		}
+		src := a.Unmap().String()
+		rules = append(rules, []string{"-s", src, "-p", "tcp", "--dport", ports}, []string{"-s", src, "-p", "udp", "--dport", ports})
+		for _, p := range o.Protocols {
+			rules = append(rules, []string{"-s", src, "-p", p})
+		}
+	}
+	for _, d := range o.Devices {
+		rules = append(rules, []string{"-i", d})
+	}
+	return rules
+}
+
 // OpenInput accepts what o describes, replacing what owner opened before; CloseInput
 // withdraws it. A host without iptables has no firewall of that kind to open.
 func OpenInput(owner string, o InputOpening) error {
@@ -58,27 +78,12 @@ func OpenInput(owner string, o InputOpening) error {
 	}
 	CloseInput(owner)
 	tag := forwardTag(owner)
-	ports := strconv.Itoa(o.FirstPort) + ":" + strconv.Itoa(o.LastPort)
 	var errs []error
 	for _, tool := range []string{"iptables", "ip6tables"} {
 		if !host.has(tool) {
 			continue
 		}
-		var rules [][]string
-		for _, a := range o.From {
-			if a.Unmap().Is4() != (tool == "iptables") {
-				continue
-			}
-			src := a.Unmap().String()
-			rules = append(rules, []string{"-s", src, "-p", "tcp", "--dport", ports}, []string{"-s", src, "-p", "udp", "--dport", ports})
-			for _, p := range o.Protocols {
-				rules = append(rules, []string{"-s", src, "-p", p})
-			}
-		}
-		for _, d := range o.Devices {
-			rules = append(rules, []string{"-i", d})
-		}
-		for _, match := range rules {
+		for _, match := range o.rules(tool) {
 			args := append([]string{"-w", "5", "-I", "INPUT", "1"}, match...)
 			args = append(args, "-m", "comment", "--comment", tag, "-j", "ACCEPT")
 			if out, err := host.run("", tool, args...); err != nil {

@@ -119,6 +119,8 @@ type groupRun struct {
 	group    Group
 	began    time.Time
 	applied  string
+	// shape is applied but for the picks: while it stays, what is tracked still goes where the rules say.
+	shape    string
 	health   map[int]map[string]*standing
 	draining []int
 	seats    []*seat
@@ -335,7 +337,13 @@ func (m *Manager) missGroupsLocked() {
 		return
 	}
 	for id, run := range m.groups {
-		if run.applied == "" || m.present.Has(groupOwner(id), slices.ContainsFunc(run.seats, func(s *seat) bool { return !s.Local })) {
+		local := 0
+		for _, s := range run.seats {
+			if s.Local {
+				local++
+			}
+		}
+		if run.applied == "" || (m.present.Has(groupOwner(id), local < len(run.seats)) && m.present.Accepting(groupOwner(id), local)) {
 			continue
 		}
 		logger.Warning("tunnel group ", run.group.Name, ": its rules are gone from the firewall; writing them again")
@@ -345,7 +353,16 @@ func (m *Manager) missGroupsLocked() {
 
 // ReconcileGroups points each group's ports at the tunnels that carry them best now. It runs after every
 // tunnel reconcile, when a tunnel's state moves and on a timer, and writes rules only when the choice moves.
+// One call at a time: what it cuts goes by the rules it wrote.
 func (m *Manager) ReconcileGroups(groups []Group) {
+	// A busy relay tracks hundreds of thousands of connections, and nobody is to wait while they are read.
+	for _, cut := range m.placeGroups(groups) {
+		cut()
+	}
+}
+
+// placeGroups writes the groups' rules and returns what is to be cut by them, with the manager free again.
+func (m *Manager) placeGroups(groups []Group) (cuts []func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
@@ -368,7 +385,7 @@ func (m *Manager) ReconcileGroups(groups []Group) {
 			run = &groupRun{began: now, health: map[int]map[string]*standing{}, picks: map[string][]egress.Share{}, weigher: weigher{}}
 		}
 		run.group = g
-		m.runGroupLocked(run, statuses, now)
+		cuts = append(cuts, m.runGroupLocked(run, statuses, now)...)
 		wanted[g.ID] = true
 		m.groups[g.ID] = run
 	}
@@ -378,6 +395,7 @@ func (m *Manager) ReconcileGroups(groups []Group) {
 			delete(m.groups, id)
 		}
 	}
+	return cuts
 }
 
 // dropStrayGroupsLocked removes the rules of groups that were deleted while no panel ran.
@@ -389,8 +407,8 @@ func (m *Manager) dropStrayGroupsLocked(groups []Group) {
 	}
 }
 
-// runGroupLocked applies one group; one without a tunnel to run on has no rules.
-func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, now time.Time) {
+// runGroupLocked applies one group and returns what is to be cut; one without a tunnel to run on has no rules.
+func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, now time.Time) (cuts []func()) {
 	g := run.group
 	protos := groupProtocols(g.Forwards)
 	seats := m.seatsLocked(run, protos, statuses, now)
@@ -400,7 +418,7 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 			removeGroupForwards(groupOwner(g.ID))
 		}
 		run.applied, run.picks = "", map[string][]egress.Share{}
-		return
+		return nil
 	}
 	if g.Mode == ModeWeighted && len(g.Weights) == 0 {
 		run.weigher.observe(m.observations(seats, protos, statuses), now)
@@ -408,7 +426,7 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 	fresh := run.applied == "" && len(run.switches) == 0
 	if fresh && m.looked && m.present.Has(groupOwner(g.ID), false) && now.Sub(run.began) < groupSettle && !settled(seats, protos) {
 		// The rules of the panel that ran before still serve; its choice stands until the echoes are back.
-		return
+		return nil
 	}
 	picks := map[string][]egress.Share{}
 	live := map[string]bool{}
@@ -430,14 +448,19 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 		Masquerade: true, Sticky: g.Sticky && g.Mode != ModeFailover,
 	}
 	if key := ruleKey(b); key != run.applied {
-		if err := applyGroupForwards(b); err != nil {
+		settle, err := applyGroupForwards(b)
+		if err != nil {
 			if run.err != err.Error() {
 				logger.Warning("tunnel group ", g.ID, " (", g.Name, "): ", err)
 			}
 			run.applied, run.err = "", err.Error()
-			return
+			return nil
 		}
-		run.applied, run.err = key, ""
+		shape := ruleKey(b.Members, b.Rules)
+		if run.applied == "" || shape != run.shape {
+			cuts = append(cuts, settle)
+		}
+		run.applied, run.shape, run.err = key, shape, ""
 	}
 	for _, proto := range protos {
 		from, to := idsOf(run.picks[proto]), idsOf(picks[proto])
@@ -458,7 +481,7 @@ func (m *Manager) runGroupLocked(run *groupRun, statuses map[int]TunnelStatus, n
 	for _, s := range seats {
 		run.known = append(run.known, s.ID)
 	}
-	m.cutDeadLocked(run, protos, live)
+	return append(cuts, run.cutDead(protos, live)...)
 }
 
 // settled reports whether every tunnel of a group was measured for each of its protocols.
@@ -473,9 +496,9 @@ func settled(seats []*seat, protos []string) bool {
 	return true
 }
 
-// cutDeadLocked lets go of the connections on tunnels that stopped carrying their protocol, once
+// cutDead has the connections let go that are on tunnels which stopped carrying their protocol, once
 // another answers: a client that keeps sending would otherwise stay on the dead one for ever.
-func (m *Manager) cutDeadLocked(run *groupRun, protos []string, live map[string]bool) {
+func (run *groupRun) cutDead(protos []string, live map[string]bool) (cuts []func()) {
 	for _, proto := range protos {
 		proven := slices.ContainsFunc(run.picks[proto], func(p egress.Share) bool {
 			return run.health[p.Member][proto].raw >= carryDegraded
@@ -496,28 +519,34 @@ func (m *Manager) cutDeadLocked(run *groupRun, protos []string, live map[string]
 		if len(dead) == 0 {
 			continue
 		}
-		rules := slices.DeleteFunc(portForwards(run.group.Forwards), func(r egress.PortForward) bool { return r.Proto != proto })
-		if n := forgetGroupFlows(rules, dead); n > 0 {
-			logger.Infof("tunnel group %s: %d %s connections let go of tunnels that stopped answering", run.group.Name, n, proto)
-		}
+		name, rules := run.group.Name, slices.DeleteFunc(portForwards(run.group.Forwards), func(r egress.PortForward) bool { return r.Proto != proto })
+		cuts = append(cuts, func() {
+			if n := forgetGroupFlows(rules, dead); n > 0 {
+				logger.Infof("tunnel group %s: %d %s connections let go of tunnels that stopped answering", name, n, proto)
+			}
+		})
 	}
+	return cuts
 }
 
 // CutGroupMember ends the connections a group still has on one of its tunnels, so that a drained one
 // is free now instead of when its last client leaves. It returns how many there were.
 func (m *Manager) CutGroupMember(groupID, tunnelID int) int {
+	var rules []egress.PortForward
+	var at []netip.Addr
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	run := m.groups[groupID]
-	if run == nil {
-		return 0
-	}
-	for _, s := range run.seats {
-		if s.ID == tunnelID {
-			return forgetGroupFlows(portForwards(run.group.Forwards), []netip.Addr{s.Addr})
+	if run := m.groups[groupID]; run != nil {
+		for _, s := range run.seats {
+			if s.ID == tunnelID {
+				rules, at = portForwards(run.group.Forwards), []netip.Addr{s.Addr}
+			}
 		}
 	}
-	return 0
+	m.mu.Unlock()
+	if len(at) == 0 {
+		return 0
+	}
+	return forgetGroupFlows(rules, at)
 }
 
 func (m *Manager) namesOf(ids []int) string {

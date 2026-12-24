@@ -739,3 +739,32 @@ func TestRealPacketsStayInsideATunnelThatIsGone(t *testing.T) {
 		})
 	}
 }
+
+// A firewall that is reloaded forgets what the panel let in, and only its tables were looked for.
+func TestRealLookSeesWhatTheFirewallForgot(t *testing.T) {
+	needEgressE2E(t)
+	balanceNet(t, 1)
+	o := InputOpening{From: []netip.Addr{netip.MustParseAddr("10.80.1.2"), netip.MustParseAddr("fd00::2")}, FirstPort: 61990, LastPort: 61990}
+	if err := OpenInput("tunnelhealth", o); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, Balance{Owner: "tg1", Members: []Member{{3, Target{Local: true, Addr: netip.MustParseAddr("169.254.64.3")}}}, Rules: udpPorts(500), Picks: map[string][]Share{"udp": {{3, 1}}}})
+	look := func() (opened, accepted bool) {
+		p, ok := Look()
+		if !ok {
+			t.Fatal("nft does not say what is there")
+		}
+		return p.Opened("tunnelhealth", o), p.Accepting("tg1", 1)
+	}
+	if opened, accepted := look(); !opened || !accepted {
+		t.Fatalf("what was just let in is seen as open %t, accepted %t", opened, accepted)
+	}
+	sh(t, "ip", "netns", "exec", balRelay, "ip6tables", "-F", "INPUT")
+	if opened, accepted := look(); opened || !accepted {
+		t.Fatalf("with the IPv6 rules gone: open %t, accepted %t", opened, accepted)
+	}
+	sh(t, "ip", "netns", "exec", balRelay, "iptables", "-F", "INPUT")
+	if _, accepted := look(); accepted {
+		t.Fatal("the group's accept is gone and was not missed")
+	}
+}
