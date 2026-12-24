@@ -50,13 +50,14 @@ fail() {
 engine_cleanup() { :; }
 
 cleanup() {
-    engine_cleanup
-    if [ -n "${SPEED_PID:-}" ]; then
-        kill "$SPEED_PID" 2>/dev/null || true
-    fi
+    # First: the panel is asked over an address that goes with the namespaces.
     if [ -n "${PANEL_URL:-}" ] && [ "${#ACCOUNTS[@]}" -gt 0 ]; then
         api POST /panel/api/clients/bulkDel \
             "$(python3 -c 'import json, sys; print(json.dumps({"emails": sys.argv[1:]}))' "${ACCOUNTS[@]}")" >/dev/null 2>&1 || true
+    fi
+    engine_cleanup
+    if [ -n "${SPEED_PID:-}" ]; then
+        kill "$SPEED_PID" 2>/dev/null || true
     fi
     if [ -n "$PANEL_PID" ]; then
         kill "$PANEL_PID" 2>/dev/null || true
