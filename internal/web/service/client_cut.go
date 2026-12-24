@@ -20,10 +20,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
-// The core ends no session when it drops a client: the credential goes, the connections it was
-// serving stay. Replacing the process ended them, and everybody else's with them. The kernel can
-// close just the client's: they come from the addresses the core counts it online at, to the
-// ports of the inbounds that served it. The process is replaced only for what that leaves over.
+// The core goes on serving the connections of a client it dropped. The kernel closes those from
+// the client's addresses; replacing the core, which ends everybody's, is for what is left.
 
 const (
 	cutCommandTimeout = 10 * time.Second

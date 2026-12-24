@@ -124,9 +124,8 @@ func OnClockOf(now time.Time, held []Seat) []Seat {
 	return out
 }
 
-// Coordinate works out every server's plan from what each reports, keyed by server. An account
-// over its lowest limit keeps its oldest living seats wherever they are; a device gone or
-// connected again since loses its seat first, then the newest do.
+// Coordinate works out each server's plan from all reports. An account over its lowest limit
+// loses the seats of devices gone or connected again since first, then its newest.
 func Coordinate(servers map[string]Report) map[string]Plan {
 	type held struct {
 		server string

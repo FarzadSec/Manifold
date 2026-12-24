@@ -88,9 +88,8 @@ func holdClientCuts(t *testing.T) {
 	})
 }
 
-// Every restart dropped all users' sessions to end one client's. A client the core reports offline has
-// none left once its credential is gone, and a connected one's are closed one by one where the core
-// says where it connects from.
+// Every restart dropped all users' sessions to end one client's. An offline client has none, and
+// a connected one's are closed one by one where the core says where it connects from.
 func TestRestartToDropClientsOnlyWhileConnected(t *testing.T) {
 	dropped := &xray.HotDiff{RemovedUsers: []xray.UserOp{{Tag: "in-443", Email: "a@x"}}}
 	cases := []struct {
