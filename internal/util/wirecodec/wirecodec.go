@@ -34,11 +34,8 @@ const (
 	CapWireGuard = "wireguard"
 	// CapL2TP marks a node that serves L2TP inbounds with xl2tpd and pppd.
 	CapL2TP = "l2tp"
-	// CapEndsDropped marks a node that ends the connections of clients its master took out or
-	// switched off by itself; for an older one the master has to restart its core.
-	CapEndsDropped = "ends-dropped"
 	// NodeCaps is the full CapsHeader value this build advertises.
-	NodeCaps = CapZstd + "," + CapAmneziaWGKernel + "," + CapOpenVPN + "," + CapWireGuard + "," + CapL2TP + "," + CapEndsDropped
+	NodeCaps = CapZstd + "," + CapAmneziaWGKernel + "," + CapOpenVPN + "," + CapWireGuard + "," + CapL2TP
 
 	// maxDecodeBytes bounds in-memory decompression to defuse a zstd bomb from
 	// an (authenticated) node-API caller.

@@ -1566,9 +1566,6 @@ func (s *InboundService) restartRemoteNodesOnDisable(nodeIDs []int) {
 				logger.Warning("disableInvalidClients: get runtime for node", nodeID, "failed:", rtErr)
 				continue
 			}
-			if own, ok := rt.(interface{ EndsDroppedClients() bool }); ok && own.EndsDroppedClients() {
-				continue
-			}
 			if rtErr = rt.RestartXray(context.Background()); rtErr != nil {
 				logger.Warning("disableInvalidClients: restart xray on node", nodeID, "failed:", rtErr)
 			}

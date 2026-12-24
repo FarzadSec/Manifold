@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
@@ -24,32 +23,13 @@ import (
 )
 
 // droppedClientsNeedRestart is what restartXrayOnClientDisable asks for, while one of emails is
-// connected: the core API drops the credential only, and the reconcile ends the live connections.
+// connected: the core API drops the credential only, so a live session needs the process replaced.
 func droppedClientsNeedRestart(emails ...string) bool {
 	on, err := (&SettingService{}).GetRestartXrayOnClientDisable()
 	if err != nil {
 		logger.Warning("get RestartXrayOnClientDisable failed:", err)
 	}
-	if !on || !clientsConnected(emails) {
-		return false
-	}
-	reconcileSoon()
-	return true
-}
-
-var reconcilePlanned atomic.Bool
-
-// reconcileSoon applies the restart its caller is about to ask for without waiting for the half
-// minute's tick; the second in between lets several clients dropped together share one.
-func reconcileSoon() {
-	process := currentXrayProcess()
-	if process == nil || !process.IsRunning() || reconcilePlanned.Swap(true) {
-		return
-	}
-	time.AfterFunc(time.Second, func() {
-		reconcilePlanned.Store(false)
-		common.GoRecover("reconcile-dropped-clients", (&XrayService{}).ApplyPendingRestart)
-	})
+	return on && clientsConnected(emails)
 }
 
 // clientsConnected reports whether the local core may serve a connection for any of emails. Only the

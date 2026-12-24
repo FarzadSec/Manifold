@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
@@ -103,32 +102,5 @@ func TestMustDropClientsOnlyWhileConnected(t *testing.T) {
 				t.Fatalf("droppedClientsNeedRestart = %v, want %v", got, tc.wantRestart)
 			}
 		})
-	}
-}
-
-// A master takes a client off its node by pushing the inbound without it: unless the node sees
-// that, the client's open connections go on for as long as it likes.
-func TestAPushThatLeavesOutAConnectedClientEndsItsConnections(t *testing.T) {
-	setupConflictDB(t)
-	setRestartOnClientDisable(t, true)
-	process := useOnlineTestProcess(t)
-	process.SetOnlineAPISupport(xray.OnlineAPISupported)
-	process.RefreshLocalOnline([]string{"a@x"}, nil, time.Now().UnixMilli(), onlineGracePeriodMs)
-	inbound := func(clients string) *model.Inbound {
-		return &model.Inbound{Tag: "in-443", Port: 443, Protocol: model.VLESS, Settings: `{"decryption":"none","clients":[` + clients + `]}`}
-	}
-	a := `{"email":"a@x","id":"11111111-1111-1111-1111-111111111111"}`
-	b := `{"email":"b@x","id":"22222222-2222-2222-2222-222222222222"}`
-	for name, tc := range map[string]struct {
-		next string
-		want bool
-	}{
-		"without the connected client": {b, true},
-		"without the offline one":      {a, false},
-		"with both":                    {a + "," + b, false},
-	} {
-		if got := dropsConnectedClients(inbound(a+","+b), inbound(tc.next)); got != tc.want {
-			t.Errorf("%s: %v, want %v", name, got, tc.want)
-		}
 	}
 }

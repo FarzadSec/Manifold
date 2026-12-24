@@ -2358,9 +2358,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 				postCommitApply = func() {
 					if runningInbound != nil && applyInboundUserOps(rt, runningInbound, runtimeInbound) {
 						logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)
-						if dropsConnectedClients(runningInbound, runtimeInbound) {
-							needRestart = true
-						}
 						return
 					}
 					if err2 := rt.DelInbound(context.Background(), &oldSnapshot); err2 == nil {
@@ -2442,17 +2439,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 // reconfigures in place where a Del+Add would drop every live session.
 func servedOutsideXray(protocol model.Protocol) bool {
 	return protocol == model.MTProto || protocol == model.TUIC || protocol == model.AmneziaWG
-}
-
-// dropsConnectedClients reports whether next no longer serves a client whose live connections
-// the panel is to end: this is how a master takes a client off its node.
-func dropsConnectedClients(running, next *model.Inbound) bool {
-	diff, ok := xray.InboundUserOps(running.GenXrayInboundConfig(), next.GenXrayInboundConfig())
-	if !ok {
-		return false
-	}
-	dropped := diff.DroppedEmails()
-	return len(dropped) > 0 && droppedClientsNeedRestart(dropped...)
 }
 
 // applyInboundUserOps reports whether per-user core ops moved running to next, so
