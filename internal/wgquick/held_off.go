@@ -43,7 +43,8 @@ func (m *Manager) knocked(k knock) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, cur := range m.ifaces {
-		if cur.inst.ListenPort != k.port || !cur.limited() {
+		// Every handshake of the host passes here; most interfaces have nobody held off.
+		if cur.inst.ListenPort != k.port || len(cur.parked) == 0 {
 			continue
 		}
 		now := m.now()

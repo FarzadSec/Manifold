@@ -46,10 +46,12 @@ type CheckClientIpJob struct {
 	// sharedIPs are addresses several clients were seen at in this scan: a relay or a carrier's NAT.
 	sharedIPs map[string]bool
 	// Block keeps addresses from a client's inbounds where no Fail2ban jail does; nil keeps none.
-	Block       func(email string, ips []string) error
-	onlineUsers onlineUsersSource
-	allowlist   ipLimitAllowlist
-	lastIpPrune int64
+	Block func(email string, ips []string) error
+	// FirewallSees returns those of a client's addresses a block can reach; nil takes all for it.
+	FirewallSees func(email string, ips []string) []string
+	onlineUsers  onlineUsersSource
+	allowlist    ipLimitAllowlist
+	lastIpPrune  int64
 }
 
 const defaultXrayAPIPort = 62789
@@ -677,6 +679,8 @@ type pendingBan struct {
 	email      string
 	candidates []model.ClientIpEntry
 	keptLive   int
+	// blocked are the addresses that were really shut out, for what the admin is told.
+	blocked []string
 }
 
 // publishBans returns the clients whose lines reached the log or were withheld as
@@ -726,17 +730,22 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 			logger.Errorf("failed to write IP limit bans for %s: %s", b.email, err)
 			continue
 		}
+		ips := make([]string, 0, len(bannable))
+		for _, e := range bannable {
+			ips = append(ips, e.IP)
+		}
+		b.blocked = ips
+		if j.FirewallSees != nil {
+			b.blocked = j.FirewallSees(b.email, ips)
+		}
 		if j.Block != nil && !service.IPLimitJailInstalled() {
-			ips := make([]string, 0, len(bannable))
-			for _, e := range bannable {
-				ips = append(ips, e.IP)
-			}
 			if err := j.Block(b.email, ips); err != nil {
 				logger.Warningf("[LIMIT_IP] blocking old IPs of %s: %v", b.email, err)
+				b.blocked = nil
 			}
 		}
 		j.recordBannedSeen(b.email, b.candidates, actionable)
-		logger.Infof("[LIMIT_IP] Client %s: Kept %d live IPs, queued %d old IPs for a ban", b.email, b.keptLive, len(bannable))
+		logger.Infof("[LIMIT_IP] Client %s: Kept %d live IPs, queued %d old IPs for a ban, %d of them out of a firewall's reach", b.email, b.keptLive, len(bannable), len(ips)-len(b.blocked))
 		published = append(published, b)
 	}
 	return published
@@ -793,11 +802,15 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	return xnet.HasNetwork(settings.Network.Build(), xnet.Network_UDP)
 }
 
-// logIPRefusals tells the admin whom the IP limit disconnected, as a refused login is told.
+// logIPRefusals tells the admin whose address was one too many, and whether it was shut out.
 func logIPRefusals(bans []pendingBan) {
 	for _, b := range bans {
 		for _, e := range b.candidates {
-			seats.Local().Refuse(seats.Refusal{Account: b.email, Protocol: string(b.inbound.Protocol), Inbound: b.inbound.Id, Remote: e.IP, Reason: seats.ReasonIPLimit})
+			reason := seats.ReasonIPLimitOnly
+			if slices.Contains(b.blocked, e.IP) {
+				reason = seats.ReasonIPLimit
+			}
+			seats.Local().Refuse(seats.Refusal{Account: b.email, Protocol: string(b.inbound.Protocol), Inbound: b.inbound.Id, Remote: e.IP, Reason: reason})
 		}
 	}
 }

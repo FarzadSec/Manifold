@@ -4983,7 +4983,8 @@ export const SCHEMAS: Record<string, unknown> = {
           "quota",
           "disabled",
           "devices",
-          "ipLimit"
+          "ipLimit",
+          "ipLimitOnly"
         ],
         "example": "userLimit",
         "type": "string"

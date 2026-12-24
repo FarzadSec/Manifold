@@ -5,6 +5,7 @@ package openvpn
 import (
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -127,4 +128,55 @@ func TestRealServerTellsAReturningDeviceFromASecondOne(t *testing.T) {
 	if out := fourth.out.String(); strings.Contains(out, "AUTH_FAILED") || !strings.Contains(out, "Halt command") {
 		t.Fatalf("the ended client did not stay away:\n%s", out)
 	}
+}
+
+// TestRealServerLetsAnAppInThatRedials has a client give its login up after ten seconds and dial
+// again, as apps with a connect timeout do. The seat went to logins nobody waited for any more.
+func TestRealServerLetsAnAppInThatRedials(t *testing.T) {
+	if os.Getenv("XUI_OPENVPN_E2E") == "" {
+		t.Skip("set XUI_OPENVPN_E2E=1 and run as root to drive a real openvpn")
+	}
+	clientNS := e2eNetwork(t)
+	baseDir, err := os.MkdirTemp("/tmp", "mfovpn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(baseDir) })
+	keys, err := GenerateKeys(PKIOptions{Days: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ServerSettings{Proto: ProtoUDP, CACert: keys.CACert, TLSCryptKey: keys.TLSCryptKey}
+	inst := Instance{
+		Id: e2eInboundID + 3, Tag: "inbound-e2e-redial", Port: 21199, Proto: ProtoUDP,
+		Subnet: netip.MustParsePrefix("10.197.0.0/24"),
+		CACert: keys.CACert, ServerCert: keys.ServerCert, ServerKey: keys.ServerKey, TLSCryptKey: keys.TLSCryptKey,
+		Users: []User{{Name: "frank", Password: "frank-pass", MaxSessions: 1}},
+	}
+	mgr := newManager(baseDir)
+	t.Cleanup(mgr.StopAll)
+	if err := mgr.Ensure(inst); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	profile := Profile{Host: e2eServerAddr, Port: inst.Port, Server: server, Username: "frank", Password: "frank-pass"}
+	first := startE2EClient(t, clientNS, baseDir, "first", profile)
+	first.within(t, 20*time.Second)
+	time.Sleep(2 * time.Second)
+	first.crash(t, clientNS, baseDir+"/first.ovpn")
+
+	began := time.Now()
+	for dial := 1; time.Since(began) < 45*time.Second; dial++ {
+		name := "dial" + strconv.Itoa(dial)
+		client := startE2EClient(t, clientNS, baseDir, name, profile)
+		for at := time.Now(); time.Since(at) < 10*time.Second; time.Sleep(100 * time.Millisecond) {
+			if strings.Contains(client.out.String(), "Initialization Sequence Completed") {
+				t.Logf("dial %d was in %s after the crash", dial, time.Since(began).Round(100*time.Millisecond))
+				return
+			}
+		}
+		_ = client.cmd.Process.Signal(syscall.SIGTERM)
+		_ = quiet("pkill", "-TERM", "-f", baseDir+"/"+name+".ovpn")
+		client.waitExit(t, 10*time.Second)
+	}
+	t.Fatalf("no dial got in within %s, though nobody holds the account", time.Since(began).Round(time.Second))
 }

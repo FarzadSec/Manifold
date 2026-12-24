@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/netip"
+	"slices"
 
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netlink/nl"
@@ -35,24 +36,46 @@ func (r destroyRequest) Serialize() []byte {
 	return out
 }
 
-// CloseConnections resets the TCP connections accepted on these local ports from these peers,
-// from every peer when peers is nil, and returns how many there were. The listeners stay.
-func CloseConnections(ports map[int]bool, peers map[netip.Addr]bool) (int, error) {
-	return closeWhere(func(local, peer netip.AddrPort) bool {
-		return ports[int(local.Port())] && (peers == nil || peers[peer.Addr()])
-	})
-}
-
-// CloseListenerConnections resets every TCP connection accepted on a local port, of one local
-// address unless it is the unspecified one.
-func CloseListenerConnections(listen netip.AddrPort) (int, error) {
-	return closeWhere(func(local, _ netip.AddrPort) bool {
-		return local.Port() == listen.Port() && (listen.Addr().IsUnspecified() || local.Addr() == listen.Addr().Unmap())
-	})
-}
-
-func closeWhere(chosen func(local, peer netip.AddrPort) bool) (int, error) {
+// CloseConnections resets the TCP connections these listeners accepted from these peers, from
+// every peer when peers is nil, and returns how many there were. The listeners stay.
+func CloseConnections(listeners []netip.AddrPort, peers map[netip.Addr]bool) (int, error) {
 	closed := 0
+	err := eachConnection(func(s *netlink.Socket, local, peer netip.AddrPort) error {
+		if peers != nil && !peers[peer.Addr()] || !acceptedBy(listeners, local) {
+			return nil
+		}
+		req := nl.NewNetlinkRequest(nl.SOCK_DESTROY, unix.NLM_F_ACK)
+		req.AddData(destroyRequest{socket: s})
+		switch _, err := req.Execute(unix.NETLINK_INET_DIAG, 0); {
+		case err == nil:
+			closed++
+		case !errors.Is(err, unix.ENOENT):
+			return err
+		}
+		return nil
+	})
+	return closed, err
+}
+
+// ConnectedPeers returns the addresses that have a TCP connection these listeners accepted.
+func ConnectedPeers(listeners []netip.AddrPort) (map[netip.Addr]bool, error) {
+	peers := map[netip.Addr]bool{}
+	err := eachConnection(func(_ *netlink.Socket, local, peer netip.AddrPort) error {
+		if acceptedBy(listeners, local) {
+			peers[peer.Addr()] = true
+		}
+		return nil
+	})
+	return peers, err
+}
+
+func acceptedBy(listeners []netip.AddrPort, local netip.AddrPort) bool {
+	return slices.ContainsFunc(listeners, func(l netip.AddrPort) bool {
+		return local.Port() == l.Port() && (l.Addr().IsUnspecified() || local.Addr() == l.Addr().Unmap())
+	})
+}
+
+func eachConnection(visit func(s *netlink.Socket, local, peer netip.AddrPort) error) error {
 	for _, family := range []uint8{unix.AF_INET, unix.AF_INET6} {
 		sockets, err := netlink.SocketDiagTCP(family)
 		if errors.Is(err, unix.ENOENT) {
@@ -60,24 +83,18 @@ func closeWhere(chosen func(local, peer netip.AddrPort) bool) (int, error) {
 			continue
 		}
 		if err != nil && !errors.Is(err, netlink.ErrDumpInterrupted) {
-			return closed, err
+			return err
 		}
 		for _, s := range sockets {
 			local, ok := netip.AddrFromSlice(s.ID.Source)
 			peer, known := netip.AddrFromSlice(s.ID.Destination)
-			if s.ID.DestinationPort == 0 || !ok || !known ||
-				!chosen(netip.AddrPortFrom(local.Unmap(), s.ID.SourcePort), netip.AddrPortFrom(peer.Unmap(), s.ID.DestinationPort)) {
+			if s.ID.DestinationPort == 0 || !ok || !known {
 				continue
 			}
-			req := nl.NewNetlinkRequest(nl.SOCK_DESTROY, unix.NLM_F_ACK)
-			req.AddData(destroyRequest{socket: s})
-			switch _, err := req.Execute(unix.NETLINK_INET_DIAG, 0); {
-			case err == nil:
-				closed++
-			case !errors.Is(err, unix.ENOENT):
-				return closed, err
+			if err := visit(s, netip.AddrPortFrom(local.Unmap(), s.ID.SourcePort), netip.AddrPortFrom(peer.Unmap(), s.ID.DestinationPort)); err != nil {
+				return err
 			}
 		}
 	}
-	return closed, nil
+	return nil
 }

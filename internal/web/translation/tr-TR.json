@@ -1091,7 +1091,8 @@
         "reasonQuota": "Trafik kotası bitmişti",
         "reasonDisabled": "Hesap kapalıydı",
         "reasonDevices": "Aboneliğin cihaz sınırı doluydu",
-        "reasonIpLimit": "Aynı anda çok fazla IP adresi vardı; bu adres geçici olarak engellendi"
+        "reasonIpLimit": "Aynı anda çok fazla IP adresi vardı; bu adres geçici olarak engellendi",
+        "reasonIpLimitOnly": "Aynı anda çok fazla IP adresi vardı; bu adres engellenemedi"
       },
       "limitHwid": "HWID Limiti",
       "limitHwidDesc": "Abonelik istekleri için en fazla kayıtlı cihaz. 0 = sınırsız.",

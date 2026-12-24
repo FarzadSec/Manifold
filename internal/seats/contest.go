@@ -20,6 +20,9 @@ const (
 	// unprompt is for a device whose system answered a question at once before: every one of a
 	// dozen lost in a row is more than a phone changing networks.
 	unprompt = 12 * time.Second
+	// firstWord is how soon a device that got in is heard or answers a question; one that did not
+	// is taken for a login its app gave up on, when the next login comes from the same place.
+	firstWord = 3 * time.Second
 	// unfinished is past any login that will still become a session.
 	unfinished = 12 * time.Second
 	// inFlight is what a device that just left may still have had on its way.
@@ -51,7 +54,9 @@ type waiter struct {
 	pending time.Duration
 	since   time.Time
 	until   time.Time
-	decide  func(granted bool)
+	// passed is set when a later login came from the same address: this one's app may be gone.
+	passed bool
+	decide func(granted bool)
 }
 
 func (l *Ledger) contestLocked(account string) {
@@ -119,17 +124,88 @@ func (l *Ledger) deadLocked(e *entry, now time.Time) bool {
 // are asked for a sign of life for up to patience. decide is called once, without a lock held.
 func (l *Ledger) Request(h Hold, limit int, pending, patience time.Duration, decide func(granted bool)) {
 	l.mu.Lock()
+	place, given := l.passLocked(h, limit)
 	ok, cut := l.admitLocked(h, limit, pending)
 	if !ok {
 		now := l.now()
 		l.contestLocked(h.Account)
-		l.waiting = append(l.waiting, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), decide: decide})
+		l.waiting = slices.Insert(l.waiting, place, &waiter{hold: h, limit: limit, pending: pending, since: now, until: now.Add(patience), decide: decide})
 	}
 	l.mu.Unlock()
+	turnAway(given)
 	if ok {
 		replace(cut, h)
 		decide(true)
 	}
+}
+
+// sameOrigin reports whether both come from one device, or from one address where neither says
+// which device it is: an app that dials again, or another person behind the same relay.
+func sameOrigin(a, b Hold) bool {
+	if a.Device != "" || b.Device != "" {
+		return a.Device == b.Device
+	}
+	return a.Remote != "" && a.Remote == b.Remote
+}
+
+// passLocked makes way for the newest login of an origin, the one its app still waits for: it is
+// served before the others, which have no chance left when they are one device's or limit is 1.
+func (l *Ledger) passLocked(h Hold, limit int) (place int, given []*waiter) {
+	place = -1
+	kept := make([]*waiter, 0, len(l.waiting)+1)
+	for _, w := range l.waiting {
+		if w.decide == nil || w.hold.Account != h.Account || !sameOrigin(w.hold, h) {
+			kept = append(kept, w)
+			continue
+		}
+		if place < 0 {
+			place = len(kept)
+		}
+		if h.Device != "" || limit == 1 {
+			given = append(given, w)
+			continue
+		}
+		w.passed = true
+		kept = append(kept, w)
+	}
+	l.waiting = kept
+	if place < 0 {
+		place = len(kept)
+	}
+	return place, given
+}
+
+func turnAway(given []*waiter) {
+	for _, w := range given {
+		w.decide(false)
+	}
+}
+
+// Withdraw drops a login whose client hung up while it waited. It counts for no refusal.
+func (l *Ledger) Withdraw(id string) {
+	l.mu.Lock()
+	var given []*waiter
+	l.waiting = slices.DeleteFunc(l.waiting, func(w *waiter) bool {
+		gone := w.decide != nil && w.hold.ID == id
+		if gone {
+			given = append(given, w)
+		}
+		return gone
+	})
+	l.mu.Unlock()
+	turnAway(given)
+}
+
+// abandonedLocked reports whether a seat went to a login its app had given up on: it was never
+// heard, was asked in vain, and h is that app's next one. OpenVPN calls such a login connected.
+func (l *Ledger) abandonedLocked(e *entry, h Hold, now time.Time) bool {
+	if e.spoke || !sameOrigin(Hold{Device: e.seat.Device, Remote: e.seat.Remote}, h) {
+		return false
+	}
+	if e.seat.Pending {
+		return now.Sub(e.settled) >= firstWord
+	}
+	return !e.unanswered.IsZero() && now.Sub(e.unanswered) >= firstWord
 }
 
 // Judge settles what can be settled of the logins waiting, asks the contested seats' devices
@@ -160,7 +236,9 @@ func (l *Ledger) Judge() bool {
 				w.decide(true)
 			})
 		case l.provenLocked(w, now) || !now.Before(w.until):
-			l.refuseLocked(w.refusal())
+			if !w.passed {
+				l.refuseLocked(w.refusal())
+			}
 			after = append(after, func() { w.decide(false) })
 		default:
 			l.waiting = append(l.waiting, w)
@@ -195,7 +273,7 @@ func (l *Ledger) provenLocked(w *waiter, now time.Time) bool {
 		proven = l.plan.Proven[w.hold.Account]
 	}
 	for _, e := range l.liveLocked(w.hold.Account) {
-		if !e.seat.Pending && e.sure.After(w.since.Add(inFlight)) {
+		if !e.seat.Pending && e.spoke && e.sure.After(w.since.Add(inFlight)) {
 			proven++
 		}
 	}

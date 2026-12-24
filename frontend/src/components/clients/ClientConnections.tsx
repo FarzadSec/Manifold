@@ -21,6 +21,7 @@ const REASON_KEYS: Record<ClientRefusal['reason'], string> = {
   disabled: 'pages.clients.connections.reasonDisabled',
   devices: 'pages.clients.connections.reasonDevices',
   ipLimit: 'pages.clients.connections.reasonIpLimit',
+  ipLimitOnly: 'pages.clients.connections.reasonIpLimitOnly',
 };
 
 interface ClientConnectionsProps {

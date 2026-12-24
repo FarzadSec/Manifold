@@ -1230,7 +1230,7 @@ export const ClientRefusalSchema = z.object({
   node: z.number().int(),
   nodeName: z.string(),
   protocol: z.string(),
-  reason: z.enum(['userLimit', 'login', 'expired', 'quota', 'disabled', 'devices', 'ipLimit']),
+  reason: z.enum(['userLimit', 'login', 'expired', 'quota', 'disabled', 'devices', 'ipLimit', 'ipLimitOnly']),
   remote: z.string(),
 });
 export type ClientRefusal = z.infer<typeof ClientRefusalSchema>;

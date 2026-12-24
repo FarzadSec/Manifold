@@ -321,6 +321,11 @@ pkill -KILL -f "xl2tpd -D -c $WORK/alice-xl2tpd.conf" || true
 pkill -KILL -f "$WORK/alice-ppp" || true
 wait_for 10 alice "alice's dead link to go" link_down alice
 dialled=$SECONDS
+# Her app gives the first call up while the server still finds out about the dead link. The seat
+# is for the call after it, not for one that nobody waits for any more.
+l2tp_connect alicequit alice 1715
+sleep 6
+l2tp_disconnect alicequit
 l2tp_connect alice3 alice 1714
 wait_for 40 alice3 "alice's link after she dialled again" link_up alice3
 if grep -qi "authentication failed" "$WORK/alice3-ppp.log"; then

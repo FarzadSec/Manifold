@@ -2377,7 +2377,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 					}
 					if runtimeInbound == nil {
 						if running.Enable && !inbound.Enable {
-							endInboundSessions(&oldSnapshot)
+							endInboundSessions(&running)
 						}
 						return
 					}

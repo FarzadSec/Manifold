@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,8 @@ type reply struct {
 	OK    bool   `json:"ok"`
 	Key   string `json:"key,omitempty"`
 	Error string `json:"error,omitempty"`
+	// seat is what a granted login holds until its link is up.
+	seat string
 }
 
 type usage struct{ up, down int64 }
@@ -201,7 +204,8 @@ func (c *control) watch() {
 func (c *control) handle(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(requestTimeout))
-	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	reader := bufio.NewReader(conn)
+	line, err := reader.ReadBytes('\n')
 	if err != nil {
 		return
 	}
@@ -212,7 +216,14 @@ func (c *control) handle(conn net.Conn) {
 	var out reply
 	switch req.Op {
 	case "auth":
-		out = c.authorize(req)
+		// pppd ends its helper with the call: a client that hung up waits for nothing any more.
+		_ = conn.SetDeadline(time.Time{})
+		gone := make(chan struct{})
+		go func() {
+			defer close(gone)
+			_, _ = reader.ReadByte()
+		}()
+		out = c.authorize(req, gone)
 	case "up":
 		c.sessionUp(req)
 		out.OK = true
@@ -224,10 +235,21 @@ func (c *control) handle(conn net.Conn) {
 	}
 	answer, _ := json.Marshal(out)
 	_ = conn.SetDeadline(time.Now().Add(requestTimeout))
-	_, _ = conn.Write(append(answer, '\n'))
+	if _, err := conn.Write(append(answer, '\n')); err != nil && out.seat != "" {
+		c.forgetLogin(accountOf(req.User), out.seat)
+	}
 }
 
-func (c *control) authorize(req request) reply {
+// forgetLogin gives a granted login's seat back when its answer reached nobody.
+func (c *control) forgetLogin(name, seat string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pending[name] = slices.DeleteFunc(c.pending[name], func(p pendingLogin) bool { return p.seat == seat })
+	c.seats.Release(seat)
+}
+
+// authorize decides a login; gone is closed when the client hangs up before that.
+func (c *control) authorize(req request, gone <-chan struct{}) reply {
 	challenge, errC := hex.DecodeString(req.Challenge)
 	response, errR := hex.DecodeString(req.Response)
 	name := accountOf(req.User)
@@ -249,7 +271,16 @@ func (c *control) authorize(req request) reply {
 	decided := make(chan bool, 1)
 	hold := seats.Hold{ID: seat, Account: user.Name, Protocol: "l2tp", Inbound: c.inbound}
 	c.seats.Request(hold, user.MaxSessions, pendingLoginTTL, loginPatience, func(granted bool) { decided <- granted })
-	if !<-decided {
+	select {
+	case ok = <-decided:
+	case <-gone:
+		c.seats.Withdraw(seat)
+		if <-decided {
+			c.seats.Release(seat)
+		}
+		return reply{Error: deniedLogin}
+	}
+	if !ok {
 		logger.Infof("l2tp: %s was refused another device: its limit is %d", user.Name, user.MaxSessions)
 		return reply{Error: deniedDevice}
 	}
@@ -261,7 +292,7 @@ func (c *control) authorize(req request) reply {
 		return reply{Error: deniedLogin}
 	}
 	c.pending[name] = append(c.freshPendingLocked(name), pendingLogin{seat: seat, at: c.now()})
-	return reply{OK: true, Key: strings.ToUpper(hex.EncodeToString(key))}
+	return reply{OK: true, Key: strings.ToUpper(hex.EncodeToString(key)), seat: seat}
 }
 
 // refuse records why a login was turned away, for the admin.

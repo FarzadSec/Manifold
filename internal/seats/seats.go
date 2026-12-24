@@ -60,6 +60,9 @@ type entry struct {
 	end    func()
 	// The device's last sign of life came between sure and heard, two readings of its counters.
 	sure, heard time.Time
+	// spoke is set by the first sign of life after settled, when the seat was given or confirmed.
+	settled time.Time
+	spoke   bool
 	// When the ledger last had the counters read, and last put a question to the device.
 	looked, asked time.Time
 	// prompt is set once the device's system answered a question right away.
@@ -196,7 +199,7 @@ func (l *Ledger) admitLocked(h Hold, limit int, pending time.Duration) (bool, []
 		case same && limit > 0 && e.seat.Protocol == h.Protocol && e.seat.Inbound == h.Inbound:
 			replaced = append(replaced, e)
 			continue
-		case same || l.deadLocked(e, now):
+		case same || l.deadLocked(e, now) || l.abandonedLocked(e, h, now):
 			spare = append(spare, e)
 		}
 		count++
@@ -217,7 +220,7 @@ func (l *Ledger) admitLocked(h Hold, limit int, pending time.Duration) (bool, []
 			ID: h.ID, Account: h.Account, Protocol: h.Protocol, Inbound: h.Inbound, Device: h.Device, Remote: h.Remote,
 			Since: now, Limit: max(limit, 0),
 		},
-		speaks: h.Speaks, look: h.Look, kick: h.Kick, end: h.End, sure: now, heard: now,
+		speaks: h.Speaks, look: h.Look, kick: h.Kick, end: h.End, sure: now, heard: now, settled: now,
 	}
 	if pending > 0 {
 		e.lapse = now.Add(pending)
@@ -261,6 +264,7 @@ func (l *Ledger) Heard(id string, since time.Time) {
 	defer l.mu.Unlock()
 	if e := l.byID[id]; e != nil {
 		e.heard, e.unanswered = l.now(), time.Time{}
+		e.spoke = e.spoke || since.After(e.settled)
 		if since.After(e.sure) {
 			e.sure = since
 		}
@@ -273,7 +277,7 @@ func (l *Ledger) Confirm(id, address string) {
 	defer l.mu.Unlock()
 	if e := l.byID[id]; e != nil {
 		if e.seat.Pending {
-			e.sure, e.heard = l.now(), l.now()
+			e.sure, e.heard, e.settled = l.now(), l.now(), l.now()
 		}
 		e.lapse, e.seat.Pending = time.Time{}, false
 		if address != "" {
@@ -297,7 +301,7 @@ func (l *Ledger) Move(from string, h Hold, address string) bool {
 	e.seat.ID, e.seat.Protocol, e.seat.Inbound, e.seat.Address = h.ID, h.Protocol, h.Inbound, address
 	e.seat.Remote = h.Remote
 	e.lapse, e.seat.Pending = time.Time{}, false
-	e.sure, e.heard = l.now(), l.now()
+	e.sure, e.heard, e.settled, e.spoke = l.now(), l.now(), l.now(), false
 	e.speaks, e.look, e.kick, e.end = h.Speaks, h.Look, h.Kick, h.End
 	l.putLocked(e)
 	return true

@@ -318,6 +318,7 @@ func (c *control) handle(ev *clientEvent) {
 		delete(c.sessions, ev.cid)
 		c.seats.Release(c.seatID(ev.cid))
 		c.mu.Unlock()
+		c.seats.Withdraw(c.seatID(ev.cid))
 		notifySessionsChanged()
 	}
 }

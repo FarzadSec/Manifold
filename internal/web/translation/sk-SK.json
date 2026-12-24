@@ -1091,7 +1091,8 @@
         "reasonQuota": "Objem dát bol vyčerpaný",
         "reasonDisabled": "Účet bol vypnutý",
         "reasonDevices": "Limit zariadení odberu bol vyčerpaný",
-        "reasonIpLimit": "Priveľa IP adries naraz; táto bola dočasne zablokovaná"
+        "reasonIpLimit": "Priveľa IP adries naraz; táto bola dočasne zablokovaná",
+        "reasonIpLimitOnly": "Priveľa IP adries naraz; túto sa nepodarilo zablokovať"
       },
       "limitHwid": "Limit zariadení HWID",
       "limitHwidDesc": "Najvyšší počet registrovaných zariadení pre požiadavky na odber konfigurácií. Hodnota 0 znamená bez obmedzenia.",

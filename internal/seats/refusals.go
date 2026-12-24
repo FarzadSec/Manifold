@@ -18,6 +18,9 @@ const (
 	ReasonDevices = "devices"
 	// ReasonIPLimit is an address shut out for more of them than the account may use at once.
 	ReasonIPLimit = "ipLimit"
+	// ReasonIPLimitOnly is one too many that no block can be put on: behind a proxy, shared with
+	// other clients, or claimed over a transport whose sender can be forged.
+	ReasonIPLimitOnly = "ipLimitOnly"
 )
 
 // Refusal is one connection turned away; the same one again only counts up.

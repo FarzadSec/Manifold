@@ -1091,7 +1091,8 @@
         "reasonQuota": "Đã dùng hết lưu lượng",
         "reasonDisabled": "Tài khoản đang bị tắt",
         "reasonDevices": "Đã đạt giới hạn thiết bị của gói đăng ký",
-        "reasonIpLimit": "Quá nhiều địa chỉ IP cùng lúc; địa chỉ này bị chặn tạm thời"
+        "reasonIpLimit": "Quá nhiều địa chỉ IP cùng lúc; địa chỉ này bị chặn tạm thời",
+        "reasonIpLimitOnly": "Quá nhiều địa chỉ IP cùng lúc; không thể chặn địa chỉ này"
       },
       "limitHwid": "Giới hạn HWID",
       "limitHwidDesc": "Số thiết bị đăng ký tối đa cho yêu cầu đăng ký. 0 = không giới hạn.",

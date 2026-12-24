@@ -5009,7 +5009,8 @@
               "quota",
               "disabled",
               "devices",
-              "ipLimit"
+              "ipLimit",
+              "ipLimitOnly"
             ],
             "example": "userLimit",
             "type": "string"
@@ -19456,7 +19457,7 @@
         "tags": [
           "Clients"
         ],
-        "summary": "What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit.",
+        "summary": "What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit (the address was blocked), ipLimitOnly (it could not be).",
         "operationId": "get_panel_api_clients_limits_email",
         "parameters": [
           {

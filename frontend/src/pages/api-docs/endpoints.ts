@@ -1852,7 +1852,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/clients/limits/:email',
         summary:
-          'What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit.',
+          'What a client may use and uses now: its user, IP, device and speed limits, the OpenVPN, L2TP and WireGuard sessions that count against the user limit on this server and its nodes, oldest first, and why it was refused in the last day, latest first. A limit of 0 is none. Nodes that did not answer are named in unanswered. Refusal reasons: userLimit, login, expired, quota, disabled, devices, ipLimit (the address was blocked), ipLimitOnly (it could not be).',
         params: [{ name: 'email', in: 'path', type: 'string', desc: 'Client email.' }],
         responseSchema: 'ClientLimits',
       },

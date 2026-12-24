@@ -1091,7 +1091,8 @@
         "reasonQuota": "O tráfego havia acabado",
         "reasonDisabled": "A conta estava desativada",
         "reasonDevices": "O limite de dispositivos da assinatura foi atingido",
-        "reasonIpLimit": "Endereços IP demais ao mesmo tempo; este foi bloqueado temporariamente"
+        "reasonIpLimit": "Endereços IP demais ao mesmo tempo; este foi bloqueado temporariamente",
+        "reasonIpLimitOnly": "Endereços IP demais ao mesmo tempo; este não pôde ser bloqueado"
       },
       "limitHwid": "Limite de HWID",
       "limitHwidDesc": "Máximo de dispositivos registrados para solicitações de assinatura. 0 = ilimitado.",

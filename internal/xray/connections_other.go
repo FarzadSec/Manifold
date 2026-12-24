@@ -8,11 +8,11 @@ import (
 )
 
 // CloseConnections is only possible on Linux.
-func CloseConnections(map[int]bool, map[netip.Addr]bool) (int, error) {
+func CloseConnections([]netip.AddrPort, map[netip.Addr]bool) (int, error) {
 	return 0, errors.ErrUnsupported
 }
 
-// CloseListenerConnections is only possible on Linux.
-func CloseListenerConnections(netip.AddrPort) (int, error) {
-	return 0, errors.ErrUnsupported
+// ConnectedPeers is only possible on Linux.
+func ConnectedPeers([]netip.AddrPort) (map[netip.Addr]bool, error) {
+	return nil, errors.ErrUnsupported
 }

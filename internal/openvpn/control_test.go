@@ -255,8 +255,9 @@ func TestUnfinishedLoginGivesItsSlotBack(t *testing.T) {
 
 	// The first login never becomes a session: the next one waits for it, not for its whole lifetime.
 	f.login(2, "alice", "pw")
-	f.judged(5 * time.Second)
-	f.judged(8 * time.Second)
+	f.judged(2 * time.Second)
+	f.clock.add(2 * time.Second)
+	f.seats.Judge()
 	f.expect("client-kill 1 RESTART")
 	f.expect("client-auth-nt 2 1")
 }
@@ -276,6 +277,21 @@ func TestReconnectOfADeviceWhoseSessionDiedIsLetIn(t *testing.T) {
 	if held := f.seats.Seats("alice"); len(held) != 1 || held[0].Address != "10.8.0.7" {
 		t.Fatalf("seats = %+v, want the new session's alone", held)
 	}
+}
+
+func TestLoginThatHungUpWhileItWaitedGetsNoSeat(t *testing.T) {
+	f := newFakeServer(t, User{Name: "alice", Password: "pw", MaxSessions: 1})
+	other := seats.Hold{ID: "l2tp/9#1/s4101", Account: "alice", Protocol: "l2tp"}
+	f.seats.Take(other, 1, 0)
+	f.loginFrom(1, "alice", "pw", "untrusted_ip=203.0.113.9")
+	f.loginFrom(2, "alice", "pw", "untrusted_ip=198.51.100.7")
+	f.settle()
+	f.disconnect(1, 0, 0)
+	f.expect(denied(1, deniedDevice))
+	f.settle()
+	f.seats.Release(other.ID)
+	f.seats.Judge()
+	f.expect("client-auth-nt 2 1")
 }
 
 func (f *fakeServer) loginFrom(cid int, username, password string, env ...string) {

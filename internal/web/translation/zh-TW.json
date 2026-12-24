@@ -1091,7 +1091,8 @@
         "reasonQuota": "流量已用完",
         "reasonDisabled": "帳戶已停用",
         "reasonDevices": "訂閱的裝置數已達上限",
-        "reasonIpLimit": "同時使用的 IP 位址過多，此位址已暫時封鎖"
+        "reasonIpLimit": "同時使用的 IP 位址過多，此位址已暫時封鎖",
+        "reasonIpLimitOnly": "同時使用的 IP 位址過多，但無法封鎖此位址"
       },
       "limitHwid": "HWID 限制",
       "limitHwidDesc": "訂閱請求最多可註冊的裝置數。0 = 不限制。",

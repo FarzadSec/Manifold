@@ -67,6 +67,10 @@ func TestInboundTransports(t *testing.T) {
 		{"vless default tcp", model.VLESS, `{"network":"tcp"}`, ``, transportTCP},
 		{"vless ws (still tcp)", model.VLESS, `{"network":"ws"}`, ``, transportTCP},
 		{"vless kcp is udp", model.VLESS, `{"network":"kcp"}`, ``, transportUDP},
+		{"the newer name of network", model.VLESS, `{"method":"mkcp","network":"tcp"}`, ``, transportUDP},
+		{"xhttp over h3 alone is udp", model.VLESS, `{"network":"xhttp","security":"tls","tlsSettings":{"alpn":["h3"]}}`, ``, transportUDP},
+		{"xhttp that offers h2 too is tcp", model.VLESS, `{"network":"xhttp","security":"tls","tlsSettings":{"alpn":["h3","h2"]}}`, ``, transportTCP},
+		{"xhttp on reality is tcp", model.VLESS, `{"network":"xhttp","security":"reality","tlsSettings":{"alpn":["h3"]}}`, ``, transportTCP},
 		{"vless empty stream defaults to tcp", model.VLESS, ``, ``, transportTCP},
 		{"vless garbage stream stays tcp", model.VLESS, `not json`, ``, transportTCP},
 
