@@ -26,6 +26,9 @@ type BenchPlan struct {
 	UDPPings int   `json:"udpPings"`
 	UDPSteps int   `json:"udpSteps"`
 	UDPCap   int64 `json:"udpCap"`
+	// UDPStart is the rate in Mbps UDP is first sent at: the same for every tunnel, or a
+	// slow TCP stream would decide how much UDP a tunnel is offered.
+	UDPStart float64 `json:"udpStart"`
 	// Hold is how long a flow or an idle connection must last, HoldCap the most a held flow
 	// may carry and Rate its pace in Mbps.
 	Hold    time.Duration `json:"hold"`
@@ -59,7 +62,7 @@ func (p BenchPlan) Check() error {
 	const gib = 1 << 30
 	if p.Setup < time.Second || p.Setup > time.Minute || p.Phase < 0 || p.Phase > 30*time.Second ||
 		p.Cap < 0 || p.Cap > gib || p.UDPCap < 0 || p.UDPCap > gib || p.HoldCap < 0 || p.HoldCap > gib ||
-		p.Hold < 0 || p.Hold > benchIdleMax || p.Rate < 0 || p.Rate > udpMaxMbps || p.Streams < 0 || p.Streams > 32 ||
+		p.Hold < 0 || p.Hold > benchIdleMax || p.Rate < 0 || p.Rate > udpMaxMbps || p.UDPStart < 0 || p.UDPStart > udpMaxMbps || p.Streams < 0 || p.Streams > 32 ||
 		!slices.Contains([]string{"", ProtoTCP, ProtoUDP}, p.Carries) || p.Pings < 0 || p.Pings > 200 || p.UDPPings < 0 || p.UDPPings > 500 || p.UDPSteps < 0 || p.UDPSteps > 5 {
 		return errors.New("the measurement asked for is outside what a test does")
 	}

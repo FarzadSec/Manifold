@@ -176,6 +176,12 @@ func (p BenchPath) LoneIsSlow() bool {
 	return p.DownMbps < min(300, 0.7*window)
 }
 
+// UDPStart is the rate every tunnel's UDP is first tried at: what the path carries, so that
+// each is offered the same; 0 when the path was not measured.
+func (p BenchPath) UDPStart() float64 {
+	return min(max(p.DownMbps, p.UpMbps, p.SumDownMbps), udpMaxMbps)
+}
+
 // BenchVariant is one change of settings worth measuring against a candidate's own.
 type BenchVariant struct {
 	BenchTuning

@@ -215,7 +215,7 @@ const mib = 1 << 20
 var benchProfiles = []benchProfile{
 	{
 		name:      "quick",
-		path:      tunnel.BenchPlan{Setup: 6 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPPings: 80, Hold: 10 * time.Second, HoldCap: 12 * mib},
+		path:      tunnel.BenchPlan{Setup: 6 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPPings: 200, Hold: 10 * time.Second, HoldCap: 12 * mib},
 		screen:    tunnel.BenchPlan{Setup: 12 * time.Second, Phase: time.Second, Cap: 6 * mib, UDPCap: 3 * mib, Pings: 8, UDPPings: 20, UDPSteps: 1},
 		tune:      tunnel.BenchPlan{Setup: 12 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPCap: 4 * mib, Pings: 8, UDPPings: 30, UDPSteps: 1, Streams: 4},
 		full:      tunnel.BenchPlan{Setup: 12 * time.Second, Phase: 2 * time.Second, Cap: 16 * mib, UDPCap: 12 * mib, Pings: 12, UDPPings: 40, UDPSteps: 2, Streams: 4},
@@ -224,7 +224,7 @@ var benchProfiles = []benchProfile{
 	},
 	{
 		name:      "standard",
-		path:      tunnel.BenchPlan{Setup: 8 * time.Second, Phase: 2500 * time.Millisecond, Cap: 24 * mib, UDPPings: 120, Hold: 15 * time.Second, HoldCap: 24 * mib},
+		path:      tunnel.BenchPlan{Setup: 8 * time.Second, Phase: 2500 * time.Millisecond, Cap: 24 * mib, UDPPings: 300, Hold: 15 * time.Second, HoldCap: 24 * mib},
 		screen:    tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 1500 * time.Millisecond, Cap: 12 * mib, UDPCap: 6 * mib, Pings: 10, UDPPings: 25, UDPSteps: 1},
 		tune:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 2 * time.Second, Cap: 16 * mib, UDPCap: 6 * mib, Pings: 10, UDPPings: 40, UDPSteps: 1, Streams: 6},
 		full:      tunnel.BenchPlan{Setup: 15 * time.Second, Phase: 3 * time.Second, Cap: 24 * mib, UDPCap: 16 * mib, Pings: 15, UDPPings: 60, UDPSteps: 2, Streams: 8},
@@ -233,7 +233,7 @@ var benchProfiles = []benchProfile{
 	},
 	{
 		name:      "thorough",
-		path:      tunnel.BenchPlan{Setup: 10 * time.Second, Phase: 4 * time.Second, Cap: 48 * mib, UDPPings: 200, Hold: 25 * time.Second, HoldCap: 48 * mib},
+		path:      tunnel.BenchPlan{Setup: 10 * time.Second, Phase: 4 * time.Second, Cap: 48 * mib, UDPPings: 400, Hold: 25 * time.Second, HoldCap: 48 * mib},
 		screen:    tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 2 * time.Second, Cap: 24 * mib, UDPCap: 12 * mib, Pings: 15, UDPPings: 50, UDPSteps: 2},
 		tune:      tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 3 * time.Second, Cap: 32 * mib, UDPCap: 12 * mib, Pings: 12, UDPPings: 50, UDPSteps: 2, Streams: 8},
 		full:      tunnel.BenchPlan{Setup: 20 * time.Second, Phase: 5 * time.Second, Cap: 64 * mib, UDPCap: 48 * mib, Pings: 20, UDPPings: 100, UDPSteps: 3, Streams: 16},

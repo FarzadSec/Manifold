@@ -74,9 +74,6 @@ func encapOverhead(kind string, key uint32) int {
 	}
 }
 
-// defaultMTU is a kind's MTU on a 1500-byte path, where the tunnel test starts.
-func defaultMTU(kind string) int { return 1500 - encapOverhead(kind, 0) }
-
 // mtu is the tunnel's own MTU or, when it names none, what the interface its outer
 // packets leave by carries less this kind's headers.
 func (t Tunnel) mtu() int {

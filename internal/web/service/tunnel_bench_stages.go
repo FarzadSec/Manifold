@@ -306,7 +306,7 @@ func releasePlace(places chan struct{}) {
 // measure runs one measurement through a tunnel that is up and counts what it moved.
 func (d *benchDriver) measure(ctx context.Context, up *benchUp, plan tunnel.BenchPlan) tunnel.BenchMetrics {
 	d.update(func(r *TunnelBenchReport) { r.Current = up.cand.Key })
-	plan.Carries = carriesOnly(up.ready)
+	plan.Carries, plan.UDPStart = carriesOnly(up.ready), d.path.UDPStart()
 	out, err := d.task(ctx, up, tunnel.BenchTask{Kind: tunnel.BenchTaskMeasure, Plan: plan}, d.setPhase)
 	m := out.Metrics
 	if err != nil {

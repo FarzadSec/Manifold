@@ -27,9 +27,9 @@ RELAY_JAR="$WORK/relay-cookies"
 RELAY_TOKEN=""
 RELAY_PID=""
 ARCH="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
-# Every shape of tunnel the test builds; pck and sni pick the interface of the default
-# route, which in these namespaces is not the one between the two panels.
-KEYS='"reverse:tcpmux","reverse:ws","reverse:udp","l3:pck:server","l3:xdi:client","l3:awg:client"'
+# Every shape of tunnel the test builds. A server listens for pck and sni only on its default route,
+# which on this host is not the one between the two panels, so the relay is the one to listen.
+KEYS='"reverse:tcpmux","reverse:ws","reverse:udp","reverse:pck","l3:xdi:client","l3:awg:client"'
 # A kernel without GRE, IPIP and SIT, as in some containers, can say so with EXPECT_KERNEL_LINKS=0.
 if [ "${EXPECT_KERNEL_LINKS:-1}" = 1 ]; then
     KEYS='"gre","ipip","sit","gretap",'"$KEYS"

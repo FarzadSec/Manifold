@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -32,6 +31,10 @@ type BenchPath struct {
 	Error       string    `json:"error,omitempty" example:""`
 }
 
+// benchPathGap spaces the packets the path's loss is read from: enough of them that a path
+// losing one in a hundred is not taken for a clean one.
+const benchPathGap = 10 * time.Millisecond
+
 // ProbeBenchPath looks at the path itself from the relay: what crosses it, the largest
 // packet, one stream against several, and whether a flow lasts.
 func ProbeBenchPath(ctx context.Context, p BenchPlan, phase func(string)) BenchPath {
@@ -47,7 +50,7 @@ func ProbeBenchPath(ctx context.Context, p BenchPlan, phase func(string)) BenchP
 	}
 	phase(BenchPhaseLatency)
 	if out.UDP {
-		rtts, lost := udpPings(ctx, p, p.UDPPings, 15*time.Millisecond)
+		rtts, lost := udpPings(ctx, p, p.UDPPings, benchPathGap)
 		out.Loss = math.Round(float64(lost)*1000/float64(p.UDPPings)) / 10
 		if len(rtts) > 0 {
 			out.LatencyMs, out.JitterMs = rttStats(rtts)
@@ -61,7 +64,7 @@ func ProbeBenchPath(ctx context.Context, p BenchPlan, phase func(string)) BenchP
 		if host, _, err := net.SplitHostPort(p.Dial); err == nil {
 			if target, err := netip.ParseAddr(host); err == nil {
 				// A host that answers no ping at all says nothing about the path's loss.
-				if loss := icmpBurstLoss(target, p.UDPPings, 15*time.Millisecond, time.Second); loss >= 0 && loss < 100 {
+				if loss := icmpBurstLoss(target, p.UDPPings, benchPathGap, time.Second); loss >= 0 && loss < 100 {
 					out.Loss = loss
 				}
 			}
@@ -72,26 +75,14 @@ func ProbeBenchPath(ctx context.Context, p BenchPlan, phase func(string)) BenchP
 	}
 	phase(BenchPhaseDownload)
 	down, _ := oneDownload(ctx, p)
-	out.DownMbps = down.settled()
+	out.DownMbps = down.settled(p.Phase)
 	phase(BenchPhaseUpload)
 	n, up, _ := oneUpload(ctx, p)
 	out.UpMbps = up
 	phase(BenchPhaseLoad)
-	var mu sync.Mutex
 	var sum rateMeter
-	var wg sync.WaitGroup
-	left := sharedCap(p.Cap)
-	for range out.Streams {
-		wg.Go(func() {
-			_ = benchDownload(ctx, p, p.Phase, 0, left, func(n int, at time.Time) {
-				mu.Lock()
-				sum.add(n, at)
-				mu.Unlock()
-			})
-		})
-	}
-	wg.Wait()
-	out.SumDownMbps = sum.settled()
+	benchDownloads(ctx, p, out.Streams, &sum)
+	out.SumDownMbps = sum.settled(p.Phase)
 	out.Bytes = down.total + n + sum.total
 	if carried := cmp.Or(out.DownMbps, out.SumDownMbps/float64(out.Streams)); p.Hold > 0 && carried > 0 {
 		p.Rate = HoldRate(carried, p.Hold, p.HoldCap)

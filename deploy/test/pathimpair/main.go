@@ -6,6 +6,7 @@ package main
 
 import (
 	"container/heap"
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -224,7 +225,7 @@ func openTun(ns, dev, addr string) (*os.File, error) {
 				return nil, fmt.Errorf("making %s: %w", dev, err)
 			}
 			for _, args := range [][]string{{"addr", "add", addr, "dev", dev}, {"link", "set", dev, "txqueuelen", "2000", "up"}} {
-				if out, err := exec.Command("ip", args...).CombinedOutput(); err != nil {
+				if out, err := exec.CommandContext(context.Background(), "ip", args...).CombinedOutput(); err != nil {
 					return nil, fmt.Errorf("ip %s: %w (%s)", strings.Join(args, " "), err, out)
 				}
 			}

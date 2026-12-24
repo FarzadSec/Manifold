@@ -260,7 +260,9 @@ function CreatedEnds({
     retry: false,
   });
   const state = ends.data;
-  const isUp = (s?: TunnelStatus | null) => s?.state === 'up' || s?.state === 'degraded';
+  // A degraded end that gives a reason has its control channel up and carries nothing.
+  const isUp = (s?: TunnelStatus | null) =>
+    s?.state === 'up' || (s?.state === 'degraded' && !s.error);
   const bothUp = isUp(state?.local) && (!state?.remoteKnown || isUp(state?.remote));
   const late = !bothUp && ends.dataUpdatedAt - since > WAIT_MS;
   const sideName = (role: string) =>

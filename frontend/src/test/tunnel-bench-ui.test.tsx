@@ -321,14 +321,14 @@ describe('tunnel test card', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run a test link/ }));
     expect(
       await screen.findByText(
-        'About 8 min and at most 2.50 GB between the servers.',
+        'About 8 min and at most 2.50 GB between the servers. A path that cuts connections can take up to twice as long.',
         withoutIsolates,
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'GRETAP' }));
     expect(
       await screen.findByText(
-        'About 7 min and at most 2.00 GB between the servers.',
+        'About 7 min and at most 2.00 GB between the servers. A path that cuts connections can take up to twice as long.',
         withoutIsolates,
       ),
     ).toBeTruthy();

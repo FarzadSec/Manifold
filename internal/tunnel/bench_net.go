@@ -102,16 +102,17 @@ func (m *rateMeter) add(n int, at time.Time) {
 	m.slices[i] += int64(n)
 }
 
-// settled is the rate in Mbps over the later half of the transfer, or over all of it when
-// it was too short to have halves.
-func (m *rateMeter) settled() float64 {
-	took := m.last.Sub(m.first)
+// settled is the rate in Mbps over the later half of the transfer within its phase, or over
+// all of it when it was too short to have halves. What trickles in later is not counted.
+func (m *rateMeter) settled(phase time.Duration) float64 {
+	took := min(m.last.Sub(m.first), phase)
 	if took < 8*benchSlice {
 		return mbps(m.total, took)
 	}
-	from := len(m.slices) / 2
+	slices := m.slices[:min(len(m.slices), int((took+benchSlice-1)/benchSlice))]
+	from := len(slices) / 2
 	var n int64
-	for _, b := range m.slices[from:] {
+	for _, b := range slices[from:] {
 		n += b
 	}
 	return mbps(n, took-time.Duration(from)*benchSlice)
@@ -251,7 +252,7 @@ func (s *BenchServer) handle(c net.Conn) {
 		var report [24]byte
 		binary.BigEndian.PutUint64(report[:8], uint64(m.total))
 		binary.BigEndian.PutUint64(report[8:], uint64(m.last.Sub(m.first)))
-		binary.BigEndian.PutUint64(report[16:], uint64(m.settled()*1000))
+		binary.BigEndian.PutUint64(report[16:], uint64(m.settled(arg)*1000))
 		if _, err := c.Write(report[:]); err == nil {
 			// Closing on data still arriving would take the report away before it is read.
 			_, _ = io.Copy(io.Discard, c)
@@ -336,6 +337,9 @@ func dialBenchPaced(ctx context.Context, addr string, key []byte, op byte, arg t
 	if err != nil {
 		return nil, err
 	}
+	// A server that opens a connection and says nothing would hold up a cancelled test.
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
 	_ = c.SetDeadline(time.Now().Add(6 * time.Second))
 	hello := make([]byte, len(benchMagic)+benchNonce)
 	if _, err := io.ReadFull(c, hello); err != nil {
@@ -545,7 +549,7 @@ func measureTCP(ctx context.Context, p BenchPlan, phase func(string), m *BenchMe
 	}
 	phase(BenchPhaseDownload)
 	down, errs := oneDownload(ctx, p)
-	m.DownMbps, m.Bytes = down.settled(), m.Bytes+down.total
+	m.DownMbps, m.Bytes = down.settled(p.Phase), m.Bytes+down.total
 	for _, err := range errs {
 		warn("download", err)
 	}
@@ -595,6 +599,20 @@ func oneUpload(ctx context.Context, p BenchPlan) (n int64, rate float64, errs []
 	}
 }
 
+// udpStart is the rate UDP is first offered at: what the path carries, the same for every
+// tunnel, but no more than one step of the ladder above what its TCP carried.
+func udpStart(path, tcp float64) float64 {
+	switch {
+	case path > 0 && tcp > 0:
+		return min(path, udpLadderStep*tcp)
+	case path > 0:
+		return path
+	case tcp > 0:
+		return tcp
+	}
+	return 50
+}
+
 func measureUDP(ctx context.Context, p BenchPlan, phase func(string), m *BenchMetrics) {
 	phase(BenchPhaseUDP)
 	rtts, lost := udpPings(ctx, p, p.UDPPings, 20*time.Millisecond)
@@ -604,12 +622,7 @@ func measureUDP(ctx context.Context, p BenchPlan, phase func(string), m *BenchMe
 	}
 	stepDur := max(p.Phase/time.Duration(p.UDPSteps), 500*time.Millisecond)
 	budget := p.UDPCap
-	start := func(tcp float64) float64 {
-		if tcp > 0 {
-			return tcp
-		}
-		return 50
-	}
+	start := func(tcp float64) float64 { return udpStart(p.UDPStart, tcp) }
 	warn := func(what string, err error) {
 		if m.Warning == "" {
 			m.Warning = what + ": " + err.Error()
@@ -790,6 +803,37 @@ func benchDownload(ctx context.Context, p BenchPlan, dur time.Duration, paceMbps
 	}
 }
 
+// benchDownloads runs n streams at once on one budget into one meter. When the budget is
+// spent all of them end: a straggler would stretch the phase and drag its rate down.
+func benchDownloads(ctx context.Context, p BenchPlan, n int, m *rateMeter) []error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var mu sync.Mutex
+	var errs []error
+	var wg sync.WaitGroup
+	left := sharedCap(p.Cap)
+	for range n {
+		wg.Go(func() {
+			err := benchDownload(ctx, p, p.Phase, 0, left, func(n int, at time.Time) {
+				mu.Lock()
+				m.add(n, at)
+				mu.Unlock()
+			})
+			spent := left != nil && left.Load() <= 0
+			if spent {
+				cancel()
+			}
+			if err != nil && !spent {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	return errs
+}
+
 // dropUnsent has closing a connection throw away what is still queued on it, which would
 // otherwise go on through the tunnel into the next measurement.
 func dropUnsent(c net.Conn) {
@@ -887,19 +931,15 @@ func benchLoad(ctx context.Context, p BenchPlan) loadResult {
 			res.err = err
 		}
 	}
-	downCap, upCap := sharedCap(p.Cap), sharedCap(p.Cap)
-	for range downs {
-		wg.Go(func() {
-			err := benchDownload(lctx, p, p.Phase, 0, downCap, func(n int, at time.Time) {
-				mu.Lock()
-				down.add(n, at)
-				mu.Unlock()
-			})
-			mu.Lock()
+	upCap := sharedCap(p.Cap)
+	wg.Go(func() {
+		errs := benchDownloads(lctx, p, downs, &down)
+		mu.Lock()
+		defer mu.Unlock()
+		for _, err := range errs {
 			failed(err)
-			mu.Unlock()
-		})
-	}
+		}
+	})
 	for range ups {
 		wg.Go(func() {
 			n, rate, err := benchUpload(lctx, p, p.Phase, upCap)
@@ -933,7 +973,7 @@ func benchLoad(ctx context.Context, p BenchPlan) loadResult {
 	wg.Wait()
 	cancel()
 	<-done
-	res.down, res.bytes = down.settled(), res.bytes+down.total
+	res.down, res.bytes = down.settled(p.Phase), res.bytes+down.total
 	if len(rtts) > 0 {
 		res.latency, _ = rttStats(rtts)
 	}

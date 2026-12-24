@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -287,7 +288,7 @@ func TestTunnelBenchLinksLeaveIsLimited(t *testing.T) {
 		}
 	}
 	for _, op := range []string{BenchPeerHello, BenchPeerEnd, BenchPeerTask, BenchPeerReport} {
-		if _, err := b.peer(op, []byte(`{"op":"stop"}`)); err != ErrTunnelBenchGone {
+		if _, err := b.peer(op, []byte(`{"op":"stop"}`)); !errors.Is(err, ErrTunnelBenchGone) {
 			t.Errorf("%s after the test: %v", op, err)
 		}
 	}
@@ -307,7 +308,7 @@ func TestTunnelBenchLinksLeaveIsLimited(t *testing.T) {
 	if b.tokenMatches(secret) {
 		t.Error("the credential outlives the leave")
 	}
-	if _, err := ask(func(*benchSetup) {}); err != ErrTunnelBenchGone {
+	if _, err := ask(func(*benchSetup) {}); !errors.Is(err, ErrTunnelBenchGone) {
 		t.Errorf("after an hour: %v", err)
 	}
 }

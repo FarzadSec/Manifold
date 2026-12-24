@@ -279,8 +279,85 @@ func TestRateIsReadOnceATransferHasSettled(t *testing.T) {
 		}
 		m.add(max(n, 1), at.Add(time.Duration(i)*50*time.Millisecond+time.Millisecond))
 	}
-	if got := m.settled(); math.Abs(got-20) > 1.5 {
+	if got := m.settled(5 * time.Second); math.Abs(got-20) > 1.5 {
 		t.Fatalf("a transfer that settled at 20 Mbps read as %v", got)
+	}
+}
+
+// One straggler whose lost packet came again seconds later used to stretch the time four
+// streams were measured over: 80 Mbps read as 5, and a path that slows single flows as clean.
+func TestAStragglerDoesNotSlowTheOthersDown(t *testing.T) {
+	m := &rateMeter{}
+	at := time.Unix(1, 0)
+	for i := range 30 {
+		m.add(500_000, at.Add(time.Duration(i)*50*time.Millisecond+time.Millisecond)) // 80 Mbps
+	}
+	m.add(1400, at.Add(3400*time.Millisecond))
+	if got := m.settled(1500 * time.Millisecond); got < 55 || got > 85 {
+		t.Fatalf("four streams of 80 Mbps together read as %v", got)
+	}
+}
+
+// The streams that share a budget end together; the one still waiting for its first byte
+// used to be waited for, and to count as broken.
+func TestStreamsEndWhenTheirBudgetIsSpent(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	origin := benchOrigin(t)
+	var n atomic.Int32
+	proxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+	go func() {
+		for {
+			c, err := proxy.Accept()
+			if err != nil {
+				return
+			}
+			to := origin
+			if n.Add(1) == 1 {
+				to = silent.Addr().String()
+			}
+			go func() {
+				defer c.Close()
+				up, err := net.Dial("tcp", to)
+				if err != nil {
+					return
+				}
+				defer up.Close()
+				go func() { _, _ = io.Copy(up, c) }()
+				_, _ = io.Copy(c, up)
+			}()
+		}
+	}()
+	var m rateMeter
+	p := BenchPlan{Dial: proxy.Addr().String(), Key: benchTestKey, Phase: 20 * time.Second, Cap: 8 << 20}
+	began := time.Now()
+	if errs := benchDownloads(context.Background(), p, 4, &m); len(errs) != 0 {
+		t.Errorf("streams that ended with the budget count as broken: %v", errs)
+	}
+	if took := time.Since(began); took > 3*time.Second || m.total < 8<<20 {
+		t.Errorf("%d bytes in %s", m.total, took)
+	}
+}
+
+func TestEveryTunnelIsOfferedTheSameUDP(t *testing.T) {
+	for _, tc := range []struct{ path, tcp, want float64 }{
+		{80, 0, 80},   // a tunnel without TCP was offered 50 whatever the path carried
+		{80, 78, 80},  // and one with TCP exactly what one stream of it had reached
+		{80, 300, 80}, // so the faster TCP, the better its UDP looked
+		{80, 5, 20},
+		{0, 30, 30},
+		{0, 0, 50},
+	} {
+		if got := udpStart(tc.path, tc.tcp); got != tc.want {
+			t.Errorf("path %v, TCP %v: offered %v, want %v", tc.path, tc.tcp, got, tc.want)
+		}
 	}
 }
 
@@ -302,8 +379,8 @@ func TestAStreamIsNotFollowedPastItsPhase(t *testing.T) {
 	if took := time.Since(start); took > 4*time.Second {
 		t.Errorf("two phases of a second took %s", took)
 	}
-	if down.settled() < 0.7 || down.settled() > 1.4 || up < 0.7 || up > 1.4 {
-		t.Errorf("a 1 Mbps path read as %v down and %v up", down.settled(), up)
+	if down.settled(time.Second) < 0.7 || down.settled(time.Second) > 1.4 || up < 0.7 || up > 1.4 {
+		t.Errorf("a 1 Mbps path read as %v down and %v up", down.settled(time.Second), up)
 	}
 }
 
@@ -471,7 +548,8 @@ func TestDiagnoseBenchNamesWhatThePathDoes(t *testing.T) {
 		{"narrow and cutting", with(func(p *BenchPath) { p.MTU, p.Hold.State = 1420, BenchHoldCut }), nil, "cutsFlows narrowMtu"},
 		{"nothing crossed", BenchPath{}, []BenchResult{{BenchCandidate: tcp, State: BenchFailed}}, "unknown"},
 		{
-			"the origin is behind NAT and only TCP tunnels work", BenchPath{},
+			"the origin is behind NAT and only TCP tunnels work",
+			BenchPath{},
 			[]BenchResult{{BenchCandidate: tcp, State: BenchOK}, {BenchCandidate: udp, State: BenchFailed}, {BenchCandidate: udp2, State: BenchFailed}},
 			"udpBlocked",
 		},

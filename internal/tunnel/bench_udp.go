@@ -27,9 +27,11 @@ const (
 	udpMACLen   = 8
 	udpDatagram = 1200
 	udpMaxMbps  = 4000
-	udpMaxDown  = 30 * time.Second
-	udpDowns    = 4
-	udpMinStep  = 250 * time.Millisecond
+	// udpLadderStep is how much faster the next try is after one that lost little.
+	udpLadderStep = 4
+	udpMaxDown    = 30 * time.Second
+	udpDowns      = 4
+	udpMinStep    = 250 * time.Millisecond
 )
 
 const (
@@ -619,7 +621,7 @@ func udpLadder(ctx context.Context, start float64, budget int64, maxSteps int, s
 		steps = append(steps, st)
 		if st.loss > 2 {
 			rate = max(st.mbps*0.95, 1)
-		} else if rate = min(rate*4, udpMaxMbps); st.mbps >= udpMaxMbps {
+		} else if rate = min(rate*udpLadderStep, udpMaxMbps); st.mbps >= udpMaxMbps {
 			break
 		}
 	}
