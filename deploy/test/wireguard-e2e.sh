@@ -100,6 +100,10 @@ wait_until 40 "alice's traffic to be stored" traffic_at_least alice 20000
 log "alice's speed limit holds her tunnel to it"
 check_speed_limit alice
 
+log "what alice uses right before the panel stops is billed, and she is back after it"
+billed_across_a_restart alice
+wait_until 40 "alice to reach the internet again" reaches_internet
+
 log "disabling alice removes her peer, enabling her puts it back"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
 wait_until 20 "alice to be cut off" cut_off
