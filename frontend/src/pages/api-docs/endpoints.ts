@@ -412,7 +412,7 @@ export const sections: readonly Section[] = [
           items: { $ref: '#/components/schemas/EngineStatus' },
         },
         summary:
-          'For each protocol that is served outside Xray (OpenVPN, WireGuard), whether the program it needs is installed on the panel server, and the system package that brings it. An inbound of a protocol whose engine is missing is saved but does not start until the package is installed.',
+          'For each protocol that is served outside Xray (OpenVPN, WireGuard), whether the program it needs is installed on the panel server, and the system package that brings it. An inbound of a protocol whose engine is missing is saved but does not start until the package is installed. "failures" lists the inbounds that do not run although they are switched on, or stopped by themselves within the last minute: the reason in the engine\'s own words, how often a start was tried, since when, and when the next one is (milliseconds).',
       },
       {
         method: 'GET',

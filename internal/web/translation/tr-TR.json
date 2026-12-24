@@ -972,6 +972,8 @@
         "importWithoutKeyHint": "Özel anahtarı olmayan kullanıcı elindeki yapılandırmayla çalışmaya devam eder, ancak panel o yapılandırmayı yeniden gösteremez."
       },
       "engineMissing": "{package} paketi bu sunucuda kurulu değil, bu yüzden bu gelen bağlantı başlamaz. Paketi kurduğunuzda gelen bağlantı kendiliğinden açılır.",
+      "engineDown": "Bazı gelen bağlantılar çalışmıyor",
+      "engineDownRetry": "Sonraki deneme: {time}",
       "l2tp": {
         "portFixed": "Bütün L2TP istemcileri UDP 1701 portuna bağlanır ve hiçbirine başka port verilemez; bu yüzden port sabittir ve bir sunucuda tek bir L2TP gelen bağlantısı olur. IPsec için UDP 500 ve 4500 portlarının da açık olması gerekir.",
         "ipsec": "IPsec zorunlu olsun",
@@ -1662,8 +1664,8 @@
       "externalTrafficInformEnableDesc": "Her trafik güncellemesinde harici API'yi bilgilendirir.",
       "externalTrafficInformURI": "Harici Trafik Bilgisi URI'si",
       "externalTrafficInformURIDesc": "Trafik güncellemeleri bu URI'ye gönderilir.",
-      "restartXrayOnClientDisable": "İstemci Devre Dışı Bırakıldığında Xray'i Yeniden Başlat",
-      "restartXrayOnClientDisableDesc": "Bir istemci artık sunulmadığında — süre dolumu veya trafik limiti nedeniyle otomatik, ya da elle devre dışı bırakıldığında veya silindiğinde — açık bağlantıları bitsin diye Xray'i yeniden başlatır.",
+      "restartXrayOnClientDisable": "Devre Dışı İstemcilerin Bağlantılarını Kes",
+      "restartXrayOnClientDisableDesc": "Bir istemci artık sunulmadığında — süre dolumu veya trafik limiti nedeniyle otomatik, ya da elle devre dışı bırakıldığında veya silindiğinde — açık bağlantıları hemen kesilir. Diğer istemciler bağlı kalır; Xray yalnızca bu bağlantılar tek başına kesilemezse yeniden başlatılır.",
       "fragment": "Parçalama",
       "fragmentDesc": "TLS merhaba paketinin parçalanmasını etkinleştirir.",
       "fragmentSett": "Parçalama Ayarları",

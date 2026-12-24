@@ -972,6 +972,8 @@
         "importWithoutKeyHint": "Un cliente sin clave privada sigue funcionando con la configuración que ya tiene, pero el panel no puede volver a mostrarla."
       },
       "engineMissing": "El paquete {package} no está instalado en este servidor, así que esta entrada no arrancará. Instálalo y la entrada se levantará sola.",
+      "engineDown": "Algunas entradas no están en marcha",
+      "engineDownRetry": "Próximo intento: {time}",
       "l2tp": {
         "portFixed": "Todos los clientes L2TP se conectan al puerto UDP 1701 y ninguno admite otro, así que el puerto es fijo y cada servidor tiene una sola entrada L2TP. IPsec necesita además los puertos UDP 500 y 4500 abiertos.",
         "ipsec": "Exigir IPsec",
@@ -1662,8 +1664,8 @@
       "externalTrafficInformEnableDesc": "Informar a una API externa en cada actualización de tráfico.",
       "externalTrafficInformURI": "URI de información de tráfico externo",
       "externalTrafficInformURIDesc": "Las actualizaciones de tráfico se envían a este URI.",
-      "restartXrayOnClientDisable": "Reiniciar Xray al desactivar un cliente",
-      "restartXrayOnClientDisableDesc": "Cuando un cliente deja de atenderse — desactivado automáticamente por vencimiento o límite de tráfico, o desactivado o eliminado a mano — reiniciar Xray para que terminen sus conexiones activas.",
+      "restartXrayOnClientDisable": "Cortar las conexiones de los clientes desactivados",
+      "restartXrayOnClientDisableDesc": "Cuando un cliente deja de atenderse — desactivado automáticamente por vencimiento o límite de tráfico, o desactivado o eliminado a mano — se cortan de inmediato sus conexiones activas. Los demás clientes siguen conectados; Xray solo se reinicia si esas conexiones no se pueden cortar por separado.",
       "fragment": "Fragmentación",
       "fragmentDesc": "Habilitar la fragmentación para el paquete de saludo de TLS",
       "fragmentSett": "Configuración de Fragmentación",

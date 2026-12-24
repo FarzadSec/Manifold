@@ -972,6 +972,8 @@
         "importWithoutKeyHint": "Klien tanpa kunci privat tetap berfungsi dengan konfigurasi yang sudah dimilikinya, tetapi panel tidak dapat menampilkan konfigurasi itu lagi."
       },
       "engineMissing": "Paket {package} belum terpasang di server ini, sehingga inbound ini tidak akan berjalan. Pasang paketnya dan inbound akan menyala sendiri.",
+      "engineDown": "Beberapa inbound tidak berjalan",
+      "engineDownRetry": "Percobaan berikutnya: {time}",
       "l2tp": {
         "portFixed": "Semua klien L2TP terhubung ke port UDP 1701 dan tidak ada yang menerima port lain, sehingga port ini tetap dan satu server hanya punya satu inbound L2TP. IPsec juga memerlukan port UDP 500 dan 4500 terbuka.",
         "ipsec": "Wajibkan IPsec",
@@ -1662,8 +1664,8 @@
       "externalTrafficInformEnableDesc": "Beritahu API eksternal setiap kali ada pembaruan trafik.",
       "externalTrafficInformURI": "Lalu Lintas Eksternal Menginformasikan URI",
       "externalTrafficInformURIDesc": "Pembaruan lalu lintas dikirim ke URI ini.",
-      "restartXrayOnClientDisable": "Nyalakan Ulang Xray Setelah Klien Dinonaktifkan",
-      "restartXrayOnClientDisableDesc": "Saat klien berhenti dilayani — dinonaktifkan otomatis karena kedaluwarsa atau batas trafik, atau dinonaktifkan maupun dihapus secara manual — mulai ulang Xray agar koneksi aktifnya berakhir.",
+      "restartXrayOnClientDisable": "Putuskan Koneksi Klien yang Dinonaktifkan",
+      "restartXrayOnClientDisableDesc": "Saat klien berhenti dilayani — dinonaktifkan otomatis karena kedaluwarsa atau batas trafik, atau dinonaktifkan maupun dihapus secara manual — koneksi aktifnya langsung diputus. Klien lain tetap tersambung; Xray hanya dimulai ulang bila koneksi itu tidak dapat diputus sendiri.",
       "fragment": "Fragmentasi",
       "fragmentDesc": "Aktifkan fragmentasi untuk paket hello TLS",
       "fragmentSett": "Pengaturan Fragmentasi",

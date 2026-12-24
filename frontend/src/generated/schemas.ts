@@ -4975,9 +4975,52 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "EngineFailure": {
+    "description": "EngineFailure says why an inbound served outside Xray is down and when it is tried again.",
+    "properties": {
+      "attempts": {
+        "example": 3,
+        "type": "integer"
+      },
+      "inboundId": {
+        "example": 4,
+        "type": "integer"
+      },
+      "nextTry": {
+        "example": 1735000040000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "reason": {
+        "description": "Reason is the engine's own, in English.",
+        "example": "wireguard: starting mfwg4: exit status 1: RTNETLINK answers: Address already in use",
+        "type": "string"
+      },
+      "since": {
+        "example": 1735000000000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "attempts",
+      "inboundId",
+      "nextTry",
+      "reason",
+      "since"
+    ],
+    "type": "object"
+  },
   "EngineStatus": {
     "description": "EngineStatus says whether this server can run the inbounds of a protocol\nthat is served outside Xray.",
     "properties": {
+      "failures": {
+        "description": "Failures are the inbounds of this engine that are not running, or stopped by themselves\nwithin the last minute.",
+        "items": {
+          "$ref": "#/components/schemas/EngineFailure"
+        },
+        "type": "array"
+      },
       "installed": {
         "example": true,
         "type": "boolean"
@@ -4993,6 +5036,7 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "failures",
       "installed",
       "package",
       "protocol"

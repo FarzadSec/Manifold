@@ -134,6 +134,7 @@ func run(root, outDir string) error {
 				"PeerActivity",
 				"HwidSlotStatus",
 				"EngineStatus",
+				"EngineFailure",
 				"WireGuardImportable",
 				"WireGuardImportSources",
 				"WireGuardImportResult",

@@ -1122,7 +1122,16 @@ export interface ClientsSummary {
   total: number;
 }
 
+export interface EngineFailure {
+  attempts: number;
+  inboundId: number;
+  nextTry: number;
+  reason: string;
+  since: number;
+}
+
 export interface EngineStatus {
+  failures: EngineFailure[];
   installed: boolean;
   package: string;
   protocol: Protocol;

@@ -972,6 +972,8 @@
         "importWithoutKeyHint": "秘密鍵のないクライアントは手元の設定で引き続き接続できますが、パネルでその設定を再表示することはできません。"
       },
       "engineMissing": "このサーバーには {package} パッケージがインストールされていないため、このインバウンドは起動しません。インストールすると自動的に起動します。",
+      "engineDown": "起動していないインバウンドがあります",
+      "engineDownRetry": "次回の試行: {time}",
       "l2tp": {
         "portFixed": "L2TP クライアントはすべて UDP ポート 1701 に接続し、ほかのポートは指定できません。そのためポートは固定で、1 台のサーバーに作成できる L2TP インバウンドは 1 つです。IPsec には UDP ポート 500 と 4500 の開放も必要です。",
         "ipsec": "IPsec を必須にする",
@@ -1662,8 +1664,8 @@
       "externalTrafficInformEnableDesc": "トラフィック更新ごとに外部 API に通知。",
       "externalTrafficInformURI": "外部トラフィック通知 URI",
       "externalTrafficInformURIDesc": "トラフィックの更新ごとに外部 API に通知します。",
-      "restartXrayOnClientDisable": "クライアント無効化後に Xray を再起動",
-      "restartXrayOnClientDisableDesc": "クライアントがサービス対象でなくなったとき（有効期限や通信量上限による自動無効化、または手動での無効化・削除）、接続を終わらせるため Xray を再起動します。",
+      "restartXrayOnClientDisable": "無効になったクライアントの接続を切断",
+      "restartXrayOnClientDisableDesc": "クライアントがサービス対象でなくなったとき（有効期限や通信量上限による自動無効化、または手動での無効化・削除）、その接続だけをただちに切断します。他のクライアントの接続は維持され、個別に切断できない場合にのみ Xray を再起動します。",
       "fragment": "フラグメント",
       "fragmentDesc": "TLS helloパケットのフラグメントを有効にする",
       "fragmentSett": "設定",

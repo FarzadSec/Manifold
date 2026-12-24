@@ -972,6 +972,8 @@
         "importWithoutKeyHint": "Người dùng không có khóa riêng vẫn dùng được cấu hình đang có, nhưng bảng điều khiển không thể hiển thị lại cấu hình đó."
       },
       "engineMissing": "Gói {package} chưa được cài trên máy chủ này nên điểm vào này sẽ không chạy. Hãy cài gói đó và điểm vào sẽ tự khởi động.",
+      "engineDown": "Một số điểm vào không chạy",
+      "engineDownRetry": "Lần thử tiếp theo: {time}",
       "l2tp": {
         "portFixed": "Mọi ứng dụng L2TP đều kết nối tới cổng UDP 1701 và không thể đặt cổng khác, nên cổng này cố định và mỗi máy chủ chỉ có một điểm vào L2TP. IPsec còn cần mở các cổng UDP 500 và 4500.",
         "ipsec": "Bắt buộc IPsec",
@@ -1662,8 +1664,8 @@
       "externalTrafficInformEnableDesc": "Thông báo API ngoài mỗi khi cập nhật lưu lượng.",
       "externalTrafficInformURI": "URI thông báo lưu lượng truy cập bên ngoài",
       "externalTrafficInformURIDesc": "Cập nhật lưu lượng truy cập được gửi tới URI này.",
-      "restartXrayOnClientDisable": "Khởi Động Lại Xray Sau Khi Vô Hiệu Hóa Máy Khách",
-      "restartXrayOnClientDisableDesc": "Khi một máy khách không còn được phục vụ — bị vô hiệu hóa tự động do hết hạn hoặc giới hạn lưu lượng, hoặc bị vô hiệu hóa hay xóa thủ công — hãy khởi động lại Xray để các kết nối đang mở của nó kết thúc.",
+      "restartXrayOnClientDisable": "Ngắt kết nối của máy khách bị vô hiệu hóa",
+      "restartXrayOnClientDisableDesc": "Khi một máy khách không còn được phục vụ — bị vô hiệu hóa tự động do hết hạn hoặc giới hạn lưu lượng, hoặc bị vô hiệu hóa hay xóa thủ công — các kết nối đang mở của nó bị ngắt ngay. Các máy khách khác vẫn giữ kết nối; Xray chỉ khởi động lại khi không thể ngắt riêng các kết nối đó.",
       "fragment": "Sự phân mảnh",
       "fragmentDesc": "Kích hoạt phân mảnh cho gói TLS hello",
       "fragmentSett": "Cài đặt phân mảnh",

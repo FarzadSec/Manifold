@@ -1279,7 +1279,23 @@ export const EXAMPLES: Record<string, unknown> = {
     "onlineCount": 1,
     "total": 2000
   },
+  "EngineFailure": {
+    "attempts": 3,
+    "inboundId": 4,
+    "nextTry": 1735000040000,
+    "reason": "wireguard: starting mfwg4: exit status 1: RTNETLINK answers: Address already in use",
+    "since": 1735000000000
+  },
   "EngineStatus": {
+    "failures": [
+      {
+        "attempts": 3,
+        "inboundId": 4,
+        "nextTry": 1735000040000,
+        "reason": "wireguard: starting mfwg4: exit status 1: RTNETLINK answers: Address already in use",
+        "since": 1735000000000
+      }
+    ],
     "installed": true,
     "package": "wireguard-tools",
     "protocol": "wireguard"

@@ -1206,7 +1206,17 @@ export const ClientsSummarySchema = z.object({
 });
 export type ClientsSummary = z.infer<typeof ClientsSummarySchema>;
 
+export const EngineFailureSchema = z.object({
+  attempts: z.number().int(),
+  inboundId: z.number().int(),
+  nextTry: z.number().int(),
+  reason: z.string(),
+  since: z.number().int(),
+});
+export type EngineFailure = z.infer<typeof EngineFailureSchema>;
+
 export const EngineStatusSchema = z.object({
+  failures: z.array(z.lazy(() => EngineFailureSchema)),
   installed: z.boolean(),
   package: z.string(),
   protocol: z.lazy(() => ProtocolSchema),
