@@ -443,6 +443,9 @@ func renderL3V2(t Tunnel, at endFiles) string {
 			b.flag("fec_auth", true)
 		}
 	}
+	if t.rawDevice != "" {
+		b.text("pck_interface", t.rawDevice)
+	}
 	if s.Carrier == CarrierSpoof {
 		b.spoof(s)
 	}
@@ -580,16 +583,21 @@ func renderKernelCarrier(t Tunnel) string {
 	return b.String()
 }
 
-// withLocalAddr fills the address a kernel carrier's link leaves from, which its file must name.
-func withLocalAddr(t Tunnel) (Tunnel, error) {
-	if !t.onV2() || !carrierV2(t.Settings.Carrier).kernel() || t.Settings.LocalAddr != "" {
-		return t, nil
+// onThisServer fills what a v2 end's file must name of the server it runs on: the address a kernel
+// carrier's link leaves from, and the interface sni listens on where that is not the default route's.
+func onThisServer(t Tunnel) (Tunnel, error) {
+	s := &t.Settings
+	switch {
+	case !t.onV2():
+	case carrierV2(s.Carrier).kernel() && s.LocalAddr == "":
+		if s.LocalAddr = routeSource(s.RemoteAddr); s.LocalAddr == "" {
+			return t, fmt.Errorf("tunnel: this server has no route to %s", s.RemoteAddr)
+		}
+	case s.Carrier == CarrierSNI && s.LocalAddr != "" && !t.namesPeer():
+		if t.rawDevice = deviceWith(s.LocalAddr); t.rawDevice == "" {
+			return t, fmt.Errorf("tunnel: this server has no address %s; correct this server's address in the tunnel", s.LocalAddr)
+		}
 	}
-	src := routeSource(t.Settings.RemoteAddr)
-	if src == "" {
-		return t, fmt.Errorf("tunnel: this server has no route to %s", t.Settings.RemoteAddr)
-	}
-	t.Settings.LocalAddr = src
 	return t, nil
 }
 
@@ -602,6 +610,18 @@ func routeSource(remote string) string {
 	fields := strings.Fields(out)
 	if i := slices.Index(fields, "src"); i >= 0 && i+1 < len(fields) {
 		return fields[i+1]
+	}
+	return ""
+}
+
+// deviceWith is the interface that holds an address of this server.
+func deviceWith(addr string) string {
+	out, err := host.run("ip", "-4", "-o", "addr", "show", "to", addr)
+	if err != nil {
+		return ""
+	}
+	if fields := strings.Fields(out); len(fields) > 1 {
+		return fields[1]
 	}
 	return ""
 }

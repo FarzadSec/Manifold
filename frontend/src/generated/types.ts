@@ -1182,6 +1182,15 @@ export interface HappLinkResult {
   encryptedLink: string;
 }
 
+export interface HelperStatus {
+  arch: string;
+  archive: string;
+  error?: string;
+  installed: boolean;
+  tool: string;
+  version: string;
+}
+
 export interface HistoryOfSeeders {
   id: number;
   seederName: string;
@@ -1908,6 +1917,13 @@ export interface Setting {
   value: string;
 }
 
+export interface SpoofSettings {
+  peerSources?: string[];
+  profile?: string;
+  sources?: string[];
+  stealth?: boolean;
+}
+
 export interface SubBalancer {
   createdAt: number;
   enabled: boolean;
@@ -2079,6 +2095,14 @@ export interface TunnelCheckRequest {
   tunnel: TunnelRequest;
 }
 
+export interface TunnelEngines {
+  arch: string;
+  folder: string;
+  helpers: HelperStatus[];
+  v1: boolean;
+  v2: boolean;
+}
+
 export interface TunnelGroup {
   backups: number[];
   createdAt: number;
@@ -2216,6 +2240,24 @@ export interface TunnelSuggestion {
   peerIp: string;
   port: number;
   token: string;
+}
+
+export interface TunnelUpgrade {
+  changes: string[];
+  error?: string;
+  from: string;
+  id: number;
+  name: string;
+  relayId: number;
+  role: string;
+  to: string;
+}
+
+export interface TunnelUpgradeResult {
+  code?: string;
+  error?: string;
+  id: number;
+  name: string;
 }
 
 export interface TunnelView {

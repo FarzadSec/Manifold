@@ -154,6 +154,8 @@ type Tunnel struct {
 	Settings TunnelSettings
 	// DevName replaces the interface name the id gives, for the tunnel test's ends.
 	DevName string
+	// rawDevice is the interface sni takes connections on; empty leaves it the default route's.
+	rawDevice string
 }
 
 // Exposed are the forwards this end listens on and sends through the tunnel to the other end.

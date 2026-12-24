@@ -287,10 +287,15 @@ func (m *Manager) ensureChild(e *entry) error {
 		return err
 	}
 	id := e.t.ID
-	var err error
-	if e.t, err = withLocalAddr(e.t); err != nil {
+	here, err := onThisServer(e.t)
+	if err != nil {
+		// A route that is gone for a moment is no reason to say of a running tunnel that it is not.
+		if e.child != nil && e.child.running() {
+			return nil
+		}
 		return err
 	}
+	e.t = here
 	rendered := m.configFor(e)
 	beside, err := certificateFiles(e.t)
 	if err != nil {

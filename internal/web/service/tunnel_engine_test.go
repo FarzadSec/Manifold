@@ -1,0 +1,184 @@
+package service
+
+import (
+	"context"
+	"io"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
+)
+
+const v2TestToken = "0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func relayNamed(t *testing.T, s *TunnelService, relay *fakeRelay) *model.TunnelRelay {
+	t.Helper()
+	srv := httptest.NewServer(relay.handler())
+	t.Cleanup(srv.Close)
+	row, err := s.SaveRelay(0, "uk", srv.URL+"/secret", "relay-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row
+}
+
+func clientEnd(name string, port, relayID int, s tunnel.TunnelSettings) TunnelRequest {
+	s.Port, s.Token, s.PublicAddr = port, v2TestToken, "203.0.113.10"
+	kind := tunnel.KindReverse
+	if s.Carrier != "" {
+		kind = tunnel.KindL3
+	}
+	return TunnelRequest{Name: name, Kind: kind, Role: tunnel.RoleClient, Enable: true, RelayId: relayID, Settings: s}
+}
+
+func storedTunnel(t *testing.T, id int) tunnel.Tunnel {
+	t.Helper()
+	var row model.TunnelEnd
+	if err := database.GetDB().First(&row, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	end, err := tunnelFromRow(&row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return end
+}
+
+// An older relay would refuse the code after this panel had saved its own end, and leave a tunnel with
+// one end; nothing may be saved or sent.
+func TestAV2TunnelIsRefusedBeforeSavingWhenItsRelayCannotRunIt(t *testing.T) {
+	v2 := tunnel.TunnelSettings{Engine: tunnel.EngineV2, Transport: "tcpmux", RemoteAddr: "198.51.100.7"}
+	for name, c := range map[string]struct {
+		relay *fakeRelay
+		want  string
+	}{
+		"a relay from before 0.28":       {&fakeRelay{}, "runs Manifold 0.13.0, which has no BackPack 2"},
+		"a relay that lacks the program": {&fakeRelay{engines: &TunnelEngines{V1: true}}, "no BackPack 2 program"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := initTunnelDB(t)
+			relay := relayNamed(t, s, c.relay)
+			if _, err := s.Add(clientEnd("new", 8443, relay.Id, v2)); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want an error that says %q", err, c.want)
+			}
+			var rows int64
+			database.GetDB().Model(&model.TunnelEnd{}).Count(&rows)
+			if rows != 0 || len(c.relay.codes) != 0 {
+				t.Fatalf("%d ends saved and %d sent", rows, len(c.relay.codes))
+			}
+			old := tunnel.TunnelSettings{Transport: "tcpmux", RemoteAddr: "198.51.100.7"}
+			if _, err := s.Add(clientEnd("old", 8443, relay.Id, old)); err != nil {
+				t.Fatalf("a BackPack 1 tunnel, which that relay runs, was refused: %v", err)
+			}
+		})
+	}
+}
+
+// The two releases do not speak to each other, so a tunnel with one end moved is a tunnel that is down.
+func TestMovingToV2ChangesBothEndsOrNeither(t *testing.T) {
+	s := initTunnelDB(t)
+	relay := &fakeRelay{engines: &TunnelEngines{V1: true, V2: true}}
+	row := relayNamed(t, s, relay)
+	v, err := s.Add(clientEnd("quic", 8443, row.Id, tunnel.TunnelSettings{Carrier: "udp", LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1", Forwards: []tunnel.PortForward{{Listen: "443"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay.codes, relay.refuses = nil, "port 443 is used by an inbound on this server"
+	results, err := s.Upgrade([]int{v.Id})
+	if err != nil || len(results) != 1 || !strings.Contains(results[0].Error, "nothing was changed") {
+		t.Fatalf("a relay that refuses: %+v %v", results, err)
+	}
+	if end := storedTunnel(t, v.Id); !end.OnV1() || end.Settings.Carrier != "udp" {
+		t.Fatalf("this end moved although the relay's did not: %+v", end.Settings)
+	}
+	relay.refuses = ""
+	if results, err = s.Upgrade(nil); err != nil || len(results) != 1 || results[0].Error != "" || results[0].Code != "" {
+		t.Fatalf("got %+v %v", results, err)
+	}
+	here := storedTunnel(t, v.Id)
+	there, err := tunnel.ParsePairingCode(relay.codes[len(relay.codes)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !here.OnV2() || !there.OnV2() || here.Protocol() != "l3:awg" || there.Protocol() != "l3:awg" || here.PairID != there.PairID || here.Settings.Token != there.Settings.Token {
+		t.Fatalf("this end %+v\nthe relay's %+v", here, there)
+	}
+	if results, err = s.Upgrade(nil); err != nil || len(results) != 0 {
+		t.Fatalf("a tunnel on v2 was moved again: %+v %v", results, err)
+	}
+}
+
+func TestMovingAPairedTunnelToV2GivesTheOtherServersCode(t *testing.T) {
+	s := initTunnelDB(t)
+	v, err := s.Add(clientEnd("mux", 8443, 0, tunnel.TunnelSettings{Transport: "tcpmux", RemoteAddr: "198.51.100.7"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Upgrades()
+	if err != nil || len(list) != 1 || list[0].From != "reverse:tcpmux" || list[0].To != "reverse:tcpmux" || list[0].Error != "" {
+		t.Fatalf("offered %+v %v", list, err)
+	}
+	if end := storedTunnel(t, v.Id); !end.OnV1() {
+		t.Fatal("asking moved the tunnel")
+	}
+	results, err := s.Upgrade([]int{v.Id})
+	if err != nil || len(results) != 1 {
+		t.Fatalf("%+v %v", results, err)
+	}
+	there, err := tunnel.ParsePairingCode(results[0].Code)
+	if err != nil || !there.OnV2() || there.Role != tunnel.RoleServer || there.PairID != v.PairId || !storedTunnel(t, v.Id).OnV2() {
+		t.Fatalf("the other server's end %+v, %v", there, err)
+	}
+}
+
+// The relay end makes its certificate before it knows how it is dialled, so its panel must fill that in.
+func TestARelayFillsTheAddressANativeTunnelsCertificateNames(t *testing.T) {
+	s := initTunnelDB(t)
+	req := clientEnd("native", 8443, 0, tunnel.TunnelSettings{Engine: tunnel.EngineV2, Transport: tunnel.TransportNative})
+	req.Role = tunnel.RoleServer
+	v, err := s.Add(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairing, err := s.Pairing(v.Id, "198.51.100.99")
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := tunnel.ParsePairingCode(pairing.Code)
+	if err != nil || v.Settings.SNI != "203.0.113.10" || there.Settings.RemoteAddr != v.Settings.SNI {
+		t.Fatalf("the certificate names %q, the client end dials %q, %v", v.Settings.SNI, there.Settings.RemoteAddr, err)
+	}
+}
+
+func TestRelaysAreHandedTheHelpersTheirEndsRun(t *testing.T) {
+	s := initTunnelDB(t)
+	relay := &fakeRelay{helpers: map[string]string{}, engines: &TunnelEngines{Arch: "arm64", V2: true, Helpers: []tunnel.HelperStatus{
+		{Tool: tunnel.HelperXray, Installed: true}, {Tool: tunnel.HelperSingBox}, {Tool: tunnel.HelperNaive},
+	}}}
+	row := relayNamed(t, s, relay)
+	was := helperArchive
+	t.Cleanup(func() { helperArchive = was })
+	helperArchive = func(_ context.Context, tool, arch string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(tool + " for " + arch)), nil
+	}
+	for i, tr := range []string{tunnel.TransportNative, tunnel.TransportXHTTP, "tcpmux"} {
+		if _, err := s.Add(clientEnd(tr, 8443+i, row.Id, tunnel.TunnelSettings{Engine: tunnel.EngineV2, Transport: tr, RemoteAddr: "198.51.100.7"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settled := map[string]time.Time{}
+	s.supplyRelays(t.Context(), settled)
+	if len(relay.helpers) != 1 || relay.helpers[tunnel.HelperSingBox] != "sing-box for arm64" {
+		t.Fatalf("the relay was sent %v; its native end runs sing-box, and it has xray", relay.helpers)
+	}
+	relay.calls = nil
+	s.supplyRelays(t.Context(), settled)
+	if slices.ContainsFunc(relay.calls, func(call string) bool { return strings.Contains(call, "/tunnels/") }) {
+		t.Fatalf("a supplied relay is asked again every round: %v", relay.calls)
+	}
+}

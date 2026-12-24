@@ -2628,6 +2628,51 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/tunnels/engines',
+        summary:
+          'What this server runs its BackPack tunnels with: its architecture, which of the two BackPack releases is installed, and the helper programs of the HTTPS transports with the folder their archives may be put in. A panel asks it of a relay before it sends a BackPack 2 tunnel there.',
+        responseSchema: 'TunnelEngines',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/helpers/install',
+        summary:
+          "Install a helper program of BackPack 2's HTTPS transports from its release archive, for a server that cannot reach GitHub. Only the pinned release for this server's architecture is taken, checked by its SHA-256. Sent as multipart/form-data.",
+        params: [
+          {
+            name: 'tool',
+            in: 'body (multipart)',
+            type: 'string',
+            desc: 'xray, sing-box or naive.',
+          },
+          {
+            name: 'archive',
+            in: 'body (multipart)',
+            type: 'file',
+            desc: 'The archive named in the helper status, as published.',
+          },
+        ],
+        response: '{\n  "success": true,\n  "msg": "The tunnel was saved."\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnels/upgrades',
+        summary:
+          "This server's tunnels that run on BackPack 1, each with what it would be on BackPack 2 and what else that changes. Nothing is changed by asking.",
+        responseSchema: 'TunnelUpgrade',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnels/upgrade',
+        summary:
+          'Move tunnels to BackPack 2: those of ids, or every BackPack 1 tunnel when ids is empty. A managed relay takes its end first, and a relay that refuses leaves the tunnel as it was; without one the answer carries the new pairing code for the other server, and the tunnel is down until that is imported.',
+        body: '{\n  "ids": [3]\n}',
+        responseSchema: 'TunnelUpgradeResult',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
         path: '/panel/api/tunnels/relays',
         summary: 'List the relays this panel manages.',
         responseSchema: 'TunnelRelay',

@@ -197,7 +197,7 @@ func writeBenchConfig(t Tunnel, path string) error {
 	if err != nil {
 		return err
 	}
-	if t, err = withLocalAddr(t); err != nil {
+	if t, err = onThisServer(t); err != nil {
 		return err
 	}
 	beside, err := certificateFiles(t)

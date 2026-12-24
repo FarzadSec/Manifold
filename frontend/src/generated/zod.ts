@@ -1278,6 +1278,16 @@ export const HappLinkResultSchema = z.object({
 });
 export type HappLinkResult = z.infer<typeof HappLinkResultSchema>;
 
+export const HelperStatusSchema = z.object({
+  arch: z.string(),
+  archive: z.string(),
+  error: z.string().optional(),
+  installed: z.boolean(),
+  tool: z.string(),
+  version: z.string(),
+});
+export type HelperStatus = z.infer<typeof HelperStatusSchema>;
+
 export const HistoryOfSeedersSchema = z.object({
   id: z.number().int(),
   seederName: z.string(),
@@ -2055,6 +2065,14 @@ export const SettingSchema = z.object({
 });
 export type Setting = z.infer<typeof SettingSchema>;
 
+export const SpoofSettingsSchema = z.object({
+  peerSources: z.array(z.string()).optional(),
+  profile: z.string().optional(),
+  sources: z.array(z.string()).optional(),
+  stealth: z.boolean().optional(),
+});
+export type SpoofSettings = z.infer<typeof SpoofSettingsSchema>;
+
 export const SubBalancerSchema = z.object({
   createdAt: z.number().int(),
   enabled: z.boolean(),
@@ -2243,6 +2261,15 @@ export const TunnelCheckRequestSchema = z.object({
 });
 export type TunnelCheckRequest = z.infer<typeof TunnelCheckRequestSchema>;
 
+export const TunnelEnginesSchema = z.object({
+  arch: z.string(),
+  folder: z.string(),
+  helpers: z.array(z.lazy(() => HelperStatusSchema)),
+  v1: z.boolean(),
+  v2: z.boolean(),
+});
+export type TunnelEngines = z.infer<typeof TunnelEnginesSchema>;
+
 export const TunnelGroupSchema = z.object({
   backups: z.array(z.number().int()),
   createdAt: z.number().int(),
@@ -2394,6 +2421,26 @@ export const TunnelSuggestionSchema = z.object({
   token: z.string(),
 });
 export type TunnelSuggestion = z.infer<typeof TunnelSuggestionSchema>;
+
+export const TunnelUpgradeSchema = z.object({
+  changes: z.array(z.string()),
+  error: z.string().optional(),
+  from: z.string(),
+  id: z.number().int(),
+  name: z.string(),
+  relayId: z.number().int(),
+  role: z.string(),
+  to: z.string(),
+});
+export type TunnelUpgrade = z.infer<typeof TunnelUpgradeSchema>;
+
+export const TunnelUpgradeResultSchema = z.object({
+  code: z.string().optional(),
+  error: z.string().optional(),
+  id: z.number().int(),
+  name: z.string(),
+});
+export type TunnelUpgradeResult = z.infer<typeof TunnelUpgradeResultSchema>;
 
 export const TunnelViewSchema = z.object({
   createdAt: z.number().int(),

@@ -5232,6 +5232,43 @@
         ],
         "type": "object"
       },
+      "HelperStatus": {
+        "description": "HelperStatus is one helper program as this server has it.",
+        "properties": {
+          "arch": {
+            "example": "amd64",
+            "type": "string"
+          },
+          "archive": {
+            "example": "Xray-linux-64.zip",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error is why the last try to fetch it failed, with where to put the archive by hand.",
+            "type": "string"
+          },
+          "installed": {
+            "example": true,
+            "type": "boolean"
+          },
+          "tool": {
+            "example": "xray",
+            "type": "string"
+          },
+          "version": {
+            "example": "v26.3.27",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arch",
+          "archive",
+          "installed",
+          "tool",
+          "version"
+        ],
+        "type": "object"
+      },
       "HistoryOfSeeders": {
         "description": "HistoryOfSeeders tracks which database seeders have been executed to prevent re-running.",
         "properties": {
@@ -8605,6 +8642,37 @@
         ],
         "type": "object"
       },
+      "SpoofSettings": {
+        "description": "SpoofSettings is how the spoof carrier's packets look and which addresses they claim to come from.",
+        "properties": {
+          "peerSources": {
+            "example": "192.0.2.45",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "description": "Profile is what a packet passes for: udp, icmp, tcp, icmpv6, proto58, ipip or gre.",
+            "example": "udp",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Sources are the addresses this end claims; empty keeps its real one. PeerSources are the other end's.",
+            "example": "192.0.2.44",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stealth": {
+            "description": "Stealth pads every packet and varies its TTL, DSCP and source port.",
+            "example": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "SubBalancer": {
         "description": "SubBalancer is one extra JSON-subscription config document whose members are\nthe selected inbounds' proxy outbounds. SortOrder shares SubSortIndex semantics.",
         "properties": {
@@ -9385,6 +9453,43 @@
         ],
         "type": "object"
       },
+      "TunnelEngines": {
+        "description": "TunnelEngines is what this server runs its BackPack tunnels with: a panel asks it of the relays it\nmanages before it sends them a tunnel they could not run.",
+        "properties": {
+          "arch": {
+            "example": "amd64",
+            "type": "string"
+          },
+          "folder": {
+            "description": "Folder is where an admin may put a helper's archive by hand.",
+            "example": "/usr/local/manifold/bin/helpers",
+            "type": "string"
+          },
+          "helpers": {
+            "items": {
+              "$ref": "#/components/schemas/HelperStatus"
+            },
+            "type": "array"
+          },
+          "v1": {
+            "description": "V1 and V2 say whether each BackPack release is installed.",
+            "example": true,
+            "type": "boolean"
+          },
+          "v2": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "arch",
+          "folder",
+          "helpers",
+          "v1",
+          "v2"
+        ],
+        "type": "object"
+      },
       "TunnelGroup": {
         "description": "TunnelGroup is a set of this relay's tunnels to several origins that share forwarded\nports, in failover or balance; Settings holds the forwards as tunnel settings do.",
         "properties": {
@@ -9892,6 +9997,11 @@
             "type": "boolean"
           },
           "spoof": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpoofSettings"
+              }
+            ],
             "description": "Spoof shapes the packets of the spoof carrier.",
             "nullable": true
           },
@@ -10034,6 +10144,84 @@
           "peerIp",
           "port",
           "token"
+        ],
+        "type": "object"
+      },
+      "TunnelUpgrade": {
+        "description": "TunnelUpgrade is a BackPack 1 tunnel with what it would become on BackPack 2.",
+        "properties": {
+          "changes": {
+            "description": "Changes are the codes of what else changes: protocol, noInterface, newToken.",
+            "example": [
+              "protocol"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Error is why it cannot be moved, \"\" when it can.",
+            "type": "string"
+          },
+          "from": {
+            "example": "l3:udp",
+            "type": "string"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "example": "uk-relay",
+            "type": "string"
+          },
+          "relayId": {
+            "example": 1,
+            "type": "integer"
+          },
+          "role": {
+            "example": "client",
+            "type": "string"
+          },
+          "to": {
+            "example": "l3:awg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes",
+          "from",
+          "id",
+          "name",
+          "relayId",
+          "role",
+          "to"
+        ],
+        "type": "object"
+      },
+      "TunnelUpgradeResult": {
+        "description": "TunnelUpgradeResult is one tunnel's move: Code is the other end's new pairing code when no managed\nrelay was there to take it.",
+        "properties": {
+          "code": {
+            "example": "manifold-tunnel://eyJ2Ijoz...",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "example": "uk-relay",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -22366,6 +22554,229 @@
                 "example": {
                   "success": true,
                   "obj": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/engines": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "What this server runs its BackPack tunnels with: its architecture, which of the two BackPack releases is installed, and the helper programs of the HTTPS transports with the folder their archives may be put in. A panel asks it of a relay before it sends a BackPack 2 tunnel there.",
+        "operationId": "get_panel_api_tunnels_engines",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TunnelEngines"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "arch": "amd64",
+                    "folder": "/usr/local/manifold/bin/helpers",
+                    "helpers": [
+                      {
+                        "arch": "amd64",
+                        "archive": "Xray-linux-64.zip",
+                        "error": "",
+                        "installed": true,
+                        "tool": "xray",
+                        "version": "v26.3.27"
+                      }
+                    ],
+                    "v1": true,
+                    "v2": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/helpers/install": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Install a helper program of BackPack 2's HTTPS transports from its release archive, for a server that cannot reach GitHub. Only the pinned release for this server's architecture is taken, checked by its SHA-256. Sent as multipart/form-data.",
+        "operationId": "post_panel_api_tunnels_helpers_install",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "description": "xray, sing-box or naive."
+                  },
+                  "archive": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The archive named in the helper status, as published."
+                  }
+                },
+                "required": [
+                  "tool",
+                  "archive"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "The tunnel was saved."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/upgrades": {
+      "get": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "This server's tunnels that run on BackPack 1, each with what it would be on BackPack 2 and what else that changes. Nothing is changed by asking.",
+        "operationId": "get_panel_api_tunnels_upgrades",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelUpgrade"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "changes": [
+                        "protocol"
+                      ],
+                      "error": "",
+                      "from": "l3:udp",
+                      "id": 3,
+                      "name": "uk-relay",
+                      "relayId": 1,
+                      "role": "client",
+                      "to": "l3:awg"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnels/upgrade": {
+      "post": {
+        "tags": [
+          "Tunnels"
+        ],
+        "summary": "Move tunnels to BackPack 2: those of ids, or every BackPack 1 tunnel when ids is empty. A managed relay takes its end first, and a relay that refuses leaves the tunnel as it was; without one the answer carries the new pairing code for the other server, and the tunnel is down until that is imported.",
+        "operationId": "post_panel_api_tunnels_upgrade",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "ids": [
+                  3
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TunnelUpgradeResult"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "code": "manifold-tunnel://eyJ2Ijoz...",
+                      "error": "",
+                      "id": 3,
+                      "name": "uk-relay"
+                    }
+                  ]
                 }
               }
             }

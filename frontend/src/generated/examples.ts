@@ -1345,6 +1345,14 @@ export const EXAMPLES: Record<string, unknown> = {
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
   },
+  "HelperStatus": {
+    "arch": "amd64",
+    "archive": "Xray-linux-64.zip",
+    "error": "",
+    "installed": true,
+    "tool": "xray",
+    "version": "v26.3.27"
+  },
   "HistoryOfSeeders": {
     "id": 0,
     "seederName": ""
@@ -2221,6 +2229,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "key": "",
     "value": ""
   },
+  "SpoofSettings": {
+    "peerSources": "192.0.2.45",
+    "profile": "udp",
+    "sources": "192.0.2.44",
+    "stealth": false
+  },
   "SubBalancer": {
     "createdAt": 1710000000000,
     "enabled": true,
@@ -2541,6 +2555,22 @@ export const EXAMPLES: Record<string, unknown> = {
       }
     }
   },
+  "TunnelEngines": {
+    "arch": "amd64",
+    "folder": "/usr/local/manifold/bin/helpers",
+    "helpers": [
+      {
+        "arch": "amd64",
+        "archive": "Xray-linux-64.zip",
+        "error": "",
+        "installed": true,
+        "tool": "xray",
+        "version": "v26.3.27"
+      }
+    ],
+    "v1": true,
+    "v2": true
+  },
   "TunnelGroup": {
     "backups": [
       3
@@ -2833,6 +2863,24 @@ export const EXAMPLES: Record<string, unknown> = {
     "peerIp": "10.80.0.1",
     "port": 8443,
     "token": "3f9c0e..."
+  },
+  "TunnelUpgrade": {
+    "changes": [
+      "protocol"
+    ],
+    "error": "",
+    "from": "l3:udp",
+    "id": 3,
+    "name": "uk-relay",
+    "relayId": 1,
+    "role": "client",
+    "to": "l3:awg"
+  },
+  "TunnelUpgradeResult": {
+    "code": "manifold-tunnel://eyJ2Ijoz...",
+    "error": "",
+    "id": 3,
+    "name": "uk-relay"
   },
   "TunnelView": {
     "createdAt": 1763300000000,

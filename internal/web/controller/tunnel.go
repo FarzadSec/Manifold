@@ -9,6 +9,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
@@ -39,6 +40,10 @@ func NewTunnelController(g *gin.RouterGroup) *TunnelController {
 	g.POST("/import", a.importCode)
 	g.POST("/withdraw", a.withdraw)
 	g.POST("/resync", a.resync)
+	g.GET("/engines", a.engines)
+	g.POST("/helpers/install", a.installHelper)
+	g.GET("/upgrades", a.upgrades)
+	g.POST("/upgrade", a.upgrade)
 	g.GET("/relays", a.relays)
 	g.POST("/relays/add", a.addRelay)
 	g.POST("/relays/update/:id", a.updateRelay)
@@ -172,6 +177,39 @@ func (a *TunnelController) importGroup(c *gin.Context) {
 
 func (a *TunnelController) withdrawGroup(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.tunnels.groups.deleteFailed"), a.tunnelService.WithdrawGroup(c.PostForm("pairId")))
+}
+
+func (a *TunnelController) engines(c *gin.Context) {
+	jsonObj(c, a.tunnelService.Engines(), nil)
+}
+
+// installHelper takes a helper program's archive as a form: tool names it and archive is the file.
+func (a *TunnelController) installHelper(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, tunnel.HelperArchiveMax+1<<20)
+	file, _, err := c.Request.FormFile("archive")
+	if err == nil {
+		defer file.Close()
+		err = a.tunnelService.InstallHelper(c.Request.FormValue("tool"), file)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.tunnels.saved"), err)
+}
+
+func (a *TunnelController) upgrades(c *gin.Context) {
+	rows, err := a.tunnelService.Upgrades()
+	jsonObj(c, rows, err)
+}
+
+// upgrade moves the tunnels of ids to BackPack 2, every one that can be when ids is empty.
+func (a *TunnelController) upgrade(c *gin.Context) {
+	var in struct {
+		Ids []int `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.tunnels.saveError"), err)
+		return
+	}
+	rows, err := a.tunnelService.Upgrade(in.Ids)
+	jsonObj(c, rows, err)
 }
 
 func pathID(c *gin.Context) (int, bool) {

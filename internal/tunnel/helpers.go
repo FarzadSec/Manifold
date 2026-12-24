@@ -259,13 +259,15 @@ func (h *helperStore) archive(ctx context.Context, tool, arch string) (io.ReadCl
 	if sum, err := fileSum(local); err == nil && sum == asset.sha256 {
 		return os.Open(local)
 	}
+	// Made first, so the folder an admin is told to use is there when the download fails.
+	if err := os.MkdirAll(h.dir(), 0o700); err != nil {
+		return nil, err
+	}
 	url := "https://github.com/" + pin.repo + "/releases/download/" + pin.version + "/" + asset.name
 	body, err := h.get(ctx, url)
 	if err == nil {
 		defer body.Close()
-		if err = os.MkdirAll(h.dir(), 0o700); err == nil {
-			err = writeChecked(local, body, asset.sha256)
-		}
+		err = writeChecked(local, body, asset.sha256)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be downloaded (%w). Download %s elsewhere and put it in %s on this server", asset.name, err, url, HelperFolder())

@@ -231,6 +231,7 @@ func (s *TunnelService) reconcileGroupsLocked() {
 }
 
 func (s *TunnelService) normalizeRequest(id int, pairID string, req TunnelRequest) (tunnel.Tunnel, error) {
+	s.nameForNative(&req.Settings, req.Role)
 	t, err := tunnel.Normalize(tunnel.Tunnel{
 		ID: id, PairID: pairID, Name: req.Name, Kind: req.Kind, Role: req.Role, Enabled: req.Enable, Settings: req.Settings,
 	})
@@ -329,6 +330,9 @@ func (s *TunnelService) Add(req TunnelRequest) (*TunnelView, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireV2OnRelay(t, req.RelayId, nil); err != nil {
+		return nil, err
+	}
 	row := &model.TunnelEnd{}
 	if err := s.save(row, t, req.RelayId); err != nil {
 		return nil, err
@@ -346,6 +350,13 @@ func (s *TunnelService) Update(id int, req TunnelRequest) (*TunnelView, error) {
 	previousRelay := row.RelayId
 	t, err := s.normalizeRequest(id, row.PairId, req)
 	if err != nil {
+		return nil, err
+	}
+	var stored *tunnel.Tunnel
+	if before, err := tunnelFromRow(row); err == nil && previousRelay == req.RelayId {
+		stored = &before
+	}
+	if err := s.requireV2OnRelay(t, req.RelayId, stored); err != nil {
 		return nil, err
 	}
 	if err := s.save(row, t, req.RelayId); err != nil {
@@ -582,8 +593,8 @@ func (s *TunnelService) DeleteRelay(id int) error {
 // that manages a relay sees when the two have drifted apart.
 const VersionHeader = "X-Manifold-Version"
 
-// relayCall sends one API request to a relay with its tunnel token.
-func (s *TunnelService) relayCall(relayID int, method, path string, form url.Values, out any) error {
+// relayDo sends one API request with its tunnel token to a relay, and reads the answer into out.
+func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, contentType string, body io.Reader, out any) error {
 	row := &model.TunnelRelay{}
 	if err := database.GetDB().First(row, relayID).Error; err != nil {
 		return err
@@ -592,19 +603,13 @@ func (s *TunnelService) relayCall(relayID int, method, path string, form url.Val
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	var body io.Reader
-	if form != nil {
-		body = strings.NewReader(form.Encode())
-	}
 	req, err := http.NewRequestWithContext(ctx, method, row.Url+"panel/api/tunnels/"+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	if form != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

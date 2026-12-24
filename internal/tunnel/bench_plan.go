@@ -184,7 +184,7 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 			s.LocalIP, s.PeerIP = innerPair(slot.Inner4, self.Role)
 		} else {
 			proto := ProtoBoth
-			if c.carriesTCPOnly() {
+			if mine.TCPOnly() {
 				proto = ProtoTCP
 			}
 			s.Forwards = []PortForward{{Listen: strconv.Itoa(slot.ForwardPort), Target: strconv.Itoa(slot.BenchPort), Proto: proto}}
@@ -207,12 +207,6 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 		return Tunnel{}, Tunnel{}, err
 	}
 	return mine, theirs, nil
-}
-
-// carriesTCPOnly reports whether the candidate has no way for UDP at all.
-func (c BenchCandidate) carriesTCPOnly() bool {
-	tr, _ := transportOfV2(c.Transport)
-	return c.Engine == EngineV2 && tr.managed()
 }
 
 // BenchTarget is where the relay's end reaches the origin's test port: through the reverse

@@ -67,7 +67,7 @@ func (s *TunnelService) Check(req TunnelCheckRequest) TunnelCheck {
 		out.Error = err.Error()
 		return out
 	}
-	if t.Kind == tunnel.KindReverse && len(t.Settings.ReverseForwards) > 0 {
+	if t.MapsPorts() && len(t.Settings.ReverseForwards) > 0 {
 		out.ReturnPort = tunnel.ReturnPort(t.Settings.Port)
 	}
 	return out

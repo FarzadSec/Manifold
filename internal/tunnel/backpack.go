@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -309,6 +310,9 @@ type logTail struct {
 	last    string
 }
 
+// terminalColour is what BackPack colours its log with, noise in a page or a log file.
+var terminalColour = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
 func (w *logTail) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -318,7 +322,7 @@ func (w *logTail) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		if line := strings.TrimSpace(string(w.pending[:i])); line != "" {
+		if line := strings.TrimSpace(string(terminalColour.ReplaceAll(w.pending[:i], nil))); line != "" {
 			w.last = line
 			logger.Debugf("backpack[%s]: %s", w.label, line)
 		}
@@ -487,8 +491,13 @@ func (m *Manager) withReturn(e *entry, st TunnelStatus) TunnelStatus {
 		return st
 	}
 	snap, _ := linkState(e.t, m.returnConfigPath(e.t.ID))
-	if !linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)) && time.Since(r.started) > 45*time.Second {
+	switch {
+	case linkedNow(snap, r.pid(), ReturnPort(e.t.Settings.Port)):
+	case time.Since(r.started) > 45*time.Second:
 		st.State, st.Error = StateDegraded, "the tunnel for the client end's ports is not connected"
+	case e.t.onV2():
+		// v2 answers for itself at once, so an end that is not there yet need not pass for up.
+		st.State = StateConnecting
 	}
 	return st
 }

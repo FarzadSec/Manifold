@@ -373,3 +373,43 @@ func TestV2OpensPortsForTheProtocolsTheForwardsName(t *testing.T) {
 		}
 	}
 }
+
+// BackPack takes sni's segments on the default route's interface alone, so a server reached at an address
+// of another interface never saw the other server; and a kernel carrier's file must name its address.
+func TestAV2EndIsBoundToTheAddressItIsReachedAt(t *testing.T) {
+	useHost(t, &fakeHost{outputs: map[string]string{
+		"ip -4 route get 198.51.100.7":       "198.51.100.7 via 10.0.0.1 dev eth1 src 10.0.0.5 uid 0",
+		"ip -4 -o addr show to 203.0.113.10": "3: eth2    inet 203.0.113.10/24 brd 203.0.113.255 scope global eth2",
+	}})
+	carrier := func(name, remote, local string) TunnelSettings {
+		return TunnelSettings{Carrier: name, RemoteAddr: remote, LocalAddr: local, LocalIP: "10.80.0.2/30", PeerIP: "10.80.0.1"}
+	}
+	for _, c := range []struct {
+		name, key, want string
+		s               TunnelSettings
+	}{
+		{"an sni listener told its address", "l3.pck_interface", `"eth2"`, carrier(CarrierSNI, "", "203.0.113.10")},
+		{"an sni listener that is not", "l3.pck_interface", "", carrier(CarrierSNI, "", "")},
+		{"a kernel carrier", "kernel.local_addr", `"10.0.0.5"`, carrier(CarrierXGRE, "198.51.100.7", "")},
+	} {
+		end, err := normalized2(c.s, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end, err = onThisServer(end); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := tomlKeys(renderBackPack(end))[c.key]; got != c.want {
+			t.Errorf("%s: %s = %s, want %s", c.name, c.key, got, c.want)
+		}
+	}
+	for _, s := range []TunnelSettings{carrier(CarrierXGRE, "203.0.113.99", ""), carrier(CarrierSNI, "", "192.0.2.200")} {
+		end, err := normalized2(s, RoleClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := onThisServer(end); err == nil {
+			t.Errorf("%s on a server without the route or address it needs was given a file", s.Carrier)
+		}
+	}
+}
