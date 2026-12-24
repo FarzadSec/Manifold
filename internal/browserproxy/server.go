@@ -379,7 +379,7 @@ func (s *server) tunnel(w http.ResponseWriter, r *http.Request, sess *session) {
 		return
 	}
 	go func() {
-		if pump(site, r.Body, nil) == io.EOF {
+		if errors.Is(pump(site, r.Body, nil), io.EOF) {
 			site.closeWrite()
 		} else {
 			_ = site.Close()
@@ -401,7 +401,7 @@ func (s *server) tunnelRaw(browser net.Conn, first io.Reader, site *metered, ses
 		return
 	}
 	go func() {
-		if pump(site, first, nil) == io.EOF {
+		if errors.Is(pump(site, first, nil), io.EOF) {
 			site.closeWrite()
 		} else {
 			_ = site.Close()

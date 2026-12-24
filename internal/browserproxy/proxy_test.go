@@ -25,8 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/http2"
-
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 )
@@ -100,22 +98,21 @@ func basic(name, secret string) string {
 
 // browser is one HTTP/2 connection to the proxy, as Chrome and Firefox keep one.
 type browser struct {
-	conn  *http2.ClientConn
+	conn  *http.ClientConn
 	close func()
 	auth  string
 }
 
 func (r *rig) browser(t *testing.T, name, secret string) *browser {
 	t.Helper()
-	conn, err := tls.Dial("tcp", r.addr, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"h2"}})
+	only := new(http.Protocols)
+	only.SetHTTP2(true)
+	transport := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Protocols: only}
+	conn, err := transport.NewClientConn(t.Context(), "https", r.addr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cc, err := (&http2.Transport{AllowHTTP: true}).NewClientConn(conn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := &browser{conn: cc, close: func() { _ = conn.Close() }, auth: basic(name, secret)}
+	b := &browser{conn: conn, close: func() { _ = conn.Close() }, auth: basic(name, secret)}
 	t.Cleanup(b.close)
 	return b
 }
@@ -218,7 +215,7 @@ func TestTunnelCarriesAndBillsBothWays(t *testing.T) {
 	sent := bytes.Repeat([]byte("0123456789abcdef"), 20_000)
 	go func() {
 		_, _ = s.Write(sent)
-		_ = s.WriteCloser.Close()
+		_ = s.Close()
 	}()
 	got, err := io.ReadAll(s)
 	if err != nil || !bytes.Equal(got, sent) {
@@ -455,7 +452,7 @@ func TestSpeedLimitHoldsBothWays(t *testing.T) {
 	start := time.Now()
 	go func() {
 		_, _ = s.Write(payload)
-		_ = s.WriteCloser.Close()
+		_ = s.Close()
 	}()
 	n, err := io.Copy(io.Discard, s)
 	took := time.Since(start)
