@@ -92,6 +92,10 @@ port: 23456
 webBasePath: /abc/'
 check "port read from the settings output" "$(port_from_settings <<<"$settings_output")" "23456"
 check "no port when the settings could not be read" "$(port_from_settings <<<"open database failed")" ""
+# The program goes on writing after the port: closed on, it ended the installer before the login was shown.
+# More than a pipe and a reader hold stands for a writer that is slower than its reader.
+long_settings() { echo "port: 23456"; seq 1 500000; }
+check "the settings are read to their end" "$(long_settings 2>/dev/null | port_from_settings; echo "${PIPESTATUS[*]}")" $'23456\n0 0'
 
 # service_listens_on must only accept the service's own process: a panel that
 # cannot bind its port leaves whoever holds the port answering on it.

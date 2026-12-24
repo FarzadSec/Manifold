@@ -180,7 +180,7 @@ set_login() {
 
 # setting_value KEY: one line of "manifold setting -show".
 setting_value() {
-    "$BIN" setting -show 2>/dev/null | awk -F': *' -v k="$1" '$1 == k { print $2; exit }'
+    "$BIN" setting -show 2>/dev/null | awk -F': *' -v k="$1" '$1 == k && !seen++ { print $2 }'
 }
 
 # url_host HOST: the host as it goes in a URL, with an IPv6 address bracketed.

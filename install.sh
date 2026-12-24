@@ -695,9 +695,10 @@ ensure_pg_client() {
     "$COMMAND" db client || warn "the PostgreSQL client tools could not be installed; backups in the panel need them: manifold db client"
 }
 
-# port_from_settings reads the panel port out of "manifold setting -show".
+# port_from_settings reads the panel port out of "manifold setting -show", and all of what it says:
+# leaving early kills the writer, and with it an install that had not shown the login yet.
 port_from_settings() {
-    awk -F': *' '$1 == "port" { print $2; exit }'
+    awk -F': *' '$1 == "port" && !seen++ { print $2 }'
 }
 
 # service_listens_on PORT: the service's own process holds the port.
