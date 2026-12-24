@@ -88,6 +88,19 @@ func underlay(t *testing.T, n int) {
 	run(t, "ip", "-n", fbRelay, "link", "set", fmt.Sprintf("mft%d", n), "name", fmt.Sprintf("under%d", n), "up")
 }
 
+// groupDeviceOrStandIn lets the relay hold group addresses on a kernel without dummy interfaces.
+func groupDeviceOrStandIn(t *testing.T) {
+	t.Helper()
+	if exec.CommandContext(context.Background(), "ip", "-n", fbRelay, "link", "add", "fbprobe", "type", "dummy").Run() == nil {
+		run(t, "ip", "-n", fbRelay, "link", "del", "fbprobe")
+	} else {
+		t.Log("this kernel has no dummy interfaces: a veth stands in for the groups' one")
+		run(t, "ip", "-n", fbRelay, "link", "add", groupDevice, "type", "veth", "peer", "name", "fbdummy")
+		run(t, "ip", "-n", fbRelay, "link", "set", groupDevice, "up")
+		run(t, "ip", "-n", fbRelay, "link", "set", "fbdummy", "up")
+	}
+}
+
 // Every entry a port list takes has to reach the port, and the machine, it names on every engine; each
 // port of a range went to the far end as the text of the whole range, which is no port.
 func TestRealPortListsReachWhatTheyName(t *testing.T) {
@@ -197,14 +210,7 @@ func TestRealGroupOverBothBackPacks(t *testing.T) {
 		t.Skip("set XUI_BACKPACK_BIN and XUI_BACKPACK2_BIN to the two BackPack release binaries")
 	}
 	buildBalanceNet(t, 3)
-	if exec.CommandContext(context.Background(), "ip", "-n", fbRelay, "link", "add", "fbprobe", "type", "dummy").Run() == nil {
-		run(t, "ip", "-n", fbRelay, "link", "del", "fbprobe")
-	} else {
-		t.Log("this kernel has no dummy interfaces: a veth stands in for the groups' one")
-		run(t, "ip", "-n", fbRelay, "link", "add", groupDevice, "type", "veth", "peer", "name", "fbdummy")
-		run(t, "ip", "-n", fbRelay, "link", "set", groupDevice, "up")
-		run(t, "ip", "-n", fbRelay, "link", "set", "fbdummy", "up")
-	}
+	groupDeviceOrStandIn(t)
 	var relayEnds []Tunnel
 	for i, s := range []TunnelSettings{
 		{Transport: "tcpmux"},
@@ -280,4 +286,90 @@ func TestRealGroupOverBothBackPacks(t *testing.T) {
 	if got := whoAnswers(t, ProtoTCP, 6001); got != "origin 3 port 6001" {
 		t.Errorf("a new connection got %q, want the only tunnel left", got)
 	}
+}
+
+// Moving a tunnel to BackPack 2.1 can take its interface, its kind or its device's name from under a group. The
+// group has to go on over it, and the client that was on it has to come back.
+func TestRealGroupFollowsItsTunnelsToBackPack2(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK_BIN") == "" || os.Getenv("XUI_BACKPACK2_BIN") == "" {
+		t.Skip("set XUI_BACKPACK_BIN and XUI_BACKPACK2_BIN to the two BackPack release binaries")
+	}
+	buildBalanceNet(t, 3)
+	groupDeviceOrStandIn(t)
+	var relayWas, relayIs []Tunnel
+	panels := map[int]func(fbGroups){}
+	panelIs := map[int]Tunnel{}
+	for i, s := range []TunnelSettings{
+		{Carrier: "udp", LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2"},
+		{Transport: "tcp", Dialer: RoleServer},
+		{Carrier: "pck", LocalIP: "10.81.3.1/30", PeerIP: "10.81.3.2"},
+	} {
+		n := i + 1
+		underlay(t, n)
+		s.Port, s.Token, s.RemoteAddr = 20443+n, fmt.Sprintf("0123456789abcdef0123456789abcdef012345678%d", n), fmt.Sprintf("10.80.%d.2", n)
+		was := normalized(t, Tunnel{ID: n, Name: fmt.Sprintf("t%d", n), Kind: kindOf(s), Role: RoleServer, Enabled: true, Settings: s})
+		is, changes, err := UpgradeV2(was, fmt.Sprintf("10.80.%d.1", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s becomes %s (%v)", was.Protocol(), is.Protocol(), changes)
+		relayWas, relayIs = append(relayWas, was), append(relayIs, is)
+		far := func(end Tunnel) Tunnel {
+			panel := Mirror(end, fmt.Sprintf("10.80.%d.1", n))
+			panel.ID = 10 + n
+			return normalized(t, panel)
+		}
+		answerAs(t, n)
+		answerWithName(t, fbOrigin(n), fmt.Sprintf("origin %d port ", n), 6000)
+		_, panels[n] = savingHelper(t, fbOrigin(n), fbGroups{Tunnels: []Tunnel{far(was)}})
+		panelIs[n] = far(is)
+	}
+	groups := []Group{{ID: 1, Name: "moved", Mode: ModeBalance, Members: []int{1, 2, 3}, Enabled: true, Forwards: []PortForward{
+		{Listen: "443", Target: "5000", Proto: ProtoBoth}, {Listen: "6000", Proto: ProtoTCP},
+	}}}
+	output, save := savingHelper(t, fbRelay, fbGroups{Tunnels: relayWas, Groups: groups})
+	reached := func(within time.Duration) map[string]bool {
+		seen := map[string]bool{}
+		for deadline := time.Now().Add(within); len(seen) < 3 && time.Now().Before(deadline); {
+			if got := whoAnswers(t, ProtoTCP, 6000); got != "" {
+				seen[got] = true
+			}
+		}
+		return seen
+	}
+	if seen := reached(60 * time.Second); len(seen) < 3 {
+		t.Fatalf("before the move the group reaches %v, want all three\n%s", seen, lastOf(output()))
+	}
+	on := map[int32]*livingFlow{}
+	for try := 0; len(on) < 3 && try < 20; try++ {
+		f := startLivingFlow(t, 443, 50*time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
+		if n := f.origin.Load(); n > 0 && on[n] == nil {
+			on[n] = f
+		}
+	}
+	if len(on) < 3 {
+		t.Fatalf("the flows are on %d tunnels, want one on each", len(on))
+	}
+
+	// The panel moves the relay's end and then its own, one tunnel after the other.
+	save(fbGroups{Tunnels: relayIs, Groups: groups})
+	for n := 1; n <= 3; n++ {
+		panels[n](fbGroups{Tunnels: []Tunnel{panelIs[n]}})
+	}
+	moved := time.Now()
+	for n, f := range on {
+		for f.at.Load() < moved.Add(3*time.Second).UnixNano() && time.Since(moved) < 60*time.Second {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if f.at.Load() < moved.Add(3*time.Second).UnixNano() {
+			t.Errorf("the client that was on tunnel %d hears nothing since the move\n%s", n, lastOf(output()))
+		}
+	}
+	time.Sleep(3 * time.Second)
+	if seen := reached(60 * time.Second); len(seen) < 3 {
+		t.Errorf("after the move the group reaches %v, want all three\n%s", seen, lastOf(output()))
+	}
+	t.Logf("all three carry the group again %s after the move", time.Since(moved).Round(100*time.Millisecond))
 }

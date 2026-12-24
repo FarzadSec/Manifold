@@ -182,6 +182,13 @@ func TestBalanceRelayHelper(t *testing.T) {
 // helperProcess starts the helper in a namespace; output is what it has said so far.
 func helperProcess(t *testing.T, ns string, in fbGroups) (output func() string) {
 	t.Helper()
+	output, _ = savingHelper(t, ns, in)
+	return output
+}
+
+// savingHelper is helperProcess with save, which hands it other tunnels and groups while it runs.
+func savingHelper(t *testing.T, ns string, in fbGroups) (output func() string, save func(fbGroups)) {
+	t.Helper()
 	spec, _ := json.Marshal(in)
 	self, _ := os.Executable()
 	cmd := exec.CommandContext(context.Background(), "ip", "netns", "exec", ns, self, "-test.run", "^TestBalanceRelayHelper$", "-test.v")
@@ -210,10 +217,15 @@ func helperProcess(t *testing.T, ns string, in fbGroups) (output func() string) 
 		_ = cmd.Wait()
 		_ = w.Close()
 	})
-	return func() string {
+	output = func() string {
 		mu.Lock()
 		defer mu.Unlock()
 		return out.String()
+	}
+	return output, func(next fbGroups) {
+		if err := json.NewEncoder(stdin).Encode(next); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
