@@ -383,13 +383,15 @@ func (d *benchDriver) greet(ctx context.Context) error {
 		return fmt.Errorf("the other server: %w", err)
 	}
 	d.greeted.Store(true)
-	if d.net4, err = netip.ParsePrefix(hello.Net4); err != nil {
-		return errors.New("the other server sent no tunnel addresses for the test")
-	}
-	if d.net6, err = netip.ParsePrefix(hello.Net6); err != nil {
+	d.net4, _ = netip.ParsePrefix(hello.Net4)
+	d.net6, _ = netip.ParsePrefix(hello.Net6)
+	if !fromPool(d.net4, benchPool4, 24) || !fromPool(d.net6, benchPool6, 64) {
 		return errors.New("the other server sent no tunnel addresses for the test")
 	}
 	d.other = tunnel.BenchSide{Role: d.inv.Role, Addr4: firstNonEmpty(hello.Addr4, d.inv.Addr4), Addr6: firstNonEmpty(hello.Addr6, d.inv.Addr6)}
+	if err := parseSideAddrs(d.other.Addr4, d.other.Addr6); err != nil {
+		return err
+	}
 	d.selfBP, d.peerBP = d.b.engine.hasBackPack(), hello.BackPack
 	d.update(func(r *TunnelBenchReport) {
 		r.PeerVersion, r.Peer = hello.Version, firstNonEmpty(d.other.Addr4, d.other.Addr6)

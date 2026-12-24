@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -78,6 +79,12 @@ func normalizeHost(kind string, s TunnelSettings, raw string) (string, error) {
 		return "", fmt.Errorf("tunnel: %s is of another address family than the tunnel's own addresses", host)
 	}
 	return host.String(), nil
+}
+
+// TargetIn reports whether a forward arrives at any port of these ranges at the far end.
+func (f PortForward) TargetIn(ranges ...[2]int) bool {
+	at, err := parsePorts(cmp.Or(strings.TrimSpace(f.Target), f.Listen))
+	return err == nil && slices.ContainsFunc(ranges, func(r [2]int) bool { return at.low <= r[1] && r[0] <= at.high })
 }
 
 // normalizeForwards checks one direction's forwards for a tunnel's settings; the reverse tunnel's

@@ -224,6 +224,11 @@ func parseSideAddrs(addr4, addr6 string) error {
 	if a, err := netip.ParseAddr(addr6); addr6 != "" && (err != nil || !a.Is6() || a.Is4In6()) {
 		return fmt.Errorf("%q is not an IPv6 address", addr6)
 	}
+	for _, a := range sideAddrs(tunnel.BenchSide{Addr4: addr4, Addr6: addr6}) {
+		if a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || a.IsLinkLocalUnicast() {
+			return fmt.Errorf("%s is not an address another server can have", a)
+		}
+	}
 	return nil
 }
 
@@ -235,6 +240,19 @@ func sideAddrs(s tunnel.BenchSide) []netip.Addr {
 		}
 	}
 	return out
+}
+
+// The tunnel addresses of tests and of the tunnels made from them. What the other server picks
+// is taken from here alone: any other network would be routed into the tunnel.
+var (
+	benchPool4   = netip.MustParsePrefix("10.79.0.0/16")
+	benchPool6   = netip.MustParsePrefix("fd4d:5454::/32")
+	createdPool4 = netip.MustParsePrefix("10.80.0.0/16")
+	createdPool6 = netip.MustParsePrefix("fd4d:4680::/32")
+)
+
+func fromPool(p, pool netip.Prefix, bits int) bool {
+	return p.IsValid() && p.Bits() == bits && pool.Contains(p.Addr())
 }
 
 // benchNets picks the test's tunnel addresses where neither server has a tunnel.

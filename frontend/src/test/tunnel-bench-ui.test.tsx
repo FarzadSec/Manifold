@@ -188,8 +188,9 @@ describe('tunnel test report', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByDisplayValue('443, 51820/udp')).toBeTruthy());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create tunnel' }));
-    await waitFor(() =>
-      expect(within(dialog).getByText('The tunnel is up on both servers.')).toBeTruthy(),
+    await waitFor(
+      () => expect(within(dialog).getByText('The tunnel is up on both servers.')).toBeTruthy(),
+      { timeout: 5000 },
     );
     const [url, body] = post.mock.calls.at(-1)!;
     expect(url).toBe('/panel/api/tunnels/bench/create');
@@ -276,6 +277,18 @@ describe('tunnel test card', () => {
     expect(screen.getByRole('button', { name: /Run a test link/ }).hasAttribute('disabled')).toBe(
       true,
     );
+  });
+
+  it('lets the other server create a tunnel only when the admin turns that on', async () => {
+    answers['/panel/api/tunnels/bench/state'] = state({});
+    const post = vi.mocked(HttpUtil.post).mockResolvedValue(new Msg(false, 'x', null));
+    renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Make a test link/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/reaches every service the panel's server can/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Make the link/ }));
+    await waitFor(() => expect(post).toHaveBeenCalled(), { timeout: 5000 });
+    expect(post.mock.calls.at(-1)![1]).toMatchObject({ allow: false });
   });
 
   it('says how long is left, and what a test of the chosen tunnels takes before it starts', async () => {

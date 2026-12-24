@@ -488,7 +488,7 @@ function MakeLinkModal({
       addr4: '',
       addr6: '',
       minutes: 30,
-      allow: true,
+      allow: false,
     });
   }, [open, methods]);
 
@@ -568,7 +568,14 @@ function MakeLinkModal({
             <FormField
               name="allow"
               label={t('pages.tunnels.bench.allow')}
-              extra={t('pages.tunnels.bench.allowHint')}
+              extra={
+                <>
+                  {t('pages.tunnels.bench.allowHint')}{' '}
+                  <Typography.Text type="warning">
+                    {t('pages.tunnels.bench.allowTrust')}
+                  </Typography.Text>
+                </>
+              }
               valueProp="checked"
             >
               <Switch />
