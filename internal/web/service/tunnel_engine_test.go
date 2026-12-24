@@ -155,12 +155,16 @@ func TestALostAnswerToAMoveDoesNotLeaveTheTwoEndsOnTwoReleases(t *testing.T) {
 			if !storedTunnel(t, ids[0]).OnV1() {
 				t.Error("this server's end moved without knowing the relay's")
 			}
-			if len(relay.codes) != c.imports {
-				t.Fatalf("the relay was sent %d ends, want %d", len(relay.codes), c.imports)
+			// A request that was dropped has no answer to wait for: its handler may still be at it.
+			relay.mu.Lock()
+			codes := slices.Clone(relay.codes)
+			relay.mu.Unlock()
+			if len(codes) != c.imports {
+				t.Fatalf("the relay was sent %d ends, want %d", len(codes), c.imports)
 			}
 			// What the relay holds of a tunnel is the last end it was sent, answered or not.
 			held := map[string]tunnel.Tunnel{}
-			for _, code := range relay.codes {
+			for _, code := range codes {
 				end, err := tunnel.ParsePairingCode(code)
 				if err != nil {
 					t.Fatal(err)
