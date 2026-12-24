@@ -326,12 +326,15 @@ jobs:
         run: |
           go test -c -o build/openvpn.test ./internal/openvpn/
           sudo XUI_OPENVPN_E2E=1 ./build/openvpn.test -test.run 'TestRealServer' -test.v > /tmp/openvpn-engine.log 2>&1 \
-            || { tail -n 80 /tmp/openvpn-engine.log; exit 1; }
+            || { grep -E 'VARIANT|client link|DCO|dco|offload|_test.go' /tmp/openvpn-engine.log; tail -n 80 /tmp/openvpn-engine.log; exit 1; }
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/openvpn-engine.log
+          grep -E 'VARIANT|client link|DCO|dco|offload' /tmp/openvpn-engine.log || true
           if grep -q -- '--- SKIP' /tmp/openvpn-engine.log; then echo "the engine test was skipped"; exit 1; fi
       - name: OpenVPN inbound end to end
+        if: ${{ !cancelled() }}
         run: sudo deploy/test/openvpn-e2e.sh build/manifold build/bin
       - name: WireGuard engine with a real interface and peer
+        if: ${{ !cancelled() }}
         run: |
           go test -c -o build/wgquick.test ./internal/wgquick/
           sudo XUI_WIREGUARD_E2E=1 ./build/wgquick.test -test.run TestRealInterface -test.v > /tmp/wireguard-engine.log 2>&1 \
@@ -339,10 +342,13 @@ jobs:
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/wireguard-engine.log
           if grep -q -- '--- SKIP' /tmp/wireguard-engine.log; then echo "the engine test was skipped"; exit 1; fi
       - name: WireGuard inbound end to end, with the takeover of a running interface
+        if: ${{ !cancelled() }}
         run: sudo deploy/test/wireguard-e2e.sh build/manifold build/bin
       - name: L2TP inbound end to end, with a client that connects through IPsec
+        if: ${{ !cancelled() }}
         run: sudo deploy/test/l2tp-e2e.sh build/manifold build/bin
       - name: Speed limit on a real kernel, through a marked socket and a real core
+        if: ${{ !cancelled() }}
         run: |
           go test -c -o build/speedlimit.test ./internal/speedlimit/
           go test -c -o build/service.test ./internal/web/service/
@@ -352,6 +358,7 @@ jobs:
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/speed.log
           if grep -q -- '--- SKIP' /tmp/speed.log; then echo "a speed test was skipped"; exit 1; fi
       - name: A client that leaves the config is cut from a real core, alone, and a stopped core still bills
+        if: ${{ !cancelled() }}
         run: |
           go test -c -o build/xray.test ./internal/xray/
           { (cd internal/web/service && sudo XRAY_E2E_BINARY="$GITHUB_WORKSPACE/build/bin/xray-linux-amd64" "$GITHUB_WORKSPACE/build/service.test" \
@@ -360,6 +367,7 @@ jobs:
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/xray-cut.log
           if grep -q -- '--- SKIP' /tmp/xray-cut.log; then echo "a core test was skipped"; exit 1; fi
       - name: A relay forward fits TCP to a narrower link, between real namespaces
+        if: ${{ !cancelled() }}
         run: |
           go test -c -o build/egress.test ./internal/egress/
           sudo XUI_EGRESS_E2E=1 ./build/egress.test -test.run TestReal -test.v > /tmp/egress.log 2>&1 \
@@ -367,6 +375,7 @@ jobs:
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/egress.log
           if grep -q -- '--- SKIP' /tmp/egress.log; then echo "the egress test was skipped"; exit 1; fi
       - name: Tunnels, a kernel GRE link and a BackPack reverse tunnel, each forwarding a port
+        if: ${{ !cancelled() }}
         run: |
           go test -c -o build/tunnel.test ./internal/tunnel/
           sudo XUI_TUNNEL_E2E=1 XUI_BACKPACK_BIN="$PWD/build/bin/backpack-linux-amd64" ./build/tunnel.test \
@@ -375,6 +384,7 @@ jobs:
           grep -E '^(---|===|PASS|FAIL|ok)' /tmp/tunnel-engine.log
           if grep -q -- '--- SKIP' /tmp/tunnel-engine.log; then echo "a tunnel test was skipped"; exit 1; fi
       - name: The tunnel test between two panels, one a relay behind a closed firewall
+        if: ${{ !cancelled() }}
         run: sudo deploy/test/tunnel-bench-e2e.sh build/manifold build/bin
 
   # Brief native-fuzz smoke on the security-/parser-critical decoders. Each runs the

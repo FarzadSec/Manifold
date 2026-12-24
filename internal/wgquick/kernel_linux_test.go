@@ -88,12 +88,25 @@ func TestKernelDumpReadsLikeTheToolsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		aliceKey + "\t\t203.0.113.9:51000\t\t1800000000\t1000\t5000\t",
-		bobKey + "\t\t[2001:db8::9]:51000\t\t0\t0\t1099511627776\t",
-		serverKey + "\t\t(none)\t\t0\t0\t0\t",
+		aliceKey + "\t(none)\t203.0.113.9:51000\t(none)\t1800000000\t1000\t5000\toff",
+		bobKey + "\t(none)\t[2001:db8::9]:51000\t(none)\t0\t0\t1099511627776\toff",
+		serverKey + "\t(none)\t(none)\t(none)\t0\t0\t0\toff",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows\n%q\nwant\n%q", got, want)
+	}
+
+	// The first and the last peer are the ones a trimmed or misread text loses.
+	m, sys, _ := testManager()
+	if err := m.Ensure(testInstance(peer("alice", aliceKey, "10.0.0.2/32"), peer("bob", bobKey, "10.0.0.3/32"))); err != nil {
+		t.Fatal(err)
+	}
+	sys.dumps["mfwg3"] = dumpText(got[:2])
+	traffic, _ := m.CollectTraffic()
+	slices.SortFunc(traffic, func(a, b Traffic) int { return strings.Compare(a.Email, b.Email) })
+	billed := []Traffic{{Tag: "inbound-51820", Email: "alice", Up: 1000, Down: 5000}, {Tag: "inbound-51820", Email: "bob", Down: 1 << 40}}
+	if !slices.Equal(traffic, billed) {
+		t.Fatalf("billed %+v, want %+v", traffic, billed)
 	}
 }
 

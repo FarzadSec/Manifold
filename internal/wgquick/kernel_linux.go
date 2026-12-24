@@ -90,7 +90,7 @@ func kernelDump(iface string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rows := []string{"\t\t\t"}
+	var rows []string
 	err = req.ExecuteIter(unix.NETLINK_GENERIC, 0, func(msg []byte) bool {
 		var parsed []string
 		if parsed, err = peerRows(msg); err != nil {
@@ -102,7 +102,13 @@ func kernelDump(iface string) (string, error) {
 	if err != nil {
 		return "", kernelError(err)
 	}
-	return strings.Join(rows, "\n"), nil
+	return dumpText(rows), nil
+}
+
+// dumpText puts the interface's own line before the peers'. No field at an end of the text may
+// be empty: the reader trims it.
+func dumpText(rows []string) string {
+	return "interface\n" + strings.Join(rows, "\n")
 }
 
 func attributes(raw []byte) (map[uint16][]byte, error) {
@@ -141,7 +147,7 @@ func peerRows(msg []byte) ([]string, error) {
 		if len(rx) < 8 || len(tx) < 8 || len(handshake) < 8 {
 			continue
 		}
-		rows = append(rows, fmt.Sprintf("%s\t\t%s\t\t%d\t%d\t%d\t",
+		rows = append(rows, fmt.Sprintf("%s\t(none)\t%s\t(none)\t%d\t%d\t%d\toff",
 			base64.StdEncoding.EncodeToString(peer[wgPeerPublicKey]), endpointText(peer[wgPeerEndpoint]),
 			nativeInt64(handshake), nativeInt64(rx), nativeInt64(tx)))
 	}
