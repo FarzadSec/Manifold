@@ -353,8 +353,13 @@ func (s *TunnelService) Update(id int, req TunnelRequest) (*TunnelView, error) {
 		return nil, err
 	}
 	var stored *tunnel.Tunnel
-	if before, err := tunnelFromRow(row); err == nil && previousRelay == req.RelayId {
-		stored = &before
+	if before, err := tunnelFromRow(row); err == nil {
+		if err := fitsItsGroups(before, t); err != nil {
+			return nil, err
+		}
+		if previousRelay == req.RelayId {
+			stored = &before
+		}
 	}
 	if err := s.requireV2OnRelay(t, req.RelayId, stored); err != nil {
 		return nil, err
@@ -470,6 +475,11 @@ func (s *TunnelService) Import(code string) (*TunnelView, error) {
 	case err == nil:
 		t.ID = row.Id
 		t.Enabled = row.Enable
+		if before, err := tunnelFromRow(row); err == nil {
+			if err := fitsItsGroups(before, t); err != nil {
+				return nil, err
+			}
+		}
 	case !errors.Is(err, gorm.ErrRecordNotFound):
 		return nil, err
 	}

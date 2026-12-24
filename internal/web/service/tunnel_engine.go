@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"runtime"
@@ -134,7 +135,35 @@ func (s *TunnelService) upgradeOf(row *model.TunnelEnd, public func() string) (t
 		return t, nil, err
 	}
 	moved.ID = row.Id
+	if err := fitsItsGroups(t, moved); err != nil {
+		return moved, nil, err
+	}
 	return moved, changes, s.checkConflicts(moved)
+}
+
+// fitsItsGroups refuses another protocol for a tunnel whose groups forward what that one cannot carry:
+// the group was checked when it was made, and would go on sending those ports to it.
+func fitsItsGroups(before, after tunnel.Tunnel) error {
+	if before.Protocol() == after.Protocol() || !after.MapsPorts() {
+		return nil
+	}
+	var rows []model.TunnelGroup
+	if err := database.GetDB().Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		g := groupFromRow(&rows[i])
+		if !slices.Contains(slices.Concat(g.Members, g.Backups), before.ID) {
+			continue
+		}
+		if err := reverseCanCarry(after, g.Forwards); err != nil {
+			return fmt.Errorf("group %q: %w", rows[i].Name, err)
+		}
+		if peer, err := netip.ParseAddr(before.Settings.PeerIP); err == nil && !peer.Is4() {
+			return common.NewErrorf("group %q forwards over IPv6 tunnel addresses, which %s does not have; take the tunnel out of the group first", rows[i].Name, after.Protocol())
+		}
+	}
+	return nil
 }
 
 // Upgrades lists this server's BackPack 1 tunnels with what each would be on BackPack 2.
