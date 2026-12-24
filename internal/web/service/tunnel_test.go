@@ -374,3 +374,31 @@ func TestATwinLinkThatIsOffDoesNotBlockTheOneThatIsOn(t *testing.T) {
 		t.Fatalf("a change of one of two that were both on before: %v", err)
 	}
 }
+
+func TestGUEIsRefusedBesideAPlainIPIPLink(t *testing.T) {
+	s := initTunnelDB(t)
+	at := func(name string, n int, kind string, more tunnel.TunnelSettings) TunnelRequest {
+		more.RemoteAddr, more.PublicAddr = "198.51.100.7", "203.0.113.10"
+		more.LocalIP, more.PeerIP = fmt.Sprintf("10.80.%d.2/30", n), fmt.Sprintf("10.80.%d.1", n)
+		return TunnelRequest{Name: name, Kind: kind, Role: tunnel.RoleClient, Enable: true, Settings: more}
+	}
+	backpack := func(carrier string, key uint32) tunnel.TunnelSettings {
+		return tunnel.TunnelSettings{Engine: tunnel.EngineV2, Carrier: carrier, Port: 8443, Token: v2TestToken, Key: key}
+	}
+	if _, err := s.Add(at("plain", 0, tunnel.KindIPIP, tunnel.TunnelSettings{})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(at("gue", 1, tunnel.KindL3, backpack(tunnel.CarrierGUEIPIP, 0))); err == nil || !strings.Contains(err.Error(), `tunnel "plain" is already the one ipip link`) {
+		t.Fatalf("gue-ipip beside a plain ipip link: %v", err)
+	}
+	// BackPack's GRE links have a key, which tells them from the panel's own unless it is the same.
+	if _, err := s.Add(at("gre", 2, tunnel.KindGRE, tunnel.TunnelSettings{Key: 7})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(at("same key", 3, tunnel.KindL3, backpack(tunnel.CarrierFOUGRE, 7))); err == nil || !strings.Contains(err.Error(), `tunnel "gre" is already the one gre link`) {
+		t.Fatalf("fou-gre with the key of a gre link: %v", err)
+	}
+	if _, err := s.Add(at("own key", 3, tunnel.KindL3, backpack(tunnel.CarrierFOUGRE, 0))); err != nil {
+		t.Fatalf("fou-gre with a key of its own: %v", err)
+	}
+}

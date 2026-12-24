@@ -431,3 +431,64 @@ func TestRealInputRulesComeBackAfterAFirewallReload(t *testing.T) {
 		t.Fatalf("40 s after the reload the relay lets in\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 }
+
+// Why gue-ipip is refused beside a plain IPIP link to the same server: BackPack names this server's address in it, and
+// the kernel gives what arrives from there to the link that names both addresses, so the plain one falls silent.
+func TestRealGUETakesThePacketsOfAPlainIPIPLink(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK2_BIN") == "" {
+		t.Skip("set XUI_BACKPACK2_BIN to the BackPack 2 release binary")
+	}
+	for _, mod := range []string{"ipip", "fou"} {
+		if out, err := exec.CommandContext(context.Background(), "modprobe", mod).CombinedOutput(); err != nil {
+			if os.Getenv("CI") != "" {
+				t.Fatalf("this kernel has no %s: %s", mod, out)
+			}
+			t.Skipf("this kernel has no %s", mod)
+		}
+	}
+	buildBalanceNet(t, 1)
+	underlay(t, 1)
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef"
+	plain := normalized(t, Tunnel{ID: 1, Name: "plain", Kind: KindIPIP, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		RemoteAddr: "10.80.1.2", LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2",
+	}})
+	gue := normalized(t, Tunnel{ID: 2, Name: "gue", Kind: KindL3, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+		Engine: EngineV2, Carrier: CarrierGUEIPIP, Port: 20444, Token: token, RemoteAddr: "10.80.1.2", LocalIP: "10.81.2.1/30", PeerIP: "10.81.2.2",
+	}})
+	far := func(end Tunnel) Tunnel {
+		panel := Mirror(end, "10.80.1.1")
+		panel.ID = 10 + end.ID
+		return normalized(t, panel)
+	}
+	_, panel := savingHelper(t, fbOrigin(1), fbGroups{Tunnels: []Tunnel{far(plain)}})
+	output, relay := savingHelper(t, fbRelay, fbGroups{Tunnels: []Tunnel{plain}})
+	answers := func(addr string, want bool, within time.Duration) bool {
+		for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+			err := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, "ping", "-c", "1", "-W", "1", addr).Run()
+			if (err == nil) == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !answers("10.81.1.2", true, 20*time.Second) {
+		t.Fatalf("the plain link carries nothing by itself\n%s", lastOf(output()))
+	}
+	if kind, same := SameLink(gue, plain); !same || kind != KindIPIP {
+		t.Fatalf("the two are not told to be one link: %q %t", kind, same)
+	}
+	panel(fbGroups{Tunnels: []Tunnel{far(plain), far(gue)}})
+	relay(fbGroups{Tunnels: []Tunnel{plain, gue}})
+	if !answers("10.81.2.2", true, 30*time.Second) {
+		t.Fatalf("gue-ipip does not come up\n%s", lastOf(output()))
+	}
+	if !answers("10.81.1.2", false, 5*time.Second) {
+		t.Fatal("the plain link goes on beside gue-ipip: the two need not be refused together")
+	}
+	panel(fbGroups{Tunnels: []Tunnel{far(plain)}})
+	relay(fbGroups{Tunnels: []Tunnel{plain}})
+	if !answers("10.81.1.2", true, 30*time.Second) {
+		t.Fatal("the plain link does not come back once gue-ipip is gone")
+	}
+}

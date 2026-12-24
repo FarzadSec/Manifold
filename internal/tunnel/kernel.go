@@ -148,11 +148,33 @@ func linkPlan(t Tunnel, alias string) [][]string {
 	}
 }
 
-// SameLink reports whether two kernel tunnels that are on ask for one and the same link: the kernel
-// has room for one of a kind between two servers, unless keys tell them apart.
-func SameLink(a, b Tunnel) bool {
-	return a.Enabled && b.Enabled && IsKernel(a.Kind) && a.Kind == b.Kind && a.Settings.RemoteAddr == b.Settings.RemoteAddr &&
-		a.Settings.LocalAddr == b.Settings.LocalAddr && a.Settings.Key == b.Settings.Key
+// link is the kernel link an end is and its key. BackPack makes gue-ipip of an ipip link, and fou-gre
+// and xgre of gre ones, with a key of their own where the tunnel names none.
+func (t Tunnel) link() (kind string, key uint32) {
+	s := t.Settings
+	switch {
+	case IsKernel(t.Kind):
+		return t.Kind, s.Key
+	case t.onV2() && s.Carrier == CarrierGUEIPIP:
+		return KindIPIP, 0
+	case t.onV2() && (s.Carrier == CarrierFOUGRE || s.Carrier == CarrierXGRE) && s.Key != 0:
+		return KindGRE, s.Key
+	}
+	return "", 0
+}
+
+// SameLink reports whether two tunnels that are on get each other's packets: the kernel tells links of a kind
+// between two servers apart by their key alone, and prefers the one that names this server's address.
+func SameLink(a, b Tunnel) (kind string, same bool) {
+	kind, key := a.link()
+	other, otherKey := b.link()
+	if !a.Enabled || !b.Enabled || kind == "" || kind != other || key != otherKey || a.Settings.RemoteAddr != b.Settings.RemoteAddr {
+		return kind, false
+	}
+	// BackPack always names the address; two links of the panel's own on two addresses do get along.
+	here, there := a.Settings.LocalAddr, b.Settings.LocalAddr
+	named := (a.onV2() || b.onV2()) && (here == "" || there == "")
+	return kind, here == there || named
 }
 
 // linkFingerprint moves with everything that needs the link made again.

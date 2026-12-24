@@ -382,6 +382,9 @@ func (b *benchState) peerEnd(req benchEndRequest) (*benchEndReply, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := linkInUse(mine); err != nil {
+		return nil, err
+	}
 	end, err := b.engine.startEnd(mine)
 	if err != nil {
 		return nil, err

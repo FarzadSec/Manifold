@@ -116,9 +116,9 @@ type GroupSwitch struct {
 
 // groupRun is a group as it runs here.
 type groupRun struct {
-	group    Group
-	began    time.Time
-	applied  string
+	group   Group
+	began   time.Time
+	applied string
 	// shape is applied but for the picks: while it stays, what is tracked still goes where the rules say.
 	shape    string
 	health   map[int]map[string]*standing
