@@ -77,6 +77,14 @@ check "only the steer's rule and route are removed" "$IP_CALLS" "[rule del pref 
 check "only the steer's table is removed" "$NFT_CALLS" "[delete table inet manifold_steer]"
 unset -f ip nft
 
+# The kernel enforces limits after the panel is gone: a customer would stay slow, or shut out.
+NFT_CALLS=""
+nft() { NFT_CALLS="${NFT_CALLS}[$*]"; return 1; }
+remove_limits
+check "the tables of the limits are removed, those of a missing one passed over" "$NFT_CALLS" \
+    "[delete table inet manifold_speed][delete table inet manifold_iplimit]"
+unset -f nft
+
 # A fake panel binary: it records each call and answers the settings queries.
 mkdir -p "$work/bin"
 cat >"$work/bin/manifold" <<'FAKE'
