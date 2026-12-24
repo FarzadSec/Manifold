@@ -41,6 +41,11 @@ func TestAV1ProcessThatCapturesPacketsHoldsItsTunnelsLock(t *testing.T) {
 	if !holdsOpen(t, m.entries[1].child.pid(), taken[0]) {
 		t.Fatal("the process does not have the lock open, which is all BackPack 2 looks at")
 	}
+	// The log's own pipe came first: without it a panel that is killed leaves the pck rules on the host.
+	pid := m.entries[1].child.pid()
+	if log, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "fd", "3")); err != nil || !strings.HasPrefix(log, "pipe:") {
+		t.Fatalf("the process has %q (%v) where its log is read, want the pipe", log, err)
+	}
 	if holdsOpen(t, os.Getpid(), taken[0]) {
 		t.Fatal("the panel keeps the lock itself, so it would outlive the process")
 	}

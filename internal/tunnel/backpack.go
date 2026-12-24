@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -381,6 +383,8 @@ type child struct {
 	log     *logTail
 	stopped atomic.Bool
 	started time.Time
+	// crafted is the port whose rules on the host go with the process, 0 for none.
+	crafted int
 }
 
 // startChild runs BackPack on a configuration, with what the options add to its process.
@@ -397,18 +401,39 @@ func startChild(binary, configPath, label string, options ...func(*exec.Cmd)) (*
 	c := &child{done: make(chan struct{}), log: &logTail{label: label}, started: time.Now()}
 	c.cmd = exec.CommandContext(context.Background(), binary, "-c", configPath)
 	c.cmd.Dir = filepath.Dir(configPath)
-	c.cmd.Stdout = c.log
-	c.cmd.Stderr = c.log
+	out, in, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	c.cmd.Stdout, c.cmd.Stderr = in, in
+	// The child holds the reading end too: with the panel killed, its next line would end it
+	// there and then, before it takes its firewall rules and links away.
+	c.cmd.ExtraFiles = []*os.File{out}
 	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	for _, option := range options {
 		option(c.cmd)
 	}
-	if err := c.cmd.Start(); err != nil {
+	err = c.cmd.Start()
+	_ = in.Close()
+	if err != nil {
+		_ = out.Close()
 		return nil, err
 	}
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		defer out.Close()
+		_, _ = io.Copy(c.log, out)
+	}()
 	go func() {
 		defer close(c.done)
-		if err := c.cmd.Wait(); err != nil && !c.stopped.Load() {
+		err := c.cmd.Wait()
+		// Its last lines say why; a program it started may keep the pipe open for longer.
+		select {
+		case <-read:
+		case <-time.After(time.Second):
+		}
+		if err != nil && !c.stopped.Load() {
 			logger.Warningf("backpack[%s]: exited: %v: %s", label, err, c.log.lastLine())
 		}
 	}()
@@ -425,6 +450,9 @@ func (c *child) running() bool {
 }
 
 func (c *child) stop() {
+	if c.crafted != 0 {
+		defer clearCraftedRules(c.crafted)
+	}
 	if !c.running() {
 		return
 	}
@@ -438,7 +466,8 @@ func (c *child) stop() {
 	}
 }
 
-// reapOrphans stops backpack processes a killed panel left running on its configs.
+// reapOrphans stops backpack processes a killed panel left running on its configs, and waits
+// for them: what they hold and what they set up on the host has to be gone before new ones start.
 func reapOrphans(binary, dir string) {
 	// /proc names programs and the configurations they were given by absolute paths.
 	binary, err := filepath.Abs(binary)
@@ -452,13 +481,10 @@ func reapOrphans(binary, dir string) {
 	if err != nil {
 		return
 	}
+	var left []int
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || pid == os.Getpid() {
-			continue
-		}
-		exe, err := os.Readlink(filepath.Join("/proc", entry.Name(), "exe"))
-		if err != nil || strings.TrimSuffix(exe, " (deleted)") != binary {
+		if err != nil || pid == os.Getpid() || !runsProgram(pid, binary) {
 			continue
 		}
 		cmdline, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline"))
@@ -467,7 +493,23 @@ func reapOrphans(binary, dir string) {
 		}
 		logger.Info("tunnel: stopping backpack process ", pid, " left by a previous run")
 		_ = syscall.Kill(pid, syscall.SIGTERM)
+		left = append(left, pid)
 	}
+	gone := func(pid int) bool { return !runsProgram(pid, binary) }
+	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(50 * time.Millisecond) {
+		if left = slices.DeleteFunc(left, gone); len(left) == 0 {
+			return
+		}
+	}
+	for _, pid := range left {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// runsProgram reports whether process pid runs binary, also when an update has replaced the file.
+func runsProgram(pid int, binary string) bool {
+	exe, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	return err == nil && strings.TrimSuffix(exe, " (deleted)") == binary
 }
 
 // linkedNow says whether a BackPack process holds its tunnel: what its snapshot says, and when

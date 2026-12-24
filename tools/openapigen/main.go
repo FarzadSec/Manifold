@@ -188,6 +188,11 @@ func run(root, outDir string) error {
 				"TunnelBenchStartRequest",
 				"TunnelBenchProfile",
 				"TunnelBenchState",
+				"TunnelBenchNote",
+				"TunnelBenchGrant",
+				"TunnelBenchCreateRequest",
+				"TunnelBenchCreated",
+				"TunnelBenchEnds",
 				"BackupFile",
 				"MigrationIssue",
 				"MigrationAddress",
@@ -248,7 +253,7 @@ func run(root, outDir string) error {
 		},
 		{
 			Path:        resolveRel(root, "internal/tunnel"),
-			StructAllow: setOf("TunnelSettings", "SpoofSettings", "HelperStatus", "PortForward", "TunnelStatus", "PathStatus", "PortUse", "PortCheck", "GroupStatus", "GroupMemberStatus", "GroupMemberPath", "GroupMemberTrafficView", "GroupSwitch", "BenchCandidate", "BenchMetrics", "BenchResult"),
+			StructAllow: setOf("TunnelSettings", "SpoofSettings", "HelperStatus", "PortForward", "TunnelStatus", "PathStatus", "PortUse", "PortCheck", "GroupStatus", "GroupMemberStatus", "GroupMemberPath", "GroupMemberTrafficView", "GroupSwitch", "BenchCandidate", "BenchTuning", "BenchMetrics", "BenchHold", "BenchPath", "BenchResult"),
 		},
 		{
 			Path:        resolveRel(root, "internal/backupstore"),

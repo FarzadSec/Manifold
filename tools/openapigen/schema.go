@@ -141,25 +141,20 @@ func sortAliases(in []Alias) []Alias {
 	return out
 }
 
+// flattenEmbedded puts the fields of embedded structs, however deep, where encoding/json
+// writes them: among the outer struct's own.
 func flattenEmbedded(schemas []Schema) []Schema {
 	byName := make(map[string]Schema, len(schemas))
 	for _, s := range schemas {
 		byName[s.Name] = s
 	}
-	out := make([]Schema, 0, len(schemas))
-	for _, s := range schemas {
+	var flat func(s Schema, seen map[string]bool) []Field
+	flat = func(s Schema, seen map[string]bool) []Field {
 		var resolved []Field
-		seen := make(map[string]bool, len(s.Fields))
 		for _, f := range s.Fields {
-			if f.Type.Kind == KindRef && f.Type.Name != "nullable" {
-				if embedded, ok := byName[f.Type.Name]; ok && f.GoName == f.Type.Name {
-					for _, ef := range embedded.Fields {
-						if seen[ef.JSONName] {
-							continue
-						}
-						seen[ef.JSONName] = true
-						resolved = append(resolved, ef)
-					}
+			if f.Type.Kind == KindRef && f.Type.Name != "nullable" && f.GoName == f.Type.Name {
+				if embedded, ok := byName[f.Type.Name]; ok && f.Type.Name != s.Name {
+					resolved = append(resolved, flat(embedded, seen)...)
 					continue
 				}
 			}
@@ -169,7 +164,11 @@ func flattenEmbedded(schemas []Schema) []Schema {
 			seen[f.JSONName] = true
 			resolved = append(resolved, f)
 		}
-		s.Fields = resolved
+		return resolved
+	}
+	out := make([]Schema, 0, len(schemas))
+	for _, s := range schemas {
+		s.Fields = flat(s, make(map[string]bool, len(s.Fields)))
 		out = append(out, s)
 	}
 	return out

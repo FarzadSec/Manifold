@@ -136,3 +136,14 @@ func TestWhatRestartsBackPack(t *testing.T) {
 		}
 	}
 }
+
+// heldPorts spells out the ports an end holds, one by one.
+func heldPorts(t Tunnel) map[int]string {
+	ports := map[int]string{}
+	for _, h := range t.Holds() {
+		for p := h.Low; p <= h.High; p++ {
+			ports[p] = h.Proto
+		}
+	}
+	return ports
+}

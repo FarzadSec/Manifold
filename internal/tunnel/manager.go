@@ -101,6 +101,8 @@ type Manager struct {
 	healthInput, groupAddrs string
 	// groupAddrsErr is why the group interface could not be given its addresses.
 	groupAddrsErr string
+	// peersOpen is what the firewall lets in for each tunnel that names the other server.
+	peersOpen map[int]string
 }
 
 var (
@@ -173,6 +175,7 @@ func (m *Manager) Reconcile(desired []Tunnel) {
 	}
 	m.sweepLocked(wanted)
 	m.answerProbesLocked()
+	m.openPeersLocked()
 }
 
 // openHealthInput and closeHealthInput change the host firewall; tests replace them.
@@ -337,7 +340,7 @@ func (m *Manager) ensureChild(e *entry) error {
 	if err != nil {
 		return err
 	}
-	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.onV2()}
+	main := launch{binary: binary, path: m.configPath(id), config: rendered, label: "t" + strconv.Itoa(id), beside: beside, fresh: e.t.onV2(), budget: e.t.onV2(), crafted: e.t.craftedPort()}
 	if e.t.crafts() {
 		main.claim = e.t.Settings.Token
 	}
@@ -375,6 +378,8 @@ type launch struct {
 	budget bool
 	// claim is the secret of a tunnel whose lock the process is to hold, empty for none.
 	claim string
+	// crafted is the end's craftedPort.
+	crafted int
 }
 
 // keepRunning keeps one backpack process running on its configuration and the files beside it,
@@ -416,13 +421,14 @@ func (m *Manager) keepRunning(e *process, l launch) error {
 			logger.Warningf("tunnel: backpack[%s] runs without its lock, which keeps BackPack 2's pck and sni off this server: %v", l.label, err)
 		} else {
 			defer lock.Close()
-			options = append(options, func(cmd *exec.Cmd) { cmd.ExtraFiles = []*os.File{lock} })
+			options = append(options, func(cmd *exec.Cmd) { cmd.ExtraFiles = append(cmd.ExtraFiles, lock) })
 		}
 	}
 	c, err := startChild(l.binary, l.path, l.label, options...)
 	if err != nil {
 		return err
 	}
+	c.crafted = l.crafted
 	e.child, e.config = c, rendered
 	go func() {
 		<-c.done

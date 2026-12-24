@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -35,10 +36,24 @@ type fakeBenchEngine struct {
 	block    string
 	// ephemeral is the kernel's range for outgoing connections' ports; Linux's when unset.
 	ephemeral [2]int
+	// path and load are what the bare path and this server's own traffic look like, fits the
+	// largest packet that crosses an interface, and hold how a long flow through a tunnel ends.
+	path tunnel.BenchPath
+	load tunnel.BenchHostLoad
+	fits int
+	hold func(t tunnel.Tunnel) tunnel.BenchHold
+	// tasks lists what was asked, as kind and candidate; heavy counts measurements under way.
+	tasks           []string
+	heavy, together int
+	// sideBySide is the most ends that ran while one was measured.
+	sideBySide int
 }
 
 func newFakeBenchEngine() *fakeBenchEngine {
-	return &fakeBenchEngine{running: map[string]tunnel.Tunnel{}, refuse: map[string]error{}}
+	return &fakeBenchEngine{
+		running: map[string]tunnel.Tunnel{}, refuse: map[string]error{},
+		path: tunnel.BenchPath{TCP: true, UDP: true, LatencyMs: 40, MTU: 1500, DownMbps: 200, UpMbps: 200, SumDownMbps: 210},
+	}
 }
 
 type fakeBenchEnd struct {
@@ -77,27 +92,79 @@ func (c fakeCloser) Close() error {
 	return nil
 }
 
-func (e *fakeBenchEngine) listen(int, []byte, func(netip.Addr) bool) (io.Closer, error) {
+func (e *fakeBenchEngine) listen(int, []byte, func(local, remote netip.Addr) bool) (io.Closer, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.listened, e.serving = true, true
 	return fakeCloser{e}, nil
 }
 
-// measure answers for the end that runs, as the relay measures one candidate at a time.
-func (e *fakeBenchEngine) measure(ctx context.Context, _ tunnel.BenchPlan, phase func(string)) tunnel.BenchMetrics {
-	e.mu.Lock()
+func nameOf(t tunnel.Tunnel) string { return strings.TrimPrefix(t.Name, "test ") }
+
+// run answers for the tunnel a task's target leads through, as the relay's end of it would.
+func (e *fakeBenchEngine) run(ctx context.Context, task tunnel.BenchTask, phase func(string)) tunnel.BenchOutcome {
+	var out tunnel.BenchOutcome
 	var t tunnel.Tunnel
+	e.mu.Lock()
 	for _, r := range e.running {
-		t = r
+		_, port, _ := net.SplitHostPort(task.Plan.Dial)
+		n, _ := strconv.Atoi(port)
+		if dial, _ := tunnel.BenchTarget(r, n); dial == task.Plan.Dial {
+			t = r
+		}
+	}
+	e.tasks = append(e.tasks, task.Kind+" "+nameOf(t))
+	heavy := task.Kind == tunnel.BenchTaskMeasure || task.Kind == tunnel.BenchTaskSustain
+	if heavy {
+		e.heavy++
+		e.together, e.sideBySide = max(e.together, e.heavy), max(e.sideBySide, len(e.running))
 	}
 	e.mu.Unlock()
-	phase(tunnel.BenchPhaseDownload)
-	if e.block != "" && t.Name == "test "+e.block {
-		<-ctx.Done()
-		return tunnel.BenchMetrics{Error: "cancelled"}
+	defer func() {
+		if heavy {
+			e.mu.Lock()
+			e.heavy--
+			e.mu.Unlock()
+		}
+	}()
+	switch task.Kind {
+	case tunnel.BenchTaskPath:
+		out.Path = e.path
+		out.Path.Bytes = 3*task.Plan.Cap + task.Plan.HoldCap
+	case tunnel.BenchTaskLoad:
+		out.Load = e.load
+	case tunnel.BenchTaskAwait:
+		m := e.metrics(t)
+		out.Metrics = tunnel.BenchMetrics{TCP: m.TCP, UDP: m.UDP, Error: m.Error, SetupMs: 120}
+		if t.HasInterface() && e.fits > 0 {
+			out.DevMTU, out.Metrics.PacketMTU = 1476, min(e.fits, 1476)
+			if t.Settings.MTU > 0 {
+				out.DevMTU, out.Metrics.PacketMTU = t.Settings.MTU, min(e.fits, t.Settings.MTU)
+			}
+		}
+	case tunnel.BenchTaskMeasure:
+		phase(tunnel.BenchPhaseDownload)
+		if e.block != "" && nameOf(t) == e.block {
+			<-ctx.Done()
+			out.Metrics.Error = "cancelled"
+			return out
+		}
+		time.Sleep(3 * time.Millisecond)
+		out.Metrics = e.metrics(t)
+		out.Metrics.Bytes = planBytes(task.Plan)
+	case tunnel.BenchTaskSustain:
+		out.Hold = tunnel.BenchHold{State: tunnel.BenchHoldOK, Seconds: 20, StartMbps: 20, EndMbps: 20}
+		if e.hold != nil {
+			out.Hold = e.hold(t)
+		}
+		out.Hold.Bytes = task.Plan.HoldCap
+	case tunnel.BenchTaskIdle:
+		out.Hold = tunnel.BenchHold{Idle: tunnel.BenchIdleOK, IdleSeconds: task.Plan.Hold.Seconds()}
+	case tunnel.BenchTaskReconnect:
+		phase(tunnel.BenchPhaseReconnect)
+		out.Hold.ReconnectMs = 900
 	}
-	return e.metrics(t)
+	return out
 }
 
 func (e *fakeBenchEngine) openFirewall(peer []netip.Addr, _ int) error {
@@ -124,24 +191,22 @@ func (e *fakeBenchEngine) ephemeralPorts() [2]int {
 	return e.ephemeral
 }
 
+func carries(tcp, udp float64) tunnel.BenchMetrics {
+	return tunnel.BenchMetrics{
+		TCP: true, UDP: true, LatencyMs: 40, DownMbps: tcp, UpMbps: tcp, LoadDownMbps: tcp, LoadUpMbps: tcp, Streams: 4,
+		UDPLatencyMs: 40, UDPDownMbps: udp, UDPUpMbps: udp, Bytes: 1 << 20,
+	}
+}
+
 // pathMetrics is a path between the two servers as each tunnel would carry it.
 func pathMetrics(t tunnel.Tunnel) tunnel.BenchMetrics {
-	both := func(tcp, udp float64) tunnel.BenchMetrics {
-		return tunnel.BenchMetrics{
-			TCP: true, UDP: true, LatencyMs: 40, DownMbps: tcp, UpMbps: tcp, LoadDownMbps: tcp, LoadUpMbps: tcp, Streams: 4,
-			UDPLatencyMs: 40, UDPDownMbps: udp, UDPUpMbps: udp, Bytes: 1 << 20,
-		}
-	}
-	switch strings.TrimPrefix(t.Name, "test ") {
+	switch nameOf(t) {
 	case "gre":
-		return both(100, 80)
+		return carries(100, 80)
 	case "l3:xdi:client":
-		if t.Settings.MTU == 1360 {
-			return both(190, 150)
-		}
-		return both(150, 120)
+		return carries(150, 120)
 	case "reverse:tcpmux":
-		m := both(160, 20)
+		m := carries(180, 20)
 		m.UDPLoss = 30
 		return m
 	case "reverse:udp":
@@ -249,35 +314,36 @@ func TestTunnelBenchRunsEveryCandidateAndPicksTheBest(t *testing.T) {
 		got.Best.Key != want["best"] || got.BestTCP.Key != want["tcp"] || got.BestUDP.Key != want["udp"] {
 		t.Fatalf("picks %+v %+v %+v, want %v", got.Best, got.BestTCP, got.BestUDP, want)
 	}
-	// The smaller MTU carried more, so the pick takes it, with the relay to dial.
-	if got.Best.MTU != 1360 || !got.Best.Tuned || got.Best.RemoteAddr != "198.51.100.7" || got.Best.Dialer != tunnel.RoleClient {
-		t.Fatalf("best %+v, want l3 dialled from the client at the relay with MTU 1360", got.Best)
+	if got.Best.RemoteAddr != "198.51.100.7" || got.Best.Dialer != tunnel.RoleClient {
+		t.Fatalf("best %+v, want l3 dialled from the client at the relay", got.Best)
+	}
+	// One list, best first: what worked by its score, then what failed, then what was skipped.
+	var order []string
+	for _, r := range got.Results {
+		order = append(order, r.Key)
+	}
+	if want := "l3:xdi:client reverse:tcpmux gre reverse:udp ipip"; strings.Join(order, " ") != want {
+		t.Fatalf("listed %v, want %s", order, want)
 	}
 	byKey := map[string]tunnel.BenchResult{}
 	for _, r := range got.Results {
 		byKey[r.Key] = r
 	}
-	if r := byKey["ipip"]; r.State != tunnel.BenchSkipped || r.Error != "the kernel of the other server has no ipip support" {
+	if r := byKey["ipip"]; r.State != tunnel.BenchSkipped || r.Reason != tunnel.BenchNoKernel || r.Where != tunnel.RoleServer {
 		t.Fatalf("ipip %s: %q", r.State, r.Error)
 	}
-	if r := byKey["l3:xdi:client"]; r.State != tunnel.BenchOK || r.Stage != tunnel.BenchStageFull {
-		t.Fatalf("the best was not measured in full: %+v", r)
+	if r := byKey["l3:xdi:client"]; r.Stage != tunnel.BenchStageFull || r.Rounds < 3 || r.Hold.State != tunnel.BenchHoldOK ||
+		r.Hold.Idle != tunnel.BenchIdleOK || r.Hold.ReconnectMs != 900 {
+		t.Fatalf("the best was not measured in full and held: %+v", r)
 	}
-	// Tuning holds each tuned tunnel at its own MTU and the ones tried, scored against each other.
-	var tuned []string
-	for _, r := range got.Tuning {
-		if r.Key == "l3:xdi:client" {
-			tuned = append(tuned, strconv.Itoa(r.MTU)+"="+strconv.FormatFloat(r.Score, 'f', -1, 64))
-		}
+	if strings.Join(got.Findings, " ") != tunnel.BenchPathClean || got.Path == nil || got.Path.DownMbps != 200 {
+		t.Fatalf("the path reads as %v, %+v", got.Findings, got.Path)
 	}
-	if len(tuned) != 3 || tuned[0] == "0=0" || !strings.HasPrefix(tuned[1], "1360=100") {
-		t.Fatalf("l3's tuning rows %v, want the default of 1400 and two smaller MTUs, 1360 the best", tuned)
-	}
-
 	// The relay holds the same outcome as its own and has nothing of the test running.
 	relayLast := waitBench(t, relay)
 	if relayLast.Initiator || relayLast.Role != tunnel.RoleServer || relayLast.Peer != "203.0.113.20" ||
-		relayLast.State != BenchDone || relayLast.Best == nil || relayLast.Best.Key != want["best"] {
+		relayLast.State != BenchDone || relayLast.Best == nil || relayLast.Best.Key != want["best"] ||
+		relayLast.Addr4 != "198.51.100.7" || relayLast.PeerAddr4 != "203.0.113.20" || got.PeerAddr4 != "198.51.100.7" {
 		t.Fatalf("relay's report %+v", relayLast)
 	}
 	for name, e := range map[string]*fakeBenchEngine{"relay": relayEngine, "origin": originEngine} {
@@ -309,7 +375,7 @@ func TestTunnelBenchLinkServesOneServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	hello := func(key string) error {
-		raw, _ := json.Marshal(benchHello{ID: inv.ID, Role: tunnel.RoleClient, Addr4: "203.0.113.10", Key: key})
+		raw, _ := json.Marshal(benchHello{ID: inv.ID, Proto: tunnel.BenchProto, Kinds: catalogueID(), Role: tunnel.RoleClient, Addr4: "203.0.113.10", Key: key})
 		_, err := relay.peer(BenchPeerHello, raw)
 		return err
 	}
@@ -323,10 +389,19 @@ func TestTunnelBenchLinkServesOneServer(t *testing.T) {
 	if err := hello(second); err == nil || !strings.Contains(err.Error(), "used by another server") {
 		t.Fatalf("another server took the link: %v", err)
 	}
-	// An end outside the catalogue's slot for its kind is refused before anything runs.
-	raw, _ := json.Marshal(benchEndRequest{Op: "start", Slot: 7, Key: "gre", PairID: tunnel.NewPairID(), Token: tunnel.NewToken()})
-	if _, err := relay.peer(BenchPeerEnd, raw); err == nil || !strings.Contains(err.Error(), "not at slot 7") {
-		t.Fatalf("an end at another candidate's slot: %v", err)
+	// An end no test tries is refused before anything runs.
+	for want, req := range map[string]benchEndRequest{
+		"not a tunnel this server's test knows": {Key: "vxlan"},
+		"MTU 9000":                              {Key: "gre", Tuning: tunnel.BenchTuning{MTU: 9000}},
+		"MTU 1300":                              {Key: "reverse:tcpmux", Tuning: tunnel.BenchTuning{MTU: 1300}},
+		"not ones the test tries":               {Key: "reverse:tcpmux", Tuning: tunnel.BenchTuning{Stripe: 31}},
+		"holds at most":                         {Key: "gre", Slot: 4000},
+	} {
+		req.Op, req.PairID, req.Token = "start", tunnel.NewPairID(), tunnel.NewToken()
+		raw, _ := json.Marshal(req)
+		if _, err := relay.peer(BenchPeerEnd, raw); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: %v, want %q", req, err, want)
+		}
 	}
 }
 
@@ -370,7 +445,7 @@ func TestTunnelBenchEndsWhenTheOtherServerGoesQuiet(t *testing.T) {
 	relay, _, relayEngine, _, link := newBenchPair(t)
 	relay.idle = 50 * time.Millisecond
 	inv, _ := tunnel.ParseBenchInvite(link.Code, time.Now())
-	raw, _ := json.Marshal(benchHello{ID: inv.ID, Role: tunnel.RoleClient, Addr4: "203.0.113.10", Key: strings.Repeat("ab", 32)})
+	raw, _ := json.Marshal(benchHello{ID: inv.ID, Proto: tunnel.BenchProto, Kinds: catalogueID(), Role: tunnel.RoleClient, Addr4: "203.0.113.10", Key: strings.Repeat("ab", 32)})
 	if _, err := relay.peer(BenchPeerHello, raw); err != nil {
 		t.Fatal(err)
 	}

@@ -280,6 +280,9 @@ func (s *TunnelService) checkConflicts(t tunnel.Tunnel) error {
 		if t.PairID != "" && other.PairID == t.PairID {
 			return common.NewErrorf("tunnel %q is already this tunnel's end on this server", other.Name)
 		}
+		if tunnel.SameLink(t, other) {
+			return common.NewErrorf("tunnel %q is already the one %s link the kernel can hold to %s", other.Name, t.Kind, t.Settings.RemoteAddr)
+		}
 		if p, err := netip.ParsePrefix(other.Settings.LocalIP); err == nil && ownPrefix.IsValid() && p.Overlaps(ownPrefix) {
 			return common.NewErrorf("tunnel addresses %s overlap those of tunnel %q (%s)", ownPrefix.Masked(), other.Name, p.Masked())
 		}

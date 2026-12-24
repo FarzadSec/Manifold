@@ -3,7 +3,6 @@ package tunnel
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net"
 	"net/netip"
 	"slices"
@@ -17,9 +16,9 @@ type BenchCandidate struct {
 	Transport string `json:"transport,omitempty" example:"tcpmux"`
 	Carrier   string `json:"carrier,omitempty" example:""`
 	Dialer    string `json:"dialer,omitempty" example:""`
-	MTU       int    `json:"mtu,omitempty" example:"0"`
 	// Engine is the BackPack release both ends run it on, 0 for a kernel link.
 	Engine int `json:"engine,omitempty" example:"2"`
+	BenchTuning
 }
 
 // BenchCatalogue is every candidate a test can try, in the order it tries them: the kernel links,
@@ -69,24 +68,6 @@ func (c BenchCandidate) HasInterface() bool { return c.end(RoleClient).HasInterf
 
 // Helpers are the programs the end of role needs beside BackPack before the candidate can run there.
 func (c BenchCandidate) Helpers(role string) []string { return HelpersFor(c.end(role)) }
-
-// MTUVariants are the smaller MTUs worth trying when large packets do not cross a path.
-func (c BenchCandidate) MTUVariants() []int {
-	ceiling := 1500
-	switch {
-	case IsKernel(c.Kind):
-		ceiling = defaultMTU(c.Kind)
-	case c.Engine == EngineV2:
-		ceiling = carrierV2(c.Carrier).mtu
-	}
-	var out []int
-	for _, mtu := range []int{1400, 1360, 1280} {
-		if mtu < ceiling {
-			out = append(out, mtu)
-		}
-	}
-	return out
-}
 
 // BenchPortSpan is how many ports a test reserves on each server, from its first port: as many as
 // give each /30 of its /24 of tunnel addresses two, and one more to answer on.
@@ -172,14 +153,14 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 		if c.Kind == KindSIT {
 			inner = slot.Inner6
 		}
-		s.RemoteAddr, s.MTU = peerAddr, c.MTU
+		s.RemoteAddr = peerAddr
 		s.LocalIP, s.PeerIP = innerPair(inner, self.Role)
 		if c.Kind == KindGRE || c.Kind == KindGRETAP || c.Kind == KindIP6GRE || c.Kind == KindIP6GRETAP {
 			// A key of its own keeps the test's link apart from a real GRE link between the same servers.
 			s.Key = 0x4d540000 | uint32(slot.N)
 		}
 	case c.Kind == KindReverse || c.Kind == KindL3:
-		s.Transport, s.Carrier, s.Dialer, s.Port, s.Token, s.MTU = c.Transport, c.Carrier, c.Dialer, slot.TunnelPort, token, c.MTU
+		s.Transport, s.Carrier, s.Dialer, s.Port, s.Token = c.Transport, c.Carrier, c.Dialer, slot.TunnelPort, token
 		if c.HasInterface() {
 			s.LocalIP, s.PeerIP = innerPair(slot.Inner4, self.Role)
 		} else {
@@ -198,6 +179,7 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 	default:
 		return Tunnel{}, Tunnel{}, fmt.Errorf("tunnel: %q is not a kind the test knows", c.Kind)
 	}
+	c.apply(s)
 	if mine, err = Normalize(mine); err != nil {
 		return Tunnel{}, Tunnel{}, err
 	}
@@ -209,6 +191,10 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 	return mine, theirs, nil
 }
 
+// CarriesIPv6Only reports whether the candidate's tunnel addresses are IPv6: the relay then
+// forwards its ports only for users who connect to it over IPv6.
+func (c BenchCandidate) CarriesIPv6Only() bool { return c.Kind == KindSIT }
+
 // BenchTarget is where the relay's end reaches the origin's test port: through the reverse
 // tunnel's forwarded port, or at the origin's tunnel address, which is also pinged.
 func BenchTarget(relayEnd Tunnel, benchPort int) (dial, echo string) {
@@ -216,128 +202,4 @@ func BenchTarget(relayEnd Tunnel, benchPort int) (dial, echo string) {
 		return net.JoinHostPort("127.0.0.1", relayEnd.Settings.Forwards[0].Listen), ""
 	}
 	return net.JoinHostPort(relayEnd.Settings.PeerIP, strconv.Itoa(benchPort)), relayEnd.Settings.PeerIP
-}
-
-// States of a candidate's result; a pending one has not been measured yet.
-const (
-	BenchOK      = "ok"
-	BenchFailed  = "failed"
-	BenchSkipped = "skipped"
-	BenchPending = "pending"
-)
-
-// Rounds of a test: every candidate is screened, the best are measured in full, and the
-// best of those with an interface are tried again at smaller MTUs.
-const (
-	BenchStageScreen = "screen"
-	BenchStageFull   = "full"
-	BenchStageTune   = "tune"
-)
-
-// BenchResult is how one candidate did: TCPScore and UDPScore weigh what it carried of
-// each against the best of the run, out of 100, and Score weighs the two together.
-type BenchResult struct {
-	BenchCandidate
-	BenchMetrics
-	State string `json:"state" example:"ok"`
-	// Stage is the round that measured it: a short screening, the full test, or tuning.
-	Stage    string  `json:"stage" example:"full"`
-	Score    float64 `json:"score" example:"87.4"`
-	TCPScore float64 `json:"tcpScore" example:"91.2"`
-	UDPScore float64 `json:"udpScore" example:"80.5"`
-}
-
-// Throughput weighs one stream each way and the loaded streams into one figure in Mbps.
-func (r BenchResult) Throughput() float64 {
-	return 0.3*r.DownMbps + 0.3*r.UpMbps + 0.2*r.LoadDownMbps + 0.2*r.LoadUpMbps
-}
-
-// UDPRate is the rate UDP held, the mean of both ways, in Mbps.
-func (r BenchResult) UDPRate() float64 { return 0.5*r.UDPDownMbps + 0.5*r.UDPUpMbps }
-
-// BenchPicks are indexes into the results, or -1: the best tunnel for every inbound, and
-// the best for TCP inbounds and for UDP inbounds alone.
-type BenchPicks struct {
-	Best int
-	TCP  int
-	UDP  int
-}
-
-// Weights of the overall score: TCP serves most inbounds, UDP serves WireGuard, L2TP and
-// OpenVPN over UDP, and a tunnel that carries only one loses the other's share.
-const (
-	tcpShare = 0.6
-	udpShare = 0.4
-)
-
-// RankBench scores every result and picks the best. Throughput weighs most; loss, broken
-// streams and queueing under load take away what a fast but unstable path would gain.
-func RankBench(results []BenchResult) BenchPicks {
-	var maxT, maxU float64
-	minLat, minLoad, minUDP := math.Inf(1), math.Inf(1), math.Inf(1)
-	for _, r := range results {
-		if r.State != BenchOK {
-			continue
-		}
-		if r.TCP {
-			maxT = max(maxT, r.Throughput())
-			minLat = min(minLat, max(r.LatencyMs, 0.1))
-			minLoad = min(minLoad, max(loadedLatency(r), 0.1))
-		}
-		if r.UDP {
-			maxU = max(maxU, r.UDPRate())
-			minUDP = min(minUDP, max(r.UDPLatencyMs, 0.1))
-		}
-	}
-	picks := BenchPicks{Best: -1, TCP: -1, UDP: -1}
-	better := func(pick *int, i int, score func(BenchResult) float64) {
-		if score(results[i]) > 0 && (*pick < 0 || score(results[i]) > score(results[*pick])) {
-			*pick = i
-		}
-	}
-	for i := range results {
-		r := &results[i]
-		r.Score, r.TCPScore, r.UDPScore = 0, 0, 0
-		if r.State != BenchOK {
-			continue
-		}
-		if r.TCP {
-			var tRel float64
-			if maxT > 0 {
-				tRel = r.Throughput() / maxT
-			}
-			lRel := minLat / max(r.LatencyMs, 0.1)
-			qRel := minLoad / max(loadedLatency(*r), 0.1)
-			keep := 1 - min(r.Loss, 100)/100
-			broken := 0.0
-			if streams := r.Streams + 2; r.StreamErrors > 0 {
-				broken = min(float64(r.StreamErrors)/float64(streams), 1)
-			}
-			r.TCPScore = round1(100 * (0.50*tRel + 0.15*lRel + 0.10*qRel + 0.25*keep*keep*(1-broken)))
-		}
-		if r.UDP {
-			var uRel float64
-			if maxU > 0 {
-				uRel = r.UDPRate() / maxU
-			}
-			lRel := minUDP / max(r.UDPLatencyMs, 0.1)
-			loss := max(r.UDPLoss, (r.UDPDownLoss+r.UDPUpLoss)/2)
-			keep := 1 - min(loss, 100)/100
-			r.UDPScore = round1(100 * (0.50*uRel + 0.15*lRel + 0.35*keep*keep))
-		}
-		r.Score = round1(tcpShare*r.TCPScore + udpShare*r.UDPScore)
-		better(&picks.Best, i, func(r BenchResult) float64 { return r.Score })
-		better(&picks.TCP, i, func(r BenchResult) float64 { return r.TCPScore })
-		better(&picks.UDP, i, func(r BenchResult) float64 { return r.UDPScore })
-	}
-	return picks
-}
-
-func round1(v float64) float64 { return math.Round(v*10) / 10 }
-
-func loadedLatency(r BenchResult) float64 {
-	if r.LoadLatencyMs > 0 {
-		return r.LoadLatencyMs
-	}
-	return r.LatencyMs
 }

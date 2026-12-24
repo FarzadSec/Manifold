@@ -22,14 +22,16 @@ import (
 // The UDP half of the tunnel test measures what WireGuard, L2TP and OpenVPN over UDP
 // get from a tunnel. Datagrams start with a header; requests carry a MAC after it.
 const (
-	udpMagic    = "MFU1"
+	udpMagic    = "MFU2"
 	udpHead     = 21
 	udpMACLen   = 8
 	udpDatagram = 1200
 	udpMaxMbps  = 4000
-	udpMaxDown  = 30 * time.Second
-	udpDowns    = 4
-	udpMinStep  = 250 * time.Millisecond
+	// udpLadderStep is how much faster the next try is after one that lost little.
+	udpLadderStep = 4
+	udpMaxDown    = 30 * time.Second
+	udpDowns      = 4
+	udpMinStep    = 250 * time.Millisecond
 )
 
 const (
@@ -136,6 +138,7 @@ func listenUDPBench(port int) ([]udpEndpoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tunnel: the test port %d/udp cannot be opened: %w", port, err)
 	}
+	dontFragment(c4)
 	p4 := ipv4.NewPacketConn(c4)
 	if err := p4.SetControlMessage(ipv4.FlagDst, true); err != nil {
 		_ = c4.Close()
@@ -143,6 +146,7 @@ func listenUDPBench(port int) ([]udpEndpoint, error) {
 	}
 	out := []udpEndpoint{udp4Endpoint{p4}}
 	if c6, err := lc.ListenPacket(context.Background(), "udp6", "[::]:"+strconv.Itoa(port)); err == nil {
+		dontFragment(c6)
 		p6 := ipv6.NewPacketConn(c6)
 		if p6.SetControlMessage(ipv6.FlagDst, true) == nil {
 			out = append(out, udp6Endpoint{p6})
@@ -162,7 +166,7 @@ type udpFlow struct {
 // udpServer counts uploads, sends downloads and echoes for the relay's measurements.
 type udpServer struct {
 	key       []byte
-	allow     func(netip.Addr) bool
+	allow     func(local, remote netip.Addr) bool
 	endpoints []udpEndpoint
 	mu        sync.Mutex
 	flows     map[uint32]*udpFlow
@@ -171,7 +175,7 @@ type udpServer struct {
 	wg        sync.WaitGroup
 }
 
-func startUDPServer(port int, key []byte, allow func(netip.Addr) bool) (*udpServer, error) {
+func startUDPServer(port int, key []byte, allow func(local, remote netip.Addr) bool) (*udpServer, error) {
 	eps, err := listenUDPBench(port)
 	if err != nil {
 		return nil, err
@@ -207,7 +211,7 @@ func (s *udpServer) serve(ep udpEndpoint) {
 			continue
 		}
 		op, flow, _, ok := udpFields(buf[:n])
-		if !ok || (s.allow != nil && !s.allow(dst)) {
+		if !ok || (s.allow != nil && !s.allow(dst, udpAddrOf(from))) {
 			continue
 		}
 		if op == udpOpData {
@@ -238,6 +242,13 @@ func (s *udpServer) serve(ep udpEndpoint) {
 			}
 		}
 	}
+}
+
+func udpAddrOf(a net.Addr) netip.Addr {
+	if u, ok := a.(*net.UDPAddr); ok {
+		return u.AddrPort().Addr().Unmap()
+	}
+	return netip.Addr{}
 }
 
 func (s *udpServer) begin(flow uint32) {
@@ -395,6 +406,7 @@ func udpPings(ctx context.Context, p BenchPlan, count int, gap time.Duration) ([
 	flow := randomFlow()
 	sent := make([]time.Time, count)
 	rtts := make([]time.Duration, count)
+	answered := 0
 	var mu sync.Mutex
 	done := make(chan struct{})
 	go func() {
@@ -413,8 +425,13 @@ func udpPings(ctx context.Context, p BenchPlan, count int, gap time.Duration) ([
 			mu.Lock()
 			if rtts[seq] == 0 && !sent[seq].IsZero() {
 				rtts[seq] = max(time.Since(sent[seq]), time.Nanosecond)
+				answered++
 			}
+			all := answered == count
 			mu.Unlock()
+			if all {
+				return
+			}
 		}
 	}()
 	for i := range count {
@@ -485,30 +502,32 @@ func udpUpload(ctx context.Context, p BenchPlan, mbps float64, dur time.Duration
 	return udpStep{mbps: mbps2(got, took, dur), loss: lossOf(packets, int64(seq)), bytes: got}, nil
 }
 
-func udpDownload(ctx context.Context, p BenchPlan, mbps float64, dur time.Duration) (udpStep, error) {
+// udpReceive asks the origin for datagrams at a pace and hands each to got; it returns the
+// flow it asked under and when, and gives up once none has arrived for quiet.
+func udpReceive(ctx context.Context, p BenchPlan, mbps float64, dur, quiet time.Duration, got func(int, time.Time)) (uint32, time.Time, error) {
 	c, err := dialUDP(ctx, p.Dial)
 	if err != nil {
-		return udpStep{}, err
+		return 0, time.Time{}, err
 	}
 	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
 	body := make([]byte, 14)
 	binary.BigEndian.PutUint64(body, uint64(mbps*1e6))
 	binary.BigEndian.PutUint32(body[8:], uint32(dur/time.Millisecond))
 	binary.BigEndian.PutUint16(body[12:], udpDatagram)
 	buf := make([]byte, 2048)
-	var flow uint32
-	var bytes, packets int64
-	var first, last, asked time.Time
 	// A request lost on the way starts nothing, so a second one goes out under a new flow.
-	for attempt := 0; attempt < 2 && packets == 0 && ctx.Err() == nil; attempt++ {
-		flow, asked = randomFlow(), time.Now()
+	for attempt := 0; attempt < 2 && ctx.Err() == nil; attempt++ {
+		flow, asked := randomFlow(), time.Now()
 		if _, err := c.Write(udpRequest(p.Key, udpOpDown, flow, 0, body)); err != nil {
-			return udpStep{}, err
+			return 0, asked, err
 		}
 		end := asked.Add(dur + 2*time.Second)
+		any := false
 		for ctx.Err() == nil {
-			wait := time.Now().Add(time.Second)
-			if packets == 0 {
+			wait := time.Now().Add(quiet)
+			if !any {
 				wait = time.Now().Add(2 * time.Second)
 			}
 			if end.Before(wait) {
@@ -520,21 +539,37 @@ func udpDownload(ctx context.Context, p BenchPlan, mbps float64, dur time.Durati
 				break
 			}
 			op, f, _, ok := udpFields(buf[:n])
-			if !ok || op != udpOpDownData || f != flow {
-				continue
+			if ok && op == udpOpDownData && f == flow {
+				any = true
+				got(n, time.Now())
 			}
-			if packets == 0 {
-				first = time.Now()
-			}
-			bytes += int64(n)
-			packets++
-			last = time.Now()
+		}
+		if any {
+			return flow, asked, nil
 		}
 	}
-	if packets == 0 {
-		return udpStep{loss: 100}, errors.New("no UDP data came back through the tunnel")
+	return 0, time.Time{}, errors.New("no UDP data came back through the tunnel")
+}
+
+func udpDownload(ctx context.Context, p BenchPlan, mbps float64, dur time.Duration) (udpStep, error) {
+	var bytes, packets int64
+	var first, last time.Time
+	flow, asked, err := udpReceive(ctx, p, mbps, dur, time.Second, func(n int, at time.Time) {
+		if packets == 0 {
+			first = at
+		}
+		bytes, packets, last = bytes+int64(n), packets+1, at
+	})
+	if err != nil {
+		return udpStep{loss: 100}, err
 	}
+	// The origin counts what it sent until its time is up.
 	time.Sleep(max(time.Until(asked.Add(dur+300*time.Millisecond)), 200*time.Millisecond))
+	c, err := dialUDP(ctx, p.Dial)
+	if err != nil {
+		return udpStep{}, err
+	}
+	defer c.Close()
 	reply, _, err := udpAsk(c, udpRequest(p.Key, udpOpReport, flow, 1, nil), udpOpReport, time.Second)
 	if err != nil || len(reply) < udpHead+32 {
 		return udpStep{}, errors.New("the origin did not report what it sent over UDP")
@@ -586,7 +621,7 @@ func udpLadder(ctx context.Context, start float64, budget int64, maxSteps int, s
 		steps = append(steps, st)
 		if st.loss > 2 {
 			rate = max(st.mbps*0.95, 1)
-		} else if rate = min(rate*4, udpMaxMbps); st.mbps >= udpMaxMbps {
+		} else if rate = min(rate*udpLadderStep, udpMaxMbps); st.mbps >= udpMaxMbps {
 			break
 		}
 	}

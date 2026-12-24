@@ -25,7 +25,7 @@ func benchFreePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func loopbackOnly(a netip.Addr) bool { return a.IsLoopback() }
+func loopbackOnly(local, _ netip.Addr) bool { return local.IsLoopback() }
 
 func TestMeasureMovesDataBothWaysThroughTheBenchServer(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
@@ -218,10 +218,10 @@ func TestBenchServerAnswersOnlyTheTestThroughATestAddress(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		key   []byte
-		allow func(netip.Addr) bool
+		allow func(local, remote netip.Addr) bool
 	}{
 		{"wrong key", []byte("another key that is not the test"), loopbackOnly},
-		{"address outside the test", key, func(netip.Addr) bool { return false }},
+		{"address outside the test", key, func(_, _ netip.Addr) bool { return false }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			port := benchFreePort(t)
@@ -458,7 +458,7 @@ func TestRankBenchNamesTheBestForEachProtocolAndOverall(t *testing.T) {
 func TestBenchInviteSurvivesTheLinkAndRefusesABadOne(t *testing.T) {
 	now := time.UnixMilli(1_763_500_000_000)
 	inv := BenchInvite{
-		Version: 1, ID: NewPairID(), URL: "https://relay.example.com:2053/path/", Token: strings.Repeat("ab", 32),
+		Version: BenchProto, ID: NewPairID(), URL: "https://relay.example.com:2053/path/", Token: strings.Repeat("ab", 32),
 		Role: RoleServer, Addr4: "198.51.100.7", Port: 41000, Expires: now.Add(time.Hour).UnixMilli(),
 	}
 	code, err := inv.Code()

@@ -77,7 +77,7 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	net4, net6 := netip.MustParsePrefix("10.79.9.0/24"), netip.MustParsePrefix("fd4d:5454:9::/64")
 	key := []byte("an end-to-end key for the bench test")
 	const base = 46100
-	srv, err := ListenBench(base, key, func(a netip.Addr) bool { return a.IsLoopback() || net4.Contains(a) || net6.Contains(a) })
+	srv, err := ListenBench(base, key, func(a, _ netip.Addr) bool { return a.IsLoopback() || net4.Contains(a) || net6.Contains(a) })
 	if err != nil {
 		t.Fatal(err)
 	}

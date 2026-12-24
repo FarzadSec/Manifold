@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
@@ -25,16 +26,22 @@ import (
 
 // Operations the server that runs a test asks of the other, at /tunnels/bench/peer/<op>.
 const (
-	BenchPeerHello   = "hello"
-	BenchPeerEnd     = "end"
-	BenchPeerMeasure = "measure"
-	BenchPeerReport  = "report"
-	BenchPeerClose   = "close"
+	BenchPeerHello  = "hello"
+	BenchPeerEnd    = "end"
+	BenchPeerTask   = "task"
+	BenchPeerReport = "report"
+	BenchPeerClose  = "close"
+	// After a test whose link allows it: set up an end of a result, ask after it, take it back.
+	BenchPeerSetup   = "setup"
+	BenchPeerCreated = "created"
+	BenchPeerUndo    = "undo"
 )
 
 // benchHello is how the server that imported a link introduces itself.
 type benchHello struct {
 	ID      string   `json:"id"`
+	Proto   int      `json:"proto"`
+	Kinds   string   `json:"kinds"`
 	Version string   `json:"version"`
 	Role    string   `json:"role"`
 	Addr4   string   `json:"addr4"`
@@ -44,68 +51,51 @@ type benchHello struct {
 }
 
 type benchHelloReply struct {
-	Version  string   `json:"version"`
-	Edition  string   `json:"edition"`
-	Addr4    string   `json:"addr4"`
-	Addr6    string   `json:"addr6"`
-	BackPack bool     `json:"backpack"`
-	Net4     string   `json:"net4"`
-	Net6     string   `json:"net6"`
-	Warnings []string `json:"warnings"`
+	Version  string            `json:"version"`
+	Edition  string            `json:"edition"`
+	Addr4    string            `json:"addr4"`
+	Addr6    string            `json:"addr6"`
+	BackPack bool              `json:"backpack"`
+	Net4     string            `json:"net4"`
+	Net6     string            `json:"net6"`
+	Notes    []TunnelBenchNote `json:"notes"`
 }
 
-// benchEndRequest names a candidate by its place in the catalogue and gives the secrets
-// of its two ends; the receiving server builds its end itself.
+// catalogueID tells whether two panels try the same tunnels under the same names.
+func catalogueID() string {
+	h := sha256.New()
+	for _, c := range tunnel.BenchCatalogue() {
+		_, _ = io.WriteString(h, c.Key+"\n")
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// benchEndRequest names a candidate of the catalogue with the settings to try and gives the
+// secrets of its two ends; the receiving server builds its end itself.
 type benchEndRequest struct {
-	Op     string `json:"op"`
-	Slot   int    `json:"slot"`
-	Key    string `json:"key"`
-	MTU    int    `json:"mtu"`
-	PairID string `json:"pairId"`
-	Token  string `json:"token"`
+	Op     string             `json:"op"`
+	Slot   int                `json:"slot"`
+	Key    string             `json:"key"`
+	Tuning tunnel.BenchTuning `json:"tuning"`
+	PairID string             `json:"pairId"`
+	Token  string             `json:"token"`
 }
 
-type benchPlanWire struct {
-	SetupMs  int64 `json:"setupMs"`
-	PhaseMs  int64 `json:"phaseMs"`
-	Cap      int64 `json:"cap"`
-	UDPCap   int64 `json:"udpCap"`
-	Streams  int   `json:"streams"`
-	Pings    int   `json:"pings"`
-	UDPPings int   `json:"udpPings"`
-	UDPSteps int   `json:"udpSteps"`
+// benchEndReply says why this server's end had stopped by itself, when it had.
+type benchEndReply struct {
+	Stopped string `json:"stopped"`
 }
 
-func wirePlan(p tunnel.BenchPlan) benchPlanWire {
-	return benchPlanWire{
-		SetupMs: p.Setup.Milliseconds(), PhaseMs: p.Phase.Milliseconds(), Cap: p.Cap, UDPCap: p.UDPCap,
-		Streams: p.Streams, Pings: p.Pings, UDPPings: p.UDPPings, UDPSteps: p.UDPSteps,
-	}
+type benchTaskRequest struct {
+	Op   string           `json:"op"`
+	Slot int              `json:"slot"`
+	Task tunnel.BenchTask `json:"task"`
 }
 
-// plan refuses a measurement larger than any profile asks for.
-func (w benchPlanWire) plan() (tunnel.BenchPlan, error) {
-	if w.SetupMs < 1000 || w.SetupMs > 60_000 || w.PhaseMs < 100 || w.PhaseMs > 30_000 ||
-		w.Cap < 0 || w.Cap > 1<<30 || w.UDPCap < 0 || w.UDPCap > 1<<30 || w.Streams < 0 || w.Streams > 32 ||
-		w.Pings < 0 || w.Pings > 100 || w.UDPPings < 0 || w.UDPPings > 200 || w.UDPSteps < 0 || w.UDPSteps > 5 {
-		return tunnel.BenchPlan{}, errors.New("the measurement asked for is outside what a test does")
-	}
-	return tunnel.BenchPlan{
-		Setup: time.Duration(w.SetupMs) * time.Millisecond, Phase: time.Duration(w.PhaseMs) * time.Millisecond,
-		Cap: w.Cap, UDPCap: w.UDPCap, Streams: w.Streams, Pings: w.Pings, UDPPings: w.UDPPings, UDPSteps: w.UDPSteps,
-	}, nil
-}
-
-type benchMeasureRequest struct {
-	Op   string        `json:"op"`
-	Slot int           `json:"slot"`
-	Plan benchPlanWire `json:"plan"`
-}
-
-type benchMeasureReply struct {
+type benchTaskReply struct {
 	Done    bool                `json:"done"`
 	Phase   string              `json:"phase"`
-	Metrics tunnel.BenchMetrics `json:"metrics"`
+	Outcome tunnel.BenchOutcome `json:"outcome"`
 }
 
 type benchCloseRequest struct {
@@ -123,16 +113,22 @@ func (s TunnelBenchService) Peer(op string, body []byte) (any, error) {
 }
 
 func (b *benchState) peer(op string, body []byte) (any, error) {
+	switch op {
+	case BenchPeerEnd:
+		var req benchEndRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			return nil, err
+		}
+		return b.peerEnd(req)
+	case BenchPeerSetup, BenchPeerCreated, BenchPeerUndo:
+		return b.peerGrant(op, body)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	h := b.host
-	if h == nil {
-		return nil, ErrTunnelBenchGone
+	h, err := b.claimedLocked(op == BenchPeerHello)
+	if err != nil {
+		return nil, err
 	}
-	if op != BenchPeerHello && !h.claimed {
-		return nil, common.NewError("the test has not started")
-	}
-	h.seen = b.now()
 	switch op {
 	case BenchPeerHello:
 		var req benchHello
@@ -140,18 +136,12 @@ func (b *benchState) peer(op string, body []byte) (any, error) {
 			return nil, err
 		}
 		return b.helloLocked(h, req)
-	case BenchPeerEnd:
-		var req benchEndRequest
+	case BenchPeerTask:
+		var req benchTaskRequest
 		if err := json.Unmarshal(body, &req); err != nil {
 			return nil, err
 		}
-		return struct{}{}, b.endLocked(h, req)
-	case BenchPeerMeasure:
-		var req benchMeasureRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			return nil, err
-		}
-		return b.measureLocked(h, req)
+		return b.taskLocked(h, req)
 	case BenchPeerReport:
 		var r TunnelBenchReport
 		if err := json.Unmarshal(body, &r); err != nil {
@@ -177,11 +167,26 @@ func (b *benchState) peer(op string, body []byte) (any, error) {
 	return nil, common.NewErrorf("unknown tunnel test operation %q", op)
 }
 
+// claimedLocked is the link under test here, seen alive now; a greeting may find it unclaimed.
+func (b *benchState) claimedLocked(greeting bool) (*benchHost, error) {
+	h := b.host
+	switch {
+	case h == nil:
+		return nil, ErrTunnelBenchGone
+	case !greeting && !h.claimed:
+		return nil, common.NewError("the test has not started")
+	}
+	h.seen = b.now()
+	return h, nil
+}
+
 // mirrorReport is the driver's report as this server tells it: its own role, the other
 // server as the peer, and never as the server that ran the test.
 func mirrorReport(r TunnelBenchReport, h *benchHost) TunnelBenchReport {
 	r.Id, r.Initiator, r.Role = h.inv.ID, false, h.inv.Role
 	r.Peer = firstNonEmpty(h.driver.Addr4, h.driver.Addr6)
+	r.Addr4, r.Addr6, r.PeerAddr4, r.PeerAddr6 = h.self.Addr4, h.self.Addr6, h.driver.Addr4, h.driver.Addr6
+	r.PeerVersion = h.report.PeerVersion
 	if r.Results == nil {
 		r.Results = []tunnel.BenchResult{}
 	}
@@ -190,6 +195,12 @@ func mirrorReport(r TunnelBenchReport, h *benchHost) TunnelBenchReport {
 	}
 	if r.Warnings == nil {
 		r.Warnings = []string{}
+	}
+	if r.Findings == nil {
+		r.Findings = []string{}
+	}
+	if r.Notes == nil {
+		r.Notes = []TunnelBenchNote{}
 	}
 	return r
 }
@@ -242,6 +253,9 @@ func (b *benchState) helloLocked(h *benchHost, req benchHello) (*benchHelloReply
 	if req.ID != h.inv.ID {
 		return nil, ErrTunnelBenchGone
 	}
+	if req.Proto != tunnel.BenchProto || req.Kinds != catalogueID() {
+		return nil, fmt.Errorf("%w: Manifold %s here and %s there; update the older one", tunnel.ErrBenchVersion, b.self().Version, req.Version)
+	}
 	key, err := hex.DecodeString(req.Key)
 	if err != nil || len(key) < 16 {
 		return nil, errors.New("the test's key is missing")
@@ -273,11 +287,10 @@ func (b *benchState) helloLocked(h *benchHost, req benchHello) (*benchHelloReply
 		h.key, h.claimed = key, true
 		h.driver = tunnel.BenchSide{Role: req.Role, Addr4: req.Addr4, Addr6: req.Addr6}
 		if err := b.engine.openFirewall(sideAddrs(h.driver), h.inv.Port); err != nil {
-			h.report.Warnings = append(h.report.Warnings, "the firewall of "+describeSide(h.inv.Role)+" could not be opened for the test: "+err.Error())
+			h.report.Notes = append(h.report.Notes, TunnelBenchNote{Code: benchNoteFirewall, Side: h.inv.Role, Text: err.Error()})
 		}
 		if h.inv.Role == tunnel.RoleClient {
-			n4, n6 := h.net4, h.net6
-			srv, err := b.engine.listen(h.inv.Port, key, func(a netip.Addr) bool { return a.IsLoopback() || n4.Contains(a) || n6.Contains(a) })
+			srv, err := b.engine.listen(h.inv.Port, key, benchAllows(h.net4, h.net6, h.driver))
 			if err != nil {
 				h.claimed = false
 				b.engine.closeFirewall()
@@ -287,34 +300,33 @@ func (b *benchState) helloLocked(h *benchHost, req benchHello) (*benchHelloReply
 		}
 		h.report.State, h.report.PeerVersion = BenchRunning, req.Version
 		h.report.Peer = firstNonEmpty(req.Addr4, req.Addr6)
+		h.report.PeerAddr4, h.report.PeerAddr6 = req.Addr4, req.Addr6
 	}
 	self := b.self()
 	return &benchHelloReply{
 		Version: self.Version, Edition: self.Edition, Addr4: h.self.Addr4, Addr6: h.self.Addr6,
-		BackPack: b.engine.hasBackPack(), Net4: h.net4.String(), Net6: h.net6.String(), Warnings: slices.Clone(h.report.Warnings),
+		BackPack: b.engine.hasBackPack(), Net4: h.net4.String(), Net6: h.net6.String(), Notes: slices.Clone(h.report.Notes),
 	}, nil
 }
 
-func describeSide(role string) string {
-	if role == tunnel.RoleClient {
-		return "the panel that serves the accounts"
+// benchAllows lets the origin's test port serve what came through a test tunnel, and the
+// other server itself for the look at the bare path.
+func benchAllows(n4, n6 netip.Prefix, other tunnel.BenchSide) func(local, remote netip.Addr) bool {
+	from := sideAddrs(other)
+	return func(local, remote netip.Addr) bool {
+		return local.IsLoopback() || n4.Contains(local) || n6.Contains(local) || slices.Contains(from, remote)
 	}
-	return "the relay"
 }
 
-// benchCandidateAt checks that a slot is the candidate's place in the catalogue, the one
-// place its ports and addresses may come from.
-func benchCandidateAt(slot int, key string, mtu int) (tunnel.BenchCandidate, error) {
-	cat := tunnel.BenchCatalogue()
-	if slot < 0 || slot >= len(cat) || cat[slot].Key != key {
-		return tunnel.BenchCandidate{}, fmt.Errorf("candidate %q is not at slot %d of the test", key, slot)
+// benchCandidate is a candidate of this panel's own catalogue with the settings the other
+// server asks for, refused when no test tries them.
+func benchCandidate(key string, tuning tunnel.BenchTuning) (tunnel.BenchCandidate, error) {
+	c, ok := tunnel.BenchCandidateByKey(key)
+	if !ok {
+		return c, fmt.Errorf("%q is not a tunnel this server's test knows", key)
 	}
-	c := cat[slot]
-	if mtu != 0 && !slices.Contains(c.MTUVariants(), mtu) {
-		return tunnel.BenchCandidate{}, fmt.Errorf("MTU %d is not one the test tries for %s", mtu, key)
-	}
-	c.MTU = mtu
-	return c, nil
+	c.BenchTuning = tuning
+	return c, c.CheckTuning()
 }
 
 func validBenchSecret(s string) bool {
@@ -322,86 +334,133 @@ func validBenchSecret(s string) bool {
 	return err == nil && len(s) >= 32 && len(s) <= 128
 }
 
-func (b *benchState) endLocked(h *benchHost, req benchEndRequest) error {
-	if h.job != nil && h.job.slot == req.Slot && !h.job.done {
-		h.job.cancel()
+// peerEnd starts or stops this server's end of a candidate. BackPack takes seconds to stop,
+// so none of it holds the state's lock while other candidates are asked after.
+func (b *benchState) peerEnd(req benchEndRequest) (*benchEndReply, error) {
+	b.mu.Lock()
+	h, err := b.claimedLocked(false)
+	if err == nil && req.Op != "start" && req.Op != "stop" {
+		err = fmt.Errorf("unknown end operation %q", req.Op)
 	}
-	if prev := h.ends[req.Slot]; prev != nil {
+	if err != nil {
+		b.mu.Unlock()
+		return nil, err
+	}
+	for id, job := range h.jobs {
+		if job.slot == req.Slot {
+			job.cancel()
+			delete(h.jobs, id)
+		}
+	}
+	prev := h.ends[req.Slot]
+	delete(h.ends, req.Slot)
+	delete(h.built, req.Slot)
+	port, net4, net6, self, driver := h.inv.Port, h.net4, h.net6, h.self, h.driver
+	b.mu.Unlock()
+	reply := &benchEndReply{}
+	if prev != nil {
+		if err := prev.Err(); err != nil {
+			reply.Stopped = err.Error()
+		}
 		prev.Stop()
-		delete(h.ends, req.Slot)
-		delete(h.built, req.Slot)
 	}
 	if req.Op == "stop" {
-		return nil
+		return reply, nil
 	}
-	if req.Op != "start" {
-		return fmt.Errorf("unknown end operation %q", req.Op)
-	}
-	c, err := benchCandidateAt(req.Slot, req.Key, req.MTU)
+	c, err := benchCandidate(req.Key, req.Tuning)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !validBenchSecret(req.Token) {
-		return errors.New("the candidate's secret is missing")
+		return nil, errors.New("the candidate's secret is missing")
 	}
-	slot, err := tunnel.BenchSlotAt(req.Slot, h.inv.Port, h.net4, h.net6)
+	slot, err := tunnel.BenchSlotAt(req.Slot, port, net4, net6)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	mine, _, err := tunnel.BuildBenchPair(c, slot, h.self, h.driver, req.PairID, req.Token)
+	mine, _, err := tunnel.BuildBenchPair(c, slot, self, driver, req.PairID, req.Token)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	end, err := b.engine.startEnd(mine)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	h.ends[req.Slot], h.built[req.Slot] = end, mine
-	return nil
+	b.mu.Lock()
+	stale := b.host != h
+	if !stale {
+		if other := h.ends[req.Slot]; other != nil {
+			defer other.Stop()
+		}
+		h.ends[req.Slot], h.built[req.Slot] = end, mine
+	}
+	b.mu.Unlock()
+	if stale {
+		end.Stop()
+		return nil, ErrTunnelBenchGone
+	}
+	return reply, nil
 }
 
-func (b *benchState) measureLocked(h *benchHost, req benchMeasureRequest) (*benchMeasureReply, error) {
-	if h.inv.Role != tunnel.RoleServer {
-		return nil, errors.New("this server is the origin; the relay measures")
+// fillPlan gives a task what only the server that does it knows: where the tunnel leads.
+func fillPlan(t *tunnel.BenchTask, built tunnel.Tunnel, other tunnel.BenchSide, port int, key []byte) {
+	t.Plan.Key = key
+	switch t.Kind {
+	case tunnel.BenchTaskHelpers:
+	case tunnel.BenchTaskPath, tunnel.BenchTaskLoad:
+		t.Plan.Dial = net.JoinHostPort(firstNonEmpty(other.Addr4, other.Addr6), strconv.Itoa(port))
+	default:
+		t.Plan.Dial, t.Plan.Echo = tunnel.BenchTarget(built, port)
+		if built.HasInterface() {
+			t.Plan.Dev = built.Device()
+		}
 	}
+}
+
+func jobID(kind string, slot int) string { return kind + ":" + strconv.Itoa(slot) }
+
+func (b *benchState) taskLocked(h *benchHost, req benchTaskRequest) (*benchTaskReply, error) {
+	id := jobID(req.Task.Kind, req.Slot)
 	switch req.Op {
 	case "start":
-		end, built := h.ends[req.Slot], h.built[req.Slot]
-		if end == nil {
-			return nil, fmt.Errorf("slot %d has no end running", req.Slot)
+		ofTunnel := !slices.Contains([]string{tunnel.BenchTaskPath, tunnel.BenchTaskLoad, tunnel.BenchTaskHelpers}, req.Task.Kind)
+		if h.inv.Role != tunnel.RoleServer && (ofTunnel || req.Task.Kind == tunnel.BenchTaskPath) {
+			return nil, errors.New("this server is the origin; the relay measures")
 		}
-		plan, err := req.Plan.plan()
-		if err != nil {
+		if err := req.Task.Plan.Check(); err != nil {
 			return nil, err
 		}
-		if h.job != nil && !h.job.done {
-			h.job.cancel()
+		built, running := h.built[req.Slot]
+		if !running && ofTunnel {
+			return nil, fmt.Errorf("slot %d has no end running", req.Slot)
 		}
-		plan.Dial, plan.Echo = tunnel.BenchTarget(built, h.inv.Port)
-		plan.Key = h.key
+		if prev := h.jobs[id]; prev != nil && !prev.done {
+			prev.cancel()
+		}
+		fillPlan(&req.Task, built, h.driver, h.inv.Port, h.key)
 		ctx, cancel := context.WithCancel(context.Background())
 		job := &benchJob{slot: req.Slot, cancel: cancel}
-		h.job = job
+		h.jobs[id] = job
 		go func() {
 			defer cancel()
-			m := b.engine.measure(ctx, plan, func(phase string) {
+			out := b.engine.run(ctx, req.Task, func(phase string) {
 				b.mu.Lock()
 				job.phase = phase
 				b.mu.Unlock()
 			})
 			b.mu.Lock()
-			job.metrics, job.done = m, true
+			job.outcome, job.done = out, true
 			b.mu.Unlock()
 		}()
-		return &benchMeasureReply{}, nil
+		return &benchTaskReply{}, nil
 	case "poll":
-		job := h.job
-		if job == nil || job.slot != req.Slot {
-			return nil, fmt.Errorf("no measurement of slot %d is under way", req.Slot)
+		job := h.jobs[id]
+		if job == nil {
+			return nil, fmt.Errorf("no %s of slot %d is under way", req.Task.Kind, req.Slot)
 		}
-		return &benchMeasureReply{Done: job.done, Phase: job.phase, Metrics: job.metrics}, nil
+		return &benchTaskReply{Done: job.done, Phase: job.phase, Outcome: job.outcome}, nil
 	}
-	return nil, fmt.Errorf("unknown measurement operation %q", req.Op)
+	return nil, fmt.Errorf("unknown task operation %q", req.Op)
 }
 
 // benchPeer is the other server's panel as the server that runs the test reaches it.
@@ -488,7 +547,7 @@ func benchHTTPClient(pin string) *http.Client {
 			TLSClientConfig:     tlsCfg,
 			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 10 * time.Second,
-			MaxIdleConnsPerHost: 2,
+			MaxIdleConnsPerHost: 8,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

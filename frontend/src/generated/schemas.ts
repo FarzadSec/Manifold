@@ -3344,9 +3344,21 @@ export const SCHEMAS: Record<string, unknown> = {
       "dialer": {
         "type": "string"
       },
+      "encryption": {
+        "example": "stealth",
+        "type": "string"
+      },
       "engine": {
         "description": "Engine is the BackPack release both ends run it on, 0 for a kernel link.",
         "example": 2,
+        "type": "integer"
+      },
+      "fecData": {
+        "example": 10,
+        "type": "integer"
+      },
+      "fecParity": {
+        "example": 5,
         "type": "integer"
       },
       "key": {
@@ -3358,7 +3370,15 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "mtu": {
-        "example": 0,
+        "example": 1360,
+        "type": "integer"
+      },
+      "preset": {
+        "example": "aggressive",
+        "type": "string"
+      },
+      "stripe": {
+        "example": 8,
         "type": "integer"
       },
       "transport": {
@@ -3370,6 +3390,49 @@ export const SCHEMAS: Record<string, unknown> = {
       "key",
       "kind"
     ],
+    "type": "object"
+  },
+  "BenchHold": {
+    "description": "BenchHold is what lasts: a filter may let a flow start at full speed and slow or cut it\nafter some seconds or megabytes, which a short transfer never shows. Empty was not checked.",
+    "properties": {
+      "bytes": {
+        "example": 50331648,
+        "format": "int64",
+        "type": "integer"
+      },
+      "endMbps": {
+        "example": 19.7,
+        "type": "number"
+      },
+      "error": {
+        "type": "string"
+      },
+      "idle": {
+        "example": "ok",
+        "type": "string"
+      },
+      "idleSeconds": {
+        "description": "IdleSeconds is how long the idle connection was left, ReconnectMs how long the tunnel\ncarried nothing after its end here was restarted; -1 when it did not come back.",
+        "example": 60,
+        "type": "number"
+      },
+      "reconnectMs": {
+        "example": 1400,
+        "type": "number"
+      },
+      "seconds": {
+        "example": 20,
+        "type": "number"
+      },
+      "startMbps": {
+        "example": 19.8,
+        "type": "number"
+      },
+      "state": {
+        "example": "ok",
+        "type": "string"
+      }
+    },
     "type": "object"
   },
   "BenchMetrics": {
@@ -3410,6 +3473,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "loss": {
         "example": 0,
         "type": "number"
+      },
+      "packetMtu": {
+        "description": "PacketMTU is the largest packet that crossed an interface's tunnel whole; 0 when not looked for.",
+        "example": 1420,
+        "type": "integer"
       },
       "setupMs": {
         "example": 850,
@@ -3476,6 +3544,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "loadLatencyMs",
       "loadUpMbps",
       "loss",
+      "packetMtu",
       "setupMs",
       "streamErrors",
       "streams",
@@ -3492,8 +3561,82 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "BenchPath": {
+    "description": "BenchPath is the path between the two servers without any tunnel, as a plain TCP and a\nplain UDP conversation from the relay to the origin see it.",
+    "properties": {
+      "bytes": {
+        "example": 52428800,
+        "format": "int64",
+        "type": "integer"
+      },
+      "downMbps": {
+        "description": "One stream alone each way, then several downloads at once.",
+        "example": 48.5,
+        "type": "number"
+      },
+      "error": {
+        "type": "string"
+      },
+      "hold": {
+        "$ref": "#/components/schemas/BenchHold"
+      },
+      "jitterMs": {
+        "example": 1.1,
+        "type": "number"
+      },
+      "latencyMs": {
+        "example": 78.2,
+        "type": "number"
+      },
+      "loss": {
+        "description": "Loss is of paced UDP datagrams, in percent; of ICMP echoes when UDP does not cross.",
+        "example": 0.4,
+        "type": "number"
+      },
+      "mtu": {
+        "description": "MTU is the largest packet that crosses whole both ways; 0 when it could not be found.",
+        "example": 1500,
+        "type": "integer"
+      },
+      "streams": {
+        "example": 4,
+        "type": "integer"
+      },
+      "sumDownMbps": {
+        "example": 190.3,
+        "type": "number"
+      },
+      "tcp": {
+        "example": true,
+        "type": "boolean"
+      },
+      "udp": {
+        "example": true,
+        "type": "boolean"
+      },
+      "upMbps": {
+        "example": 51.2,
+        "type": "number"
+      }
+    },
+    "required": [
+      "bytes",
+      "downMbps",
+      "hold",
+      "jitterMs",
+      "latencyMs",
+      "loss",
+      "mtu",
+      "streams",
+      "sumDownMbps",
+      "tcp",
+      "udp",
+      "upMbps"
+    ],
+    "type": "object"
+  },
   "BenchResult": {
-    "description": "BenchResult is how one candidate did: TCPScore and UDPScore weigh what it carried of\neach against the best of the run, out of 100, and Score weighs the two together.",
+    "description": "BenchResult is how one candidate did with the settings it did best with. Every score is\nout of 100 against the best of the whole test, so any two rows can be compared.",
     "properties": {
       "bytes": {
         "example": 268435456,
@@ -3510,6 +3653,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 412.5,
         "type": "number"
       },
+      "encryption": {
+        "example": "stealth",
+        "type": "string"
+      },
       "engine": {
         "description": "Engine is the BackPack release both ends run it on, 0 for a kernel link.",
         "example": 2,
@@ -3517,6 +3664,26 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "error": {
         "type": "string"
+      },
+      "estimated": {
+        "description": "Estimated says the score was worked out from the short look alone.",
+        "example": false,
+        "type": "boolean"
+      },
+      "failedRounds": {
+        "example": 0,
+        "type": "integer"
+      },
+      "fecData": {
+        "example": 10,
+        "type": "integer"
+      },
+      "fecParity": {
+        "example": 5,
+        "type": "integer"
+      },
+      "hold": {
+        "$ref": "#/components/schemas/BenchHold"
       },
       "jitterMs": {
         "example": 1.3,
@@ -3551,7 +3718,25 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "number"
       },
       "mtu": {
-        "example": 0,
+        "example": 1360,
+        "type": "integer"
+      },
+      "packetMtu": {
+        "description": "PacketMTU is the largest packet that crossed an interface's tunnel whole; 0 when not looked for.",
+        "example": 1420,
+        "type": "integer"
+      },
+      "preset": {
+        "example": "aggressive",
+        "type": "string"
+      },
+      "reason": {
+        "description": "Reason names why it did not work and Where which end, client or server, it is about.",
+        "type": "string"
+      },
+      "rounds": {
+        "description": "Rounds is how many times it was measured in full, FailedRounds how many of them carried\nnothing, and Spread how far its rate moved between them, in percent.",
+        "example": 3,
         "type": "integer"
       },
       "score": {
@@ -3562,8 +3747,12 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 850,
         "type": "number"
       },
+      "spread": {
+        "example": 6.5,
+        "type": "number"
+      },
       "stage": {
-        "description": "Stage is the round that measured it: a short screening, the full test, or tuning.",
+        "description": "Stage is the round that measured it: a short look, or the full rounds.",
         "example": "full",
         "type": "string"
       },
@@ -3579,6 +3768,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 8,
         "type": "integer"
       },
+      "stripe": {
+        "example": 8,
+        "type": "integer"
+      },
       "tcp": {
         "example": true,
         "type": "boolean"
@@ -3590,6 +3783,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "transport": {
         "example": "tcpmux",
         "type": "string"
+      },
+      "tuned": {
+        "description": "Tuned says a setting beat the kind's default when both were measured in turn.",
+        "example": true,
+        "type": "boolean"
       },
       "udp": {
         "example": true,
@@ -3633,11 +3831,20 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "warning": {
         "type": "string"
+      },
+      "where": {
+        "type": "string"
+      },
+      "why": {
+        "description": "Why names the condition a tuning row was tried for.",
+        "type": "string"
       }
     },
     "required": [
       "bytes",
       "downMbps",
+      "failedRounds",
+      "hold",
       "jitterMs",
       "key",
       "kind",
@@ -3646,8 +3853,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "loadLatencyMs",
       "loadUpMbps",
       "loss",
+      "packetMtu",
+      "rounds",
       "score",
       "setupMs",
+      "spread",
       "stage",
       "state",
       "streamErrors",
@@ -3665,6 +3875,36 @@ export const SCHEMAS: Record<string, unknown> = {
       "udpUpMbps",
       "upMbps"
     ],
+    "type": "object"
+  },
+  "BenchTuning": {
+    "description": "BenchTuning is what a test varies on one candidate; the tunnel made from a result gets\nthe same values. An empty field leaves the kind's own default.",
+    "properties": {
+      "encryption": {
+        "example": "stealth",
+        "type": "string"
+      },
+      "fecData": {
+        "example": 10,
+        "type": "integer"
+      },
+      "fecParity": {
+        "example": 5,
+        "type": "integer"
+      },
+      "mtu": {
+        "example": 1360,
+        "type": "integer"
+      },
+      "preset": {
+        "example": "aggressive",
+        "type": "string"
+      },
+      "stripe": {
+        "example": 8,
+        "type": "integer"
+      }
+    },
     "type": "object"
   },
   "Blocker": {
@@ -9818,6 +10058,142 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "TunnelBenchCreateRequest": {
+    "description": "TunnelBenchCreateRequest makes a tunnel out of one result of a test, with the settings\nthat result was measured with.",
+    "properties": {
+      "forwardsText": {
+        "example": "443, 51820/udp",
+        "type": "string"
+      },
+      "id": {
+        "example": "5d1c0a9e7b2f4c11a0e3d8f6",
+        "type": "string"
+      },
+      "key": {
+        "example": "reverse:tcpmux",
+        "type": "string"
+      },
+      "name": {
+        "example": "uk-relay",
+        "type": "string"
+      },
+      "other": {
+        "description": "Other says who sets up the other end: a managed relay, the test's other server by its\nlink's leave, or its admin with the pairing code.",
+        "example": "link",
+        "type": "string"
+      },
+      "relayId": {
+        "example": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "forwardsText",
+      "id",
+      "key",
+      "name",
+      "other",
+      "relayId"
+    ],
+    "type": "object"
+  },
+  "TunnelBenchCreated": {
+    "description": "TunnelBenchCreated is the tunnel made, with the pairing code when the other end is still to be made.",
+    "properties": {
+      "address": {
+        "example": "203.0.113.10",
+        "type": "string"
+      },
+      "code": {
+        "type": "string"
+      },
+      "other": {
+        "example": "link",
+        "type": "string"
+      },
+      "tunnel": {
+        "$ref": "#/components/schemas/TunnelView"
+      }
+    },
+    "required": [
+      "other",
+      "tunnel"
+    ],
+    "type": "object"
+  },
+  "TunnelBenchEnds": {
+    "description": "TunnelBenchEnds is how both ends of such a tunnel are doing; Remote is empty when the\nother server cannot be asked from here.",
+    "properties": {
+      "listener": {
+        "example": "server",
+        "type": "string"
+      },
+      "local": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TunnelStatus"
+          }
+        ],
+        "nullable": true
+      },
+      "port": {
+        "description": "Port is the tunnel port the end of role Listener waits on, 0 for a kernel link.",
+        "example": 61022,
+        "type": "integer"
+      },
+      "remote": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TunnelStatus"
+          }
+        ],
+        "nullable": true
+      },
+      "remoteError": {
+        "type": "string"
+      },
+      "remoteKnown": {
+        "description": "RemoteKnown says the other server can be asked, whether or not it answered.",
+        "example": true,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "port",
+      "remoteKnown"
+    ],
+    "type": "object"
+  },
+  "TunnelBenchGrant": {
+    "description": "TunnelBenchGrant says a test's maker let the other server set up one end of a result.",
+    "properties": {
+      "given": {
+        "description": "Given is true on the server that allowed it, false on the one that may use it.",
+        "example": false,
+        "type": "boolean"
+      },
+      "id": {
+        "example": "5d1c0a9e7b2f4c11a0e3d8f6",
+        "type": "string"
+      },
+      "peer": {
+        "example": "198.51.100.7",
+        "type": "string"
+      },
+      "until": {
+        "example": 1763304500000,
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "given",
+      "id",
+      "peer",
+      "until"
+    ],
+    "type": "object"
+  },
   "TunnelBenchLink": {
     "description": "TunnelBenchLink is a test link this server made, waiting for the other to import it.",
     "properties": {
@@ -9827,6 +10203,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "addr6": {
         "type": "string"
+      },
+      "allow": {
+        "example": true,
+        "type": "boolean"
       },
       "code": {
         "example": "manifold-tunnel-test://eyJ2Ijox...",
@@ -9853,6 +10233,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "addr4",
       "addr6",
+      "allow",
       "code",
       "expires",
       "port",
@@ -9871,6 +10252,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "addr6": {
         "type": "string"
       },
+      "allow": {
+        "description": "Allow lets the other server set up this server's end of a tunnel the test measured, for\nan hour after it, aimed at that server alone.",
+        "example": true,
+        "type": "boolean"
+      },
       "minutes": {
         "example": 30,
         "type": "integer"
@@ -9887,9 +10273,34 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "addr4",
       "addr6",
+      "allow",
       "minutes",
       "role",
       "url"
+    ],
+    "type": "object"
+  },
+  "TunnelBenchNote": {
+    "description": "TunnelBenchNote is one of those, about one server (client or server) when it has a side.",
+    "properties": {
+      "code": {
+        "example": "busyNet",
+        "type": "string"
+      },
+      "side": {
+        "example": "server",
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "value": {
+        "example": 84.5,
+        "type": "number"
+      }
+    },
+    "required": [
+      "code"
     ],
     "type": "object"
   },
@@ -9929,7 +10340,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "tuned": {
-        "description": "Tuned says the MTU came from the tuning round rather than the kind's default.",
+        "description": "Tuned says one of its settings beat the kind's default when both were measured in turn.",
         "example": true,
         "type": "boolean"
       }
@@ -9945,12 +10356,31 @@ export const SCHEMAS: Record<string, unknown> = {
   "TunnelBenchProfile": {
     "description": "TunnelBenchProfile is one way to run a test: how long and how hard each round pushes.",
     "properties": {
+      "baseBytes": {
+        "description": "A test of fewer tunnels takes the base and one candidate share for each.",
+        "example": 4294967296,
+        "format": "int64",
+        "type": "integer"
+      },
+      "baseSeconds": {
+        "example": 520,
+        "type": "integer"
+      },
+      "candidateBytes": {
+        "example": 37748736,
+        "format": "int64",
+        "type": "integer"
+      },
+      "candidateSeconds": {
+        "example": 8,
+        "type": "integer"
+      },
       "finalists": {
         "example": 5,
         "type": "integer"
       },
       "maxBytes": {
-        "description": "MaxBytes is the most data the test can move between the two servers, each candidate\nat its cap; a slower path moves less.",
+        "description": "MaxBytes is the most data the test moves between the two servers with every tunnel\nchosen, each at its cap; a slower path moves less.",
         "example": 6442450944,
         "format": "int64",
         "type": "integer"
@@ -9963,16 +10393,25 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "standard",
         "type": "string"
       },
+      "rounds": {
+        "example": 3,
+        "type": "integer"
+      },
       "tuned": {
         "example": 2,
         "type": "integer"
       }
     },
     "required": [
+      "baseBytes",
+      "baseSeconds",
+      "candidateBytes",
+      "candidateSeconds",
       "finalists",
       "maxBytes",
       "minutes",
       "name",
+      "rounds",
       "tuned"
     ],
     "type": "object"
@@ -9980,6 +10419,14 @@ export const SCHEMAS: Record<string, unknown> = {
   "TunnelBenchReport": {
     "description": "TunnelBenchReport is a tunnel test as this server sees it, under way or finished. Both\nservers hold one; the server that runs the test sends its own to the other as it goes.",
     "properties": {
+      "addr4": {
+        "description": "The two servers' addresses as the test used them, and the first of its ports.",
+        "example": "203.0.113.10",
+        "type": "string"
+      },
+      "addr6": {
+        "type": "string"
+      },
       "best": {
         "allOf": [
           {
@@ -10020,6 +10467,21 @@ export const SCHEMAS: Record<string, unknown> = {
       "error": {
         "type": "string"
       },
+      "errorCode": {
+        "description": "ErrorCode names the error for the page to say in the admin's language.",
+        "type": "string"
+      },
+      "findings": {
+        "description": "Findings name what the path between the servers does, the most telling first.",
+        "example": [
+          "loss",
+          "perFlow"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "finishedAt": {
         "example": 1763300900000,
         "format": "int64",
@@ -10033,21 +10495,61 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": true,
         "type": "boolean"
       },
+      "leftSeconds": {
+        "description": "LeftSeconds is about how long the test still takes, by the pace it has gone at so far.",
+        "example": 340,
+        "type": "integer"
+      },
+      "maxBytes": {
+        "example": 6442450944,
+        "format": "int64",
+        "type": "integer"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/components/schemas/TunnelBenchNote"
+        },
+        "type": "array"
+      },
+      "path": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BenchPath"
+          }
+        ],
+        "nullable": true
+      },
       "peer": {
         "example": "198.51.100.7",
         "type": "string"
       },
+      "peerAddr4": {
+        "example": "198.51.100.7",
+        "type": "string"
+      },
+      "peerAddr6": {
+        "type": "string"
+      },
       "peerVersion": {
-        "example": "0.22.0",
+        "example": "0.28.0",
         "type": "string"
       },
       "phase": {
         "example": "download",
         "type": "string"
       },
+      "port": {
+        "example": 62140,
+        "type": "integer"
+      },
       "profile": {
         "example": "standard",
         "type": "string"
+      },
+      "proto": {
+        "description": "Proto is the test's own version; a report without one is from before results shared a scale.",
+        "example": 2,
+        "type": "integer"
       },
       "results": {
         "items": {
@@ -10058,6 +10560,14 @@ export const SCHEMAS: Record<string, unknown> = {
       "role": {
         "example": "client",
         "type": "string"
+      },
+      "round": {
+        "example": 2,
+        "type": "integer"
+      },
+      "rounds": {
+        "example": 3,
+        "type": "integer"
       },
       "stage": {
         "example": "screen",
@@ -10090,18 +10600,30 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "addr4",
+      "addr6",
       "bytes",
       "current",
       "done",
+      "findings",
       "finishedAt",
       "id",
       "initiator",
+      "leftSeconds",
+      "maxBytes",
+      "notes",
       "peer",
+      "peerAddr4",
+      "peerAddr6",
       "peerVersion",
       "phase",
+      "port",
       "profile",
+      "proto",
       "results",
       "role",
+      "round",
+      "rounds",
       "stage",
       "startedAt",
       "state",
@@ -10165,6 +10687,14 @@ export const SCHEMAS: Record<string, unknown> = {
           "$ref": "#/components/schemas/BenchCandidate"
         },
         "type": "array"
+      },
+      "grant": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TunnelBenchGrant"
+          }
+        ],
+        "nullable": true
       },
       "last": {
         "allOf": [
@@ -11004,6 +11534,11 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "nat": {
         "example": "masquerade",
+        "type": "string"
+      },
+      "peerAddr": {
+        "description": "PeerAddr is the other server's IP address when this server's firewall is to let that\nserver reach the tunnel port; a tunnel made from a tunnel test has it.",
+        "example": "198.51.100.7",
         "type": "string"
       },
       "peerIp": {

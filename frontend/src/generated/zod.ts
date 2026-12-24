@@ -51,6 +51,9 @@ export type renderBudget = z.infer<typeof renderBudgetSchema>;
 export const resellerTargetSchema = z.number().int();
 export type resellerTarget = z.infer<typeof resellerTargetSchema>;
 
+export const scoreFieldSchema = z.unknown();
+export type scoreField = z.infer<typeof scoreFieldSchema>;
+
 export const staticEgressResolverSchema = z.string();
 export type staticEgressResolver = z.infer<typeof staticEgressResolverSchema>;
 
@@ -855,13 +858,31 @@ export type BackupTargetView = z.infer<typeof BackupTargetViewSchema>;
 export const BenchCandidateSchema = z.object({
   carrier: z.string().optional(),
   dialer: z.string().optional(),
+  encryption: z.string().optional(),
   engine: z.number().int().optional(),
+  fecData: z.number().int().optional(),
+  fecParity: z.number().int().optional(),
   key: z.string(),
   kind: z.string(),
   mtu: z.number().int().optional(),
+  preset: z.string().optional(),
+  stripe: z.number().int().optional(),
   transport: z.string().optional(),
 });
 export type BenchCandidate = z.infer<typeof BenchCandidateSchema>;
+
+export const BenchHoldSchema = z.object({
+  bytes: z.number().int().optional(),
+  endMbps: z.number().optional(),
+  error: z.string().optional(),
+  idle: z.string().optional(),
+  idleSeconds: z.number().optional(),
+  reconnectMs: z.number().optional(),
+  seconds: z.number().optional(),
+  startMbps: z.number().optional(),
+  state: z.string().optional(),
+});
+export type BenchHold = z.infer<typeof BenchHoldSchema>;
 
 export const BenchMetricsSchema = z.object({
   bytes: z.number().int(),
@@ -873,6 +894,7 @@ export const BenchMetricsSchema = z.object({
   loadLatencyMs: z.number(),
   loadUpMbps: z.number(),
   loss: z.number(),
+  packetMtu: z.number().int(),
   setupMs: z.number(),
   streamErrors: z.number().int(),
   streams: z.number().int(),
@@ -890,13 +912,36 @@ export const BenchMetricsSchema = z.object({
 });
 export type BenchMetrics = z.infer<typeof BenchMetricsSchema>;
 
+export const BenchPathSchema = z.object({
+  bytes: z.number().int(),
+  downMbps: z.number(),
+  error: z.string().optional(),
+  hold: z.lazy(() => BenchHoldSchema),
+  jitterMs: z.number(),
+  latencyMs: z.number(),
+  loss: z.number(),
+  mtu: z.number().int(),
+  streams: z.number().int(),
+  sumDownMbps: z.number(),
+  tcp: z.boolean(),
+  udp: z.boolean(),
+  upMbps: z.number(),
+});
+export type BenchPath = z.infer<typeof BenchPathSchema>;
+
 export const BenchResultSchema = z.object({
   bytes: z.number().int(),
   carrier: z.string().optional(),
   dialer: z.string().optional(),
   downMbps: z.number(),
+  encryption: z.string().optional(),
   engine: z.number().int().optional(),
   error: z.string().optional(),
+  estimated: z.boolean().optional(),
+  failedRounds: z.number().int(),
+  fecData: z.number().int().optional(),
+  fecParity: z.number().int().optional(),
+  hold: z.lazy(() => BenchHoldSchema),
   jitterMs: z.number(),
   key: z.string(),
   kind: z.string(),
@@ -906,15 +951,22 @@ export const BenchResultSchema = z.object({
   loadUpMbps: z.number(),
   loss: z.number(),
   mtu: z.number().int().optional(),
+  packetMtu: z.number().int(),
+  preset: z.string().optional(),
+  reason: z.string().optional(),
+  rounds: z.number().int(),
   score: z.number(),
   setupMs: z.number(),
+  spread: z.number(),
   stage: z.string(),
   state: z.string(),
   streamErrors: z.number().int(),
   streams: z.number().int(),
+  stripe: z.number().int().optional(),
   tcp: z.boolean(),
   tcpScore: z.number(),
   transport: z.string().optional(),
+  tuned: z.boolean().optional(),
   udp: z.boolean(),
   udpDownLoss: z.number(),
   udpDownMbps: z.number(),
@@ -926,8 +978,20 @@ export const BenchResultSchema = z.object({
   udpUpMbps: z.number(),
   upMbps: z.number(),
   warning: z.string().optional(),
+  where: z.string().optional(),
+  why: z.string().optional(),
 });
 export type BenchResult = z.infer<typeof BenchResultSchema>;
+
+export const BenchTuningSchema = z.object({
+  encryption: z.string().optional(),
+  fecData: z.number().int().optional(),
+  fecParity: z.number().int().optional(),
+  mtu: z.number().int().optional(),
+  preset: z.string().optional(),
+  stripe: z.number().int().optional(),
+});
+export type BenchTuning = z.infer<typeof BenchTuningSchema>;
 
 export const BlockerSchema = z.object({
   code: z.lazy(() => BlockerCodeSchema),
@@ -2360,9 +2424,46 @@ export const TunnelBenchSchema = z.object({
 });
 export type TunnelBench = z.infer<typeof TunnelBenchSchema>;
 
+export const TunnelBenchCreateRequestSchema = z.object({
+  forwardsText: z.string(),
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  other: z.string(),
+  relayId: z.number().int(),
+});
+export type TunnelBenchCreateRequest = z.infer<typeof TunnelBenchCreateRequestSchema>;
+
+export const TunnelBenchCreatedSchema = z.object({
+  address: z.string().optional(),
+  code: z.string().optional(),
+  other: z.string(),
+  tunnel: z.lazy(() => TunnelViewSchema),
+});
+export type TunnelBenchCreated = z.infer<typeof TunnelBenchCreatedSchema>;
+
+export const TunnelBenchEndsSchema = z.object({
+  listener: z.string().optional(),
+  local: z.lazy(() => TunnelStatusSchema).nullable().optional(),
+  port: z.number().int(),
+  remote: z.lazy(() => TunnelStatusSchema).nullable().optional(),
+  remoteError: z.string().optional(),
+  remoteKnown: z.boolean(),
+});
+export type TunnelBenchEnds = z.infer<typeof TunnelBenchEndsSchema>;
+
+export const TunnelBenchGrantSchema = z.object({
+  given: z.boolean(),
+  id: z.string(),
+  peer: z.string(),
+  until: z.number().int(),
+});
+export type TunnelBenchGrant = z.infer<typeof TunnelBenchGrantSchema>;
+
 export const TunnelBenchLinkSchema = z.object({
   addr4: z.string(),
   addr6: z.string(),
+  allow: z.boolean(),
   code: z.string(),
   expires: z.number().int(),
   port: z.number().int(),
@@ -2374,11 +2475,20 @@ export type TunnelBenchLink = z.infer<typeof TunnelBenchLinkSchema>;
 export const TunnelBenchLinkRequestSchema = z.object({
   addr4: z.string(),
   addr6: z.string(),
+  allow: z.boolean(),
   minutes: z.number().int(),
   role: z.string(),
   url: z.string(),
 });
 export type TunnelBenchLinkRequest = z.infer<typeof TunnelBenchLinkRequestSchema>;
+
+export const TunnelBenchNoteSchema = z.object({
+  code: z.string(),
+  side: z.string().optional(),
+  text: z.string().optional(),
+  value: z.number().optional(),
+});
+export type TunnelBenchNote = z.infer<typeof TunnelBenchNoteSchema>;
 
 export const TunnelBenchPickSchema = z.object({
   carrier: z.string().optional(),
@@ -2394,15 +2504,22 @@ export const TunnelBenchPickSchema = z.object({
 export type TunnelBenchPick = z.infer<typeof TunnelBenchPickSchema>;
 
 export const TunnelBenchProfileSchema = z.object({
+  baseBytes: z.number().int(),
+  baseSeconds: z.number().int(),
+  candidateBytes: z.number().int(),
+  candidateSeconds: z.number().int(),
   finalists: z.number().int(),
   maxBytes: z.number().int(),
   minutes: z.number().int(),
   name: z.string(),
+  rounds: z.number().int(),
   tuned: z.number().int(),
 });
 export type TunnelBenchProfile = z.infer<typeof TunnelBenchProfileSchema>;
 
 export const TunnelBenchReportSchema = z.object({
+  addr4: z.string(),
+  addr6: z.string(),
   best: z.lazy(() => TunnelBenchPickSchema).nullable().optional(),
   bestTcp: z.lazy(() => TunnelBenchPickSchema).nullable().optional(),
   bestUdp: z.lazy(() => TunnelBenchPickSchema).nullable().optional(),
@@ -2410,15 +2527,27 @@ export const TunnelBenchReportSchema = z.object({
   current: z.string(),
   done: z.number().int(),
   error: z.string().optional(),
+  errorCode: z.string().optional(),
+  findings: z.array(z.string()),
   finishedAt: z.number().int(),
   id: z.string(),
   initiator: z.boolean(),
+  leftSeconds: z.number().int(),
+  maxBytes: z.number().int(),
+  notes: z.array(z.lazy(() => TunnelBenchNoteSchema)),
+  path: z.lazy(() => BenchPathSchema).nullable().optional(),
   peer: z.string(),
+  peerAddr4: z.string(),
+  peerAddr6: z.string(),
   peerVersion: z.string(),
   phase: z.string(),
+  port: z.number().int(),
   profile: z.string(),
+  proto: z.number().int(),
   results: z.array(z.lazy(() => BenchResultSchema)),
   role: z.string(),
+  round: z.number().int(),
+  rounds: z.number().int(),
   stage: z.string(),
   startedAt: z.number().int(),
   state: z.string(),
@@ -2440,6 +2569,7 @@ export type TunnelBenchStartRequest = z.infer<typeof TunnelBenchStartRequestSche
 export const TunnelBenchStateSchema = z.object({
   active: z.lazy(() => TunnelBenchReportSchema).nullable().optional(),
   catalogue: z.array(z.lazy(() => BenchCandidateSchema)),
+  grant: z.lazy(() => TunnelBenchGrantSchema).nullable().optional(),
   last: z.lazy(() => TunnelBenchReportSchema).nullable().optional(),
   link: z.lazy(() => TunnelBenchLinkSchema).nullable().optional(),
   profiles: z.array(z.lazy(() => TunnelBenchProfileSchema)),
@@ -2625,6 +2755,7 @@ export const TunnelSettingsSchema = z.object({
   localIp: z.string().optional(),
   mtu: z.number().int().optional(),
   nat: z.string().optional(),
+  peerAddr: z.string().optional(),
   peerIp: z.string().optional(),
   port: z.number().int().optional(),
   preset: z.string().optional(),

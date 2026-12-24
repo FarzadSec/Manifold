@@ -16,6 +16,7 @@ export type remoteClashKeyClass = number;
 export type remoteRoutingKind = string;
 export type renderBudget = number;
 export type resellerTarget = number;
+export type scoreField = unknown;
 export type staticEgressResolver = string;
 export type trafficLocalApplyAction = number;
 export type transportBits = number;
@@ -783,11 +784,28 @@ export interface BackupTargetView {
 export interface BenchCandidate {
   carrier?: string;
   dialer?: string;
+  encryption?: string;
   engine?: number;
+  fecData?: number;
+  fecParity?: number;
   key: string;
   kind: string;
   mtu?: number;
+  preset?: string;
+  stripe?: number;
   transport?: string;
+}
+
+export interface BenchHold {
+  bytes?: number;
+  endMbps?: number;
+  error?: string;
+  idle?: string;
+  idleSeconds?: number;
+  reconnectMs?: number;
+  seconds?: number;
+  startMbps?: number;
+  state?: string;
 }
 
 export interface BenchMetrics {
@@ -800,6 +818,7 @@ export interface BenchMetrics {
   loadLatencyMs: number;
   loadUpMbps: number;
   loss: number;
+  packetMtu: number;
   setupMs: number;
   streamErrors: number;
   streams: number;
@@ -816,13 +835,35 @@ export interface BenchMetrics {
   warning?: string;
 }
 
+export interface BenchPath {
+  bytes: number;
+  downMbps: number;
+  error?: string;
+  hold: BenchHold;
+  jitterMs: number;
+  latencyMs: number;
+  loss: number;
+  mtu: number;
+  streams: number;
+  sumDownMbps: number;
+  tcp: boolean;
+  udp: boolean;
+  upMbps: number;
+}
+
 export interface BenchResult {
   bytes: number;
   carrier?: string;
   dialer?: string;
   downMbps: number;
+  encryption?: string;
   engine?: number;
   error?: string;
+  estimated?: boolean;
+  failedRounds: number;
+  fecData?: number;
+  fecParity?: number;
+  hold: BenchHold;
   jitterMs: number;
   key: string;
   kind: string;
@@ -832,15 +873,22 @@ export interface BenchResult {
   loadUpMbps: number;
   loss: number;
   mtu?: number;
+  packetMtu: number;
+  preset?: string;
+  reason?: string;
+  rounds: number;
   score: number;
   setupMs: number;
+  spread: number;
   stage: string;
   state: string;
   streamErrors: number;
   streams: number;
+  stripe?: number;
   tcp: boolean;
   tcpScore: number;
   transport?: string;
+  tuned?: boolean;
   udp: boolean;
   udpDownLoss: number;
   udpDownMbps: number;
@@ -852,6 +900,17 @@ export interface BenchResult {
   udpUpMbps: number;
   upMbps: number;
   warning?: string;
+  where?: string;
+  why?: string;
+}
+
+export interface BenchTuning {
+  encryption?: string;
+  fecData?: number;
+  fecParity?: number;
+  mtu?: number;
+  preset?: string;
+  stripe?: number;
 }
 
 export interface Blocker {
@@ -2178,9 +2237,42 @@ export interface TunnelBench {
   state: string;
 }
 
+export interface TunnelBenchCreateRequest {
+  forwardsText: string;
+  id: string;
+  key: string;
+  name: string;
+  other: string;
+  relayId: number;
+}
+
+export interface TunnelBenchCreated {
+  address?: string;
+  code?: string;
+  other: string;
+  tunnel: TunnelView;
+}
+
+export interface TunnelBenchEnds {
+  listener?: string;
+  local?: TunnelStatus | null;
+  port: number;
+  remote?: TunnelStatus | null;
+  remoteError?: string;
+  remoteKnown: boolean;
+}
+
+export interface TunnelBenchGrant {
+  given: boolean;
+  id: string;
+  peer: string;
+  until: number;
+}
+
 export interface TunnelBenchLink {
   addr4: string;
   addr6: string;
+  allow: boolean;
   code: string;
   expires: number;
   port: number;
@@ -2191,9 +2283,17 @@ export interface TunnelBenchLink {
 export interface TunnelBenchLinkRequest {
   addr4: string;
   addr6: string;
+  allow: boolean;
   minutes: number;
   role: string;
   url: string;
+}
+
+export interface TunnelBenchNote {
+  code: string;
+  side?: string;
+  text?: string;
+  value?: number;
 }
 
 export interface TunnelBenchPick {
@@ -2209,14 +2309,21 @@ export interface TunnelBenchPick {
 }
 
 export interface TunnelBenchProfile {
+  baseBytes: number;
+  baseSeconds: number;
+  candidateBytes: number;
+  candidateSeconds: number;
   finalists: number;
   maxBytes: number;
   minutes: number;
   name: string;
+  rounds: number;
   tuned: number;
 }
 
 export interface TunnelBenchReport {
+  addr4: string;
+  addr6: string;
   best?: TunnelBenchPick | null;
   bestTcp?: TunnelBenchPick | null;
   bestUdp?: TunnelBenchPick | null;
@@ -2224,15 +2331,27 @@ export interface TunnelBenchReport {
   current: string;
   done: number;
   error?: string;
+  errorCode?: string;
+  findings: string[];
   finishedAt: number;
   id: string;
   initiator: boolean;
+  leftSeconds: number;
+  maxBytes: number;
+  notes: TunnelBenchNote[];
+  path?: BenchPath | null;
   peer: string;
+  peerAddr4: string;
+  peerAddr6: string;
   peerVersion: string;
   phase: string;
+  port: number;
   profile: string;
+  proto: number;
   results: BenchResult[];
   role: string;
+  round: number;
+  rounds: number;
   stage: string;
   startedAt: number;
   state: string;
@@ -2252,6 +2371,7 @@ export interface TunnelBenchStartRequest {
 export interface TunnelBenchState {
   active?: TunnelBenchReport | null;
   catalogue: BenchCandidate[];
+  grant?: TunnelBenchGrant | null;
   last?: TunnelBenchReport | null;
   link?: TunnelBenchLink | null;
   profiles: TunnelBenchProfile[];
@@ -2420,6 +2540,7 @@ export interface TunnelSettings {
   localIp?: string;
   mtu?: number;
   nat?: string;
+  peerAddr?: string;
   peerIp?: string;
   port?: number;
   preset?: string;

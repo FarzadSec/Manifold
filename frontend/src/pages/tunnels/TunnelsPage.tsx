@@ -39,13 +39,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { keys } from '@/api/queryKeys';
 import { useTunnelRelaysQuery, useTunnelsQuery } from '@/api/queries/useTunnelsQuery';
-import type {
-  TunnelBenchPick,
-  TunnelPairing,
-  TunnelRelay,
-  TunnelRequest,
-  TunnelView,
-} from '@/generated/types';
+import type { TunnelPairing, TunnelRelay, TunnelRequest, TunnelView } from '@/generated/types';
 import { ClipboardManager, HttpUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { isTunnelEdition } from '@/utils/edition';
@@ -55,7 +49,6 @@ import TunnelGroupsCard from './TunnelGroupsCard';
 import TunnelBenchCard from './TunnelBenchCard';
 import TunnelPortsModal from './TunnelPortsModal';
 import TunnelUpgradeModal from './TunnelUpgradeModal';
-import { pickToRequest } from './benchInfo';
 import { TunnelQuality } from './TunnelPaths';
 import { onV1 } from './protocols';
 import { STATE_COLORS, endpointOf, stateOf, tunnelLabel } from './tunnelInfo';
@@ -173,9 +166,9 @@ export default function TunnelsPage() {
     void refresh();
   }
 
-  function openPick(pick: TunnelBenchPick) {
+  function openDraft(next: TunnelRequest) {
     setEditing(null);
-    setDraft(pickToRequest(pick, pick.key.replaceAll(':', '-')));
+    setDraft(next);
     setFormOpen(true);
   }
 
@@ -408,7 +401,7 @@ export default function TunnelsPage() {
                     />
                   </Card>
                   <TunnelGroupsCard tunnels={tunnels.data ?? []} relays={relays.data ?? []} />
-                  <TunnelBenchCard onUsePick={openPick} />
+                  <TunnelBenchCard onOpenForm={openDraft} />
                 </>
               )}
             </Spin>

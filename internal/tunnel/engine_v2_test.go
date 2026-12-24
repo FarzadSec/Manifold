@@ -318,10 +318,10 @@ func TestV2EndsReportTheirDevicePortsAndAddresses(t *testing.T) {
 			if relay.HasInterface() != c.device || client.HasInterface() != c.device || relay.MapsPorts() == c.device {
 				t.Errorf("device %t and %t, maps ports %t", relay.HasInterface(), client.HasInterface(), relay.MapsPorts())
 			}
-			if got := relay.ListenPorts(); !maps.Equal(got, c.relay) {
+			if got := heldPorts(relay); !maps.Equal(got, c.relay) {
 				t.Errorf("the relay holds %v, want %v", got, c.relay)
 			}
-			if got := client.ListenPorts(); !maps.Equal(got, c.client) {
+			if got := heldPorts(client); !maps.Equal(got, c.client) {
 				t.Errorf("the client end holds %v, want %v", got, c.client)
 			}
 			if relay.ReachedByOther() != c.relayNeeded || client.ReachedByOther() != c.clientNeeded {

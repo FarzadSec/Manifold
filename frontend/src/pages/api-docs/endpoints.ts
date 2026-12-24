@@ -2905,30 +2905,46 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/tunnels/bench/state',
         summary:
-          "The tunnel test of this server: the one under way or its link waiting for the other server, the last one finished, every tunnel a test can try, and the test's profiles with the most data and about the time each takes.",
+          "The tunnel test of this server: the one under way or its link waiting for the other server, the last one finished, every tunnel a test can try, the test's profiles with the most data and about the time each takes (a base and a share per tunnel chosen), and, for an hour after a test whose link allows it, the leave to set up the other server's end of a result.",
         responseSchema: 'TunnelBenchState',
       },
       {
         method: 'POST',
         path: '/panel/api/tunnels/bench/link',
         summary:
-          "Make a tunnel test link for the other server to import. It carries this panel's address and certificate pin, this server's addresses and side, the first of the 80 ports the test may use on both servers, and a credential that reaches only the test. One link or test at a time.",
-        body: '{\n  "role": "server",\n  "url": "https://relay.example.com:2053/path/",\n  "addr4": "198.51.100.7",\n  "addr6": "",\n  "minutes": 30\n}',
+          "Make a tunnel test link for the other server to import. It carries this panel's address and certificate pin, this server's addresses and side, the first of the 129 ports the test may use on both servers, and a credential that reaches only the test. With allow, the server that runs the test may set up this server's end of a tunnel it measured, for an hour after the test and aimed at that server alone. One link or test at a time.",
+        body: '{\n  "role": "server",\n  "url": "https://relay.example.com:2053/path/",\n  "addr4": "198.51.100.7",\n  "addr6": "",\n  "minutes": 30,\n  "allow": true\n}',
         responseSchema: 'TunnelBenchLink',
       },
       {
         method: 'POST',
         path: '/panel/api/tunnels/bench/start',
         summary:
-          'Run a tunnel test from the link the other server made. Every chosen tunnel is screened over TCP and UDP, the best are measured in full and under load, and the best with an interface are tried at smaller MTUs; the test then names the best tunnel overall, for TCP inbounds and for UDP inbounds. It runs in the background; follow it with /bench/state.',
+          'Run a tunnel test from the link the other server made. It looks at the bare path first, screens every chosen tunnel over TCP and UDP, tries on the best the settings the path calls for, measures the best in turn over several rounds, and checks that a long flow and an idle connection last. Results come best first on one scale. Both panels must run the same version of the test. It runs in the background; follow it with /bench/state.',
         body: '{\n  "code": "manifold-tunnel-test://...",\n  "profile": "standard",\n  "keys": []\n}',
         responseSchema: 'TunnelBenchReport',
       },
       {
         method: 'POST',
+        path: '/panel/api/tunnels/bench/create',
+        summary:
+          "Make a tunnel from one result of a finished test, named by the test's id and the result's key, with exactly the settings it was measured with, a fresh secret, free tunnel addresses and a free port. other says who sets up the other end: relay (the managed relay relayId), link (the test's other server, while its link allows it) or code (its admin, with the pairing code in the answer).",
+        body: '{\n  "id": "5d1c0a9e7b2f4c11a0e3d8f6",\n  "key": "reverse:tcpmux",\n  "name": "uk-relay",\n  "forwardsText": "443, 51820/both",\n  "other": "link",\n  "relayId": 0\n}',
+        responseSchema: 'TunnelBenchCreated',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnels/bench/created/:id',
+        summary:
+          'How both ends of a tunnel are doing: this one, and the other as its relay or the test link lets this server ask.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Tunnel ID.' }],
+        responseSchema: 'TunnelBenchEnds',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/tunnels/bench/cancel',
         summary:
-          'Stop the test under way, on both servers, or withdraw the link waiting here. Everything the test started is taken down.',
+          'Stop the test under way, on both servers, withdraw the link waiting here, or take back the leave a finished test gave the other server. Everything the test started is taken down.',
       },
       {
         method: 'GET',
@@ -2954,14 +2970,14 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/tunnels/bench/peer/:op',
         summary:
-          "Called by the server that runs a test, with the link's credential as a bearer token and nothing else: hello, end (start or stop one candidate's end, which this server builds itself), measure (start or poll, on the relay), report and close. Errors come back undecorated; 410 means this server no longer holds the test.",
+          "Called by the server that runs a test, with the link's credential as a bearer token and nothing else: hello, end (start or stop one candidate's end, which this server builds itself), task (start or poll a piece of the measurement), report and close; after a test whose link allows it, setup, created and undo for the end of a result here. Errors come back undecorated; 410 means this server no longer holds the test.",
         params: [
           {
             name: 'op',
             in: 'path',
             type: 'string',
-            desc: 'hello, end, measure, report or close.',
-            pattern: '^(hello|end|measure|report|close)$',
+            desc: 'hello, end, task, report, close, setup, created or undo.',
+            pattern: '^(hello|end|task|report|close|setup|created|undo)$',
           },
         ],
       },
