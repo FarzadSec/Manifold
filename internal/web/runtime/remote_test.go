@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 )
 
 // TestRemoteDo_RejectsOversizeResponse: a node streaming a body larger than
@@ -566,5 +567,30 @@ func TestDecodeCappedValuesCountsValuesOnly(t *testing.T) {
 	}
 	if err := decodeCappedValues(raw, &got, 5); !errors.Is(err, errRemoteListTooLong) {
 		t.Fatalf("six values under a cap of five: err = %v, want errRemoteListTooLong", err)
+	}
+}
+
+type dropSetting bool
+
+func (dropSetting) NodeEgressProxyURL(int) string { return "" }
+
+func (s dropSetting) GetRestartXrayOnClientDisable() (bool, error) { return bool(s), nil }
+
+// The node cannot see the master's setting, and used to go by its own.
+func TestRemotePushSaysWhetherDroppedClientsAreCut(t *testing.T) {
+	var mark string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		mark = req.Header.Get(wirecodec.MasterPushHeader)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	for setting, want := range map[dropSetting]string{false: "1", true: "ends"} {
+		if err := NewRemote(nodeForPlainServer(t, srv, "verify", "tok"), setting).RestartXray(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if mark != want {
+			t.Errorf("setting %v: mark %q, want %q", setting, mark, want)
+		}
 	}
 }

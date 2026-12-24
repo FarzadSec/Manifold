@@ -383,3 +383,36 @@ func TestNodeCoreIsRestartedOnlyForAClientItServes(t *testing.T) {
 		})
 	}
 }
+
+// A node keeps the default of the setting. It would have restarted its core for a master whose
+// admin had switched that off, and an older master restarts the node by itself.
+func TestNodeEndsSessionsOnlyWhereTheMasterAsksForIt(t *testing.T) {
+	const idA, idB = "5f2eb9d6-3a2f-4a55-9812-6ea1e2f7a301", "5f2eb9d6-3a2f-4a55-9812-6ea1e2f7a302"
+	stored := []model.Client{hotUsersClient("a", idA, true), hotUsersClient("b", idB, true)}
+	for _, asked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("asked=%v", asked), func(t *testing.T) {
+			setupConflictDB(t)
+			setRestartOnClientDisable(t, !asked)
+			useTestRuntimeManager(t).SetLocalRuntimeOverride(&inboundOpsProbe{})
+			holdClientCuts(t)
+			process := useOnlineTestProcess(t)
+			process.SetOnlineAPISupport(xray.OnlineAPISupported)
+			process.RefreshLocalOnline([]string{"a", "b"}, nil, time.Now().UnixMilli(), onlineGracePeriodMs)
+
+			seedInboundConflict(t, "pushed", "0.0.0.0", 50084, model.VLESS, `{"network":"tcp"}`, clientsSettings(t, stored))
+			pushed := *loadInboundByTag(t, "pushed")
+			if err := (&ClientService{}).SyncInbound(nil, pushed.Id, stored); err != nil {
+				t.Fatal(err)
+			}
+			pushed.Settings = clientsSettings(t, []model.Client{stored[0], hotUsersClient("b", idB, false)})
+			if _, needRestart, err := (&InboundService{FromNodeSync: true, EndsDropped: asked}).UpdateInbound(&pushed); err != nil || needRestart {
+				t.Fatalf("UpdateInbound: restart %v, %v", needRestart, err)
+			}
+			clientCuts.Lock()
+			defer clientCuts.Unlock()
+			if _, cut := clientCuts.waiting["b"]; cut != asked || len(clientCuts.waiting) > 1 {
+				t.Fatalf("clients to cut = %v, want b only where the master asked", clientCuts.waiting)
+			}
+		})
+	}
+}

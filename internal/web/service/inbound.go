@@ -40,6 +40,9 @@ type InboundService struct {
 	// FromNodeSync marks a master push: the row was validated where the operator
 	// acted, and a node that refuses it only falls out of sync.
 	FromNodeSync bool
+	// EndsDropped is the master's word, in place of this node's setting, that the sessions of
+	// clients a push drops are to end.
+	EndsDropped bool
 }
 
 func normalizeTrafficResetDay(day int) int {
@@ -2360,7 +2363,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 						// Whichever way the change is applied, the core goes on serving who left it.
 						defer func() {
 							dropped := xray.DroppedClients(runningInbound.GenXrayInboundConfig(), runtimeInbound.GenXrayInboundConfig())
-							needRestart = endDroppedClients(dropped...) || needRestart
+							needRestart = s.endPushedOff(dropped) || needRestart
 						}()
 						if applyInboundUserOps(rt, runningInbound, runtimeInbound) {
 							logger.Debug("Inbound clients updated in place on", rt.Name(), ":", oldInbound.Tag)

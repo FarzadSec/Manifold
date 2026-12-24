@@ -73,7 +73,9 @@ func (a *InboundController) inboundServiceFor(c *gin.Context) *service.InboundSe
 	scope, _ := scopeValue.(string)
 	// A master enrolled with an admin token (the -getApiToken default) has no
 	// node-sync scope, so it marks every request it sends instead.
-	svc.FromNodeSync = model.IsNodeSyncApiScope(scope) || c.GetHeader(wirecodec.MasterPushHeader) != ""
+	mark := c.GetHeader(wirecodec.MasterPushHeader)
+	svc.FromNodeSync = model.IsNodeSyncApiScope(scope) || mark != ""
+	svc.EndsDropped = mark == wirecodec.MasterPushEnds
 	return &svc
 }
 

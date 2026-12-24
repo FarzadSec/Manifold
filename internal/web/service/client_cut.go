@@ -60,11 +60,23 @@ func canCutClients(process *xray.Process) bool {
 // endDroppedClients ends the live sessions of clients the core just stopped serving, as
 // restartXrayOnClientDisable asks for. True means that only replacing the process can.
 func endDroppedClients(emails ...string) (needRestart bool) {
-	var config *xray.Config
+	return endClientsOf(runningConfig(), emails)
+}
+
+func runningConfig() *xray.Config {
 	if process := currentXrayProcess(); process != nil {
-		config = process.GetConfig()
+		return process.GetConfig()
 	}
-	return endClientsOf(config, emails)
+	return nil
+}
+
+// endPushedOff is endDroppedClients for an edited inbound. A node keeps the default of the
+// setting, so there the master that pushed the edit decides.
+func (s *InboundService) endPushedOff(emails []string) (needRestart bool) {
+	if !s.FromNodeSync {
+		return endDroppedClients(emails...)
+	}
+	return s.EndsDropped && endConnected(runningConfig(), emails)
 }
 
 // endClientsOf is endDroppedClients for clients that config, already replaced, was serving.
@@ -73,8 +85,12 @@ func endClientsOf(config *xray.Config, emails []string) (needRestart bool) {
 	if err != nil {
 		logger.Warning("get RestartXrayOnClientDisable failed:", err)
 	}
+	return on && endConnected(config, emails)
+}
+
+func endConnected(config *xray.Config, emails []string) (needRestart bool) {
 	connected := connectedClients(emails)
-	if !on || len(connected) == 0 {
+	if len(connected) == 0 {
 		return false
 	}
 	if !canCutClients(currentXrayProcess()) {

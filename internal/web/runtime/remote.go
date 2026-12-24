@@ -150,6 +150,18 @@ func (r *Remote) recordCaps(h http.Header) {
 	}
 }
 
+// pushMark tells the node whether this panel wants the sessions of dropped clients ended.
+func (r *Remote) pushMark() string {
+	if settings, ok := r.egressResolver.(interface {
+		GetRestartXrayOnClientDisable() (bool, error)
+	}); ok {
+		if ends, err := settings.GetRestartXrayOnClientDisable(); err == nil && ends {
+			return wirecodec.MasterPushEnds
+		}
+	}
+	return wirecodec.MasterPush
+}
+
 // EndsDroppedClients reports whether the node itself ends the sessions of clients it drops.
 func (r *Remote) EndsDroppedClients() bool {
 	r.mu.RLock()
@@ -314,7 +326,7 @@ func (r *Remote) do(ctx context.Context, method, path string, body any) (*envelo
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set(wirecodec.MasterPushHeader, "1")
+	req.Header.Set(wirecodec.MasterPushHeader, r.pushMark())
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

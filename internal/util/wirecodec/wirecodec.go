@@ -19,6 +19,10 @@ const (
 	CapsHeader = "X-3x-Node-Caps"
 	// MasterPushHeader marks a request as a master's push, whatever its token scope.
 	MasterPushHeader = "X-3x-Master-Push"
+	// MasterPush is the plain mark. MasterPushEnds also has the node end the sessions of the
+	// clients the push drops, restarting its core if need be: the master's setting decides that.
+	MasterPush     = "1"
+	MasterPushEnds = "ends"
 	// EncodingZstd is the Content-Encoding value for a zstd-compressed body.
 	EncodingZstd = "zstd"
 	// CapZstd is the capability token advertised in CapsHeader.
