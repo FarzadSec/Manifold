@@ -14,8 +14,9 @@ type Profile struct {
 	Server   ServerSettings
 	Username string
 	Password string
-	// Device names the device the profile is for, so its next connection replaces its last one.
-	Device string
+	// NameDevice has the client tell the server which device it runs on, so that a reconnect is
+	// not taken for a second user.
+	NameDevice bool
 }
 
 // ProfileFileName is the download name of an account's profile for an inbound.
@@ -83,10 +84,8 @@ func (p Profile) Render() string {
 	// Windows would otherwise keep asking the DNS servers outside the tunnel.
 	line("ignore-unknown-option block-outside-dns")
 	line("setenv opt block-outside-dns")
-	// The app then says which device it is on, and a reconnect is not taken for a second user.
-	line("push-peer-info")
-	if p.Device != "" {
-		line("setenv %s %s", envDevice, p.Device)
+	if p.NameDevice {
+		line("push-peer-info")
 	}
 	// Logins carry no client certificate; without saying so OpenVPN Connect asks for one.
 	line("setenv CLIENT_CERT 0")

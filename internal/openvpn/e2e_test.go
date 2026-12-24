@@ -96,13 +96,8 @@ func e2eNetwork(t *testing.T) (clientNS string) {
 
 func startE2EClient(t *testing.T, ns, dir, name string, profile Profile) *e2eClient {
 	t.Helper()
-	return startE2EClientOn(t, ns, dir, name, profile.Render())
-}
-
-func startE2EClientOn(t *testing.T, ns, dir, name, profile string) *e2eClient {
-	t.Helper()
 	path := filepath.Join(dir, name+".ovpn")
-	if err := os.WriteFile(path, []byte(profile), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(profile.Render()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c := &e2eClient{out: &lockedBuffer{}, done: make(chan struct{})}
@@ -200,9 +195,7 @@ func TestRealServerAndClient(t *testing.T) {
 		}
 	}
 
-	phone := profile("alice", "alice-pass")
-	phone.Device = "phone"
-	alice := startE2EClient(t, clientNS, baseDir, "alice", phone)
+	alice := startE2EClient(t, clientNS, baseDir, "alice", profile("alice", "alice-pass"))
 	alice.waitFor(t, "Initialization Sequence Completed", 40*time.Second)
 
 	sh(t, "ip", "netns", "exec", clientNS, "ping", "-c", "20", "-i", "0.05", "-s", "1000", "-W", "3", e2eInternetAddr)
@@ -231,9 +224,7 @@ func TestRealServerAndClient(t *testing.T) {
 	}
 
 	t.Run("a second device over the cap is refused", func(t *testing.T) {
-		laptop := profile("alice", "alice-pass")
-		laptop.Device = "laptop"
-		second := startE2EClient(t, clientNS, baseDir, "alice2", laptop)
+		second := startE2EClient(t, clientNS, baseDir, "alice2", profile("alice", "alice-pass"))
 		second.waitExit(t, 40*time.Second)
 		if out := second.out.String(); !strings.Contains(out, "AUTH_FAILED") || !strings.Contains(out, "maximum number of devices") {
 			t.Fatalf("second device was not refused for the device cap:\n%s", out)

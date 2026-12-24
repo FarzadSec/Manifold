@@ -365,6 +365,10 @@ func TestAppProfileGivesOpenVPNTheLoginEvenWhenTheServerPromptsForIt(t *testing.
 		if !strings.Contains(string(profile), "<auth-user-pass>\n"+appUser+"\ndana-pass-1\n</auth-user-pass>") {
 			t.Fatalf("the app's OpenVPN profile has no login:\n%s", profile)
 		}
+		// Released apps get the profile they were tested with.
+		if strings.Contains(string(profile), "push-peer-info") {
+			t.Fatalf("the app's profile gained a directive:\n%s", profile)
+		}
 		return
 	}
 	t.Fatal("no openvpn config in the profile")

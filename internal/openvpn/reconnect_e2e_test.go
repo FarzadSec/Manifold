@@ -75,16 +75,14 @@ func TestRealServerTellsAReturningDeviceFromASecondOne(t *testing.T) {
 	}
 	plain := Profile{Host: e2eServerAddr, Port: inst.Port, Server: server, Username: "erin", Password: "erin-pass"}
 	named := plain
-	named.Device = "phone-of-erin"
-	// A client that says nothing of itself, as every profile handed out before has it.
-	unnamed := strings.ReplaceAll(plain.Render(), "push-peer-info\n", "")
+	named.NameDevice, named.Server.ClientDirectives = true, "setenv UV_DEVICE phone-of-erin"
 
-	// An app imported before profiles named the device: only its silence tells the old session is dead.
-	first := startE2EClientOn(t, clientNS, baseDir, "first", unnamed)
+	// A profile imported before they named the device: only its silence tells the old session is dead.
+	first := startE2EClient(t, clientNS, baseDir, "first", plain)
 	first.within(t, 20*time.Second)
 	time.Sleep(3 * time.Second)
 	first.crash(t, baseDir+"/first.ovpn")
-	second := startE2EClientOn(t, clientNS, baseDir, "second", unnamed)
+	second := startE2EClient(t, clientNS, baseDir, "second", plain)
 	t.Logf("a device without a name was back after %s", second.within(t, 28*time.Second))
 
 	// Somebody else, while that device is connected and idle.
