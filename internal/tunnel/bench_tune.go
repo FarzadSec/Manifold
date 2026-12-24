@@ -90,6 +90,22 @@ func (c BenchCandidate) BenchOuter() string {
 	return ProtoTCP
 }
 
+// benchLooks names the kinds a filter cannot tell from each other; any other is a look of its own.
+var benchLooks = map[string]string{
+	"tcp": ProtoTCP, "tcpmux": ProtoTCP, "ws": "http", "wsmux": "http", "wss": "tls", "wssmux": "tls",
+	"kcp": ProtoUDP, "udp": ProtoUDP, "quic": "quic", CarrierMASQUE: "quic", KindGRETAP: KindGRE, CarrierXGRE: KindGRE,
+}
+
+// BenchLook is what a filter on the path sees of a candidate: two of one look share a fate.
+func (c BenchCandidate) BenchLook() string {
+	name := cmp.Or(c.Transport, c.Carrier, c.Kind)
+	look := cmp.Or(benchLooks[name], name)
+	if c.Encryption != "" {
+		look += "+" + c.Encryption
+	}
+	return look
+}
+
 const (
 	// A path or a tunnel that lost this many percent of paced datagrams loses packets for real.
 	benchLossy = 1.0
@@ -188,6 +204,9 @@ type BenchVariant struct {
 	Why string
 }
 
+// BenchWhyCut is the reason of the settings that hide a flow from a filter.
+const BenchWhyCut = BenchPathCuts
+
 // BenchEvidence is what the test knows of the path when it chooses what to try.
 type BenchEvidence struct {
 	Findings  []string
@@ -213,7 +232,7 @@ func (c BenchCandidate) TuningSteps(e BenchEvidence, m BenchMetrics) []BenchVari
 	}
 	tr, _ := transportOfV2(c.Transport)
 	if slices.Contains(tr.encryptions, benchEncryption) && !tr.tls && (e.has(BenchPathCuts) || e.has(BenchPathSlows)) {
-		try("cutsFlows", func(t *BenchTuning) { t.Encryption = benchEncryption })
+		try(BenchWhyCut, func(t *BenchTuning) { t.Encryption = benchEncryption })
 	}
 	loss := e.LossPct
 	if c.BenchOuter() != ProtoTCP {

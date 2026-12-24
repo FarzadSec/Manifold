@@ -3216,6 +3216,8 @@
         "dialsServer": "se conecta el relé",
         "udpOnly": "Solo UDP",
         "tcpOnly": "Solo TCP",
+        "ipv6Only": "Solo usuarios IPv6",
+        "ipv6OnlyHint": "Un enlace SIT solo transporta IPv6: el relé solo puede pasar por él a los usuarios que se conectan al relé por IPv6. Por eso conserva el 40 % de su puntuación.",
         "estimated": "Vistazo",
         "estimatedHint": "No está entre los mejores, así que solo se midió brevemente. Su puntuación se calcula a partir de eso, en la misma escala que las demás.",
         "hold": {

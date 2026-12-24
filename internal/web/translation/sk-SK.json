@@ -3216,6 +3216,8 @@
         "dialsServer": "pripája sa relé",
         "udpOnly": "Iba UDP",
         "tcpOnly": "Iba TCP",
+        "ipv6Only": "Len používatelia IPv6",
+        "ipv6OnlyHint": "Linka SIT prenáša len IPv6: relay cez ňu prepustí iba používateľov, ktorí sa k nemu pripájajú cez IPv6. Preto sa jej počíta 40 % skóre.",
         "estimated": "Krátky pohľad",
         "estimatedHint": "Nepatrí medzi najlepšie, preto bol zmeraný iba krátko. Hodnotenie je z toho vypočítané na rovnakej stupnici ako ostatné.",
         "hold": {

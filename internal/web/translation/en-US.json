@@ -3216,6 +3216,8 @@
         "dialsServer": "the relay dials",
         "udpOnly": "UDP only",
         "tcpOnly": "TCP only",
+        "ipv6Only": "IPv6 users only",
+        "ipv6OnlyHint": "A SIT link carries IPv6 alone: the relay can pass on through it only users who connect to the relay over IPv6. It keeps 40% of its score for that.",
         "estimated": "Short look",
         "estimatedHint": "Not among the best, so it was measured only briefly. Its score is worked out from that, on the same scale as the others.",
         "hold": {

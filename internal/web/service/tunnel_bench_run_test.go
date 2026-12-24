@@ -154,6 +154,61 @@ func TestTunnelBenchGoesOnToTheNextInLineWhenTheLeadersAreCut(t *testing.T) {
 	}
 }
 
+// On a path that cuts flows, tunnels nobody held stood first with the score of a path that
+// lets them live. One of each look is now held before the rounds, and the rest share its fate.
+func TestTunnelBenchFindsTheOneLookAFilterSpares(t *testing.T) {
+	_, origin, engine, _, link := newBenchPair(t)
+	engine.path.Hold = tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 4, StartMbps: 60}
+	engine.metrics = func(tt tunnel.Tunnel) tunnel.BenchMetrics {
+		if nameOf(tt) == "reverse:quic" {
+			return carries(40, 40)
+		}
+		return carries(90, 90)
+	}
+	engine.hold = func(tt tunnel.Tunnel) tunnel.BenchHold {
+		if nameOf(tt) == "reverse:quic" {
+			return tunnel.BenchHold{State: tunnel.BenchHoldOK, Seconds: 12, StartMbps: 20, EndMbps: 20}
+		}
+		return tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 4, StartMbps: 20}
+	}
+	got := runBench(t, origin, link, "quick", "reverse:tcp", "reverse:tcpmux", "reverse:ws", "reverse:wss", "reverse:wssmux", "reverse:kcp", "reverse:quic", "l3:awg:client")
+	quic := resultOf(t, got, "reverse:quic")
+	if got.Best == nil || got.Best.Key != "reverse:quic" || quic.Stage != tunnel.BenchStageFull {
+		t.Fatalf("picked %+v; quic %+v", got.Best, quic)
+	}
+	for _, r := range got.Results {
+		if r.Key != "reverse:quic" && r.Score > quic.Score-20 {
+			t.Errorf("%s, held %q, scores %v beside the one that lasts with %v", r.Key, r.Hold.State, r.Score, quic.Score)
+		}
+	}
+	// A filter cannot tell these pairs apart, so holding one of each is enough.
+	for _, twins := range [][2]string{{"reverse:tcp", "reverse:tcpmux"}, {"reverse:wss", "reverse:wssmux"}} {
+		if a, b := resultOf(t, got, twins[0]).Hold.State, resultOf(t, got, twins[1]).Hold.State; (a == "") == (b == "") {
+			t.Errorf("%s held %q and %s held %q, want one of the two", twins[0], a, twins[1], b)
+		}
+	}
+}
+
+// When nothing lasts as it is, the best are held once more with their flows encrypted.
+func TestTunnelBenchHidesAFlowTheFilterCuts(t *testing.T) {
+	_, origin, engine, _, link := newBenchPair(t)
+	engine.path.Hold = tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 4, StartMbps: 60}
+	engine.metrics = func(tunnel.Tunnel) tunnel.BenchMetrics { return carries(90, 90) }
+	engine.hold = func(tt tunnel.Tunnel) tunnel.BenchHold {
+		if tt.Settings.Encryption == "stealth" {
+			return tunnel.BenchHold{State: tunnel.BenchHoldOK, Seconds: 12, StartMbps: 20, EndMbps: 20}
+		}
+		return tunnel.BenchHold{State: tunnel.BenchHoldCut, Seconds: 4, StartMbps: 20}
+	}
+	got := runBench(t, origin, link, "quick", "reverse:tcp", "reverse:tcpmux", "reverse:wss", "reverse:kcp")
+	if got.Best == nil {
+		t.Fatalf("no pick: %+v", got)
+	}
+	if r := resultOf(t, got, got.Best.Key); r.Encryption != "stealth" || !r.Tuned || !r.Lasted() || r.Stage != tunnel.BenchStageFull {
+		t.Fatalf("picked %+v", r)
+	}
+}
+
 // One round that carried nothing used to be the end of a finalist.
 func TestTunnelBenchKeepsAFinalistThatFailsOneRound(t *testing.T) {
 	_, origin, engine, _, link := newBenchPair(t)
@@ -257,12 +312,12 @@ func TestTunnelBenchStopsLookingAtTwiceItsTime(t *testing.T) {
 	prof, _ := profileNamed("quick")
 	r := TunnelBenchReport{Results: make([]tunnel.BenchResult, 10), MaxBytes: prof.baseBytes(10)}
 	d := &benchDriver{b: &benchState{}, run: &benchRun{report: r}, prof: prof, began: time.Now()}
-	if !d.affords(1) || !d.affords(lateFinalists) {
+	if !d.affords(prof.lateWork(1)) || !d.affords(prof.lateWork(lateFinalists)) {
 		t.Error("a test that has just begun has no time for the next in line")
 	}
 	stated := time.Duration((prof.baseSeconds(10) + 10*prof.screenSeconds()) * float64(time.Second))
 	d.began = time.Now().Add(-faultyTimes * stated)
-	if d.affords(1) {
+	if d.affords(prof.holdWork(1)) {
 		t.Errorf("another candidate begins after %s, twice what was told", faultyTimes*stated)
 	}
 }

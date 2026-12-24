@@ -21,6 +21,7 @@ ENGINE_LOG_WORD=tunnel
 source "$(dirname "$0")/vpn-e2e-lib.sh"
 
 RELAY_ADDR=192.168.251.2
+RELAY_ADDR6=fd4d:e2e::2
 RELAY_PORT=20542
 RELAY_BASE="http://${RELAY_ADDR}:${RELAY_PORT}/relay"
 RELAY_JAR="$WORK/relay-cookies"
@@ -146,15 +147,19 @@ end_up() {
 }
 
 # carries PORT KEY: a user who connects to the relay's port gets the file whole, unless the
-# kind carries UDP alone, and every datagram back.
+# kind carries UDP alone, and every datagram back. SIT carries users who come over IPv6.
 carries() {
+    local relay="$RELAY_ADDR" url="http://${RELAY_ADDR}:$1/file"
+    if [ "$2" = sit ]; then
+        relay="$RELAY_ADDR6" url="http://[${RELAY_ADDR6}]:$1/file"
+    fi
     if [ "$2" != reverse:udp ]; then
-        curl -fsS -m 60 -o "$WORK/got" "http://${RELAY_ADDR}:$1/file" || return 1
+        curl -fsS -g -m 60 -o "$WORK/got" "$url" || return 1
         cmp -s "$WORK/files/file" "$WORK/got" || return 1
     fi
-    python3 - "$RELAY_ADDR" "$1" <<'PY'
+    python3 - "$relay" "$1" <<'PY'
 import os, socket, sys
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s = socket.socket(socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(1)
 s.connect((sys.argv[1], int(sys.argv[2])))
 for size in (40, 500, 1100) * 5:
@@ -230,6 +235,8 @@ if not r.get("path") or not r["path"]["tcp"] or not r["path"]["udp"]:
 if r["bytes"] > r["maxBytes"]:
     problems.append("%d bytes moved, more than the %d stated before the start" % (r["bytes"], r["maxBytes"]))
 first = r["results"][0]
+if first["kind"] == "sit":
+    problems.append("SIT, which no user on IPv4 comes through, is first")
 if first["stage"] != "full" or first["rounds"] < 2 or first["hold"].get("state") != "ok":
     problems.append("the first in the list was not measured in rounds and held: %r" % (first,))
 if r["state"] != "done" or not r["initiator"] or r["role"] != "client":
@@ -291,20 +298,34 @@ import functools, http.server, socket, sys, threading
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
 handler.func.log_message = lambda *a: None
 
+class Server(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
 def echo(port):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("0.0.0.0", port))
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind(("::", port))
     while True:
         data, back = s.recvfrom(2048)
         s.sendto(data, back)
 
 for port in range(int(sys.argv[2]), int(sys.argv[2]) + int(sys.argv[3])):
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    server = Server(("::", port), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=echo, args=(port,), daemon=True).start()
 threading.Event().wait()
 PY
 FILES_PID=$!
+# The users of a SIT tunnel come over IPv6; the test itself ran without any here.
+sysctl -qw net.ipv6.conf.mfe2ec0.disable_ipv6=0
+ip netns exec "$CLIENT_NS" sysctl -qw net.ipv6.conf.mfe2ec1.disable_ipv6=0
+ip netns exec "$CLIENT_NS" ip6tables -I INPUT -p ipv6-icmp -j ACCEPT
+ip -6 addr add fd4d:e2e::1/64 dev mfe2ec0 nodad
+ip netns exec "$CLIENT_NS" ip -6 addr add "${RELAY_ADDR6}/64" dev mfe2ec1 nodad
 
 # The first of the list, then a kind of its own network interface, by the leave the link gave.
 second=l3:awg:client

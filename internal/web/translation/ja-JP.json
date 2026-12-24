@@ -3216,6 +3216,8 @@
         "dialsServer": "リレーから接続",
         "udpOnly": "UDP のみ",
         "tcpOnly": "TCP のみ",
+        "ipv6Only": "IPv6 ユーザーのみ",
+        "ipv6OnlyHint": "SIT リンクは IPv6 だけを運びます。リレーに IPv6 で接続するユーザーしか通せないため、スコアは 40% で計算されます。",
         "estimated": "短い確認",
         "estimatedHint": "上位に入らなかったため短時間だけ測定しました。評価はその結果から同じ尺度で算出しています。",
         "hold": {

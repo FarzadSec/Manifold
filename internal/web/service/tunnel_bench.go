@@ -286,6 +286,9 @@ func (p benchProfile) lateSeconds() float64 {
 	return lateRounds*planSeconds(p.full) + max(p.hold.Hold, minIdle).Seconds()
 }
 
+// holdSeconds is the long flow of one candidate with what goes before and after it.
+func (p benchProfile) holdSeconds() float64 { return p.hold.Hold.Seconds() + 6 }
+
 func (p benchProfile) screenSeconds() float64 { return planSeconds(p.screen) + 1 }
 
 // faultyTimes is how many times as long as stated a test may take on a path whose faults
@@ -308,7 +311,7 @@ func (p benchProfile) baseSeconds(candidates int) float64 {
 	path := 6 + 4*p.path.Phase.Seconds() + p.path.Hold.Seconds()
 	full := float64(min(p.finalists+extraFinalists, candidates)*p.rounds) * planSeconds(p.full)
 	tune := float64(min(p.tuned, candidates)*p.tries*tuneRuns) * planSeconds(p.tune)
-	held := float64(min(p.held, candidates)) * (p.hold.Hold.Seconds() + 6)
+	held := float64(min(p.held, candidates)) * p.holdSeconds()
 	return path + full + tune + held + 10
 }
 

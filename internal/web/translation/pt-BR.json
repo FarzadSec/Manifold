@@ -3216,6 +3216,8 @@
         "dialsServer": "o relay conecta",
         "udpOnly": "Só UDP",
         "tcpOnly": "Só TCP",
+        "ipv6Only": "Só usuários IPv6",
+        "ipv6OnlyHint": "Um link SIT transporta apenas IPv6: o relay só consegue passar por ele usuários que se conectam ao relay por IPv6. Por isso conta 40% da pontuação.",
         "estimated": "Olhada rápida",
         "estimatedHint": "Não ficou entre os melhores, por isso foi medido só brevemente. A pontuação é calculada a partir disso, na mesma escala dos outros.",
         "hold": {

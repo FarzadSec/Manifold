@@ -3216,6 +3216,8 @@
         "dialsServer": "máy chuyển tiếp kết nối",
         "udpOnly": "Chỉ UDP",
         "tcpOnly": "Chỉ TCP",
+        "ipv6Only": "Chỉ người dùng IPv6",
+        "ipv6OnlyHint": "Liên kết SIT chỉ mang IPv6: relay chỉ chuyển được qua nó những người dùng kết nối tới relay bằng IPv6. Vì vậy chỉ tính 40% điểm.",
         "estimated": "Xem nhanh",
         "estimatedHint": "Không nằm trong nhóm tốt nhất nên chỉ được đo ngắn. Điểm được tính từ lần đo đó, theo cùng thang với các loại khác.",
         "hold": {

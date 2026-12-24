@@ -65,6 +65,8 @@ type BenchResult struct {
 	Why string `json:"why,omitempty" example:""`
 	// scale brings a short look's rates to what a full round would have read.
 	scale benchScale
+	// assumed is how a row not held yet is taken to last, after what became of its like.
+	assumed BenchHold
 }
 
 type benchScale struct{ tcp, udp float64 }
@@ -223,6 +225,29 @@ func CalibrateBench(results []BenchResult, short map[string]BenchMetrics) {
 	}
 }
 
+// Lasted reports whether the row was held and its long flow came to its end unharmed.
+func (r BenchResult) Lasted() bool { return r.Hold.State == BenchHoldOK }
+
+// AssumeBenchHolds has a row that was not held share the fate of those a filter cannot tell
+// from it, unless one of them lasted; plain TCP shares the bare path's until one was held.
+func AssumeBenchHolds(results []BenchResult, path BenchHold) {
+	fate := map[string]BenchHold{}
+	for _, r := range results {
+		if look := r.BenchLook(); r.State == BenchOK && r.Hold.State != "" && fate[look].State != BenchHoldOK {
+			fate[look] = r.Hold
+		}
+	}
+	if _, held := fate[ProtoTCP]; !held {
+		fate[ProtoTCP] = path
+	}
+	for i := range results {
+		results[i].assumed = BenchHold{}
+		if h := fate[results[i].BenchLook()]; h.State != BenchHoldOK {
+			results[i].assumed = BenchHold{State: h.State, StartMbps: h.StartMbps, EndMbps: h.EndMbps}
+		}
+	}
+}
+
 // BenchPicks are indexes into the results, or -1: the best tunnel for every inbound, and
 // the best for TCP inbounds and for UDP inbounds alone.
 type BenchPicks struct {
@@ -236,17 +261,23 @@ type BenchPicks struct {
 const (
 	tcpShare = 0.6
 	udpShare = 0.4
+	// ipv6Share is what is left to a tunnel no user on IPv4 can come through.
+	ipv6Share = 0.4
 )
 
 // kept says how much of its rate and of its steadiness a tunnel keeps once it lasts: a flow
 // that is cut or slowed, a dead idle connection and rounds that failed all cost it.
 func (r BenchResult) kept() (rate, steady float64) {
 	rate, steady = 1, 1
-	switch r.Hold.State {
+	hold := r.Hold
+	if hold.State == "" {
+		hold = r.assumed
+	}
+	switch hold.State {
 	case BenchHoldSlowed:
 		steady = 0.5
-		if r.Hold.StartMbps > 0 {
-			rate = min(r.Hold.EndMbps/r.Hold.StartMbps, 1)
+		if hold.StartMbps > 0 {
+			rate = min(hold.EndMbps/hold.StartMbps, 1)
 		}
 	case BenchHoldCut:
 		rate, steady = 0.3, 0
@@ -331,6 +362,9 @@ func RankBench(results []BenchResult) BenchPicks {
 			lRel := minUDP / max(r.UDPLatencyMs, benchLatencyFloor)
 			keep := 1 - min(r.udpLoss(), 100)/100
 			r.UDPScore = round1(100 * (0.50*uRel + 0.15*lRel + 0.35*keep*keep*steady))
+		}
+		if r.CarriesIPv6Only() {
+			r.TCPScore, r.UDPScore = round1(ipv6Share*r.TCPScore), round1(ipv6Share*r.UDPScore)
 		}
 		r.Score = round1(tcpShare*r.TCPScore + udpShare*r.UDPScore)
 	}

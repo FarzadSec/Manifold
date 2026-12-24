@@ -175,6 +175,14 @@ export default function BenchCreateModal({
               {t('pages.tunnels.bench.openForm')}
             </Button>
           </Space>
+          {result.kind === 'sit' && (
+            <Alert
+              type="warning"
+              showIcon
+              title={t('pages.tunnels.bench.ipv6OnlyHint')}
+              style={{ marginBottom: 16 }}
+            />
+          )}
           <Form layout="vertical">
             <Form.Item label={t('pages.tunnels.name')} htmlFor="bench-create-name">
               <Input

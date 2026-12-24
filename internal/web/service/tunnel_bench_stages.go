@@ -526,6 +526,13 @@ func (d *benchDriver) evidence() tunnel.BenchEvidence {
 	return tunnel.BenchEvidence{Findings: tunnel.DiagnoseBench(d.path, d.results), LossPct: d.path.Loss, LatencyMs: d.path.LatencyMs}
 }
 
+// shortSteps are the settings a short measurement can judge; what outlives a filter shows
+// only in a long flow, and hideCut looks at that.
+func (d *benchDriver) shortSteps(e tunnel.BenchEvidence, i int) []tunnel.BenchVariant {
+	r := d.results[i]
+	return slices.DeleteFunc(r.TuningSteps(e, r.BenchMetrics), func(v tunnel.BenchVariant) bool { return v.Why == tunnel.BenchWhyCut })
+}
+
 // tune tries on the best candidates the settings the path calls for, one at a time against
 // what they had, both measured in turn; a setting stays only when it wins beyond the noise.
 func (d *benchDriver) tune(ctx context.Context) error {
@@ -533,7 +540,7 @@ func (d *benchDriver) tune(ctx context.Context) error {
 	e := d.evidence()
 	var order []int
 	for _, i := range appendNew(leaders(d.results, d.prof.tuned+2, overallScore), append(leaders(d.results, 1, tcpScore), leaders(d.results, 1, udpScore)...)...) {
-		if len(order) < d.prof.tuned && len(d.results[i].TuningSteps(e, d.results[i].BenchMetrics)) > 0 {
+		if len(order) < d.prof.tuned && len(d.shortSteps(e, i)) > 0 {
 			order = append(order, i)
 		}
 	}
@@ -542,7 +549,7 @@ func (d *benchDriver) tune(ctx context.Context) error {
 		r := &d.results[i]
 		tried := map[string]bool{}
 		for range d.prof.tries {
-			steps := r.TuningSteps(e, r.BenchMetrics)
+			steps := d.shortSteps(e, i)
 			at := slices.IndexFunc(steps, func(v tunnel.BenchVariant) bool { return !tried[v.Why] })
 			if at < 0 {
 				break
@@ -681,7 +688,7 @@ func (d *benchDriver) measureFinalists(ctx context.Context) error {
 	}
 	for range 3 {
 		late := slices.DeleteFunc(d.tops(), func(i int) bool { return d.results[i].Stage == tunnel.BenchStageFull })
-		if len(late) == 0 || !d.affords(len(late)) {
+		if len(late) == 0 || !d.affords(d.prof.lateWork(len(late))) {
 			break
 		}
 		if err := d.playRounds(ctx, late, lateRounds); err != nil {
@@ -704,35 +711,103 @@ func (d *benchDriver) measureFinalists(ctx context.Context) error {
 // not last; on a path that cuts everything, trying every tunnel would take an hour.
 const moreAfterHold = 4
 
+func (d *benchDriver) cutByPath() bool {
+	return d.path.Hold.State == tunnel.BenchHoldCut || d.path.Hold.State == tunnel.BenchHoldSlowed
+}
+
+func (d *benchDriver) notHeld(order []int) []int {
+	return slices.DeleteFunc(slices.Clone(order), func(i int) bool {
+		return d.results[i].State != tunnel.BenchOK || d.results[i].Hold.State != ""
+	})
+}
+
+// looks are the best candidate of each look that no held one has: what a filter does to one
+// tells nothing of another look, and everything of the rest of its own.
+func (d *benchDriver) looks() []int {
+	seen := map[string]bool{}
+	for _, r := range d.results {
+		if r.Hold.State != "" {
+			seen[r.BenchLook()] = true
+		}
+	}
+	return slices.DeleteFunc(leaders(d.results, len(d.results), overallScore), func(i int) bool {
+		look := d.results[i].BenchLook()
+		had := seen[look]
+		seen[look] = true
+		return had
+	})
+}
+
+// hold puts as many of the candidates as the test can afford through a long flow.
+func (d *benchDriver) hold(ctx context.Context, order []int) error {
+	for len(order) > 0 && !d.affords(d.prof.holdWork(len(order))) {
+		order = order[:len(order)-1]
+	}
+	if len(order) == 0 {
+		return nil
+	}
+	d.enter(tunnel.BenchStageHold)
+	d.plan(tunnel.BenchStageHold, len(order), d.prof.holdSeconds())
+	if err := d.holdTogether(ctx, order); err != nil {
+		return err
+	}
+	d.record()
+	return nil
+}
+
+// holdLooks finds out, on a path that cuts or slows long flows, which looks are spared,
+// before the slow rounds are spent on tunnels nobody could use.
+func (d *benchDriver) holdLooks(ctx context.Context) error {
+	if !d.cutByPath() {
+		return nil
+	}
+	return d.hold(ctx, d.looks())
+}
+
+func (d *benchDriver) anyLasted() bool {
+	return slices.ContainsFunc(d.results, tunnel.BenchResult.Lasted)
+}
+
 // holdBest checks what lasts: a long flow, a connection left idle and the way back after a
 // restart. Whatever ends up first must have been through it, and have been measured in full.
 func (d *benchDriver) holdBest(ctx context.Context) error {
-	todo := appendNew(leaders(d.results, d.prof.held, overallScore), d.tops()...)
+	todo := d.notHeld(appendNew(leaders(d.results, d.prof.held, overallScore), d.tops()...))
 	for range moreAfterHold + 1 {
-		late := slices.DeleteFunc(slices.Clone(todo), func(i int) bool { return d.results[i].Stage == tunnel.BenchStageFull })
+		held := len(d.notHeld(todo))
+		if err := d.hold(ctx, todo); err != nil {
+			return err
+		}
+		if held > 0 && len(d.notHeld(todo)) == held {
+			break
+		}
+		// What lasted after no more than a short look is measured as the others were.
+		var late []int
+		for i, r := range d.results {
+			if r.Lasted() && r.Stage != tunnel.BenchStageFull && d.affords(d.prof.lateWork(len(late)+1)) {
+				late = append(late, i)
+			}
+		}
 		if len(late) > 0 {
 			d.enter(tunnel.BenchStageFull)
 			if err := d.playRounds(ctx, late, lateRounds); err != nil {
 				return err
 			}
-			todo = slices.DeleteFunc(todo, func(i int) bool { return d.results[i].State != tunnel.BenchOK })
 		}
-		d.enter(tunnel.BenchStageHold)
-		d.plan(tunnel.BenchStageHold, len(todo), d.prof.hold.Hold.Seconds()+6)
-		if err := d.holdTogether(ctx, todo); err != nil {
-			return err
+		if todo = d.notHeld(d.tops()); !d.anyLasted() {
+			todo = appendNew(todo, d.looks()...)
 		}
-		if err := d.hideCut(ctx, todo); err != nil {
-			return err
-		}
-		d.record()
-		todo = slices.DeleteFunc(d.tops(), func(i int) bool { return d.results[i].Hold.State != "" })
-		if len(todo) == 0 || !d.affords(len(todo)) {
+		if len(todo) == 0 {
 			break
 		}
 	}
-	return nil
+	if d.anyLasted() {
+		return nil
+	}
+	return d.hideCut(ctx)
 }
+
+// holdWidth keeps the idle connections of a batch within what the origin waits for one.
+const holdWidth = 8
 
 // holdTogether brings the candidates up side by side, so that while one carries its long
 // flow the idle connections of the others sit through it.
@@ -741,7 +816,7 @@ func (d *benchDriver) holdTogether(ctx context.Context, order []int) error {
 		var batch, rest []int
 		solo := map[string]bool{}
 		for _, i := range order {
-			if s := d.results[i].Solo(); s != "" && solo[s] {
+			if s := d.results[i].Solo(); s != "" && solo[s] || len(batch) == holdWidth {
 				rest = append(rest, i)
 				continue
 			} else if s != "" {
@@ -783,6 +858,7 @@ func (d *benchDriver) holdBatch(ctx context.Context, batch []int) error {
 	idlePlan := plan
 	idlePlan.Hold = max(time.Duration(len(batch))*(plan.Hold+time.Second), minIdle)
 	idle := make([]tunnel.BenchHold, len(batch))
+	idleCtx, giveUp := context.WithCancel(ctx)
 	var waiting sync.WaitGroup
 	for j, up := range ups {
 		if up == nil {
@@ -791,11 +867,12 @@ func (d *benchDriver) holdBatch(ctx context.Context, batch []int) error {
 		waiting.Go(func() {
 			p := idlePlan
 			p.Carries = carriesOnly(up.ready)
-			out, _ := d.task(ctx, up, tunnel.BenchTask{Kind: tunnel.BenchTaskIdle, Plan: p}, nil)
+			out, _ := d.task(idleCtx, up, tunnel.BenchTask{Kind: tunnel.BenchTaskIdle, Plan: p}, nil)
 			idle[j] = out.Hold
 		})
 	}
 	defer waiting.Wait()
+	defer giveUp()
 	for j, i := range batch {
 		if err := d.stop(ctx); err != nil {
 			return err
@@ -824,9 +901,13 @@ func (d *benchDriver) holdBatch(ctx context.Context, batch []int) error {
 		d.update(func(rep *TunnelBenchReport) { rep.Bytes += out.Hold.Bytes })
 		d.unitDone(tunnel.BenchStageHold)
 	}
+	if !slices.ContainsFunc(batch, func(i int) bool { return d.results[i].Lasted() }) {
+		giveUp()
+	}
 	waiting.Wait()
 	for j, i := range batch {
-		if ups[j] == nil {
+		// How a tunnel idles and comes back says nothing once its flows are cut.
+		if ups[j] == nil || d.results[i].Hold.State == tunnel.BenchHoldCut {
 			continue
 		}
 		h := &d.results[i].Hold
@@ -870,43 +951,49 @@ func (d *benchDriver) reconnect(ctx context.Context, up *benchUp, h *tunnel.Benc
 	}
 }
 
-// hideCut answers a filter that cuts or slows long flows: a candidate it caught is tried
-// again with its connections encrypted, and becomes that when it then lasts.
-func (d *benchDriver) hideCut(ctx context.Context, order []int) error {
+// hiddenTries is how many cut candidates are tried encrypted.
+const hiddenTries = 2
+
+// hideCut answers a filter that let no long flow through: the best candidates it caught are
+// held again with their connections encrypted, and stay that way when they then last.
+func (d *benchDriver) hideCut(ctx context.Context) error {
 	e := d.evidence()
 	e.Findings = append(e.Findings, tunnel.BenchPathCuts)
-	for _, i := range order {
+	tried := 0
+	for _, i := range leaders(d.results, len(d.results), overallScore) {
 		r := d.results[i]
-		if r.Hold.State != tunnel.BenchHoldCut && r.Hold.State != tunnel.BenchHoldSlowed {
+		steps := r.TuningSteps(e, r.BenchMetrics)
+		at := slices.IndexFunc(steps, func(v tunnel.BenchVariant) bool { return v.Why == tunnel.BenchWhyCut })
+		if r.Hold.State == "" || at < 0 {
 			continue
 		}
-		steps := r.TuningSteps(e, r.BenchMetrics)
-		at := slices.IndexFunc(steps, func(v tunnel.BenchVariant) bool { return v.Encryption != r.Encryption })
-		if at < 0 || !d.affords(1) {
-			continue
+		if tried++; tried > hiddenTries || !d.affords(d.prof.lateWork(1)) {
+			break
 		}
 		before, runs := r, d.rounds[i]
-		d.results[i].BenchTuning, d.results[i].Hold, d.rounds[i] = steps[at].BenchTuning, tunnel.BenchHold{}, nil
-		if err := d.playRounds(ctx, []int{i}, lateRounds); err != nil {
+		d.results[i].BenchTuning, d.results[i].Hold = steps[at].BenchTuning, tunnel.BenchHold{}
+		if err := d.hold(ctx, []int{i}); err != nil {
 			return err
 		}
-		d.enter(tunnel.BenchStageHold)
-		if d.results[i].State == tunnel.BenchOK {
-			if err := d.holdTogether(ctx, []int{i}); err != nil {
+		if d.results[i].Lasted() {
+			d.enter(tunnel.BenchStageFull)
+			d.rounds[i] = nil
+			if err := d.playRounds(ctx, []int{i}, lateRounds); err != nil {
 				return err
 			}
 		}
 		after := d.results[i]
+		won := after.State == tunnel.BenchOK && after.Lasted()
 		pair := []tunnel.BenchResult{before, after}
-		won := tunnel.RankBench(pair).Best == 1
 		pair[0].Stage, pair[0].Why, pair[0].Tuned = tunnel.BenchStageTune, steps[at].Why, !won
 		pair[1].Stage, pair[1].Why, pair[1].Tuned = tunnel.BenchStageTune, steps[at].Why, won
 		d.update(func(rep *TunnelBenchReport) { rep.Tuning = append(rep.Tuning, pair...) })
 		if won {
 			d.results[i].Tuned = true
-			continue
+			break
 		}
 		d.results[i], d.rounds[i] = before, runs
 	}
+	d.record()
 	return nil
 }

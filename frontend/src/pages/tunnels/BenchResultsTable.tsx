@@ -295,6 +295,11 @@ export default function BenchResultsTable({ results, tuning, onCreate }: BenchRe
             <TuningTags result={r} />
             {r.udp && !r.tcp && <Tag color="purple">{t('pages.tunnels.bench.udpOnly')}</Tag>}
             {r.tcp && !r.udp && <Tag color="cyan">{t('pages.tunnels.bench.tcpOnly')}</Tag>}
+            {r.kind === 'sit' && (
+              <Tooltip title={t('pages.tunnels.bench.ipv6OnlyHint')}>
+                <Tag color="orange">{t('pages.tunnels.bench.ipv6Only')}</Tag>
+              </Tooltip>
+            )}
             {r.stage !== 'full' && (
               <Tooltip title={t('pages.tunnels.bench.estimatedHint')}>
                 <Tag>{t('pages.tunnels.bench.estimated')}</Tag>

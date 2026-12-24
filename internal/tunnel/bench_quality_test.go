@@ -667,3 +667,21 @@ func TestAPortWithConnectionsJustClosedIsNotIdle(t *testing.T) {
 		t.Errorf("port %d, which nothing has, does not count as free", free)
 	}
 }
+
+// SIT was recommended as the fastest tunnel, and then no user got through it: it carries
+// IPv6 alone, and a relay's users come over IPv4.
+func TestATunnelForIPv6UsersAloneIsNotRecommended(t *testing.T) {
+	row := func(key string, rate float64) BenchResult {
+		c, ok := BenchCandidateByKey(key)
+		if !ok {
+			t.Fatalf("%s left the catalogue", key)
+		}
+		m := BenchMetrics{TCP: true, UDP: true, LatencyMs: 40, UDPLatencyMs: 40, DownMbps: rate, UpMbps: rate, UDPDownMbps: rate, UDPUpMbps: rate}
+		return BenchResult{BenchCandidate: c, BenchMetrics: m, State: BenchOK, Stage: BenchStageFull}
+	}
+	results := []BenchResult{row("sit", 200), row("reverse:ws", 60)}
+	picks := RankBench(results)
+	if picks.Best != 1 || picks.TCP != 1 || picks.UDP != 1 {
+		t.Fatalf("picked %+v of %+v", picks, results)
+	}
+}

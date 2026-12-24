@@ -209,13 +209,27 @@ func (d *benchDriver) tuneSeconds() float64 {
 	return float64(d.prof.tries*tuneRuns) * planSeconds(d.prof.tune)
 }
 
-// affords says whether n more candidates, which the plan did not count, still fit what the
-// test said it may move, and end within faultyTimes the time it said it takes.
-func (d *benchDriver) affords(n int) bool {
+// benchWork is work the plan did not count: n more candidates looked at again.
+type benchWork struct {
+	bytes   int64
+	seconds float64
+}
+
+// lateWork is measuring n candidates in full and holding them; holdWork is holding them alone.
+func (p benchProfile) lateWork(n int) benchWork {
+	return benchWork{int64(n) * p.lateBytes(), float64(n) * p.lateSeconds()}
+}
+
+func (p benchProfile) holdWork(n int) benchWork {
+	return benchWork{int64(n) * p.hold.HoldCap, float64(n) * p.holdSeconds()}
+}
+
+// affords says whether such work still fits what the test said it may move, and ends within
+// faultyTimes the time it said it takes.
+func (d *benchDriver) affords(w benchWork) bool {
 	r := d.snapshot()
 	stated := d.prof.baseSeconds(len(r.Results)) + float64(len(r.Results))*d.prof.screenSeconds()
-	taken := time.Since(d.began).Seconds() + float64(n)*d.prof.lateSeconds()
-	return r.Bytes+int64(n)*d.prof.lateBytes() <= r.MaxBytes && taken <= faultyTimes*stated
+	return r.Bytes+w.bytes <= r.MaxBytes && time.Since(d.began).Seconds()+w.seconds <= faultyTimes*stated
 }
 
 func (d *benchDriver) enter(stage string) {
@@ -414,7 +428,7 @@ func (d *benchDriver) execute(ctx context.Context, cands []tunnel.BenchCandidate
 	d.push()
 
 	d.readyHelpers(ctx)
-	for _, stage := range []func(context.Context) error{d.lookAtPath, d.screen, d.tune, d.measureFinalists, d.holdBest} {
+	for _, stage := range []func(context.Context) error{d.lookAtPath, d.screen, d.holdLooks, d.tune, d.measureFinalists, d.holdBest} {
 		if err := stage(ctx); err != nil {
 			return err
 		}
@@ -436,6 +450,7 @@ func (d *benchDriver) stop(ctx context.Context) error {
 // record shows the results so far, scored against each other on one scale.
 func (d *benchDriver) record() {
 	tunnel.CalibrateBench(d.results, d.short)
+	tunnel.AssumeBenchHolds(d.results, d.path.Hold)
 	tunnel.RankBench(d.results)
 	d.update(func(r *TunnelBenchReport) {
 		r.Results = slices.Clone(d.results)
@@ -446,6 +461,7 @@ func (d *benchDriver) record() {
 
 func (d *benchDriver) conclude() error {
 	tunnel.CalibrateBench(d.results, d.short)
+	tunnel.AssumeBenchHolds(d.results, d.path.Hold)
 	tunnel.RankBench(d.results)
 	picks := tunnel.SettleBench(d.results)
 	relay := d.other

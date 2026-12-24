@@ -3216,6 +3216,8 @@
         "dialsServer": "relay yang menyambung",
         "udpOnly": "Hanya UDP",
         "tcpOnly": "Hanya TCP",
+        "ipv6Only": "Hanya pengguna IPv6",
+        "ipv6OnlyHint": "Tautan SIT hanya membawa IPv6: relay hanya dapat meneruskan pengguna yang terhubung ke relay lewat IPv6. Karena itu nilainya dihitung 40%.",
         "estimated": "Pemeriksaan singkat",
         "estimatedHint": "Tidak termasuk yang terbaik, jadi hanya diukur sebentar. Skornya dihitung dari situ, dengan skala yang sama seperti yang lain.",
         "hold": {

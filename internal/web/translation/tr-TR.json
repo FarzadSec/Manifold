@@ -3216,6 +3216,8 @@
         "dialsServer": "bağlanan taraf aktarıcı",
         "udpOnly": "Yalnızca UDP",
         "tcpOnly": "Yalnızca TCP",
+        "ipv6Only": "Yalnızca IPv6 kullanıcıları",
+        "ipv6OnlyHint": "SIT bağlantısı yalnızca IPv6 taşır: aktarıcı, içinden yalnızca kendisine IPv6 ile bağlanan kullanıcıları geçirebilir. Bu yüzden puanının %40'ı sayılır.",
         "estimated": "Kısa bakış",
         "estimatedHint": "En iyiler arasında olmadığından yalnızca kısaca ölçüldü. Puanı bu ölçümden, diğerleriyle aynı ölçekte hesaplandı.",
         "hold": {

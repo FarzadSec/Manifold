@@ -191,6 +191,10 @@ func BuildBenchPair(c BenchCandidate, slot BenchSlot, self, peer BenchSide, pair
 	return mine, theirs, nil
 }
 
+// CarriesIPv6Only reports whether the candidate's tunnel addresses are IPv6: the relay then
+// forwards its ports only for users who connect to it over IPv6.
+func (c BenchCandidate) CarriesIPv6Only() bool { return c.Kind == KindSIT }
+
 // carriesTCPOnly reports whether the candidate has no way for UDP at all.
 func (c BenchCandidate) carriesTCPOnly() bool {
 	tr, _ := transportOfV2(c.Transport)

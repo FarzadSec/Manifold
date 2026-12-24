@@ -3216,6 +3216,8 @@
         "dialsServer": "由中繼伺服器發起連線",
         "udpOnly": "僅 UDP",
         "tcpOnly": "僅 TCP",
+        "ipv6Only": "僅限 IPv6 使用者",
+        "ipv6OnlyHint": "SIT 連結只傳輸 IPv6：中繼只能透過它轉送以 IPv6 連線到中繼的使用者，因此只計 40% 的分數。",
         "estimated": "快速檢查",
         "estimatedHint": "不在最好的幾種之中，因此只做了短暫測量。評分據此依同一標準推算。",
         "hold": {
