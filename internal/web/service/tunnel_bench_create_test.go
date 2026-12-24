@@ -368,6 +368,15 @@ func TestAPckEndIsNotPutOnAPortStillClosing(t *testing.T) {
 	if _, err := s.Add(end("pck")); err == nil || !strings.Contains(err.Error(), "port "+strconv.Itoa(port)) {
 		t.Errorf("a pck end: %v", err)
 	}
+	off := end("pck")
+	off.Enable = false
+	made, err := s.Add(off)
+	if err != nil {
+		t.Fatalf("a pck end that is off and opens nothing: %v", err)
+	}
+	if err := s.Delete(made.Id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Add(end("tcpmux")); err != nil {
 		t.Errorf("a tcpmux end, which does not mind them: %v", err)
 	}
