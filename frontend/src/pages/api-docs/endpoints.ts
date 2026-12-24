@@ -2551,7 +2551,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/tunnels/check',
         summary:
-          'What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096, 443:192.168.10.5:80 for a machine behind the far end, or esp; a leading ! keeps an item switched off) and the reason a save would be refused, empty when it would not. A port that is taken comes with who holds it, a program of the server included, and a free one near it; with a relayId the relay checks its own ports. restarts says whether the save restarts the tunnel\'s BackPack. With an id the tunnel being edited is left out of the port checks.',
+          "What saving the tunnel form would do, without saving: the port lists read as forwards (items such as 443, 2053-2096/both, 51820/udp, 443:2096, 443:192.168.10.5:80 for a machine behind the far end, or esp; a leading ! keeps an item switched off) and the reason a save would be refused, empty when it would not. A port that is taken comes with who holds it, a program of the server included, and a free one near it; with a relayId the relay checks its own ports. restarts says whether the save restarts the tunnel's BackPack. With an id the tunnel being edited is left out of the port checks.",
         body: '{\n  "id": 0,\n  "tunnel": {\n    "name": "uk-relay",\n    "kind": "reverse",\n    "role": "client",\n    "enable": true,\n    "relayId": 0,\n    "settings": { "transport": "tcpmux", "port": 8443, "remoteAddr": "relay.example.com" }\n  },\n  "forwardsText": "443, 2053-2096/both",\n  "reverseForwardsText": "9090:19090"\n}',
         responseSchema: 'TunnelCheck',
       },
@@ -2745,7 +2745,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/tunnels/relays/:id/groups',
         summary:
-          'The same for the groups that run on a relay this panel manages. Tunnel ids are the relay\'s own; pairId matches them to this panel\'s.',
+          "The same for the groups that run on a relay this panel manages. Tunnel ids are the relay's own; pairId matches them to this panel's.",
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Relay ID.' }],
         responseSchema: 'TunnelGroupLive',
         responseSchemaArray: true,

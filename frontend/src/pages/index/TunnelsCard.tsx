@@ -11,9 +11,13 @@ import { STATE_COLORS, kindLabel, stateOf } from '@/pages/tunnels/tunnelInfo';
 import { PathTags, TunnelQuality } from '@/pages/tunnels/TunnelPaths';
 
 export function forwardsText(forwards?: PortForward[] | null): string {
-  if (!forwards?.length) return '-';
-  return forwards
-    .map((f) => (f.target && f.target !== f.listen ? `${f.listen} → ${f.target}` : f.listen))
+  const on = (forwards ?? []).filter((f) => !f.off);
+  if (!on.length) return '-';
+  return on
+    .map((f) => {
+      if (f.host) return `${f.listen} → ${f.host}:${f.target || f.listen}`;
+      return f.target && f.target !== f.listen ? `${f.listen} → ${f.target}` : f.listen;
+    })
     .join(', ');
 }
 

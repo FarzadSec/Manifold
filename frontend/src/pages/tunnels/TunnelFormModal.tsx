@@ -39,7 +39,16 @@ import {
   isKernel,
   kindLabel,
 } from './tunnelInfo';
-import { formatPortList, parsePortList, portCount, returnPort } from './portList';
+import {
+  formatPortList,
+  freePort,
+  notesOf,
+  parsePortList,
+  portCount,
+  returnPort,
+  withNotes,
+} from './portList';
+import PortCheckNotice from './PortCheckNotice';
 import PortListField from './PortListField';
 
 interface TunnelFormModalProps {
@@ -103,10 +112,15 @@ export default function TunnelFormModal({
   const dialer = useWatch({ control, name: 'settings.dialer' });
   const transport = useWatch({ control, name: 'settings.transport' });
   const port = useWatch({ control, name: 'settings.port' });
+  const engine = useWatch({ control, name: 'settings.engine' });
+  const carrier = useWatch({ control, name: 'settings.carrier' });
+  const peerIp = useWatch({ control, name: 'settings.peerIp' });
   const values = useWatch({ control });
   const [saving, setSaving] = useState(false);
   const [forwardsText, setForwardsText] = useState('');
   const [reverseText, setReverseText] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [reverseNotes, setReverseNotes] = useState<Record<string, string>>({});
   const [direction, setDirection] = useState<'forwards' | 'reverse'>('forwards');
   const [inbounds, setInbounds] = useState<TunnelInboundPorts[]>([]);
   const [check, setCheck] = useState<TunnelCheck | null>(null);
@@ -115,12 +129,12 @@ export default function TunnelFormModal({
   const relayDials = backpack && dialerOf(kind, dialer) === 'server';
   const listTransport = kind === 'reverse' ? (transport ?? '') : '';
   const forwards = useMemo(
-    () => parsePortList(forwardsText, kind, listTransport),
-    [forwardsText, kind, listTransport],
+    () => parsePortList(forwardsText, kind, listTransport, { engine, carrier, peerIp }),
+    [forwardsText, kind, listTransport, engine, carrier, peerIp],
   );
   const reverseForwards = useMemo(
-    () => parsePortList(reverseText, kind, listTransport),
-    [reverseText, kind, listTransport],
+    () => parsePortList(reverseText, kind, listTransport, { engine, carrier, peerIp }),
+    [reverseText, kind, listTransport, engine, carrier, peerIp],
   );
 
   // The lists are loaded when the form opens on a tunnel, a draft or a blank one, during render
@@ -135,6 +149,8 @@ export default function TunnelFormModal({
         : (draft?.settings ?? emptyRequest().settings);
       setForwardsText(formatPortList(start.forwards ?? []));
       setReverseText(formatPortList(start.reverseForwards ?? []));
+      setNotes(notesOf(start.forwards ?? []));
+      setReverseNotes(notesOf(start.reverseForwards ?? []));
       setDirection('forwards');
       setCheck(null);
     }
@@ -228,8 +244,8 @@ export default function TunnelFormModal({
       ...values,
       settings: {
         ...values.settings,
-        forwards: forwards.forwards,
-        reverseForwards: reverseForwards.forwards,
+        forwards: withNotes(forwards.forwards, notes),
+        reverseForwards: withNotes(reverseForwards.forwards, reverseNotes),
       },
     };
     setSaving(true);
@@ -607,6 +623,9 @@ export default function TunnelFormModal({
                   parsed={forwards}
                   kind={kind}
                   transport={listTransport}
+                  engine={engine}
+                  notes={notes}
+                  onNotes={setNotes}
                   inbounds={inbounds}
                   placeholder="443, 2053-2096/both, 51820/udp, 8443:443"
                 />
@@ -619,6 +638,9 @@ export default function TunnelFormModal({
                   parsed={reverseForwards}
                   kind={kind}
                   transport={listTransport}
+                  engine={engine}
+                  notes={reverseNotes}
+                  onNotes={setReverseNotes}
                   placeholder="9090:19090"
                 />
               )}
@@ -627,8 +649,14 @@ export default function TunnelFormModal({
                   {t('pages.tunnels.l2tpPresetHint')}
                 </Typography.Paragraph>
               )}
-              {checkable && check?.error && (
-                <Alert type="error" showIcon title={check.error} style={{ marginBottom: 12 }} />
+              {checkable && (
+                <PortCheckNotice
+                  check={check}
+                  canUse={(taken, free) => freePort(forwardsText, taken, free) !== null}
+                  onUse={(taken, free) =>
+                    setForwardsText(freePort(forwardsText, taken, free) ?? forwardsText)
+                  }
+                />
               )}
             </>
           )}

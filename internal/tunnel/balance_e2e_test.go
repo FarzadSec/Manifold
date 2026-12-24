@@ -88,36 +88,16 @@ func inNS(t *testing.T, ns string, fn func() error) {
 	}
 }
 
-// startOrigin answers the panel's health echoes, says which origin it is over UDP and TCP on
-// port 5000, and streams bytes without end on TCP 5001.
+// startOrigin answers the panel's health echoes, says which origin it is over UDP on port 5000,
+// and streams its number without end on TCP 5001.
 func startOrigin(t *testing.T, n int) {
 	t.Helper()
+	answerAs(t, n)
 	addr := netip.MustParseAddr(fmt.Sprintf("10.80.%d.2", n))
 	inNS(t, fbOrigin(n), func() error {
 		r := newEchoResponder(HealthPort)
 		r.serve([]netip.Addr{addr}, []netip.Prefix{netip.PrefixFrom(addr, 30).Masked()})
 		t.Cleanup(r.close)
-		u, err := net.ListenUDP("udp4", &net.UDPAddr{Port: 5000})
-		if err != nil {
-			return err
-		}
-		t.Cleanup(func() { _ = u.Close() })
-		go func() {
-			buf := make([]byte, 64)
-			for {
-				k, from, err := u.ReadFromUDP(buf)
-				if err != nil {
-					return
-				}
-				_, _ = u.WriteToUDP(append([]byte{byte('0' + n)}, buf[:k]...), from)
-			}
-		}()
-		name, err := net.Listen("tcp4", ":5000")
-		if err != nil {
-			return err
-		}
-		t.Cleanup(func() { _ = name.Close() })
-		go serveTCP(name, func(c net.Conn) { _, _ = c.Write([]byte{byte('0' + n)}); _, _ = io.Copy(io.Discard, c) })
 		stream, err := net.Listen("tcp4", ":5001")
 		if err != nil {
 			return err
@@ -161,13 +141,15 @@ func unblackhole(t *testing.T, n int) {
 	run(t, "ip", "netns", "exec", fbOrigin(n), "nft", "delete table inet fbdrop")
 }
 
+// fbGroups is what a helper process runs: stand-in ends over the veth pairs, or real tunnels, and groups.
 type fbGroups struct {
-	Ends   int
-	Groups []Group
+	Ends    int
+	Tunnels []Tunnel
+	Groups  []Group
 }
 
-// TestBalanceRelayHelper is the relay's side of the group tests: the real manager and its probes in the relay's
-// namespace, given groups as JSON lines on standard input.
+// TestBalanceRelayHelper is one server of the group tests: the real manager and its probes in that server's
+// namespace, until standard input ends.
 func TestBalanceRelayHelper(t *testing.T) {
 	spec := os.Getenv("XUI_TUNNEL_BALANCE_HELPER")
 	if spec == "" {
@@ -177,7 +159,11 @@ func TestBalanceRelayHelper(t *testing.T) {
 	if err := json.Unmarshal([]byte(spec), &in); err != nil {
 		t.Fatal(err)
 	}
-	m := newManager(t.TempDir(), func() string { return "" })
+	m := newManager(t.TempDir(), func() string { return os.Getenv("XUI_BACKPACK_BIN") })
+	if len(in.Tunnels) > 0 {
+		defer m.StopAll()
+		m.Reconcile(in.Tunnels)
+	}
 	for n := 1; n <= in.Ends; n++ {
 		e := &entry{since: time.Now(), t: Tunnel{ID: n, Name: fmt.Sprintf("t%d", n), Kind: KindGRE, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
 			LocalIP: fmt.Sprintf("10.80.%d.1/30", n), PeerIP: fmt.Sprintf("10.80.%d.2", n),
@@ -185,15 +171,15 @@ func TestBalanceRelayHelper(t *testing.T) {
 		m.entries[n] = e
 		m.ensureProber(e)
 	}
-	runBalanceHelper(m, in.Groups)
+	runBalanceHelper(m, in)
 }
 
-// relayProcess starts the helper in the relay's namespace and returns a function that gives it other groups.
-func relayProcess(t *testing.T, in fbGroups) (set func([]Group), output func() string) {
+// helperProcess starts the helper in a namespace; output is what it has said so far.
+func helperProcess(t *testing.T, ns string, in fbGroups) (output func() string) {
 	t.Helper()
 	spec, _ := json.Marshal(in)
 	self, _ := os.Executable()
-	cmd := exec.CommandContext(context.Background(), "ip", "netns", "exec", fbRelay, self, "-test.run", "^TestBalanceRelayHelper$", "-test.v")
+	cmd := exec.CommandContext(context.Background(), "ip", "netns", "exec", ns, self, "-test.run", "^TestBalanceRelayHelper$", "-test.v")
 	cmd.Env = append(os.Environ(), "XUI_TUNNEL_BALANCE_HELPER="+string(spec))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -219,14 +205,11 @@ func relayProcess(t *testing.T, in fbGroups) (set func([]Group), output func() s
 		_ = cmd.Wait()
 		_ = w.Close()
 	})
-	return func(g []Group) {
-			raw, _ := json.Marshal(g)
-			_, _ = stdin.Write(append(raw, '\n'))
-		}, func() string {
-			mu.Lock()
-			defer mu.Unlock()
-			return out.String()
-		}
+	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return out.String()
+	}
 }
 
 // livingFlow is one client socket that never stops sending; heard is which origin answered last and when.
@@ -352,7 +335,7 @@ func TestRealGroupMovesWhatWasOnADeadTunnelAndNothingElse(t *testing.T) {
 		ID: 1, Name: "lb", Mode: ModeBalance, Members: []int{1, 2}, Enabled: true,
 		Forwards: []PortForward{{Listen: "443", Target: "5000", Proto: ProtoUDP}, {Listen: "8443", Target: "5001", Proto: ProtoTCP}},
 	}
-	_, output := relayProcess(t, fbGroups{Ends: 2, Groups: []Group{g}})
+	output := helperProcess(t, fbRelay, fbGroups{Ends: 2, Groups: []Group{g}})
 	time.Sleep(6 * time.Second)
 	flows := []*livingFlow{startLivingFlow(t, 443, 20*time.Millisecond), startLivingFlow(t, 443, 20*time.Millisecond)}
 	time.Sleep(500 * time.Millisecond)
@@ -427,7 +410,7 @@ func TestRealGroupKeepsATunnelForTheProtocolThatStillCrosses(t *testing.T) {
 		ID: 1, Name: "fo", Mode: ModeFailover, Members: []int{1, 2}, Enabled: true,
 		Forwards: []PortForward{{Listen: "443", Target: "5000", Proto: ProtoBoth}, {Listen: "8443", Target: "5001", Proto: ProtoTCP}},
 	}
-	_, output := relayProcess(t, fbGroups{Ends: 2, Groups: []Group{g}})
+	output := helperProcess(t, fbRelay, fbGroups{Ends: 2, Groups: []Group{g}})
 	time.Sleep(6 * time.Second)
 	udp := startLivingFlow(t, 443, 20*time.Millisecond)
 	before := startDownload(t, 8443)
@@ -442,4 +425,101 @@ func TestRealGroupKeepsATunnelForTheProtocolThatStillCrosses(t *testing.T) {
 	if after := startDownload(t, 8443); after.from != 1 || before.ended.Load() != 0 {
 		t.Fatalf("TCP left the tunnel with UDP: a new download is on origin %d, the old one ended %v", after.from, before.ended.Load() != 0)
 	}
+}
+
+// A group of real tunnels, a GRE link and a BackPack reverse tunnel, shares a port over both, and a client that never
+// stops sending moves from one to the other when its own dies, with what its bytes and connections are counted as.
+func TestRealGroupOverALinkAndAReverseTunnel(t *testing.T) {
+	needBalanceE2E(t)
+	if os.Getenv("XUI_BACKPACK_BIN") == "" {
+		t.Skip("set XUI_BACKPACK_BIN to a BackPack release binary to run a reverse tunnel in a group")
+	}
+	buildBalanceNet(t, 2)
+	kernel := exec.CommandContext(context.Background(), "ip", "-n", fbRelay, "link", "add", "fbprobe", "type", "gre", "remote", "10.80.1.2", "local", "10.80.1.1").Run() == nil
+	if kernel {
+		run(t, "ip", "-n", fbRelay, "link", "del", "fbprobe")
+	} else {
+		t.Log("this kernel has no GRE: both tunnels are reverse ones, and a veth stands in for the dummy interface")
+		run(t, "ip", "-n", fbRelay, "link", "add", groupDevice, "type", "veth", "peer", "name", "fbdummy")
+		run(t, "ip", "-n", fbRelay, "link", "set", groupDevice, "up")
+		run(t, "ip", "-n", fbRelay, "link", "set", "fbdummy", "up")
+	}
+	// The veth pairs are the underlay here, so they must not have the names of the links over them.
+	var relayEnds []Tunnel
+	for n := 1; n <= 2; n++ {
+		run(t, "ip", "-n", fbRelay, "link", "set", fmt.Sprintf("mft%d", n), "down")
+		run(t, "ip", "-n", fbRelay, "link", "set", fmt.Sprintf("mft%d", n), "name", fmt.Sprintf("under%d", n), "up")
+		far := fmt.Sprintf("10.80.%d.2", n)
+		end := Tunnel{ID: n, Name: fmt.Sprintf("t%d", n), Kind: KindReverse, Role: RoleServer, Enabled: true, Settings: TunnelSettings{
+			Transport: "tcpmux", Port: 7000 + n, Token: fmt.Sprintf("0123456789abcdef012%d", n),
+		}}
+		if n == 1 && kernel {
+			end.Kind, end.Settings = KindGRE, TunnelSettings{LocalAddr: "10.80.1.1", RemoteAddr: far, LocalIP: "10.81.1.1/30", PeerIP: "10.81.1.2"}
+		}
+		end = normalized(t, end)
+		relayEnds = append(relayEnds, end)
+		panel := Mirror(end, fmt.Sprintf("10.80.%d.1", n))
+		panel.ID, panel.Settings.LocalAddr = 10+n, ""
+		answerAs(t, n)
+		helperProcess(t, fbOrigin(n), fbGroups{Tunnels: []Tunnel{normalized(t, panel)}})
+	}
+	g := Group{ID: 1, Name: "mixed", Mode: ModeBalance, Members: []int{1, 2}, Enabled: true, Forwards: []PortForward{{Listen: "443", Target: "5000", Proto: ProtoBoth}}}
+	output := helperProcess(t, fbRelay, fbGroups{Tunnels: relayEnds, Groups: []Group{g}})
+
+	// While the tunnels come up a flow may still be moved off one that has not answered yet, so the two
+	// are chosen where they are once a few more have been let in and nothing moved.
+	var flows []*livingFlow
+	deadline := time.Now().Add(90 * time.Second)
+	on := map[int32]*livingFlow{}
+	for steady := 0; time.Now().Before(deadline) && steady < 3; {
+		flows = append(flows, startLivingFlow(t, 443, 50*time.Millisecond))
+		time.Sleep(time.Second)
+		was := on
+		on = map[int32]*livingFlow{}
+		for _, f := range flows {
+			if n := f.origin.Load(); n > 0 && on[n] == nil {
+				on[n] = f
+			}
+		}
+		if steady++; len(on) < 2 || on[1] != was[1] || on[2] != was[2] {
+			steady = 0
+		}
+	}
+	if len(on) < 2 {
+		t.Fatalf("%d flows reached origins %v, want both\n%s", len(flows), on, output())
+	}
+	blackhole(t, 1)
+	if took, ok := on[1].waitOrigin(2, 60*time.Second); !ok {
+		t.Fatalf("the flow did not move to the other tunnel in %s\n%s", took, output())
+	} else {
+		t.Logf("the flow moved to the reverse tunnel in %s", took.Round(10*time.Millisecond))
+	}
+	if n := on[2].origin.Load(); n != 2 {
+		t.Errorf("the flow of the tunnel that lived is on origin %d\n%s", n, output())
+	}
+}
+
+// answerAs has origin n say its number over UDP on port 5000.
+func answerAs(t *testing.T, n int) {
+	t.Helper()
+	inNS(t, fbOrigin(n), func() error {
+		u, err := net.ListenUDP("udp4", &net.UDPAddr{Port: 5000})
+		if err != nil {
+			return err
+		}
+		t.Cleanup(func() { _ = u.Close() })
+		go func() {
+			buf := make([]byte, 64)
+			for {
+				k, from, err := u.ReadFromUDP(buf)
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
+				if err == nil {
+					_, _ = u.WriteToUDP(append([]byte{byte('0' + n)}, buf[:k]...), from)
+				}
+			}
+		}()
+		return nil
+	})
 }

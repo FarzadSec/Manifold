@@ -167,6 +167,8 @@ describe('relay topology', () => {
             mode: 'balance',
             members: [1, 2],
             backups: [],
+            weights: [],
+            draining: [],
             enable: true,
             forwards: [],
             pairId: '',

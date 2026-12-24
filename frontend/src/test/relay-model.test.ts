@@ -52,6 +52,8 @@ function group(over: Partial<TunnelGroupView>): TunnelGroupView {
     mode: 'balance',
     members: [],
     backups: [],
+    weights: [],
+    draining: [],
     enable: true,
     forwards: [],
     pairId: '',

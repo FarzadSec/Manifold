@@ -3,40 +3,33 @@
 package tunnel
 
 import (
-	"bufio"
-	"encoding/json"
+	"io"
 	"os"
 	"time"
 )
 
-// runBalanceHelper drives the groups as the service's loop does, until standard input ends.
-func runBalanceHelper(m *Manager, groups []Group) {
-	next := make(chan []Group)
+// runBalanceHelper drives tunnels and groups as the service's loop does, until standard input ends.
+func runBalanceHelper(m *Manager, in fbGroups) {
+	ended := make(chan struct{})
 	go func() {
-		defer close(next)
-		s := bufio.NewScanner(os.Stdin)
-		for s.Scan() {
-			var g []Group
-			if json.Unmarshal(s.Bytes(), &g) == nil {
-				next <- g
-			}
-		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		close(ended)
 	}()
-	tick := time.NewTicker(GroupCheckEvery)
-	defer tick.Stop()
-	m.ReconcileGroups(groups)
+	groups, tunnels := time.NewTicker(GroupCheckEvery), time.NewTicker(15*time.Second)
+	defer groups.Stop()
+	defer tunnels.Stop()
+	m.ReconcileGroups(in.Groups)
 	for {
 		select {
-		case g, ok := <-next:
-			if !ok {
-				return
+		case <-ended:
+			return
+		case <-tunnels.C:
+			if len(in.Tunnels) > 0 {
+				m.Reconcile(in.Tunnels)
 			}
-			groups = g
-			m.ReconcileGroups(groups)
 		case <-m.Changed():
-			m.ReconcileGroups(groups)
-		case <-tick.C:
-			m.ReconcileGroups(groups)
+		case <-groups.C:
 		}
+		m.ReconcileGroups(in.Groups)
 	}
 }

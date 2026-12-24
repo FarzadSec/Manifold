@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -489,5 +490,126 @@ func TestRealRangeMovesToOtherPorts(t *testing.T) {
 		if got := a.askUDP(t, "r", 1, port); got[0] != 1 {
 			t.Errorf("port %d of a range moved to 20000-20099 reached nobody", port)
 		}
+	}
+}
+
+// A port for a machine behind the far end crosses the tunnel and is sent on there; its answers find their way back, also
+// when the relay keeps the user's address and only a routing rule at the far end knows the way.
+func TestRealPortReachesAMachineBehindTheFarEnd(t *testing.T) {
+	needEgressE2E(t)
+	for _, masquerade := range []bool{true, false} {
+		t.Run(fmt.Sprintf("masquerade %v", masquerade), func(t *testing.T) {
+			balanceNet(t, 1)
+			const lan = "fbelan"
+			_ = exec.CommandContext(context.Background(), "ip", "netns", "del", lan).Run()
+			sh(t, "ip", "netns", "add", lan)
+			t.Cleanup(func() { _ = exec.CommandContext(context.Background(), "ip", "netns", "del", lan).Run() })
+			far := balOrigin(1)
+			sh(t, "ip", "link", "add", "lan0", "netns", far, "type", "veth", "peer", "name", "eth0", "netns", lan)
+			sh(t, "ip", "-n", far, "addr", "add", "192.168.10.1/24", "dev", "lan0")
+			sh(t, "ip", "-n", far, "link", "set", "lan0", "up")
+			// The far end's own way out does not lead back to the user, as on any two servers.
+			sh(t, "ip", "-n", far, "route", "add", "default", "via", "192.168.10.254")
+			sh(t, "ip", "-n", lan, "addr", "add", "192.168.10.5/24", "dev", "eth0")
+			sh(t, "ip", "-n", lan, "link", "set", "eth0", "up")
+
+			to := balTarget(1)
+			if err := ApplyForwards("tf1", to.Device, to.Addr, []PortForward{{Proto: "tcp", Low: 443, High: 443}}, masquerade); err != nil {
+				t.Fatal(err)
+			}
+			host = nsSystem{ns: far}
+			closedFirewall(t)
+			onward := []Onward{{Host: netip.MustParseAddr("192.168.10.5"), PortForward: PortForward{Proto: "tcp", Low: 443, High: 443, TargetLow: 8080}}}
+			if err := ApplyOnward("th1", "eth0", onward); err != nil {
+				t.Fatal(err)
+			}
+			if !masquerade {
+				if err := ApplyReplyMark("tr1", "eth0", 0x4d460001); err != nil {
+					t.Fatal(err)
+				}
+				sh(t, "ip", "-n", far, "route", "add", "default", "via", "10.80.1.1", "dev", "eth0", "table", "20001")
+				sh(t, "ip", "-n", far, "rule", "add", "pref", "10001", "fwmark", "0x4d460001", "table", "20001")
+				sh(t, "ip", "netns", "exec", far, "sysctl", "-qw", "net.ipv4.conf.eth0.rp_filter=2")
+			}
+			var ln net.Listener
+			inNamespace(t, lan, func() {
+				var err error
+				if ln, err = net.Listen("tcp4", "192.168.10.5:8080"); err != nil {
+					t.Error(err)
+				}
+			})
+			if ln == nil {
+				t.FailNow()
+			}
+			defer ln.Close()
+			go func() {
+				for {
+					c, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					_, _ = c.Write([]byte("from the machine behind"))
+					_ = c.Close()
+				}
+			}()
+			var got string
+			inNamespace(t, balUser, func() {
+				c, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(context.Background(), "tcp4", "10.92.0.1:443")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+				buf := make([]byte, 64)
+				n, _ := c.Read(buf)
+				got = string(buf[:n])
+			})
+			if got != "from the machine behind" {
+				t.Fatalf("the user read %q", got)
+			}
+		})
+	}
+}
+
+// Counting the ports a program listens on changes nothing for its users and sees both directions.
+func TestRealPortsOfAProgramAreCounted(t *testing.T) {
+	needEgressE2E(t)
+	balanceNet(t, 1)
+	if err := CountPorts("tc1", []PortForward{{Proto: "tcp", Low: 9000, High: 9010}, {Proto: "udp", Low: 9000, High: 9010}}); err != nil {
+		t.Fatal(err)
+	}
+	var ln net.Listener
+	inNamespace(t, balRelay, func() {
+		var err error
+		if ln, err = net.Listen("tcp4", ":9003"); err != nil {
+			t.Error(err)
+		}
+	})
+	if ln == nil {
+		t.FailNow()
+	}
+	defer ln.Close()
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			_, _ = c.Write(make([]byte, 50_000))
+			_ = c.Close()
+		}
+	}()
+	read := 0
+	inNamespace(t, balUser, func() {
+		c, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(context.Background(), "tcp4", "10.92.0.1:9003")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer c.Close()
+		raw, _ := io.ReadAll(c)
+		read = len(raw)
+	})
+	use, ok := ReadUse("tc1", "inet")
+	seen := use.Forwards[PortForward{Proto: "tcp", Low: 9000, High: 9010}]
+	if !ok || read != 50_000 || seen.Down < 50_000 || seen.Up == 0 || seen.Up > seen.Down {
+		t.Fatalf("read %d bytes; counted %+v", read, seen)
 	}
 }
