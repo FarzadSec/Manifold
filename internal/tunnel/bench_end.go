@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,9 @@ var inboundFormPorts = [2]int{10000, 60000}
 // panelPorts are what a panel listens on for itself, which one server cannot see of the other:
 // the tunnels' health check, Xray's API and the egress bridges, TUIC's and AmneziaWG's relays.
 var panelPorts = [][2]int{{HealthPort, HealthPort}, {62789, 63800}, {64001, 65000}, {65101, 65535}}
+
+// PanelPorts are the ranges a panel listens on for itself.
+func PanelPorts() [][2]int { return slices.Clone(panelPorts) }
 
 const benchLowestPort = 10000
 
