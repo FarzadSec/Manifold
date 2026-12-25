@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -19,6 +20,27 @@ func writeLogConfig(t *testing.T, accessPath string, errorPath string) {
 	}
 	if err := os.WriteFile(filepath.Join(binDir, "config.json"), configData, 0o644); err != nil {
 		t.Fatalf("write xray config: %v", err)
+	}
+}
+
+// The lines name customers and their addresses, and the log folder is open to every user of the server.
+func TestClearLogsLeavesTheIPLimitLogsToRoot(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XUI_LOG_FOLDER", dir)
+	writeLogConfig(t, "none", "none")
+	before := filepath.Join(dir, "ip-limit.log")
+	if err := os.WriteFile(before, []byte("[LIMIT_IP] Email = alice || Disconnecting OLD IP = 203.0.113.9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	NewClearLogsJob().Run()
+	for _, name := range []string{"ip-limit.log", "ip-limit-banned.log", "ip-limit-banned.prev.log"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Errorf("%s has mode %o, want 600", name, info.Mode().Perm())
+		}
 	}
 }
 

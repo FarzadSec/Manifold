@@ -433,7 +433,7 @@ The `manifold` command manages the service and the panel settings, and works whi
 | Command | Effect |
 |---|---|
 | `manifold settings` | Print the port, the URL path and whether the login is still a default one |
-| `manifold login [NAME PASS]` | Set the login; random when omitted, printed once |
+| `manifold login [NAME PASS]` | Set the login; random when omitted, printed once. The menu asks for a password of your own without putting it on a command line, which every user of the server can read |
 | `manifold port N` | Set the panel port |
 | `manifold setting -subPort N` | Set the subscription server's port |
 | `manifold path /p/` | Set the URL path the panel is served under |
@@ -556,6 +556,8 @@ systemctl start manifold
 ```
 
 `MANIFOLD_BACKUP_PASSPHRASE` can carry the passphrase instead of `-passphrase`.
+
+**When a backup or the database gets into other hands,** it opens more than this server: it holds the API token of every node and relay, the key the panel shows its nodes, every customer's login and the panel's own secrets. Give each node a new API token (on the node: Settings → Security, then delete the old one) and each relay a new relay token (`manifold relay-token` there), enter them here, and change the panel's login and API tokens. A passphrase on the backup targets keeps a copied backup shut.
 
 For a move to another server, use the full backup described above. Everything the panel knows is in `/etc/manifold/`. For a consistent copy, either stop the panel first or write a dump:
 
