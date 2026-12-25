@@ -59,7 +59,7 @@ type AppPlace struct {
 // are the panel's published notices, newest first.
 type AppProfile struct {
 	Account    AppAccount  `json:"account"`
-	Title      string      `json:"title,omitempty" example:"DataCraft"`
+	Title      string      `json:"title,omitempty" example:"Example VPN"`
 	SupportURL string      `json:"supportUrl,omitempty" example:"https://t.me/support"`
 	Announce   string      `json:"announce,omitempty" example:"Maintenance on Friday"`
 	Locations  []AppPlace  `json:"locations"`
@@ -69,7 +69,7 @@ type AppProfile struct {
 	Notices []model.AppNotice `json:"notices"`
 	// APIMirrors are this subscription's link on the panel's other addresses, tried when its own fails.
 	APIMirrors []string `json:"apiMirrors,omitempty" example:"[\"https://backup.example.com:2096/sub/k3x9q2m7\"]"`
-	RenewURL   string   `json:"renewUrl,omitempty" example:"https://t.me/datacraft_bot?start=renew"`
+	RenewURL   string   `json:"renewUrl,omitempty" example:"https://t.me/example_bot?start=renew"`
 	// Stats says the panel takes the results of connect attempts at .../app/v1/stats.
 	Stats bool `json:"stats,omitempty" example:"true"`
 }
@@ -84,6 +84,9 @@ type appLoginRequest struct {
 }
 
 const appRequestBodyLimit = 4 << 10
+
+// appReportPath ends the one route with a body beyond appStatsBodyLimit.
+const appReportPath = "/app/v1/report"
 
 // A report's log is capped at 3 MB (service.FileReport); its JSON comes gzipped, so the cap
 // holds on what the stream expands to as well as on what crosses the wire.
@@ -101,7 +104,8 @@ type appReportRequest struct {
 	AppVersion string `json:"appVersion"`
 }
 
-// A batch of connect results is a hundred small objects at most.
+// A batch of connect results is a hundred small objects at most, and the largest body of the
+// subscription server beside a report.
 const appStatsBodyLimit = 64 << 10
 
 // The newest notices only: the panel keeps every notice until an admin deletes it.
@@ -116,7 +120,7 @@ func (a *SUBController) registerAppRoutes(g *gin.RouterGroup) {
 	g.GET(":subid/app/v1/profile", a.appProfile)
 	g.POST(":subid/app/v1/logout", a.appLogout)
 	g.POST(":subid/app/v1/disconnected", a.appDisconnected)
-	g.POST(":subid/app/v1/report", a.appReport)
+	g.POST(":subid"+appReportPath, a.appReport)
 	g.POST(":subid/app/v1/stats", a.appStats)
 }
 
@@ -334,7 +338,7 @@ func (a *SUBController) appDisconnected(c *gin.Context) {
 		LocationID int    `json:"locationId"`
 		Address    string `json:"address"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, appRequestBodyLimit)).Decode(&in); err != nil {
 		appError(c, http.StatusBadRequest, "bad_request")
 		return
 	}

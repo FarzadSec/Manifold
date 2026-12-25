@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
@@ -32,7 +33,10 @@ func (a *SeatController) sync(c *gin.Context) {
 	}
 	ledger := seats.Local()
 	ledger.Follow(plan, time.Now().Add(seatPlanTTL))
+	browsers := browserproxy.GetManager()
+	browsers.SetSignedOut(browserproxy.MasterPanel, plan.SignedOut)
 	report := ledger.Report()
+	report.Browsers = browsers.Known()
 	if !plan.Report {
 		// A master older than reports reads the seats alone.
 		jsonObj(c, report.Seats, nil)

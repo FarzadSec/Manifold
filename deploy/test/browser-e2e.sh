@@ -14,6 +14,8 @@ XRAY_DIR="${2:-}"
 ENGINE_LOG_WORD=browser
 # shellcheck source=deploy/test/vpn-e2e-lib.sh
 source "$(dirname "$0")/vpn-e2e-lib.sh"
+# The other engines' internet is the benchmark range (198.18.0.0/15), where this proxy goes nowhere.
+INET_ADDR=203.0.113.2
 
 PROXY_PORT=21199
 SITE_PORT=8098
@@ -46,6 +48,7 @@ passes() { [ "$(browse "$1" "$2" "$SITE/small" --proxytunnel)" = "hello" ]; }
 
 log "network"
 network
+ip addr add 203.0.113.1/24 dev mfe2ei0
 ip netns exec "$CLIENT_NS" ip addr add "$SECOND_ADDR/24" dev mfe2ec1
 log "a site on the internet"
 mkdir -p "$WORK/site"
@@ -92,8 +95,12 @@ wait_until 30 "the proxy to be back" passes alice "$alice"
 
 log "a stranger, a wrong password, and the server's own services"
 [ "$(refusal alice wrong)" = 407 ] || fail "a wrong password: $(refusal alice wrong)"
+# Neither a visitor without a login nor one who guesses at a name learns that this is a proxy.
+stranger="$(ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" --proxytunnel -o /dev/null -w '%{http_connect}' "$SITE/small" 2>/dev/null || true)"
+[ "$stranger" = 405 ] || fail "a tunnel without a login: $stranger"
+[ "$(refusal nobody wrong)" = 405 ] || fail "a tunnel for an unknown name: $(refusal nobody wrong)"
 [ "$(ip netns exec "$CLIENT_NS" curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/cert.pem" "https://${HOST_ADDR}:${PROXY_PORT}/")" = 404 ] || fail "a visitor does not find an ordinary web server"
-for inside in "http://127.0.0.1:${PANEL_PORT}/" "http://${HOST_ADDR}:${PANEL_PORT}/" "http://localhost:${PANEL_PORT}/" "http://169.254.169.254/"; do
+for inside in "http://127.0.0.1:${PANEL_PORT}/" "http://203.0.113.1:${PANEL_PORT}/" "http://${HOST_ADDR}:${PANEL_PORT}/" "http://localhost:${PANEL_PORT}/" "http://169.254.169.254/"; do
     answer="$(browse alice "$alice" "$inside" --proxytunnel -o /dev/null -w '%{http_connect}' 2>/dev/null || true)"
     [ "$answer" = 403 ] || fail "$inside through the proxy: $answer"
 done
@@ -116,6 +123,34 @@ pkill -P "$first" || true
 wait "$first" 2>/dev/null || true
 second_passes() { [ "$(browse alice "$alice" "$SITE/small" --proxytunnel --interface "$SECOND_ADDR")" = "hello" ]; }
 wait_until 40 "the second device to be let in" second_passes
+
+log "the extension's login takes a seat and passes no traffic; the last browser to take it has it"
+# The names and the password are those of internal/browserproxy/login.go, for a device called e2e.
+read -r device_name device_login <<<"$(python3 - "$bob" <<'PY'
+import base64, hashlib, hmac, sys
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+tag = hashlib.sha256(b"browser-device|e2e").hexdigest()[:16]
+print(b64(b"bob") + "." + tag, b64(hmac.new(sys.argv[1].encode(), b"browser-proxy|" + tag.encode(), hashlib.sha256).digest()))
+PY
+)"
+# self METHOD PASSWORD: ask the proxy itself, as the extension does.
+self() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --cacert "$WORK/cert.pem" -X "$1" -u "$device_name:$2" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy"
+}
+[ "$(refusal "$device_name" "$device_login")" = 407 ] || fail "the device login passed traffic: $(refusal "$device_name" "$device_login")"
+taken="$(self POST "$device_login")"
+first_secret="$(field "$taken" 'r["secret"]')"
+knock="$(field "$taken" 'r["knock"]')"
+passes "$device_name" "$first_secret" || fail "the secret of the seat does not pass"
+[ "$(browse "$device_name" "$first_secret" "http://$knock/" -o /dev/null -w '%{http_code}')" = 204 ] || fail "the knock with its login"
+asked="$(ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" -o /dev/null -w '%{http_code}' "http://$knock/" 2>/dev/null || true)"
+[ "$asked" = 407 ] || fail "the knock without a login: $asked"
+second_secret="$(field "$(self POST "$device_login")" 'r["secret"]')"
+passes "$device_name" "$second_secret" || fail "the newer browser does not pass"
+[ "$(refusal "$device_name" "$first_secret")" = 407 ] || fail "the older browser still passes: $(refusal "$device_name" "$first_secret")"
+[ "$(field "$(self POST "$first_secret")" 'r["error"]')" = replaced ] || fail "the older browser is not told that it was replaced"
+[ "$(field "$(self DELETE "$second_secret")" 'r["ok"]')" = True ] || fail "leaving"
+[ "$(refusal "$device_name" "$second_secret")" = 407 ] || fail "the login of a browser that left still passes"
 
 if [ -n "$XRAY_DIR" ] || [ -n "${PANEL_URL:-}" ]; then
     log "a routing rule on the inbound sends browsers through Xray"

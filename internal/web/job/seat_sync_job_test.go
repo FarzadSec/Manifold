@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 )
@@ -20,6 +21,8 @@ type fakeSeatNodes struct {
 	claims map[int]map[string]int64
 	down   map[int]bool
 	plans  map[int][]seats.Plan
+	// browsers are those that used a login on the node lately.
+	browsers map[int]map[string][]string
 }
 
 func (f *fakeSeatNodes) sync(_ context.Context, n *model.Node, plan seats.Plan) (seats.Report, error) {
@@ -29,7 +32,7 @@ func (f *fakeSeatNodes) sync(_ context.Context, n *model.Node, plan seats.Plan) 
 		return seats.Report{}, errors.New("unreachable")
 	}
 	f.plans[n.Id] = append(f.plans[n.Id], plan)
-	return seats.Report{Seats: f.held[n.Id], Claims: f.claims[n.Id]}, nil
+	return seats.Report{Seats: f.held[n.Id], Claims: f.claims[n.Id], Browsers: f.browsers[n.Id]}, nil
 }
 
 func (f *fakeSeatNodes) lastPlan(id int) seats.Plan {
@@ -140,5 +143,45 @@ func TestRaisedLimitLetsTheSecondServersSeatStay(t *testing.T) {
 	j.Run()
 	if got := nodes.lastPlan(2); len(got.Cut) != 0 || got.Elsewhere["alice"] != 1 {
 		t.Fatalf("node's plan = %+v, want its seat kept under the raised limit", got)
+	}
+}
+
+func TestSeatSyncTellsANodeWhichOfItsBrowsersSignedOut(t *testing.T) {
+	nodes := &fakeSeatNodes{plans: map[int][]seats.Plan{}, browsers: map[int]map[string][]string{2: {"alice": {"laptop", "phone"}}}}
+	var asked []browserproxy.Browsers
+	var broken error
+	j := &SeatSyncJob{
+		ledger: seats.New(time.Now),
+		now:    time.Now,
+		nodes: func() ([]*model.Node, error) {
+			return []*model.Node{{Id: 2, Enable: true}, {Id: 3, Enable: true}}, nil
+		},
+		sync: nodes.sync,
+		signedOut: func(b browserproxy.Browsers) (browserproxy.Browsers, error) {
+			asked = append(asked, b)
+			if broken != nil {
+				return nil, broken
+			}
+			return browserproxy.Browsers{"alice": {"phone"}}, nil
+		},
+	}
+	j.Run()
+	j.Run()
+	want := map[string][]string{"alice": {"phone"}}
+	if got := nodes.lastPlan(2).SignedOut; !reflect.DeepEqual(got, want) {
+		t.Fatalf("the node was told %v", got)
+	}
+	if got := nodes.lastPlan(3).SignedOut; got != nil {
+		t.Fatalf("a node without browsers was told %v", got)
+	}
+	if len(asked) != 2 || !reflect.DeepEqual(asked[0], browserproxy.Browsers{"alice": {"laptop", "phone"}}) {
+		t.Fatalf("asked for %v", asked)
+	}
+	// While the database cannot say, a browser shut out must not get back in.
+	broken = errors.New("busy")
+	j.Run()
+	j.Run()
+	if got := nodes.lastPlan(2).SignedOut; !reflect.DeepEqual(got, want) {
+		t.Fatalf("with a broken lookup the node was told %v", got)
 	}
 }

@@ -3,12 +3,14 @@ package job
 import (
 	"errors"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"gorm.io/gorm"
 )
@@ -331,10 +333,78 @@ func TestAcceptsUnverifiedSources(t *testing.T) {
 		{"vless kcp", model.VLESS, `{"clients":[]}`, `{"network":"kcp"}`, true},
 		{"vless mkcp by its newer key", model.VLESS, `{"clients":[]}`, `{"network":"tcp","method":"mKCP"}`, true},
 		{"hysteria proves the address in its QUIC handshake", model.Hysteria, `{"clients":[]}`, `{"network":"hysteria"}`, false},
+		{"ws behind a CDN", model.VLESS, `{"clients":[]}`, `{"network":"ws","sockopt":{"trustedXForwardedFor":["CF-Connecting-IP"]}}`, true},
+		{"xhttp behind a CDN", model.VLESS, `{"clients":[]}`, `{"network":"xhttp","sockopt":{"trustedXForwardedFor":["CF-Connecting-IP"]}}`, true},
+		{"ws that trusts no header", model.VLESS, `{"clients":[]}`, `{"network":"ws","sockopt":{"trustedXForwardedFor":[]}}`, false},
+		{"raw reads no header", model.VLESS, `{"clients":[]}`, `{"network":"tcp","sockopt":{"trustedXForwardedFor":["CF-Connecting-IP"]}}`, false},
+		{"a PROXY header on a public port", model.VLESS, `{"clients":[]}`, `{"network":"tcp","sockopt":{"acceptProxyProtocol":true}}`, true},
+		{"the transport's own switch for it", model.VLESS, `{"clients":[]}`, `{"network":"ws","wsSettings":{"acceptProxyProtocol":true}}`, true},
 	} {
 		inbound := &model.Inbound{Protocol: tc.protocol, Settings: tc.settings, StreamSettings: tc.stream}
 		if got := acceptsUnverifiedSources(inbound); got != tc.want {
 			t.Errorf("%s: acceptsUnverifiedSources = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A shared port of this host writes the PROXY header of what it hands over itself.
+func TestAPROXYHeaderFromThisHostIsBelieved(t *testing.T) {
+	for listen, want := range map[string]bool{"127.0.0.1": false, "::1": false, "/run/x.sock": false, "": true, "0.0.0.0": true, "203.0.113.1": true} {
+		inbound := &model.Inbound{Protocol: model.VLESS, Settings: `{}`, Listen: listen, StreamSettings: `{"network":"tcp","sockopt":{"acceptProxyProtocol":true}}`}
+		if got := acceptsUnverifiedSources(inbound); got != want {
+			t.Errorf("listening on %q: %v, want %v", listen, got, want)
+		}
+	}
+}
+
+// Behind a CDN the core reports what the customer wrote into X-Forwarded-For: naming the CDN's edge,
+// or another customer, had that address shut out.
+func TestAnAddressACustomerClaimsIsNotShutOut(t *testing.T) {
+	const email = "mallory"
+	for _, tc := range []struct {
+		name, stream, older string
+		sees                []string
+		wantBlocked         []string
+		wantInLog           bool
+	}{
+		{"behind a CDN", `{"network":"ws","sockopt":{"trustedXForwardedFor":["CF-Connecting-IP"]}}`, "198.51.100.77", []string{"198.51.100.77"}, nil, false},
+		{"the edge itself, without the setting", rawStream, "172.68.10.20", []string{"172.68.10.20"}, nil, false},
+		{"a proxy the admin trusts", rawStream, "192.0.2.10", []string{"192.0.2.10"}, nil, false},
+		{"not connected here", rawStream, "198.51.100.77", nil, nil, true},
+		{"her own", rawStream, "198.51.100.77", []string{"198.51.100.77"}, []string{"198.51.100.77"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupIntegrationDB(t)
+			inbound := seedLinkedInboundWithClient(t, "inbound-vless", email, 1)
+			db := database.GetDB()
+			if err := db.Model(inbound).Update("stream_settings", tc.stream).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&model.Setting{Key: "trustedProxyCIDRs", Value: "127.0.0.1/32, 192.0.2.10"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().Unix()
+			row := seedClientIps(t, email, []model.ClientIpEntry{{IP: tc.older, Timestamp: now - 5}})
+			live := []model.ClientIpEntry{{IP: tc.older, Timestamp: now - 5}, {IP: "203.0.113.4", Timestamp: now}}
+			j := NewCheckClientIpJob()
+			j.fronts = ipLimitAllowlist{prefixes: service.FrontProxies()}
+			turnedUp(j, email, "203.0.113.4", now-60)
+			var blocked []string
+			j.FirewallSees = func(string, []string) []string { return tc.sees }
+			j.Block = func(_ string, ips []string) error {
+				blocked = append(blocked, ips...)
+				return nil
+			}
+			if overLimit, _ := j.enforceIpLimitForTest(t, row, inbound, email, 1, live, true); !overLimit {
+				t.Error("the client is over its limit and must still be disconnected")
+			}
+			if !slices.Equal(blocked, tc.wantBlocked) {
+				t.Errorf("shut out %v, want %v", blocked, tc.wantBlocked)
+			}
+			body, _ := os.ReadFile(readIpLimitLogPath())
+			if got := contains(string(body), tc.older); got != tc.wantInLog {
+				t.Errorf("the address in the fail2ban log = %v, want %v:\n%s", got, tc.wantInLog, body)
+			}
+		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/browserproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/seats"
@@ -33,6 +34,8 @@ type SeatSyncJob struct {
 	now     func() time.Time
 	nodes   func() ([]*model.Node, error)
 	sync    func(ctx context.Context, n *model.Node, plan seats.Plan) (seats.Report, error)
+	// signedOut picks the browsers a node reports whose device is no longer signed in at this panel.
+	signedOut func(browserproxy.Browsers) (browserproxy.Browsers, error)
 	// plans go to each node on the next run; last is what each node held when it last answered.
 	plans map[int]seats.Plan
 	last  map[int]heldAt
@@ -50,6 +53,7 @@ func NewSeatSyncJob() *SeatSyncJob {
 			}
 			return remote.SyncSeats(ctx, plan)
 		},
+		signedOut: (&service.AppService{}).SignedOutBrowsers,
 	}
 }
 
@@ -117,6 +121,13 @@ func (j *SeatSyncJob) Run() {
 		p.Cut = append(p.Cut, departed[nodeServer(n.Id)]...)
 		slices.Sort(p.Cut)
 		p.Cut = slices.Compact(p.Cut)
+		if browsers := servers[nodeServer(n.Id)].Browsers; len(browsers) > 0 && j.signedOut != nil {
+			if p.SignedOut, err = j.signedOut(browsers); err != nil {
+				logger.Warning("seat sync: reading the signed-in devices failed:", err)
+				// What was said before stands until it can be read again.
+				p.SignedOut = j.plans[n.Id].SignedOut
+			}
+		}
 		next[n.Id] = p
 	}
 	j.plans = next
