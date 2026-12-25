@@ -18,9 +18,19 @@ type Listener struct {
 	inode string
 }
 
-// Program names who holds a listener, "" when it cannot be told. It walks every process, so it is
-// asked only about a listener that is in the way.
+// Program names who holds a listener, "" when it cannot be told.
 func (l Listener) Program() string {
+	pid := l.holder()
+	if pid == "" {
+		return ""
+	}
+	name, _ := os.ReadFile(filepath.Join("/proc", pid, "comm"))
+	return strings.TrimSpace(string(name))
+}
+
+// holder is the process that holds a listener, "" when it cannot be told. It walks every process, so
+// it is asked only about a listener that matters.
+func (l Listener) holder() string {
 	dirs, _ := filepath.Glob("/proc/[0-9]*/fd")
 	for _, dir := range dirs {
 		fds, err := os.ReadDir(dir)
@@ -29,8 +39,7 @@ func (l Listener) Program() string {
 		}
 		for _, fd := range fds {
 			if link, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil && link == "socket:["+l.inode+"]" {
-				name, _ := os.ReadFile(filepath.Join(filepath.Dir(dir), "comm"))
-				return strings.TrimSpace(string(name))
+				return filepath.Base(filepath.Dir(dir))
 			}
 		}
 	}

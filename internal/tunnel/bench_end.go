@@ -157,8 +157,9 @@ type BenchEnd struct {
 	config string
 }
 
-// StartBenchEnd brings up one end of a candidate; BackPack's configuration goes in dir.
-func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
+// StartBenchEnd brings up one end of a candidate; BackPack's configuration goes in dir. With confined
+// its BackPack runs under the group ConfineBench holds, where it dials for the other server.
+func StartBenchEnd(t Tunnel, dir, binary string, confined bool) (*BenchEnd, error) {
 	if !benchLinkPattern.MatchString(t.DevName) {
 		return nil, fmt.Errorf("tunnel: a test end needs a test interface name, not %q", t.DevName)
 	}
@@ -192,9 +193,17 @@ func StartBenchEnd(t Tunnel, dir, binary string) (*BenchEnd, error) {
 	if err := writeBenchConfig(t, e.config); err != nil {
 		return nil, err
 	}
-	if e.child, err = startChild(binary, e.config, t.DevName, childOptions(t.queuesPackets())...); err != nil {
+	options := childOptions(t.queuesPackets())
+	confined = confined && t.dialsForOther()
+	if confined {
+		options = append(options, inBenchGroup)
+	}
+	if e.child, err = startChild(binary, e.config, t.DevName, options...); err != nil {
 		_ = os.Remove(e.config)
 		return nil, err
+	}
+	if confined && len(HelpersFor(t)) > 0 {
+		go e.letHelpersIn()
 	}
 	e.child.crafted = t.craftedPort()
 	return e, nil
