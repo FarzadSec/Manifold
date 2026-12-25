@@ -107,7 +107,7 @@ func applyClientRecordMerge(row *model.ClientRecord, incoming *model.ClientRecor
 // SyncInbound makes the inbound's client records and links match clients
 // exactly: links for clients no longer in the set are removed.
 func (s *ClientService) SyncInbound(tx *gorm.DB, inboundId int, clients []model.Client) error {
-	return s.syncInboundClients(tx, inboundId, clients, nil, true)
+	return s.syncInboundClients(tx, inboundId, clients, nil, true, 0)
 }
 
 // ApplyInboundClientDelta persists only the clients an edit actually changed
@@ -115,10 +115,11 @@ func (s *ClientService) SyncInbound(tx *gorm.DB, inboundId int, clients []model.
 // the whole point being that a one-client edit must not rewrite the inbound's
 // entire membership set (#6252).
 func (s *ClientService) ApplyInboundClientDelta(tx *gorm.DB, inboundId int, changed []model.Client, detachEmails []string) error {
-	return s.syncInboundClients(tx, inboundId, changed, detachEmails, false)
+	return s.syncInboundClients(tx, inboundId, changed, detachEmails, false, 0)
 }
 
-func (s *ClientService) syncInboundClients(tx *gorm.DB, inboundId int, clients []model.Client, detachEmails []string, prune bool) error {
+// syncInboundClients gives owner only the records it inserts; one that exists keeps its own.
+func (s *ClientService) syncInboundClients(tx *gorm.DB, inboundId int, clients []model.Client, detachEmails []string, prune bool, owner int) error {
 	if err := validateClientsRenewal(clients); err != nil {
 		return err
 	}
@@ -192,6 +193,7 @@ func (s *ClientService) syncInboundClients(tx *gorm.DB, inboundId int, clients [
 		row, ok := existing[email]
 		if !ok {
 			if _, dup := pending[email]; !dup {
+				incoming.OwnerId = owner
 				pending[email] = incoming
 				toCreate = append(toCreate, incoming)
 			}

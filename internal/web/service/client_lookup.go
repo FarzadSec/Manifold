@@ -25,6 +25,28 @@ func (s *ClientService) GetRecordByEmail(tx *gorm.DB, email string) (*model.Clie
 	return row, nil
 }
 
+// SameUser reports whether two spellings of a name mean one user. A drifted copy may differ in
+// letter case, but two names that are both stored are two users.
+func SameUser(tx *gorm.DB, a, b string) (bool, error) {
+	if a == b || !strings.EqualFold(a, b) {
+		return a == b, nil
+	}
+	var stored int64
+	err := tx.Model(&model.ClientRecord{}).Where("email IN ?", []string{a, b}).Count(&stored).Error
+	return err == nil && stored < 2, err
+}
+
+// emailTaken reports whether a client other than exceptID has this name in any letter case:
+// Xray and the L2TP and browser servers take two such names for one user.
+func emailTaken(tx *gorm.DB, email string, exceptID int) (bool, error) {
+	spellings := emailSpellings([]string{email})
+	var n int64
+	err := tx.Model(&model.ClientRecord{}).
+		Where("(LOWER(email) IN ? OR email IN ?) AND id <> ?", spellings, spellings, exceptID).
+		Count(&n).Error
+	return n > 0, err
+}
+
 // EffectiveFlow returns the client's flow from the first flow-capable inbound
 // it is attached to (lowest inbound_id with a non-empty flow_override). The
 // canonical clients.Flow column is unreliable for multi-inbound clients: a

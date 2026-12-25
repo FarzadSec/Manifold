@@ -123,7 +123,7 @@ func (s *ClientService) ImportClients(inboundSvc *InboundService, items []Client
 
 	needRestart := false
 	if len(attached) > 0 {
-		sub, subInserted, nr, err := s.bulkCreate(inboundSvc, attached)
+		sub, subInserted, nr, err := s.bulkCreate(inboundSvc, attached, 0)
 		if err != nil {
 			return result, needRestart, err
 		}
@@ -174,11 +174,11 @@ func (s *ClientService) ImportClients(inboundSvc *InboundService, items []Client
 
 		// An existing record (in the DB or just created from the attached set
 		// above) always wins — import never clobbers a live client.
-		var taken int64
-		if err := db.Model(&model.ClientRecord{}).Where("email = ?", email).Count(&taken).Error; err != nil {
+		taken, err := emailTaken(db, email, 0)
+		if err != nil {
 			return result, needRestart, err
 		}
-		if taken > 0 {
+		if taken {
 			skip(email, "email already in use: "+email)
 			continue
 		}

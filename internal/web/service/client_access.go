@@ -5,13 +5,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 )
 
-// ClientAccess applies one actor's ownership, allowance and role limits to user operations.
+// ClientAccess applies one actor's ownership, allowance and role limits to user operations;
+// without an actor it is the panel itself, which nothing limits.
 type ClientAccess struct {
 	Actor *access.Actor
 }
@@ -65,6 +67,19 @@ func (ca ClientAccess) CheckMayEnable() error {
 		return common.NewError("this account's allowance is used up until its next cycle or renewal")
 	}
 	return nil
+}
+
+// CheckMayResetUsage refuses a reset for an account that sells from plans only, since it refills
+// a sold quota for nothing, and while an allowance is used up, since it switches spent users on.
+func (ca ClientAccess) CheckMayResetUsage() error {
+	r, err := ca.Reach()
+	if err != nil {
+		return err
+	}
+	if r.PlansOnly {
+		return common.NewError("this account sells from plans only: it may not reset a user's traffic")
+	}
+	return ca.CheckMayEnable()
 }
 
 // Reach is the plans and inbounds an account may hand its users; a list counts only when limited.
@@ -214,6 +229,107 @@ func (ca ClientAccess) CheckChange(ch UserChange, now time.Time) error {
 	return nil
 }
 
+// checkEdit judges an edit by the values about to be written, not by how the request spelled them.
+func (ca ClientAccess) checkEdit(rec *model.ClientRecord, updated *model.Client, limitHwid int) error {
+	if err := ca.checkForwards(rec.ForwardedPorts, updated); err != nil {
+		return err
+	}
+	was := clientPayloadWithHwid{Client: settledClient(*rec.ToClient()), LimitHwid: rec.LimitHwid}
+	now := clientPayloadWithHwid{Client: settledClient(*updated), LimitHwid: limitHwid}
+	// Judged above, and stamps no edit writes.
+	now.ForwardedPorts, now.CreatedAt, now.UpdatedAt = was.ForwardedPorts, was.CreatedAt, was.UpdatedAt
+	if changesFixedField(was, now) {
+		if err := ca.CheckMayChangeLimits(); err != nil {
+			return err
+		}
+	}
+	if now.Enable && !was.Enable {
+		if err := ca.CheckMayEnable(); err != nil {
+			return err
+		}
+	}
+	var ch UserChange
+	if now.TotalGB != was.TotalGB {
+		ch.Total = &now.TotalGB
+	}
+	if now.ExpiryTime != was.ExpiryTime {
+		ch.Expiry = &now.ExpiryTime
+	}
+	if now.LimitHwid != was.LimitHwid {
+		ch.Devices = &now.LimitHwid
+	}
+	return ca.CheckChange(ch, time.Now())
+}
+
+// checkAdjust judges one user's share of a bulk change by the values it is about to write.
+func (ca ClientAccess) checkAdjust(entry *bulkAdjustEntry, limitHwid *int) error {
+	ch := UserChange{Devices: limitHwid}
+	total, expiry := entry.record.TotalGB, entry.record.ExpiryTime
+	if entry.applyTotal {
+		total = entry.newTotal
+		ch.Total = &total
+	}
+	if entry.applyExpiry {
+		expiry = entry.newExpiry
+		ch.Expiry = &expiry
+	}
+	if err := ca.CheckChange(ch, time.Now()); err != nil {
+		return err
+	}
+	// More time or quota brings a spent user back on.
+	if ca.reseller() && (entry.applyTotal || entry.applyExpiry) && (&ClientService{}).renewalReenables(entry.record.Email, total, expiry) {
+		return ca.CheckMayEnable()
+	}
+	return nil
+}
+
+// CheckImport holds imported users inside what the actor may hand out by hand.
+func (ca ClientAccess) CheckImport(items []ClientCreatePayload) error {
+	if err := ca.CheckMayChangeLimits(); err != nil {
+		return err
+	}
+	now := time.Now()
+	for i := range items {
+		c := &items[i].Client
+		err := ca.checkForwards("", c)
+		if err == nil {
+			err = ca.CheckChange(UserChange{Total: &c.TotalGB, Expiry: &c.ExpiryTime, Devices: &items[i].LimitHwid}, now)
+		}
+		if err != nil {
+			return common.NewError(c.Email + ": " + err.Error())
+		}
+	}
+	return nil
+}
+
+// privilegedPorts are left to main admins: web, mail, SSH and certificate checks live below this.
+const privilegedPorts = 1024
+
+// checkForwards keeps AmneziaWG port forwards, which are listeners on the server's own address,
+// from resellers. They may withdraw one; repeating the stored spec leaves every inbound its own.
+func (ca ClientAccess) checkForwards(stored string, c *model.Client) error {
+	if ca.Actor == nil || ca.Actor.IsMainAdmin() || c.ForwardedPorts == nil {
+		return nil
+	}
+	spec := c.ForwardedPortsSpec()
+	if spec == strings.TrimSpace(stored) {
+		c.ForwardedPorts = nil
+		return nil
+	}
+	if spec == "" {
+		return nil
+	}
+	if ca.reseller() {
+		return common.NewError("forwarded ports open on the server itself: only its admins may set them")
+	}
+	for _, port := range amneziawg.ExpandForwardedPorts(spec) {
+		if port < privilegedPorts && !amneziawg.ForwardedPortsInclude(stored, port) {
+			return common.NewErrorf("only a main admin may forward a port below %d", privilegedPorts)
+		}
+	}
+	return nil
+}
+
 // planDays is a plan's length counted from first use or from now; -1 when it never ends.
 func planDays(expiry int64, now time.Time) int64 {
 	switch {
@@ -255,8 +371,14 @@ func (ca ClientAccess) PrepareCreate(payloads []*ClientCreatePayload, planID, re
 	if ownerAcc.Tier == access.TierReseller && ownerAcc.Suspended != "" {
 		return 0, common.NewError("this account's allowance is used up until its next cycle or renewal")
 	}
-	if reach.PlansOnly && (plan == nil || !slices.Contains(reach.Plans, plan.Id)) {
-		return 0, common.NewError("this account sells from its plans only")
+	own, err := ca.Reach()
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range []Reach{reach, own} {
+		if r.PlansOnly && (plan == nil || !slices.Contains(r.Plans, plan.Id)) {
+			return 0, common.NewError("this account sells from its plans only")
+		}
 	}
 	if ownerAcc.Tier == access.TierReseller {
 		if err := checkOwnerRoom(ownerAcc, ownerRole, len(payloads)); err != nil {
@@ -264,6 +386,12 @@ func (ca ClientAccess) PrepareCreate(payloads []*ClientCreatePayload, planID, re
 		}
 	}
 	for _, p := range payloads {
+		if err := ca.checkForwards("", &p.Client); err != nil {
+			return 0, err
+		}
+		if own.PlansOnly {
+			dropFixedFields(p)
+		}
 		if plan != nil {
 			ApplyPlan(plan, p, allInboundIDs, now)
 		}
@@ -279,10 +407,11 @@ func (ca ClientAccess) PrepareCreate(payloads []*ClientCreatePayload, planID, re
 		if err := ca.CheckChange(UserChange{Total: &p.Client.TotalGB, Expiry: &p.Client.ExpiryTime, Devices: &p.LimitHwid}, now); err != nil {
 			return 0, err
 		}
-		if ca.reseller() {
+		if ca.Actor.WritesOwnOnly() {
+			spellings := emailSpellings([]string{p.Client.Email})
 			var taken int64
 			if err := database.GetDB().Model(&model.ClientRecord{}).
-				Where("LOWER(email) = ? AND owner_id <> ?", strings.ToLower(strings.TrimSpace(p.Client.Email)), ca.Actor.UserId).
+				Where("(LOWER(email) IN ? OR email IN ?) AND owner_id <> ?", spellings, spellings, ca.Actor.UserId).
 				Count(&taken).Error; err != nil {
 				return 0, err
 			}

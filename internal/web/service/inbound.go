@@ -617,12 +617,14 @@ func (s *InboundService) GetAllEmails() ([]string, error) {
 }
 
 // emailSubIDsForClients returns lower(email)→subId for just the emails being
-// checked. One clients row owns an email's identity, so the answer no longer
-// needs a scan of every inbound's settings JSON (#6252).
+// checked. One clients row owns an email's identity (#6252); where two rows
+// differ in letter case only, the one spelled as asked answers.
 func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[string]string, error) {
 	emails := make([]string, 0, len(clients))
+	asked := make(map[string]bool, len(clients))
 	for i := range clients {
 		emails = append(emails, clients[i].Email)
+		asked[clients[i].Email] = true
 	}
 	result := make(map[string]string, len(emails))
 	db := database.GetDB()
@@ -639,7 +641,10 @@ func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[stri
 			return nil, err
 		}
 		for _, r := range rows {
-			result[strings.ToLower(r.Email)] = r.SubID
+			key := strings.ToLower(r.Email)
+			if _, found := result[key]; !found || asked[r.Email] {
+				result[key] = r.SubID
+			}
 		}
 	}
 	return result, nil

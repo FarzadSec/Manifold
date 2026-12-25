@@ -11,7 +11,7 @@ const partialTestPSK = "Pm4Hn0f8i8b6v3gJ0vZQ3yHq4mUe7qkq0m3o2l9sY9c="
 
 func updateByEmailJSON(t *testing.T, svc *ClientService, email, body string) {
 	t.Helper()
-	if _, err := svc.UpdateByEmailJSON(&InboundService{}, email, []byte(body)); err != nil {
+	if _, err := svc.UpdateByEmailJSON(ClientAccess{}, &InboundService{}, email, []byte(body)); err != nil {
 		t.Fatalf("UpdateByEmailJSON(%s): %v", body, err)
 	}
 }

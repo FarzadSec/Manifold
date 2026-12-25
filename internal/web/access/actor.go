@@ -175,6 +175,9 @@ func ResolveToken(token *model.ApiToken) (*Actor, error) {
 	if ValidTier(token.Tier) && TierRank(token.Tier) < TierRank(actor.Tier) {
 		actor.Tier = token.Tier
 		actor.Perms = actor.Perms.Intersect(NewSet(token.Tier, Ceiling(token.Tier)))
+		if actor.Tier == TierReseller {
+			actor.ReadScope, actor.WriteScope = ScopeOwn, ScopeOwn
+		}
 	}
 	if len(token.Permissions) > 0 {
 		actor.Perms = actor.Perms.Intersect(NewSet(actor.Tier, token.Permissions))
