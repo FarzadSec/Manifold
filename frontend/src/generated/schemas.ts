@@ -283,6 +283,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": false,
         "type": "boolean"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; only the owner sets it, on its own account.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "example": 100,
         "type": "integer"
@@ -347,6 +352,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "expiresAt",
       "grantedPermissions",
       "inboundsLimited",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "password",
@@ -442,6 +448,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "lastLoginIp": {
         "type": "string"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "type": "integer"
       },
@@ -526,6 +537,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "isOwner",
       "lastLoginAt",
       "lastLoginIp",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "ownedUsers",
@@ -7519,6 +7531,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "fullAdmin": {
+        "description": "FullAdmin may change what decides who runs the panel; OwnUsersOnly sees just its own users.",
+        "example": true,
+        "type": "boolean"
+      },
       "id": {
         "example": 1,
         "type": "integer"
@@ -7533,6 +7550,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "mayEditUsers": {
         "example": true,
+        "type": "boolean"
+      },
+      "ownUsersOnly": {
+        "example": false,
         "type": "boolean"
       },
       "ownedUsers": {
@@ -7596,10 +7617,12 @@ export const SCHEMAS: Record<string, unknown> = {
       "cycleStart",
       "cycleUsed",
       "expiresAt",
+      "fullAdmin",
       "id",
       "isOwner",
       "maxUsers",
       "mayEditUsers",
+      "ownUsersOnly",
       "ownedUsers",
       "permissions",
       "plansOnly",
@@ -12061,6 +12084,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "lastLoginIp": {
         "type": "string"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "type": "integer"
       },
@@ -12136,6 +12164,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "isOwner",
       "lastLoginAt",
       "lastLoginIp",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "password",

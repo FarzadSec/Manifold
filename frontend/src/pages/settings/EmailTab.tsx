@@ -8,6 +8,7 @@ import type { AllSetting } from '@/models/setting';
 import { DefaultSettingTag, SettingListItem } from '@/components/ui';
 import { EmailNotifications } from '@/components/ui/notifications/EmailNotifications';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 import { catTabLabel } from './catTabLabel';
 import SecretInput from './SecretInput';
 
@@ -63,6 +64,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
           ),
           children: (
             <>
+              <FullAdminNote />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.smtpEnable')}
@@ -74,63 +76,65 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpHost')}
-                description={t('pages.settings.smtpHostDesc')}
-              >
-                <Input
-                  value={allSetting.smtpHost}
-                  placeholder="smtp.gmail.com"
-                  onChange={(e) => updateSetting({ smtpHost: e.target.value })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpHost')}
+                  description={t('pages.settings.smtpHostDesc')}
+                >
+                  <Input
+                    value={allSetting.smtpHost}
+                    placeholder="smtp.gmail.com"
+                    onChange={(e) => updateSetting({ smtpHost: e.target.value })}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpPort')}
-                badge={<DefaultSettingTag settingKey="smtpPort" value={allSetting.smtpPort} />}
-                description={t('pages.settings.smtpPortDesc')}
-              >
-                <InputNumber
-                  value={allSetting.smtpPort}
-                  min={1}
-                  max={65535}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ smtpPort: v }))}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpPort')}
+                  badge={<DefaultSettingTag settingKey="smtpPort" value={allSetting.smtpPort} />}
+                  description={t('pages.settings.smtpPortDesc')}
+                >
+                  <InputNumber
+                    value={allSetting.smtpPort}
+                    min={1}
+                    max={65535}
+                    style={{ width: '100%' }}
+                    onChange={onNumber((v) => updateSetting({ smtpPort: v }))}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpUsername')}
-                description={t('pages.settings.smtpUsernameDesc')}
-              >
-                <Input
-                  value={allSetting.smtpUsername}
-                  placeholder="user@gmail.com"
-                  onChange={(e) => updateSetting({ smtpUsername: e.target.value })}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpUsername')}
+                  description={t('pages.settings.smtpUsernameDesc')}
+                >
+                  <Input
+                    value={allSetting.smtpUsername}
+                    placeholder="user@gmail.com"
+                    onChange={(e) => updateSetting({ smtpUsername: e.target.value })}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpPassword')}
-                description={
-                  allSetting.hasSmtpPassword && !allSetting.clearSmtpPassword
-                    ? t('pages.settings.smtpPasswordConfigured')
-                    : t('pages.settings.smtpPasswordDesc')
-                }
-              >
-                <SecretInput
-                  value={allSetting.smtpPassword}
-                  configured={allSetting.hasSmtpPassword}
-                  clearArmed={allSetting.clearSmtpPassword}
-                  placeholder={t('pages.settings.smtpPasswordPlaceholder')}
-                  onChange={(v) => updateSetting({ smtpPassword: v })}
-                  onClearArmedChange={(armed) => updateSetting({ clearSmtpPassword: armed })}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpPassword')}
+                  description={
+                    allSetting.hasSmtpPassword && !allSetting.clearSmtpPassword
+                      ? t('pages.settings.smtpPasswordConfigured')
+                      : t('pages.settings.smtpPasswordDesc')
+                  }
+                >
+                  <SecretInput
+                    value={allSetting.smtpPassword}
+                    configured={allSetting.hasSmtpPassword}
+                    clearArmed={allSetting.clearSmtpPassword}
+                    placeholder={t('pages.settings.smtpPasswordPlaceholder')}
+                    onChange={(v) => updateSetting({ smtpPassword: v })}
+                    onClearArmedChange={(armed) => updateSetting({ clearSmtpPassword: armed })}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <SettingListItem
                 paddings="small"
@@ -156,34 +160,36 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpTo')}
-                description={t('pages.settings.smtpToDesc')}
-              >
-                <Input
-                  value={allSetting.smtpTo}
-                  placeholder="admin@example.com, ops@example.com"
-                  onChange={(e) => updateSetting({ smtpTo: e.target.value })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpTo')}
+                  description={t('pages.settings.smtpToDesc')}
+                >
+                  <Input
+                    value={allSetting.smtpTo}
+                    placeholder="admin@example.com, ops@example.com"
+                    onChange={(e) => updateSetting({ smtpTo: e.target.value })}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.smtpEncryption')}
-                description={t('pages.settings.smtpEncryptionDesc')}
-              >
-                <Select
-                  value={allSetting.smtpEncryptionType}
-                  onChange={(v) => updateSetting({ smtpEncryptionType: v })}
-                  options={[
-                    { value: 'none', label: t('pages.settings.smtpEncryptionNone') },
-                    { value: 'starttls', label: t('pages.settings.smtpEncryptionStartTLS') },
-                    { value: 'tls', label: t('pages.settings.smtpEncryptionTLS') },
-                  ]}
-                  style={{ width: '100%' }}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.smtpEncryption')}
+                  description={t('pages.settings.smtpEncryptionDesc')}
+                >
+                  <Select
+                    value={allSetting.smtpEncryptionType}
+                    onChange={(v) => updateSetting({ smtpEncryptionType: v })}
+                    options={[
+                      { value: 'none', label: t('pages.settings.smtpEncryptionNone') },
+                      { value: 'starttls', label: t('pages.settings.smtpEncryptionStartTLS') },
+                      { value: 'tls', label: t('pages.settings.smtpEncryptionTLS') },
+                    ]}
+                    style={{ width: '100%' }}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 16 }}>
                 <Button

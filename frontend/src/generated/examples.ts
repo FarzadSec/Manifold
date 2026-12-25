@@ -134,6 +134,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "plans:write"
     ],
     "inboundsLimited": false,
+    "ldapLogin": false,
     "maxUsers": 100,
     "mayEditUsers": true,
     "password": "long-password",
@@ -174,6 +175,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "isOwner": false,
     "lastLoginAt": 0,
     "lastLoginIp": "",
+    "ldapLogin": false,
     "maxUsers": 0,
     "mayEditUsers": false,
     "ownedUsers": 12,
@@ -2097,10 +2099,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "cycleStart": 0,
     "cycleUsed": 0,
     "expiresAt": 0,
+    "fullAdmin": true,
     "id": 1,
     "isOwner": true,
     "maxUsers": 0,
     "mayEditUsers": true,
+    "ownUsersOnly": false,
     "ownedUsers": 0,
     "permissions": [
       "users:read"
@@ -3736,6 +3740,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "isOwner": false,
     "lastLoginAt": 0,
     "lastLoginIp": "",
+    "ldapLogin": false,
     "maxUsers": 0,
     "mayEditUsers": false,
     "password": "",

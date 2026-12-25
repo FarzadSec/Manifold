@@ -69,6 +69,9 @@ type User struct {
 	GrantedPermissions []string `json:"grantedPermissions" gorm:"serializer:json;column:granted_permissions" example:"[\"plans:write\"]"`
 	DeniedPermissions  []string `json:"deniedPermissions" gorm:"serializer:json;column:denied_permissions" example:"[\"users:write\"]"`
 
+	// LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.
+	LdapLogin bool `json:"ldapLogin" gorm:"default:false" example:"false"`
+
 	TwoFactorEnabled bool   `json:"twoFactorEnabled" gorm:"default:false"`
 	TwoFactorSecret  string `json:"-" gorm:"column:two_factor_secret"`
 
@@ -167,6 +170,16 @@ type ClientUsage struct {
 	Start  int64  `json:"start" gorm:"not null;uniqueIndex:idx_client_usage_slot,priority:4;index"`
 	Up     int64  `json:"up" gorm:"not null;default:0"`
 	Down   int64  `json:"down" gorm:"not null;default:0"`
+}
+
+// AdminSession is one admin's sign-in, kept until it is signed out or runs out; the cookie holds
+// the ticket and the table only its hash.
+type AdminSession struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	TicketHash string `json:"-" gorm:"uniqueIndex;not null"`
+	UserId     int    `json:"userId" gorm:"index"`
+	CreatedAt  int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	ExpiresAt  int64  `json:"expiresAt" gorm:"index"`
 }
 
 // AuditEntry records one admin action; secrets in Detail are redacted before it is stored.

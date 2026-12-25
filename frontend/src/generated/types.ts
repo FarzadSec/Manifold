@@ -83,6 +83,7 @@ export interface AdminInput {
   expiresAt: number;
   grantedPermissions: string[];
   inboundsLimited: boolean;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   password: string;
@@ -116,6 +117,7 @@ export interface AdminView {
   isOwner: boolean;
   lastLoginAt: number;
   lastLoginIp: string;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   ownedUsers: number;
@@ -1682,10 +1684,12 @@ export interface MeView {
   cycleStart: number;
   cycleUsed: number;
   expiresAt: number;
+  fullAdmin: boolean;
   id: number;
   isOwner: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
+  ownUsersOnly: boolean;
   ownedUsers: number;
   permissions: string[];
   plansOnly: boolean;
@@ -2658,6 +2662,7 @@ export interface User {
   isOwner: boolean;
   lastLoginAt: number;
   lastLoginIp: string;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   password: string;

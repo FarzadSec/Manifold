@@ -16,12 +16,14 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/clientip"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 )
 
 // AccessController serves admin accounts, roles, plans and the audit log.
 type AccessController struct {
 	BaseController
 	adminService    panel.AdminService
+	userService     panel.UserService
 	roleService     panel.RoleService
 	planService     service.PlanService
 	auditService    service.AuditService
@@ -67,16 +69,19 @@ type MeView struct {
 	RoleName         string   `json:"roleName" example:"Main admin"`
 	Permissions      []string `json:"permissions" example:"[\"users:read\"]"`
 	TwoFactorEnabled bool     `json:"twoFactorEnabled" example:"false"`
-	VolumeBytes      int64    `json:"volumeBytes" example:"0"`
-	CycleUsed        int64    `json:"cycleUsed" example:"0"`
-	CycleStart       int64    `json:"cycleStart" example:"0"`
-	ResetCycle       string   `json:"resetCycle" example:"none"`
-	ExpiresAt        int64    `json:"expiresAt" example:"0"`
-	MaxUsers         int      `json:"maxUsers" example:"0"`
-	OwnedUsers       int64    `json:"ownedUsers" example:"0"`
-	Suspended        string   `json:"suspended" example:""`
-	MayEditUsers     bool     `json:"mayEditUsers" example:"true"`
-	PlansOnly        bool     `json:"plansOnly" example:"false"`
+	// FullAdmin may change what decides who runs the panel; OwnUsersOnly sees just its own users.
+	FullAdmin    bool   `json:"fullAdmin" example:"true"`
+	OwnUsersOnly bool   `json:"ownUsersOnly" example:"false"`
+	VolumeBytes  int64  `json:"volumeBytes" example:"0"`
+	CycleUsed    int64  `json:"cycleUsed" example:"0"`
+	CycleStart   int64  `json:"cycleStart" example:"0"`
+	ResetCycle   string `json:"resetCycle" example:"none"`
+	ExpiresAt    int64  `json:"expiresAt" example:"0"`
+	MaxUsers     int    `json:"maxUsers" example:"0"`
+	OwnedUsers   int64  `json:"ownedUsers" example:"0"`
+	Suspended    string `json:"suspended" example:""`
+	MayEditUsers bool   `json:"mayEditUsers" example:"true"`
+	PlansOnly    bool   `json:"plansOnly" example:"false"`
 	// Catalogue and TierCeilings feed the role and token forms.
 	Catalogue    []string            `json:"catalogue" example:"[\"users:read\"]"`
 	TierCeilings map[string][]string `json:"tierCeilings"`
@@ -102,6 +107,7 @@ func (a *AccessController) me(c *gin.Context) {
 	jsonObj(c, MeView{
 		Id: acc.Id, Username: acc.Username, Tier: actor.Tier, IsOwner: acc.IsOwner, RoleName: roleName,
 		Permissions: actor.Perms.List(), TwoFactorEnabled: acc.TwoFactorEnabled,
+		FullAdmin: actor.FullAdmin(), OwnUsersOnly: actor.ReadsOwnOnly(),
 		VolumeBytes: acc.VolumeBytes, CycleUsed: acc.CycleUsed, CycleStart: acc.CycleStart, ResetCycle: acc.ResetCycle,
 		ExpiresAt: acc.ExpiresAt, MaxUsers: acc.MaxUsers, OwnedUsers: owned, Suspended: acc.Suspended,
 		MayEditUsers: acc.MayEditUsers, PlansOnly: reach.PlansOnly,
@@ -121,10 +127,14 @@ func (a *AccessController) twoFactorSetup(c *gin.Context) {
 	jsonObj(c, TwoFactorSetupView{Secret: secret, Uri: gotp.NewDefaultTOTP(secret).ProvisioningUri(actor.Username, "Manifold")}, nil)
 }
 
+// twoFactorForm carries a code of the new secret when turning on, and the current one in Code when
+// turning off or in CurrentCode when moving to another authenticator.
 type twoFactorForm struct {
-	Enable bool   `json:"enable"`
-	Secret string `json:"secret"`
-	Code   string `json:"code"`
+	Enable      bool   `json:"enable"`
+	Secret      string `json:"secret"`
+	Code        string `json:"code"`
+	CurrentCode string `json:"currentCode"`
+	Password    string `json:"password"`
 }
 
 // twoFactorSave turns the account's own two-factor on with a confirmed code, or off with its current one.
@@ -135,20 +145,44 @@ func (a *AccessController) twoFactorSave(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	var err error
-	if form.Enable {
-		if !totp.ValidSecret(form.Secret) || !totp.VerifyWithSkew(form.Secret, form.Code, time.Now()) {
-			err = common.NewError("invalid two factor code")
-		} else {
-			err = a.settingService.SetAccountTwoFactor(actor.UserId, true, form.Secret)
-		}
-	} else if err = a.settingService.VerifyTwoFactorCode(actor.UserId, form.Code); err == nil {
-		err = a.settingService.SetAccountTwoFactor(actor.UserId, false, "")
-	}
+	err := a.changeTwoFactor(c, actor, form)
 	if err == nil {
 		recordAudit(c, "admins", service.AuditTwoFactor, actor.Username, map[string]bool{"enabled": form.Enable})
 	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+func (a *AccessController) changeTwoFactor(c *gin.Context, actor *access.Actor, form twoFactorForm) error {
+	if actor.ViaToken {
+		return common.NewError("two-factor is switched from the account's own login, not with a token")
+	}
+	if err := a.userService.ConfirmPassword(&actor.Account, form.Password); err != nil {
+		return err
+	}
+	if !form.Enable {
+		if err := a.settingService.VerifyTwoFactorCode(actor.UserId, form.Code); err != nil {
+			return err
+		}
+		return a.settingService.SetAccountTwoFactor(actor.UserId, false, "")
+	}
+	if err := a.settingService.VerifyTwoFactorCode(actor.UserId, form.CurrentCode); err != nil {
+		return err
+	}
+	if !totp.ValidSecret(form.Secret) || !totp.VerifyWithSkew(form.Secret, form.Code, time.Now()) {
+		return common.NewError("invalid two factor code")
+	}
+	if err := a.settingService.SetAccountTwoFactor(actor.UserId, true, form.Secret); err != nil {
+		return err
+	}
+	// Logins made without the code end; this one goes on.
+	if err := a.userService.BumpLoginEpochFor(actor.UserId); err != nil {
+		return err
+	}
+	var user model.User
+	if err := database.GetDB().First(&user, actor.UserId).Error; err != nil {
+		return err
+	}
+	return session.SetLoginUser(c, &user)
 }
 
 func idParam(c *gin.Context) int {
@@ -177,7 +211,10 @@ func (a *AccessController) updateAdmin(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	err := a.adminService.Update(idParam(c), in)
+	err := a.adminService.CheckChange(access.ActorFrom(c), idParam(c), in)
+	if err == nil {
+		err = a.adminService.Update(idParam(c), in)
+	}
 	if err == nil {
 		err = a.resellerService.Enforce(&a.inboundService, time.Now())
 	}
@@ -216,7 +253,10 @@ func (a *AccessController) saveRole(c *gin.Context) {
 		return
 	}
 	r.Id = idParam(c)
-	err := a.roleService.Save(&r)
+	err := a.roleService.CheckChange(access.ActorFrom(c), r.Id)
+	if err == nil {
+		err = a.roleService.Save(&r)
+	}
 	jsonMsgObj(c, I18nWeb(c, "pages.access.saved"), r, err)
 }
 
@@ -282,7 +322,12 @@ func (a *AccessController) saveAuditSettings(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	jsonMsg(c, I18nWeb(c, "pages.access.saved"), a.auditService.SaveSettings(s))
+	was := a.auditService.Settings()
+	err := a.auditService.SaveSettings(s)
+	if err == nil {
+		recordAudit(c, "audit", service.AuditSettingsChange, "", map[string]any{"was": was, "now": a.auditService.Settings()})
+	}
+	jsonMsg(c, I18nWeb(c, "pages.access.saved"), err)
 }
 
 // OwnerView names an account users can belong to, for the users page's owner column and filter.

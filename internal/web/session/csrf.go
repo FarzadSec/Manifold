@@ -21,12 +21,12 @@ func EnsureCSRFToken(c *gin.Context) (string, error) {
 	if token, ok := s.Get(csrfTokenKey).(string); ok && token != "" {
 		return token, nil
 	}
-	token, err := newCSRFToken()
+	token, err := newToken()
 	if err != nil {
 		return "", err
 	}
 	s.Set(csrfTokenKey, token)
-	return token, s.Save()
+	return token, save(c, s)
 }
 
 // ValidateCSRFToken checks the submitted CSRF token against the session token.
@@ -46,7 +46,7 @@ func ValidateCSRFToken(c *gin.Context) bool {
 	return subtle.ConstantTimeCompare([]byte(actual), []byte(expected)) == 1
 }
 
-func newCSRFToken() (string, error) {
+func newToken() (string, error) {
 	buf := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, buf); err != nil {
 		return "", err

@@ -98,6 +98,7 @@ func allModels() []any {
 		&model.Role{},
 		&model.Plan{},
 		&model.AuditEntry{},
+		&model.AdminSession{},
 		&model.ClientUsage{},
 		&model.NodeHealth{},
 		&model.IngressListener{},
@@ -236,6 +237,9 @@ func initModels() error {
 		return err
 	}
 	if err := migrateClientEmailLowerIndex(); err != nil {
+		return err
+	}
+	if err := migrateUsernameLowerIndex(); err != nil {
 		return err
 	}
 	if IsPostgres() {
@@ -441,6 +445,24 @@ func migrateClientEmailLowerIndex() error {
 		return nil
 	}
 	return db.Exec("CREATE INDEX IF NOT EXISTS idx_clients_email_lower ON clients (LOWER(email))").Error
+}
+
+// migrateUsernameLowerIndex keeps two accounts from sharing a username in any letter case. Accounts
+// that share one already keep it, and the index waits until one of them is renamed.
+func migrateUsernameLowerIndex() error {
+	if db.Migrator().HasIndex(&model.User{}, "idx_users_username_lower") {
+		return nil
+	}
+	var shared []string
+	if err := db.Raw("SELECT LOWER(username) FROM users GROUP BY LOWER(username) HAVING COUNT(*) > 1").
+		Scan(&shared).Error; err != nil {
+		return err
+	}
+	if len(shared) > 0 {
+		log.Printf("Several admin accounts share a username apart from letter case (%s): rename one of each", strings.Join(shared, ", "))
+		return nil
+	}
+	return db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username))").Error
 }
 
 func migrateHostVerifyPeerCertByNameColumn() error {

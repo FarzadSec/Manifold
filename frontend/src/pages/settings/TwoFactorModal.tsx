@@ -16,8 +16,11 @@ interface TwoFactorModalProps {
   description?: string;
   token?: string;
   type?: Type;
-  onConfirm: (success: boolean, code?: string) => void;
-  onOpenChange: (open: boolean) => void;
+  // Asks for the account's current password as well.
+  askPassword?: boolean;
+  // Resolves to false to keep the dialog open.
+  onConfirm: (code: string, password: string) => Promise<boolean>;
+  onClose: () => void;
 }
 
 export default function TwoFactorModal({
@@ -26,12 +29,15 @@ export default function TwoFactorModal({
   description = '',
   token = '',
   type = 'set',
+  askPassword = false,
   onConfirm,
-  onOpenChange,
+  onClose,
 }: TwoFactorModalProps) {
   const { t } = useTranslation();
   const [messageApi, messageContextHolder] = message.useMessage();
   const [enteredCode, setEnteredCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [sending, setSending] = useState(false);
 
   const totp = useMemo(() => {
     if (!open || !token) return null;
@@ -49,16 +55,22 @@ export default function TwoFactorModal({
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setEnteredCode('');
+    if (open) {
+      setEnteredCode('');
+      setPassword('');
+    }
   }
 
-  function close(success: boolean, code = '') {
-    onConfirm(success, code);
-    onOpenChange(false);
-    setEnteredCode('');
+  async function send(code: string) {
+    setSending(true);
+    try {
+      if (await onConfirm(code, password)) onClose();
+    } finally {
+      setSending(false);
+    }
   }
 
-  function onOk() {
+  async function onOk() {
     const codeOk = TotpCodeSchema.safeParse(enteredCode);
     if (!codeOk.success) {
       messageApi.error(
@@ -66,20 +78,11 @@ export default function TwoFactorModal({
       );
       return;
     }
-    if (type === 'confirm' && !token) {
-      close(true, codeOk.data);
+    if (type === 'set' && totp?.generate() !== codeOk.data) {
+      messageApi.error(t('pages.settings.security.twoFactorModalError'));
       return;
     }
-    if (!totp) return;
-    if (totp.generate() === codeOk.data) {
-      close(true, codeOk.data);
-    } else {
-      messageApi.error(t('pages.settings.security.twoFactorModalError'));
-    }
-  }
-
-  function onCancel() {
-    close(false);
+    await send(codeOk.data);
   }
 
   async function copyToken() {
@@ -94,16 +97,17 @@ export default function TwoFactorModal({
         open={open}
         title={title}
         closable
-        onCancel={onCancel}
+        onCancel={onClose}
         footer={[
-          <Button key="cancel" onClick={onCancel}>
+          <Button key="cancel" onClick={onClose}>
             {t('cancel')}
           </Button>,
           <Button
             key="ok"
             type="primary"
-            disabled={!TotpCodeSchema.safeParse(enteredCode).success}
-            onClick={onOk}
+            loading={sending}
+            disabled={!TotpCodeSchema.safeParse(enteredCode).success || (askPassword && !password)}
+            onClick={() => void onOk()}
           >
             {t('confirm')}
           </Button>,
@@ -154,6 +158,17 @@ export default function TwoFactorModal({
               aria-label={t('twoFactorCode')}
             />
           </>
+        )}
+        {askPassword && (
+          <div style={{ marginTop: 16 }}>
+            <p>{t('pages.access.currentPassword')}</p>
+            <Input.Password
+              value={password}
+              autoComplete="current-password"
+              onChange={(e) => setPassword(e.target.value)}
+              aria-label={t('pages.access.currentPassword')}
+            />
+          </div>
         )}
       </Modal>
     </>

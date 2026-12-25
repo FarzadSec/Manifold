@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Chọn panel chủ mà panel này tin cậy còn cần quyền “Manage admins and roles”.",
+        "settings_write": "Trừ đăng nhập LDAP, token và quản trị viên của bot, gửi bản sao lưu vào cuộc trò chuyện, máy chủ thư và địa chỉ báo lưu lượng: những mục đó cần quyền “Manage admins and roles”.",
+        "admins_write": "Quản trị toàn phần: mọi thứ quyết định ai điều hành panel, trừ tài khoản của chính chủ sở hữu.",
+        "tokens_write": "Chỉ tạo token cho tài khoản của mình và không vượt quá quyền của tài khoản đó.",
+        "audit_read": "Xóa hoặc tắt nhật ký cần quyền “Manage admins and roles”."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Phần này quyết định ai điều hành panel hoặc dữ liệu được gửi đi đâu, nên chỉ tài khoản có quyền “Manage admins and roles” mới thay đổi được.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Cho phép chủ sở hữu đăng nhập qua LDAP",
+      "ldapLoginHint": "Tắt: chủ sở hữu chỉ đăng nhập bằng mật khẩu của chính tài khoản này. Bật: người quản lý máy chủ LDAP cũng mở được tài khoản của chủ sở hữu.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Đổi mật khẩu của chính bạn trong “My account”.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Người dùng được truy cập",
       "usersScopeHint": "Tài khoản có vai trò này đọc và thay đổi mọi người dùng hay chỉ người dùng họ tạo. Đại lý luôn chỉ với người dùng của mình.",
+      "ownScopeNote": "Dù có quyền gì, tài khoản này cũng không xem được cấu hình thô, nhật ký, báo cáo từ ứng dụng và bản sao lưu, vì chúng chứa mọi người dùng.",
       "scope": {
         "all": "Mọi người dùng",
         "readAll": "Xem tất cả, chỉ đổi người dùng của mình",

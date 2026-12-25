@@ -7,6 +7,7 @@ import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
 import { TelegramNotifications } from '@/components/ui/notifications/TelegramNotifications';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 import { catTabLabel } from './catTabLabel';
 import { NotifyTimeField } from './NotifyTimeField';
 import SecretInput from './SecretInput';
@@ -100,6 +101,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
           ),
           children: (
             <>
+              <FullAdminNote />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.telegramBotEnable')}
@@ -111,35 +113,37 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.telegramToken')}
-                description={
-                  allSetting.hasTgBotToken && !allSetting.clearTgBotToken
-                    ? t('pages.settings.telegramTokenConfigured')
-                    : t('pages.settings.telegramTokenDesc')
-                }
-              >
-                <SecretInput
-                  value={allSetting.tgBotToken}
-                  configured={allSetting.hasTgBotToken}
-                  clearArmed={allSetting.clearTgBotToken}
-                  placeholder={t('pages.settings.telegramTokenPlaceholder')}
-                  onChange={(v) => updateSetting({ tgBotToken: v })}
-                  onClearArmedChange={(armed) => updateSetting({ clearTgBotToken: armed })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.telegramToken')}
+                  description={
+                    allSetting.hasTgBotToken && !allSetting.clearTgBotToken
+                      ? t('pages.settings.telegramTokenConfigured')
+                      : t('pages.settings.telegramTokenDesc')
+                  }
+                >
+                  <SecretInput
+                    value={allSetting.tgBotToken}
+                    configured={allSetting.hasTgBotToken}
+                    clearArmed={allSetting.clearTgBotToken}
+                    placeholder={t('pages.settings.telegramTokenPlaceholder')}
+                    onChange={(v) => updateSetting({ tgBotToken: v })}
+                    onClearArmedChange={(armed) => updateSetting({ clearTgBotToken: armed })}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.telegramChatId')}
-                description={t('pages.settings.telegramChatIdDesc')}
-              >
-                <Input
-                  value={allSetting.tgBotChatId}
-                  onChange={(e) => updateSetting({ tgBotChatId: e.target.value })}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.telegramChatId')}
+                  description={t('pages.settings.telegramChatIdDesc')}
+                >
+                  <Input
+                    value={allSetting.tgBotChatId}
+                    onChange={(e) => updateSetting({ tgBotChatId: e.target.value })}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <SettingListItem paddings="small" title={t('pages.settings.telegramBotLanguage')}>
                 <Select
@@ -150,17 +154,19 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.telegramAPIServer')}
-                description={t('pages.settings.telegramAPIServerDesc')}
-              >
-                <Input
-                  value={allSetting.tgBotAPIServer}
-                  placeholder="https://api.example.com"
-                  onChange={(e) => updateSetting({ tgBotAPIServer: e.target.value })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.telegramAPIServer')}
+                  description={t('pages.settings.telegramAPIServerDesc')}
+                >
+                  <Input
+                    value={allSetting.tgBotAPIServer}
+                    placeholder="https://api.example.com"
+                    onChange={(e) => updateSetting({ tgBotAPIServer: e.target.value })}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               {inlineWarning !== null && (
                 <Alert
@@ -233,16 +239,18 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                   onChange={(v) => updateSetting({ tgRunTime: v })}
                 />
               </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.tgNotifyBackup')}
-                description={t('pages.settings.tgNotifyBackupDesc')}
-              >
-                <Switch
-                  checked={allSetting.tgBotBackup}
-                  onChange={(v) => updateSetting({ tgBotBackup: v })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.tgNotifyBackup')}
+                  description={t('pages.settings.tgNotifyBackupDesc')}
+                >
+                  <Switch
+                    checked={allSetting.tgBotBackup}
+                    onChange={(v) => updateSetting({ tgBotBackup: v })}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <SettingListItem
                 paddings="small"

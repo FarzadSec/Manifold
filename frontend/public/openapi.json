@@ -309,6 +309,11 @@
             "example": false,
             "type": "boolean"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; only the owner sets it, on its own account.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "example": 100,
             "type": "integer"
@@ -373,6 +378,7 @@
           "expiresAt",
           "grantedPermissions",
           "inboundsLimited",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "password",
@@ -468,6 +474,11 @@
           "lastLoginIp": {
             "type": "string"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "type": "integer"
           },
@@ -552,6 +563,7 @@
           "isOwner",
           "lastLoginAt",
           "lastLoginIp",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "ownedUsers",
@@ -7545,6 +7557,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "fullAdmin": {
+            "description": "FullAdmin may change what decides who runs the panel; OwnUsersOnly sees just its own users.",
+            "example": true,
+            "type": "boolean"
+          },
           "id": {
             "example": 1,
             "type": "integer"
@@ -7559,6 +7576,10 @@
           },
           "mayEditUsers": {
             "example": true,
+            "type": "boolean"
+          },
+          "ownUsersOnly": {
+            "example": false,
             "type": "boolean"
           },
           "ownedUsers": {
@@ -7622,10 +7643,12 @@
           "cycleStart",
           "cycleUsed",
           "expiresAt",
+          "fullAdmin",
           "id",
           "isOwner",
           "maxUsers",
           "mayEditUsers",
+          "ownUsersOnly",
           "ownedUsers",
           "permissions",
           "plansOnly",
@@ -12087,6 +12110,11 @@
           "lastLoginIp": {
             "type": "string"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "type": "integer"
           },
@@ -12162,6 +12190,7 @@
           "isOwner",
           "lastLoginAt",
           "lastLoginIp",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "password",
@@ -20490,7 +20519,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart.",
+        "summary": "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart. Takes admins:write besides nodes:write, since the holder of that CA becomes this panel's master.",
         "operationId": "post_panel_api_nodes_mtls_trustCA",
         "requestBody": {
           "required": true,
@@ -27111,10 +27140,12 @@
                     "cycleStart": 0,
                     "cycleUsed": 0,
                     "expiresAt": 0,
+                    "fullAdmin": true,
                     "id": 1,
                     "isOwner": true,
                     "maxUsers": 0,
                     "mayEditUsers": true,
+                    "ownUsersOnly": false,
                     "ownedUsers": 0,
                     "permissions": [
                       "users:read"
@@ -27178,7 +27209,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code.",
+        "summary": "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code. Takes the current password, and currentCode when moving to another authenticator. Only from the account's own login, not with a token; turning it on signs the account out everywhere else.",
         "operationId": "post_panel_api_access_me_twoFactor",
         "requestBody": {
           "required": true,
@@ -27190,7 +27221,8 @@
               "example": {
                 "enable": true,
                 "secret": "JBSWY3DPEHPK3PXP",
-                "code": "123456"
+                "code": "123456",
+                "password": "current-password"
               }
             }
           }
@@ -27276,6 +27308,7 @@
                       "isOwner": false,
                       "lastLoginAt": 0,
                       "lastLoginIp": "",
+                      "ldapLogin": false,
                       "maxUsers": 0,
                       "mayEditUsers": false,
                       "ownedUsers": 12,
@@ -27378,6 +27411,7 @@
                     "isOwner": false,
                     "lastLoginAt": 0,
                     "lastLoginIp": "",
+                    "ldapLogin": false,
                     "maxUsers": 0,
                     "mayEditUsers": false,
                     "ownedUsers": 12,
@@ -27410,7 +27444,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions.",
+        "summary": "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions. The owner's account changes only from the owner's own login, and nobody sets its own password here.",
         "operationId": "post_panel_api_access_admins_update_id",
         "parameters": [
           {
@@ -28318,7 +28352,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Delete every audit entry. The clearing becomes the first entry of the new log.",
+        "summary": "Delete every audit entry. The clearing becomes the first entry of the new log. Takes admins:write besides audit:read.",
         "operationId": "post_panel_api_access_audit_clear",
         "responses": {
           "200": {
@@ -28385,7 +28419,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Switch change logging and set the retention; 0 days keeps everything.",
+        "summary": "Switch change logging and set the retention; 0 days keeps everything. Always leaves an entry; takes admins:write besides audit:read.",
         "operationId": "post_panel_api_access_audit_settings",
         "requestBody": {
           "required": true,
@@ -29615,7 +29649,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write.",
+        "summary": "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server and the traffic address take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
         "operationId": "post_panel_api_setting_update",
         "requestBody": {
           "required": true,
@@ -29702,7 +29736,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Change the panel admin username and password. Requires the current credentials for verification. The session is refreshed with the new values on success.",
+        "summary": "Change the account's own username and password. Requires the current credentials, and a current code when two-factor is on. Only from the account's own login, not with a token. The session is refreshed with the new values on success.",
         "operationId": "post_panel_api_setting_updateUser",
         "requestBody": {
           "required": true,
@@ -30182,7 +30216,7 @@
         "tags": [
           "API Tokens"
         ],
-        "summary": "List every API token, enabled or not. The token value is never returned — only metadata.",
+        "summary": "List every API token, enabled or not; without admins:write, the account's own. The token value is never returned — only metadata.",
         "operationId": "get_panel_api_setting_apiTokens",
         "responses": {
           "200": {
@@ -30225,7 +30259,7 @@
         "tags": [
           "API Tokens"
         ],
-        "summary": "Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash.",
+        "summary": "Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash. It never holds more than the login that makes it: another account and the node and tunnel scopes take admins:write, and the owner only makes tokens that act as the owner.",
         "operationId": "post_panel_api_setting_apiTokens_create",
         "requestBody": {
           "required": true,

@@ -2050,7 +2050,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/mtls/trustCA',
         summary:
-          "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart.",
+          "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart. Takes admins:write besides nodes:write, since the holder of that CA becomes this panel's master.",
         body: '{\n  "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n}',
       },
       {
@@ -3007,8 +3007,8 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/access/me/twoFactor',
         summary:
-          "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code.",
-        body: '{\n  "enable": true,\n  "secret": "JBSWY3DPEHPK3PXP",\n  "code": "123456"\n}',
+          "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code. Takes the current password, and currentCode when moving to another authenticator. Only from the account's own login, not with a token; turning it on signs the account out everywhere else.",
+        body: '{\n  "enable": true,\n  "secret": "JBSWY3DPEHPK3PXP",\n  "code": "123456",\n  "password": "current-password"\n}',
       },
       {
         method: 'GET',
@@ -3028,7 +3028,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/access/admins/update/:id',
         summary:
-          "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions.",
+          "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions. The owner's account changes only from the owner's own login, and nobody sets its own password here.",
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Account ID.' }],
         body: '{\n  "username": "seller1",\n  "password": "",\n  "tier": "reseller",\n  "volumeBytes": 2199023255552\n}',
       },
@@ -3171,7 +3171,8 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/access/audit/clear',
-        summary: 'Delete every audit entry. The clearing becomes the first entry of the new log.',
+        summary:
+          'Delete every audit entry. The clearing becomes the first entry of the new log. Takes admins:write besides audit:read.',
       },
       {
         method: 'GET',
@@ -3182,7 +3183,8 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/access/audit/settings',
-        summary: 'Switch change logging and set the retention; 0 days keeps everything.',
+        summary:
+          'Switch change logging and set the retention; 0 days keeps everything. Always leaves an entry; takes admins:write besides audit:read.',
         body: '{\n  "enabled": true,\n  "retentionDays": 90\n}',
       },
       {
@@ -3342,7 +3344,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/update',
         summary:
-          'Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write.',
+          "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server and the traffic address take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
         body: '{\n  "webPort": 2053,\n  "webBasePath": "/",\n  "subPort": 10882,\n  "subPath": "/sub/",\n  "subClashAutoDetect": false,\n  "subClashUserAgentRegex": "",\n  "subJsonEnable": false,\n  "subJsonAutoDetect": false,\n  "subJsonAlwaysArray": false,\n  "subJsonUserAgentRegex": "",\n  "subJsonPath": "/json/",\n  "subJsonURI": "https://sub.example.com/json/",\n  "subClashEnable": true,\n  "subClashPath": "/clash/",\n  "subClashURI": "https://sub.example.com/clash/",\n  "tgBotEnable": false,\n  ...\n}',
       },
       {
@@ -3357,7 +3359,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/updateUser',
         summary:
-          'Change the panel admin username and password. Requires the current credentials for verification. The session is refreshed with the new values on success.',
+          "Change the account's own username and password. Requires the current credentials, and a current code when two-factor is on. Only from the account's own login, not with a token. The session is refreshed with the new values on success.",
         params: [
           { name: 'oldUsername', in: 'body', type: 'string', desc: 'Current admin username.' },
           { name: 'oldPassword', in: 'body', type: 'string', desc: 'Current admin password.' },
@@ -3451,7 +3453,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/setting/apiTokens',
         summary:
-          'List every API token, enabled or not. The token value is never returned — only metadata.',
+          "List every API token, enabled or not; without admins:write, the account's own. The token value is never returned — only metadata.",
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "name": "central-panel-a",\n      "enabled": true,\n      "createdAt": 1736000000,\n      "scope": "node-admin",\n      "expiresAt": 0\n    }\n  ]\n}',
       },
@@ -3459,7 +3461,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/apiTokens/create',
         summary:
-          'Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash.',
+          'Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash. It never holds more than the login that makes it: another account and the node and tunnel scopes take admins:write, and the owner only makes tokens that act as the owner.',
         params: [
           {
             name: 'name',

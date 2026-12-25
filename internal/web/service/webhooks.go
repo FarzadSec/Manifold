@@ -111,11 +111,16 @@ func webhookView(w model.Webhook) WebhookView {
 	return WebhookView{Webhook: w, HasSecret: w.Secret != ""}
 }
 
-// visibleTo is the webhooks one account may see and change: all for staff, its own otherwise.
-func visibleTo(actor *access.Actor) func(*model.Webhook) bool {
-	return func(w *model.Webhook) bool {
-		return actor == nil || actor.Tier != access.TierReseller || w.UserId == actor.UserId
-	}
+// maySee is the webhooks one account may read: every one, or its own when it reads only its own
+// users, since a delivery names the user it is about.
+func maySee(actor *access.Actor, w *model.Webhook) bool {
+	return !actor.ReadsOwnOnly() && !actor.IsReseller() || w.UserId == actor.UserId
+}
+
+// mayChange is the webhooks one account may change: every one, or its own when it changes only its
+// own users.
+func mayChange(actor *access.Actor, w *model.Webhook) bool {
+	return !actor.WritesOwnOnly() && !actor.IsReseller() || w.UserId == actor.UserId
 }
 
 func (s *WebhookService) List(actor *access.Actor) ([]WebhookView, error) {
@@ -124,18 +129,17 @@ func (s *WebhookService) List(actor *access.Actor) ([]WebhookView, error) {
 		return nil, err
 	}
 	out := []WebhookView{}
-	can := visibleTo(actor)
 	for i := range rows {
-		if can(&rows[i]) {
+		if maySee(actor, &rows[i]) {
 			out = append(out, webhookView(rows[i]))
 		}
 	}
 	return out, nil
 }
 
-func (s *WebhookService) owned(id int, actor *access.Actor) (model.Webhook, error) {
+func (s *WebhookService) find(id int, actor *access.Actor, may func(*access.Actor, *model.Webhook) bool) (model.Webhook, error) {
 	var w model.Webhook
-	if err := database.GetDB().First(&w, id).Error; err != nil || !visibleTo(actor)(&w) {
+	if err := database.GetDB().First(&w, id).Error; err != nil || !may(actor, &w) {
 		return w, common.NewError("no such webhook")
 	}
 	return w, nil
@@ -145,11 +149,17 @@ func (s *WebhookService) owned(id int, actor *access.Actor) (model.Webhook, erro
 func (s *WebhookService) Save(in WebhookInput, actor *access.Actor) (WebhookView, error) {
 	var w model.Webhook
 	if in.Id > 0 {
-		stored, err := s.owned(in.Id, actor)
+		stored, err := s.find(in.Id, actor, mayChange)
 		if err != nil {
 			return WebhookView{}, err
 		}
+		if in.Secret == nil && secretMoves(stored, in) {
+			return WebhookView{}, common.NewError("the token would now be sent to another server: enter it again")
+		}
 		w = stored
+		if actor != nil && hookAccountOf(w.UserId).gone {
+			w.UserId = actor.UserId
+		}
 	} else if actor != nil {
 		w.UserId = actor.UserId
 	}
@@ -200,8 +210,41 @@ func (s *WebhookService) Save(in WebhookInput, actor *access.Actor) (WebhookView
 	return view, nil
 }
 
+// secretMoves reports whether saving would send the stored token to a server it was not entered
+// for; an http webhook only signs with its secret and never sends it.
+func secretMoves(stored model.Webhook, in WebhookInput) bool {
+	if stored.Secret == "" || in.Kind != "ntfy" && in.Kind != "bale" {
+		return false
+	}
+	server := func(kind, address string) string {
+		if address = strings.TrimSpace(address); address == "" && kind == "bale" {
+			return defaultBaleAPI
+		}
+		return address
+	}
+	return in.Kind != stored.Kind || !sameServer(server(in.Kind, in.URL), server(stored.Kind, stored.URL))
+}
+
+// ReleaseAccount settles a deleted account's webhooks: those that heard only its own users go with
+// it, the others stay as the panel's.
+func (s *WebhookService) ReleaseAccount(userID int) error {
+	db := database.GetDB()
+	hooks := db.Model(&model.Webhook{}).Where("user_id = ?", userID)
+	if !hookAccountOf(userID).ownOnly {
+		return hooks.Update("user_id", 0).Error
+	}
+	var ids []int
+	if err := hooks.Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
+		return err
+	}
+	if err := db.Where("webhook_id IN ?", ids).Delete(&model.WebhookDelivery{}).Error; err != nil {
+		return err
+	}
+	return db.Delete(&model.Webhook{}, ids).Error
+}
+
 func (s *WebhookService) Delete(id int, actor *access.Actor) error {
-	if _, err := s.owned(id, actor); err != nil {
+	if _, err := s.find(id, actor, mayChange); err != nil {
 		return err
 	}
 	db := database.GetDB()
@@ -213,7 +256,7 @@ func (s *WebhookService) Delete(id int, actor *access.Actor) error {
 
 // Deliveries is a webhook's delivery log, newest first.
 func (s *WebhookService) Deliveries(id int, actor *access.Actor) ([]model.WebhookDelivery, error) {
-	if _, err := s.owned(id, actor); err != nil {
+	if _, err := s.find(id, actor, maySee); err != nil {
 		return nil, err
 	}
 	var rows []model.WebhookDelivery
@@ -227,7 +270,7 @@ func (s *WebhookService) Replay(deliveryID int, actor *access.Actor) error {
 	if err := database.GetDB().First(&d, deliveryID).Error; err != nil {
 		return common.NewError("no such delivery")
 	}
-	if _, err := s.owned(d.WebhookId, actor); err != nil {
+	if _, err := s.find(d.WebhookId, actor, mayChange); err != nil {
 		return err
 	}
 	err := database.GetDB().Model(&d).Updates(map[string]any{
@@ -239,7 +282,7 @@ func (s *WebhookService) Replay(deliveryID int, actor *access.Actor) error {
 
 // Test queues a webhook.test event for one webhook.
 func (s *WebhookService) Test(id int, actor *access.Actor) error {
-	w, err := s.owned(id, actor)
+	w, err := s.find(id, actor, mayChange)
 	if err != nil {
 		return err
 	}
@@ -250,13 +293,37 @@ func (s *WebhookService) Test(id int, actor *access.Actor) error {
 	return s.enqueueTo([]model.Webhook{w}, ev)
 }
 
-// hears reports whether a webhook takes an event: its type is chosen, and a reseller's
-// webhook only hears about its own users.
-func hears(w model.Webhook, ev eventbus.Event, resellers map[int]bool) bool {
-	if len(w.Events) > 0 && !slices.Contains(w.Events, string(ev.Type)) {
+// hookAccount is what the account behind a webhook means for its deliveries.
+type hookAccount struct {
+	reseller, ownOnly, gone bool
+}
+
+// hookAccountOf looks the account up; 0 is the panel's own webhook.
+func hookAccountOf(userID int) hookAccount {
+	if userID == 0 {
+		return hookAccount{}
+	}
+	var u model.User
+	if err := database.GetDB().First(&u, userID).Error; err != nil {
+		return hookAccount{gone: true}
+	}
+	if u.Tier == access.TierReseller {
+		return hookAccount{reseller: true, ownOnly: true}
+	}
+	var role model.Role
+	if u.RoleId == 0 || u.IsOwner || database.GetDB().First(&role, u.RoleId).Error != nil {
+		return hookAccount{}
+	}
+	return hookAccount{ownOnly: role.UsersReadScope == access.ScopeOwn}
+}
+
+// hears reports whether a webhook takes an event: its type is chosen, and the webhook of an
+// account that reads only its own users hears about those alone. A deleted account's hears nothing.
+func hears(w model.Webhook, ev eventbus.Event, account hookAccount) bool {
+	if account.gone || len(w.Events) > 0 && !slices.Contains(w.Events, string(ev.Type)) {
 		return false
 	}
-	if !resellers[w.UserId] {
+	if !account.ownOnly {
 		return true
 	}
 	data, ok := ev.Data.(eventbus.UserEventData)
@@ -275,24 +342,13 @@ func (s *WebhookService) Enqueue(ev eventbus.Event) error {
 	if len(hooks) == 0 {
 		return nil
 	}
-	resellers := resellerIDs()
 	var targets []model.Webhook
 	for _, w := range hooks {
-		if hears(w, ev, resellers) {
+		if hears(w, ev, hookAccountOf(w.UserId)) {
 			targets = append(targets, w)
 		}
 	}
 	return s.enqueueTo(targets, ev)
-}
-
-func resellerIDs() map[int]bool {
-	var ids []int
-	database.GetDB().Model(&model.User{}).Where("tier = ?", access.TierReseller).Pluck("id", &ids)
-	out := make(map[int]bool, len(ids))
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out
 }
 
 func (s *WebhookService) enqueueTo(hooks []model.Webhook, ev eventbus.Event) error {
@@ -358,7 +414,6 @@ func (s *WebhookService) Dispatch(now time.Time) {
 		Order("id").Limit(webhookBatch).Find(&due).Error; err != nil || len(due) == 0 {
 		return
 	}
-	resellers := resellerIDs()
 	hooks := map[int]*model.Webhook{}
 	for _, d := range due {
 		w, ok := hooks[d.WebhookId]
@@ -373,7 +428,8 @@ func (s *WebhookService) Dispatch(now time.Time) {
 		if w == nil {
 			err = fmt.Errorf("the webhook was deleted")
 		} else {
-			code, err = deliver(*w, d, now, resellers[w.UserId])
+			account := hookAccountOf(w.UserId)
+			code, err = deliver(*w, d, now, account.reseller || account.gone)
 		}
 		updates := map[string]any{"attempts": d.Attempts + 1, "last_code": code, "last_error": ""}
 		switch {

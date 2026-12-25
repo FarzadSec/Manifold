@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Na výber hlavného panela, ktorému tento panel dôveruje, treba aj oprávnenie „Manage admins and roles“.",
+        "settings_write": "Okrem prihlásenia cez LDAP, tokenov a správcov botov, posielania záloh do chatu, poštového servera a adresy na hlásenie prenosov: na to treba oprávnenie „Manage admins and roles“.",
+        "admins_write": "Úplná správa: všetko, čo rozhoduje o tom, kto riadi panel, okrem účtu samotného vlastníka.",
+        "tokens_write": "Tokeny iba pre vlastný účet, nikdy nie so širšími právami, než má účet.",
+        "audit_read": "Na vymazanie alebo vypnutie logu treba oprávnenie „Manage admins and roles“."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Toto rozhoduje o tom, kto riadi panel alebo kam idú jeho údaje, preto to môže zmeniť iba účet s oprávnením „Manage admins and roles“.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Povoliť vlastníkovi prihlásenie cez LDAP",
+      "ldapLoginHint": "Vypnuté: vlastník sa prihlási iba heslom tohto účtu. Zapnuté: účet vlastníka môže otvoriť aj ten, kto spravuje server LDAP.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Svoje vlastné heslo si zmeňte v časti „My account“.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Používatelia, na ktorých dosiahne",
       "usersScopeHint": "Či účty s touto rolou čítajú a menia všetkých používateľov, alebo len tých, ktorých vytvorili. Predajca vždy len svojich.",
+      "ownScopeNote": "Takýto účet bez ohľadu na oprávnenia nedostane surovú konfiguráciu, logy, hlásenia z aplikácie ani zálohy: sú v nich všetci používatelia.",
       "scope": {
         "all": "Všetci používatelia",
         "readAll": "Vidí všetkých, mení len svojich",

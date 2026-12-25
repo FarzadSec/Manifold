@@ -27,6 +27,8 @@ const (
 	AuditExport      = "export"
 	AuditTwoFactor   = "two_factor"
 	AuditClear       = "clear"
+	// AuditSettingsChange is the log itself switched on or off, or kept for longer or shorter.
+	AuditSettingsChange = "settings"
 )
 
 // AuditService keeps the record of what admins do.
