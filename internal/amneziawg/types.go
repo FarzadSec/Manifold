@@ -76,6 +76,8 @@ type Instance struct {
 	// Carries both the IPv4 and (when enabled) IPv6 server address.
 	Address []string
 	MTU     int
+	// DNS are the servers the clients' configs name; the kernel datapath keeps them in reach.
+	DNS []string
 
 	// Obfuscation carries the full AmneziaWG 3.1 parameter set, including
 	// the 3.x header-protection/content-padding/timing/boolean fields (see

@@ -1717,6 +1717,8 @@
       "externalTrafficInformURIDesc": "Pembaruan lalu lintas dikirim ke URI ini.",
       "restartXrayOnClientDisable": "Putuskan Koneksi Klien yang Dinonaktifkan",
       "restartXrayOnClientDisableDesc": "Saat klien berhenti dilayani — dinonaktifkan otomatis karena kedaluwarsa atau batas trafik, atau dinonaktifkan maupun dihapus secara manual — koneksi aktifnya langsung diputus. Klien lain tetap tersambung; Xray hanya dimulai ulang bila koneksi itu tidak dapat diputus sendiri.",
+      "vpnAllowPrivate": "Izinkan Pengguna VPN Mengakses Jaringan Privat",
+      "vpnAllowPrivateDesc": "Jika nonaktif, pengguna WireGuard, OpenVPN, L2TP, dan AmneziaWG mode kernel mencapai internet melalui server ini, tetapi tidak jaringan privatnya (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), kontainernya, atau satu sama lain; server DNS pada profil mereka tetap berfungsi. Aktifkan jika ada yang memakai VPN ini untuk mengakses jaringan rumah atau kantornya sendiri. Alamat metadata cloud dan email ke port 25 di internet tetap ditutup dalam kedua keadaan. Hanya berlaku untuk server ini: setiap node punya sakelarnya di panelnya sendiri.",
       "fragment": "Fragmentasi",
       "fragmentDesc": "Aktifkan fragmentasi untuk paket hello TLS",
       "fragmentSett": "Pengaturan Fragmentasi",

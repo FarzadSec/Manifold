@@ -204,6 +204,18 @@ If the server itself sits behind NAT, as with cloud providers that map a public 
 
 Not supported yet: IPv6 inside the tunnel, logins that use certificates instead of the shared key, and a key per customer (every device of one inbound shares one). Routing rules reach L2TP inbounds as described for OpenVPN.
 
+## What VPN users reach through the server
+
+Users of WireGuard, OpenVPN, L2TP and AmneziaWG in kernel mode leave with the server's own address. They reach the internet with it, and none of what the address opens beside the internet:
+
+- the cloud's metadata service and link-local addresses (`169.254.0.0/16`, `fd00:ec2::254`, and the ones Alibaba and Azure use): always closed
+- TCP port 25 on the internet, which gets a server's address onto spam lists: always closed
+- private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`), which are the server's own network, its containers and other users' devices: closed unless **Settings → General → Let VPN Users Reach Private Networks** is on
+
+The rules are a table of their own (`nft list table inet manifold_wg3`), so no accept in the server's firewall, wherever it stands, lets this traffic through. What keeps working: the DNS server the inbound's profile names, on ports 53 and 853 also when it is a private address; the tunnel's own gateway and everything else on the server itself; ports the server publishes, from a container or through a tunnel; and inbounds that a routing rule sends into Xray, where Xray's rules decide.
+
+Turn the switch on where people use the VPN to get to their own home or office network, or to each other's devices. It is for one server: a node has it in its own panel.
+
 ## Browser (the DT Connect extension by itself)
 
 A Browser inbound is an HTTPS proxy that web browsers dial by themselves. With it the DT Connect extension for Chrome, Edge, Brave and Firefox is a VPN of its own: the customer signs in there with the subscription link and only the browser goes through the VPN, without the app and without touching the rest of the computer. A browser can dial nothing else on its own, so V2Ray, WireGuard and OpenVPN inbounds do not serve it.

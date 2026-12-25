@@ -30,6 +30,7 @@ type AllSetting struct {
 	WebBasePath           string `json:"webBasePath" form:"webBasePath"`
 	SessionMaxAge         int    `json:"sessionMaxAge" form:"sessionMaxAge" validate:"gte=1,lte=525600"`
 	TrustedProxyCIDRs     string `json:"trustedProxyCIDRs" form:"trustedProxyCIDRs"`
+	VpnAllowPrivate       bool   `json:"vpnAllowPrivate" form:"vpnAllowPrivate"`
 	RealityScanCandidates string `json:"realityScanCandidates" form:"realityScanCandidates"`
 	IpLimitAllowlist      string `json:"ipLimitAllowlist" form:"ipLimitAllowlist"`
 	PanelOutbound         string `json:"panelOutbound" form:"panelOutbound"`

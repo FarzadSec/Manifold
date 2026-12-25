@@ -212,7 +212,10 @@ link_up() { prints "inet 10\.195\.0\." in_client ip -4 -o addr show dev "mfe2e$1
 link_down() { ! in_client ip link show dev "mfe2e$1" >/dev/null 2>&1; }
 
 # through_tunnel NAME: send the "internet" through NAME's link, like a device's VPN setting does.
-through_tunnel() { in_client ip route replace 198.18.0.0/24 dev "mfe2e$1"; }
+through_tunnel() {
+    in_client ip route replace 198.18.0.0/24 dev "mfe2e$1"
+    in_client ip route replace "$PRIVATE_ADDR" dev "mfe2e$1"
+}
 
 client_diagnosis() {
     echo "--- $1: pppd"
@@ -292,6 +295,9 @@ through_tunnel alice
 wait_until 20 "alice to reach the internet through the tunnel" reaches_internet
 use_traffic 20 || fail "no answer through the tunnel and NAT"
 wait_until 40 "alice's traffic to be stored" traffic_at_least alice 20000
+
+log "alice reaches the server's private network with the admin's leave only"
+check_private_network alice
 
 log "alice's speed limit holds her session to it"
 check_speed_limit alice

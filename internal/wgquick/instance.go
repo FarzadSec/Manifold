@@ -50,8 +50,10 @@ type Instance struct {
 	// Addresses are the interface's own; one of them is IPv4.
 	Addresses []netip.Prefix
 	MTU       int
-	Hooks     Hooks
-	Peers     []Peer
+	// DNS are the servers the clients' configs name, which stay in reach also on a private network.
+	DNS   []string
+	Hooks Hooks
+	Peers []Peer
 }
 
 type inboundSettings struct {
@@ -62,6 +64,7 @@ type inboundSettings struct {
 	Interface  string `json:"interface"`
 	// Address overrides the first host of the subnet, for a server taken over with another.
 	Address  string         `json:"address"`
+	DNS      string         `json:"dns"`
 	PreUp    string         `json:"preUp"`
 	PostUp   string         `json:"postUp"`
 	PreDown  string         `json:"preDown"`
@@ -206,6 +209,7 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		PrivateKey: parsed.SecretKey,
 		Addresses:  serverAddresses(parsed),
 		MTU:        pathmtu.WireGuardMTU(parsed.MTU),
+		DNS:        strings.FieldsFunc(parsed.DNS, func(r rune) bool { return r == ',' || r == ' ' }),
 		Hooks: Hooks{
 			PreUp:    hookLines(parsed.PreUp),
 			PostUp:   hookLines(parsed.PostUp),

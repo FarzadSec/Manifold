@@ -388,6 +388,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceTuic, tuicJob)
 	go tuicJob.Run()
 
+	service.SyncVpnPrivate()
 	openvpnJob := job.NewOpenVPNJob()
 	_, _ = s.cron.AddJob(cadenceOpenVPN, openvpnJob)
 	go openvpnJob.Run()

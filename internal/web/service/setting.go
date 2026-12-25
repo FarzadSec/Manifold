@@ -78,6 +78,7 @@ var defaultValueMap = map[string]string{
 	"webBasePath":                 normalizeBasePath(getEnv("XUI_INIT_WEB_BASE_PATH", "/")),
 	"sessionMaxAge":               "360",
 	"trustedProxyCIDRs":           DefaultTrustedProxyCIDRs,
+	"vpnAllowPrivate":             "false",
 	"realityScanCandidates":       DefaultRealityScanCandidatesCSV,
 	"ipLimitAllowlist":            "",
 	"pageSize":                    "25",
@@ -788,6 +789,11 @@ func (s *SettingService) GetSessionMaxAge() (int, error) {
 // which the IP limit neither counts nor bans.
 func (s *SettingService) GetIpLimitAllowlist() (string, error) {
 	return s.getString("ipLimitAllowlist")
+}
+
+// GetVpnAllowPrivate reports whether VPN customers may reach private networks through this server.
+func (s *SettingService) GetVpnAllowPrivate() (bool, error) {
+	return s.getBool("vpnAllowPrivate")
 }
 
 func (s *SettingService) GetTrustedProxyCIDRs() (string, error) {

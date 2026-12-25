@@ -113,8 +113,8 @@ func testManagerIn(t *testing.T, baseDir string) (*Manager, *fakeWorld) {
 		w.mu.Unlock()
 		return d, nil
 	}
-	m.applyEgress = func(owner string, subnet netip.Prefix) error {
-		w.note("nat %s %s", owner, subnet)
+	m.applyEgress = func(owner string, subnet netip.Prefix, dns []string) error {
+		w.note("nat %s %s dns %s", owner, subnet, strings.Join(dns, ","))
 		return nil
 	}
 	m.requireIPsec = func(owner string, port int) error {
@@ -143,7 +143,7 @@ func TestEnsureStartsAServerThatOnlyTakesEncryptedSessions(t *testing.T) {
 		t.Fatalf("Ensure: %v", err)
 	}
 	// The guard is in place before anything listens on the port.
-	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24", "guard l2tp4g 1701", "ipsec load", "xl2tpd start /4/xl2tpd.conf"})
+	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24 dns 1.1.1.1,8.8.8.8", "guard l2tp4g 1701", "ipsec load", "xl2tpd start /4/xl2tpd.conf"})
 	if w.loaded != renderSwanctl(inst) {
 		t.Fatalf("IPsec was given:\n%s", w.loaded)
 	}
@@ -198,7 +198,7 @@ func TestAccountsChangeWithoutARestartAndSettingsWithOne(t *testing.T) {
 	}
 	equalEvents(t, w.taken(), []string{
 		"remove l2tp4", "remove l2tp4g", "ipsec unload",
-		"nat l2tp4 10.9.0.0/24", "guard l2tp4g 1701", "ipsec load", "xl2tpd start /4/xl2tpd.conf",
+		"nat l2tp4 10.9.0.0/24 dns 1.1.1.1,8.8.8.8", "guard l2tp4g 1701", "ipsec load", "xl2tpd start /4/xl2tpd.conf",
 	})
 	if !w.daemons[0].stopped || !w.daemons[1].alive {
 		t.Fatalf("daemons = %+v, %+v: want the first stopped and a second running", w.daemons[0], w.daemons[1])
@@ -214,7 +214,7 @@ func TestServerThatDoesNotRequireIPsecStillOffersIt(t *testing.T) {
 	if err := m.Ensure(inst); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
-	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24", "remove l2tp4g", "ipsec load", "xl2tpd start /4/xl2tpd.conf"})
+	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24 dns 1.1.1.1,8.8.8.8", "remove l2tp4g", "ipsec load", "xl2tpd start /4/xl2tpd.conf"})
 }
 
 func TestStrongSwanThatDoesNotAnswerStopsOnlyAServerThatRequiresIt(t *testing.T) {
@@ -251,7 +251,7 @@ func TestNothingListensWhenEncryptionCannotBeEnforced(t *testing.T) {
 	if len(w.daemons) != 0 || m.HasRunning() {
 		t.Fatal("xl2tpd was started without the guard")
 	}
-	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24", "remove l2tp4", "remove l2tp4g", "ipsec unload"})
+	equalEvents(t, w.taken(), []string{"nat l2tp4 10.9.0.0/24 dns 1.1.1.1,8.8.8.8", "remove l2tp4", "remove l2tp4g", "ipsec unload"})
 	if _, statErr := os.Stat(filesIn(m.baseDir, 4).dir); !os.IsNotExist(statErr) {
 		t.Fatal("the files of a server that never started were left behind")
 	}

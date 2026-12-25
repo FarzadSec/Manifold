@@ -1717,6 +1717,8 @@
       "externalTrafficInformURIDesc": "Cập nhật lưu lượng truy cập được gửi tới URI này.",
       "restartXrayOnClientDisable": "Ngắt kết nối của máy khách bị vô hiệu hóa",
       "restartXrayOnClientDisableDesc": "Khi một máy khách không còn được phục vụ — bị vô hiệu hóa tự động do hết hạn hoặc giới hạn lưu lượng, hoặc bị vô hiệu hóa hay xóa thủ công — các kết nối đang mở của nó bị ngắt ngay. Các máy khách khác vẫn giữ kết nối; Xray chỉ khởi động lại khi không thể ngắt riêng các kết nối đó.",
+      "vpnAllowPrivate": "Cho phép người dùng VPN truy cập mạng riêng",
+      "vpnAllowPrivateDesc": "Khi tắt, người dùng WireGuard, OpenVPN, L2TP và AmneziaWG ở chế độ kernel vào được internet qua máy chủ này, nhưng không vào được các mạng riêng của nó (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), các container của nó hay thiết bị của nhau; máy chủ DNS trong cấu hình của họ vẫn hoạt động. Hãy bật nếu có người dùng VPN này để vào mạng nhà hoặc văn phòng của họ. Địa chỉ metadata của đám mây và thư gửi tới cổng 25 trên internet luôn bị chặn. Chỉ áp dụng cho máy chủ này: mỗi node có công tắc trong bảng điều khiển riêng.",
       "fragment": "Sự phân mảnh",
       "fragmentDesc": "Kích hoạt phân mảnh cho gói TLS hello",
       "fragmentSett": "Cài đặt phân mảnh",

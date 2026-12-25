@@ -65,8 +65,8 @@ locations when it can answer in one hop.
 - `internal/browserproxy/` — Browser inbounds: an HTTPS proxy (HTTP/1.1 and HTTP/2) in the panel's own
   process, for the DT Connect extension; logins per device, seats, billing and speed limits. Real test:
   `deploy/test/browser-e2e.sh`.
-- `internal/egress/` — NAT and forwarding for a tunnel subnet, in a table of its own, and the rule
-  that drops what reached a port without IPsec.
+- `internal/egress/` — NAT and forwarding for a tunnel subnet, in a table of its own, what keeps its
+  customers off private networks and port 25 (`guard.go`), and the rule that drops what reached a port without IPsec.
 - `internal/tuic/` — TUIC v5 inbounds: `tuic-server` sidecar supervisor, native Go UDP relay traffic metering.
 - `internal/amneziawg/` — AmneziaWG protocol shape: instance/peer derivation
   from an inbound, 3.1 obfuscation param generation + validation, port-forward

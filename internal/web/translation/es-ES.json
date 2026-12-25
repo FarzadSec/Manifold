@@ -1717,6 +1717,8 @@
       "externalTrafficInformURIDesc": "Las actualizaciones de tráfico se envían a este URI.",
       "restartXrayOnClientDisable": "Cortar las conexiones de los clientes desactivados",
       "restartXrayOnClientDisableDesc": "Cuando un cliente deja de atenderse — desactivado automáticamente por vencimiento o límite de tráfico, o desactivado o eliminado a mano — se cortan de inmediato sus conexiones activas. Los demás clientes siguen conectados; Xray solo se reinicia si esas conexiones no se pueden cortar por separado.",
+      "vpnAllowPrivate": "Permitir que los usuarios de la VPN accedan a redes privadas",
+      "vpnAllowPrivateDesc": "Si está desactivado, los usuarios de WireGuard, OpenVPN, L2TP y AmneziaWG en modo kernel llegan a internet a través de este servidor, pero no a sus redes privadas (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), a sus contenedores ni entre ellos; el servidor DNS de su perfil sigue funcionando. Actívalo si alguien usa esta VPN para llegar a su propia red de casa u oficina. La dirección de metadatos de la nube y el correo al puerto 25 de internet siguen cerrados en ambos casos. Solo vale para este servidor: cada nodo tiene el interruptor en su propio panel.",
       "fragment": "Fragmentación",
       "fragmentDesc": "Habilitar la fragmentación para el paquete de saludo de TLS",
       "fragmentSett": "Configuración de Fragmentación",

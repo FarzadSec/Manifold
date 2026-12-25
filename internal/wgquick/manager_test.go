@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
 
 const (
@@ -138,10 +140,13 @@ func (f *fakeSystem) taken() []string {
 	return out
 }
 
-type fakeEgress struct{ applied map[string]string }
+type fakeEgress struct {
+	applied map[string]string
+	dns     map[string][]string
+}
 
-func (e *fakeEgress) apply(owner, device string) error {
-	e.applied[owner] = device
+func (e *fakeEgress) apply(owner, device string, dns []string) error {
+	e.applied[owner], e.dns[owner] = device, dns
 	return nil
 }
 
@@ -149,7 +154,7 @@ func (e *fakeEgress) remove(owner string) { delete(e.applied, owner) }
 
 func testManager() (*Manager, *fakeSystem, *fakeEgress) {
 	sys := newFakeSystem()
-	eg := &fakeEgress{applied: map[string]string{}}
+	eg := &fakeEgress{applied: map[string]string{}, dns: map[string][]string{}}
 	m := newManager("/etc/wireguard", sys)
 	m.applyEgress, m.removeEgress = eg.apply, eg.remove
 	return m, sys, eg
@@ -176,6 +181,33 @@ func equalCommands(t *testing.T, got, want []string) {
 	t.Helper()
 	if !slices.Equal(got, want) {
 		t.Fatalf("commands:\n  got  %q\n  want %q", got, want)
+	}
+}
+
+// The clients' DNS server may stand in a network they are otherwise kept off; a new one must work without
+// cutting anybody off.
+func TestChangedDNSServerStaysInReachWithoutARestart(t *testing.T) {
+	m, sys, eg := testManager()
+	settings := func(dns string) string {
+		return fmt.Sprintf(`{"secretKey":%q,"dns":%q,"clients":[{"email":"alice","enable":true,"publicKey":%q,"allowedIPs":["10.0.0.2/32"]}]}`, serverKey, dns, aliceKey)
+	}
+	for _, tc := range []struct {
+		dns  string
+		want []string
+	}{{"10.0.0.53", []string{"10.0.0.53"}}, {"10.0.0.54, 1.1.1.1", []string{"10.0.0.54", "1.1.1.1"}}, {"", nil}} {
+		inst, ok := InstanceFromInbound(&model.Inbound{Id: 3, Protocol: model.WireGuard, Port: 51820, Settings: settings(tc.dns)})
+		if !ok {
+			t.Fatal("the inbound is no interface")
+		}
+		if err := m.Ensure(inst); err != nil {
+			t.Fatal(err)
+		}
+		if got := eg.dns["wg3"]; !slices.Equal(got, tc.want) {
+			t.Errorf("DNS servers left in reach for %q: %q, want %q", tc.dns, got, tc.want)
+		}
+	}
+	if ups := slices.DeleteFunc(sys.taken(), func(c string) bool { return !strings.HasPrefix(c, "wg-quick") }); len(ups) != 1 {
+		t.Fatalf("a changed DNS server ran %q, want the interface brought up once", ups)
 	}
 }
 

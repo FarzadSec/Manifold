@@ -1717,6 +1717,8 @@
       "externalTrafficInformURIDesc": "流量更新将发送到此 URI",
       "restartXrayOnClientDisable": "断开已禁用客户端的连接",
       "restartXrayOnClientDisableDesc": "当客户端不再被服务时——因到期或流量超限被自动禁用，或被手动禁用、删除——立即断开其活动连接。其他客户端保持连接；仅当这些连接无法单独断开时才重启 Xray。",
+      "vpnAllowPrivate": "允许 VPN 用户访问内网",
+      "vpnAllowPrivateDesc": "关闭时，WireGuard、OpenVPN、L2TP 和内核模式 AmneziaWG 的用户可以通过本服务器访问互联网，但不能访问服务器的内网（10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10）、容器以及其他用户；其配置中的 DNS 服务器仍可使用。如果有人通过此 VPN 访问自己家里或公司的网络，请开启。云平台的元数据地址和发往互联网 25 端口的邮件始终被阻止。仅对本服务器生效：每个节点在自己的面板中设置。",
       "fragment": "分片",
       "fragmentDesc": "启用 TLS hello 数据包分片",
       "fragmentSett": "设置",
