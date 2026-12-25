@@ -181,7 +181,7 @@ func relayTakesItsEnd(t *testing.T, late bool) {
 	relay := &createRelay{late: late, refuse: 2, refusal: "port %d is used by an inbound on this server"}
 	srv := httptest.NewServer(relay)
 	t.Cleanup(srv.Close)
-	row, err := (&TunnelService{}).SaveRelay(0, "uk", srv.URL, "relay-secret")
+	row, err := (&TunnelService{}).SaveRelay(0, "uk", srv.URL, "relay-secret", false)
 	if err != nil {
 		t.Fatal(err)
 	}

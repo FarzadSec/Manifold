@@ -2079,7 +2079,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/add',
         summary:
-          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.',
+          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.',
         body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
         responseSchema: 'NodeView',
       },
@@ -2087,7 +2087,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/update/:id',
         summary:
-          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.',
+          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. The stored token is sent only to the server it was entered for: a new scheme, address, port or proxy, or a certificate no longer checked, needs apiToken again. So do /test and /inbounds with the id of a node.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Node ID.' }],
         body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
       },
@@ -2778,13 +2778,21 @@ export const sections: readonly Section[] = [
             type: 'string',
             desc: 'API token of the tunnel scope.',
           },
+          {
+            name: 'allowPlainHttp',
+            in: 'body (form)',
+            type: 'boolean',
+            optional: true,
+            desc: 'Accept http:// to a public address, where the token travels unencrypted.',
+          },
         ],
         responseSchema: 'TunnelRelay',
       },
       {
         method: 'POST',
         path: '/panel/api/tunnels/relays/update/:id',
-        summary: 'Change a relay; an empty token keeps the stored one.',
+        summary:
+          'Change a relay; an empty token keeps the stored one, which a new scheme, host or port needs again.',
         params: [
           { name: 'id', in: 'path', type: 'integer', desc: 'Relay ID.' },
           { name: 'name', in: 'body (form)', type: 'string', desc: 'A name for the relay.' },
@@ -2800,6 +2808,13 @@ export const sections: readonly Section[] = [
             type: 'string',
             desc: 'API token of the tunnel scope.',
             optional: true,
+          },
+          {
+            name: 'allowPlainHttp',
+            in: 'body (form)',
+            type: 'boolean',
+            optional: true,
+            desc: 'Accept a new http:// address on a public network.',
           },
         ],
         responseSchema: 'TunnelRelay',

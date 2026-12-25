@@ -445,7 +445,7 @@ func (a *TunnelController) relays(c *gin.Context) {
 }
 
 func (a *TunnelController) addRelay(c *gin.Context) {
-	row, err := a.tunnelService.SaveRelay(0, c.PostForm("name"), c.PostForm("url"), c.PostForm("token"))
+	row, err := a.tunnelService.SaveRelay(0, c.PostForm("name"), c.PostForm("url"), c.PostForm("token"), c.PostForm("allowPlainHttp") == "true")
 	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), row, err)
 }
 
@@ -454,7 +454,7 @@ func (a *TunnelController) updateRelay(c *gin.Context) {
 	if !ok {
 		return
 	}
-	row, err := a.tunnelService.SaveRelay(id, c.PostForm("name"), c.PostForm("url"), c.PostForm("token"))
+	row, err := a.tunnelService.SaveRelay(id, c.PostForm("name"), c.PostForm("url"), c.PostForm("token"), c.PostForm("allowPlainHttp") == "true")
 	jsonMsgObj(c, I18nWeb(c, "pages.tunnels.saved"), row, err)
 }
 

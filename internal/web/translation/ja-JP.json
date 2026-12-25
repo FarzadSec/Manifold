@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "リモートパネルの設定ページから取得したトークン",
       "apiTokenHint": "リモートパネルでは、セキュリティ設定 → APIトークン でAPIトークンを確認できます。",
       "apiTokenKeepHint": "現在のトークンを保持するには空欄のままにします",
+      "apiTokenAgain": "API トークンをもう一度入力してください。保存済みのトークンは入力時のサーバーにのみ送信され、この接続先は変更されています。",
       "allowPrivateAddress": "プライベートアドレスを許可",
       "allowPrivateAddressHint": "プライベートネットワークまたはVPN上のノードにのみ有効にします。",
       "outboundTag": "接続アウトバウンド",
@@ -1498,6 +1499,10 @@
         "saved": "信頼する CA を保存しました — 適用するにはパネルを再起動してください"
       },
       "tlsSkipWarning": "検証をスキップすると中間者攻撃への保護がなくなり、API トークンが傍受される恐れがあります。証明書のピン留めを推奨します。",
+      "plainHttpWarning": "http:// は暗号化されません。2 台のサーバー間の経路上にいる誰でも、API トークンとパネル間のすべての通信を読み取れます。可能な限り https:// を使用してください。",
+      "plainHttpAccept": "この接続が暗号化されないことを了承します",
+      "plainHttpNeeded": "https:// を使用するか、暗号化なしで続行する場合はこのボックスにチェックを入れてください",
+      "notEncrypted": "暗号化なし",
       "pinnedCert": "ピン留め証明書の SHA-256",
       "pinnedCertHint": "ノード証明書の SHA-256（base64 または hex）。「取得」でノードから今すぐ読み取れます。",
       "pinnedCertPlaceholder": "base64 または hex の SHA-256",

@@ -73,7 +73,7 @@ func TestAGroupOfARelaysTunnelsIsPlacedOnThatRelay(t *testing.T) {
 	relay := &groupRelay{}
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	uk, err := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
+	uk, err := s.SaveRelay(0, "uk", srv.URL, "relay-secret", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,8 +137,8 @@ func TestARelayGroupTakesOnlyThatRelaysTunnels(t *testing.T) {
 	relay := &groupRelay{}
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
-	de, _ := s.SaveRelay(0, "de", srv.URL, "relay-secret")
+	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret", false)
+	de, _ := s.SaveRelay(0, "de", srv.URL, "relay-secret", false)
 	a, err := s.Add(relayedGre(1, uk.Id))
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ func TestAnOlderRelayIsToldApartBeforeAnythingIsSaved(t *testing.T) {
 	relay := &groupRelay{}
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
+	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret", false)
 	a, _ := s.Add(relayedGre(1, uk.Id))
 	b, err := s.Add(relayedGre(2, uk.Id))
 	if err != nil {
@@ -290,7 +290,7 @@ func TestTheRelayIsAskedBeforeATunnelIsSaved(t *testing.T) {
 	relay := &groupRelay{features: TunnelFeatures, refuses: `{"error":"port 443 is in use","conflict":{"port":443,"proto":"tcp","holder":"program","name":"nginx","free":8443}}`}
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret")
+	uk, _ := s.SaveRelay(0, "uk", srv.URL, "relay-secret", false)
 	req := relayedGre(1, uk.Id)
 	req.Settings.Forwards = forwardsOn("443")
 	const want = "uk: port 443 is in use by another program on this server (nginx); port 8443 is free"

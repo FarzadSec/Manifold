@@ -534,6 +534,12 @@ func (s *NodeService) CreateFromRequest(req *NodeMutationRequest) (*NodeView, er
 		return nil, err
 	}
 	n := req.toNode()
+	if err := s.normalize(n); err != nil {
+		return nil, err
+	}
+	if err := checkNodeEncrypted(nil, n, req.AllowPlainHttp); err != nil {
+		return nil, err
+	}
 	if err := s.Create(n); err != nil {
 		return nil, err
 	}
@@ -573,7 +579,11 @@ func (s *NodeService) Update(id int, in *model.Node) error {
 	}
 	// Blank means keep the hidden stored token; non-blank values are encrypted.
 	apiToken := existing.ApiToken
-	if in.ApiToken != "" {
+	if in.ApiToken == "" {
+		if err := checkStoredTokenKept(existing, in); err != nil {
+			return err
+		}
+	} else {
 		enc, eerr := nodetoken.Encrypt(id, in.ApiToken)
 		if eerr != nil {
 			return eerr
@@ -637,8 +647,15 @@ func (s *NodeService) UpdateFromRequest(id int, req *NodeMutationRequest) error 
 	if err := db.Where("id = ?", id).First(existing).Error; err != nil {
 		return err
 	}
+	if err := checkNodeEncrypted(existing, in, req.AllowPlainHttp); err != nil {
+		return err
+	}
 	apiToken := existing.ApiToken
 	switch {
+	case req.ApiToken == nil && !req.ClearApiToken:
+		if err := checkStoredTokenKept(existing, in); err != nil {
+			return err
+		}
 	case req.ClearApiToken:
 		apiToken = ""
 	case req.ApiToken != nil:
@@ -688,27 +705,26 @@ func (s *NodeService) RuntimeNodeFromRequest(id int, req *NodeMutationRequest) (
 	if err := req.validateCredentials(id == 0); err != nil {
 		return nil, err
 	}
-	var n *model.Node
-	if id > 0 {
-		existing, err := s.GetById(id)
-		if err != nil {
-			return nil, err
-		}
-		n = existing
-	} else {
-		n = &model.Node{}
-	}
-	overlay := req.toNode()
-	overlay.Id = id
-	if req.ApiToken == nil {
-		overlay.ApiToken = n.ApiToken
-	}
-	if req.ClearApiToken {
-		overlay.ApiToken = ""
-	}
-	*n = *overlay
+	n := req.toNode()
+	n.Id = id
 	if err := s.normalize(n); err != nil {
 		return nil, err
+	}
+	var existing *model.Node
+	if id > 0 {
+		var err error
+		if existing, err = s.GetById(id); err != nil {
+			return nil, err
+		}
+	}
+	if err := checkNodeEncrypted(existing, n, req.AllowPlainHttp); err != nil {
+		return nil, err
+	}
+	if existing != nil && req.ApiToken == nil && !req.ClearApiToken {
+		if err := checkStoredTokenKept(existing, n); err != nil {
+			return nil, err
+		}
+		n.ApiToken = existing.ApiToken
 	}
 	if n.ApiToken == "" && n.Enable && n.TlsVerifyMode != "mtls" {
 		return nil, common.NewError("apiToken is required unless mtls is enabled")

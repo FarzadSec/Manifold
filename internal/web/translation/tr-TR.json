@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "Uzak panelin Ayarlar sayfasındaki token",
       "apiTokenHint": "Uzak panel API token'ını Kimlik Doğrulama → API Token altında gösterir.",
       "apiTokenKeepHint": "Mevcut token'ı korumak için boş bırakın",
+      "apiTokenAgain": "API token'ını yeniden girin: kayıtlı token yalnızca girildiği sunucuya gönderilir ve bu bağlantı değişti.",
       "allowPrivateAddress": "Özel Adrese İzin Ver",
       "allowPrivateAddressHint": "Yalnızca özel ağ veya VPN üzerindeki düğümler için etkinleştirin.",
       "outboundTag": "Bağlantı gideni",
@@ -1498,6 +1499,10 @@
         "saved": "Güvenilen CA kaydedildi — uygulamak için paneli yeniden başlatın"
       },
       "tlsSkipWarning": "Doğrulamayı atlamak, ortadaki adam (MITM) saldırılarına karşı korumayı kaldırır — API anahtarı ele geçirilebilir. Bunun yerine sertifikayı sabitlemeniz önerilir.",
+      "plainHttpWarning": "http:// şifreli değildir: iki sunucu arasındaki yolda bulunan herkes API token'ını ve panellerin değiş tokuş ettiği her şeyi okuyabilir. Mümkün olduğunda https:// kullanın.",
+      "plainHttpAccept": "Bu bağlantının şifreli olmadığını kabul ediyorum",
+      "plainHttpNeeded": "https:// kullanın ya da şifreleme olmadan devam etmek için bu kutuyu işaretleyin",
+      "notEncrypted": "Şifresiz",
       "pinnedCert": "Sabitlenen Sertifika SHA-256",
       "pinnedCertHint": "Düğüm sertifikasının base64 veya hex biçiminde SHA-256 değeri. Şimdi düğümden okumak için Getir'i kullanın.",
       "pinnedCertPlaceholder": "base64 veya hex SHA-256",

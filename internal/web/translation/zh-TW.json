@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "遠端面板設定頁中的權杖",
       "apiTokenHint": "遠端面板在 安全設定 → API 權杖 中顯示其 API 權杖。",
       "apiTokenKeepHint": "留空以保留目前的權杖",
+      "apiTokenAgain": "請重新輸入 API 權杖：已儲存的權杖只會傳送到當初為其輸入的伺服器，而此連線已變更。",
       "allowPrivateAddress": "允許私有地址",
       "allowPrivateAddressHint": "僅對私有網路或 VPN 上的節點啟用。",
       "outboundTag": "連線出站",
@@ -1498,6 +1499,10 @@
         "saved": "受信任的 CA 已儲存 — 重新啟動面板後生效"
       },
       "tlsSkipWarning": "略過驗證會失去對中間人攻擊的防護，API 權杖可能被攔截。建議改用釘選憑證。",
+      "plainHttpWarning": "http:// 未加密：兩台伺服器之間路徑上的任何人都能讀取 API 權杖以及面板之間交換的所有內容。請盡可能使用 https://。",
+      "plainHttpAccept": "我接受此連線未加密",
+      "plainHttpNeeded": "請使用 https://，或勾選此方塊以在未加密的情況下繼續",
+      "notEncrypted": "未加密",
       "pinnedCert": "釘選憑證的 SHA-256",
       "pinnedCertHint": "節點憑證的 SHA-256（base64 或 hex）。點選「取得」可立即從節點讀取。",
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",
