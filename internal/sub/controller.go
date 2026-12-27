@@ -88,6 +88,7 @@ type SUBController struct {
 	settingService  service.SettingService
 	appService      service.AppService
 	appLimiter      *loginlimit.Limiter
+	pages           pageLimiter
 
 	themes subtheme.Loader
 
@@ -464,6 +465,9 @@ func (a *SUBController) maybeServeSubPage(c *gin.Context) bool {
 	wantsHTML := strings.Contains(strings.ToLower(accept), "text/html") || c.Query("html") == "1" || strings.EqualFold(c.Query("view"), "html")
 	if !wantsHTML {
 		return false
+	}
+	if !a.drawsPage(c) {
+		return true
 	}
 	page, ok := a.buildSubPageData(c)
 	if !ok {

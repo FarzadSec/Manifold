@@ -406,6 +406,13 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
 	browserproxy.SetUnserved(service.UnservedAccount)
+	browserproxy.SetSignedOutLookup(func(browsers browserproxy.Browsers) browserproxy.Browsers {
+		signedOut, err := (&service.AppService{}).SignedOutBrowsers(browsers)
+		if err != nil {
+			logger.Warning("browser: reading the signed-in devices failed:", err)
+		}
+		return signedOut
+	})
 	browserJob := job.NewBrowserJob()
 	_, _ = s.cron.AddJob(cadenceBrowser, browserJob)
 	go browserJob.Run()

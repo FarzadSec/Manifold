@@ -37,7 +37,20 @@ type Manager struct {
 	routes map[string]int
 	upkeep *upkeep.Tracker
 	seats  *seats.Ledger
+	// signedOut are the browsers whose login no longer counts, by who said so.
+	signedOut map[Judge]Browsers
 }
+
+// Browsers are signed-in browsers, by account and device tag.
+type Browsers map[string][]string
+
+// Judge is who says that a browser is no longer signed in: the panel that gave it its login.
+type Judge int
+
+const (
+	ThisPanel Judge = iota
+	MasterPanel
+)
 
 var manager = newManager(seats.Local())
 
@@ -45,7 +58,7 @@ var manager = newManager(seats.Local())
 func GetManager() *Manager { return manager }
 
 func newManager(ledger *seats.Ledger) *Manager {
-	return &Manager{servers: map[int]*running{}, owed: map[account]usage{}, upkeep: upkeep.New(), seats: ledger}
+	return &Manager{servers: map[int]*running{}, owed: map[account]usage{}, upkeep: upkeep.New(), seats: ledger, signedOut: map[Judge]Browsers{}}
 }
 
 // Ensure makes the inbound's proxy run with this configuration. A changed account set is applied
@@ -80,6 +93,7 @@ func (m *Manager) startLocked(inst Instance) error {
 		return err
 	}
 	s.socksPort.Store(int64(m.routes[inst.Tag]))
+	s.setSignedOut(m.signedOut)
 	m.servers[inst.Id] = &running{server: s, structure: inst.structure(), users: inst.Users}
 	m.upkeep.Started(inst.Id, inst.structure())
 	logger.Infof("browser: inbound %d is serving port %d", inst.Id, inst.Port)
@@ -146,6 +160,38 @@ func (m *Manager) Reconcile(desired []Instance) {
 				logger.Warningf("browser: inbound %d: %v", inst.Id, err)
 			}
 		}
+	}
+}
+
+// Known returns the browsers that used a login here lately, to ask the panel that gave it.
+func (m *Manager) Known() Browsers {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := Browsers{}
+	for _, cur := range m.servers {
+		cur.mu.Lock()
+		for _, of := range cur.devices {
+			for tag, d := range of {
+				if !slices.Contains(out[d.user], tag) {
+					out[d.user] = append(out[d.user], tag)
+				}
+			}
+		}
+		cur.mu.Unlock()
+	}
+	return out
+}
+
+// SetSignedOut replaces what judge says of the known browsers: the logins of those named end now.
+func (m *Manager) SetSignedOut(judge Judge, browsers Browsers) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(browsers) == 0 && len(m.signedOut[judge]) == 0 {
+		return
+	}
+	m.signedOut[judge] = browsers
+	for _, cur := range m.servers {
+		cur.setSignedOut(m.signedOut)
 	}
 }
 

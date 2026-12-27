@@ -281,6 +281,9 @@ func zipSubFiles(files []subFile) ([]byte, error) {
 
 func (a *SUBController) serveFilePage(c *gin.Context, kind subFileKind) {
 	setFilePageHeaders(c)
+	if !a.drawsPage(c) {
+		return
+	}
 	set, ok := a.subFiles(c, kind)
 	if !ok {
 		return

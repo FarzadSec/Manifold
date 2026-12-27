@@ -314,6 +314,15 @@ func (l *Ledger) Move(from string, h Hold, address string) bool {
 	return true
 }
 
+// Rehome records that a seat's device connects from another public address now.
+func (l *Ledger) Rehome(id, remote string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.byID[id]; e != nil {
+		e.seat.Remote = remote
+	}
+}
+
 func (l *Ledger) Release(id string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

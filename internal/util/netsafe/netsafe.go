@@ -19,11 +19,13 @@ var ErrPrivateAddressBlocked = errors.New("blocked private/internal address")
 // Ranges Go's net.IP predicates do not treat as internal. The transition
 // mechanisms here are deprecated (RFC 7526) or local-use, so none carry public traffic.
 var blockedPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("100.64.0.0/10"),  // CGNAT (RFC 6598)
-	netip.MustParsePrefix("2002::/16"),      // 6to4 (RFC 3056)
-	netip.MustParsePrefix("2001::/32"),      // Teredo (RFC 4380)
-	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local-use (RFC 8215)
-	netip.MustParsePrefix("fec0::/10"),      // site-local (RFC 3879)
+	netip.MustParsePrefix("100.64.0.0/10"),    // CGNAT (RFC 6598)
+	netip.MustParsePrefix("2002::/16"),        // 6to4 (RFC 3056)
+	netip.MustParsePrefix("2001::/32"),        // Teredo (RFC 4380)
+	netip.MustParsePrefix("64:ff9b:1::/48"),   // NAT64 local-use (RFC 8215)
+	netip.MustParsePrefix("fec0::/10"),        // site-local (RFC 3879)
+	netip.MustParsePrefix("192.0.0.0/24"),     // IETF protocol assignments, a cloud's metadata address among them
+	netip.MustParsePrefix("168.63.129.16/32"), // Azure's own services, reached from inside alone
 }
 
 // Judged by the IPv4 it embeds rather than blocked outright: on a DNS64 network
@@ -63,6 +65,40 @@ func AllowPrivateFromContext(ctx context.Context) bool {
 	return v
 }
 
+type refuseOwnCtxKey struct{}
+
+// ContextWithRefuseOwn keeps a dial from this server's own addresses too, the public ones included:
+// what listens there is behind a firewall that a connection from the server itself goes around.
+func ContextWithRefuseOwn(ctx context.Context) context.Context {
+	return context.WithValue(ctx, refuseOwnCtxKey{}, true)
+}
+
+func refusedIP(ctx context.Context, ip net.IP) bool {
+	if !AllowPrivateFromContext(ctx) && IsBlockedIP(ip) {
+		return true
+	}
+	refuseOwn, _ := ctx.Value(refuseOwnCtxKey{}).(bool)
+	addr, ok := netip.AddrFromSlice(ip)
+	return refuseOwn && ok && IsOwnAddress(addr)
+}
+
+// CheckHost judges a host that a proxy will dial by the rules of ctx. A name only the proxy can
+// resolve passes: on a server without DNS every name is one.
+func CheckHost(ctx context.Context, host string) error {
+	ctx, cancel := context.WithTimeout(ctx, defaultDialer.Timeout)
+	defer cancel()
+	ips := []net.IPAddr{{IP: net.ParseIP(host)}}
+	if ips[0].IP == nil {
+		ips, _ = net.DefaultResolver.LookupIPAddr(ctx, host)
+	}
+	for _, ip := range ips {
+		if refusedIP(ctx, ip.IP) {
+			return fmt.Errorf("%w %s", ErrPrivateAddressBlocked, ip.IP)
+		}
+	}
+	return nil
+}
+
 var defaultDialer = &net.Dialer{Timeout: 10 * time.Second}
 
 // minDialAttempt is net.Dialer's floor for one address of a name.
@@ -77,7 +113,6 @@ func SSRFGuardedDialContext(ctx context.Context, network, addr string) (net.Conn
 	// peer controls may resolve to thousands of addresses that never answer.
 	ctx, cancel := context.WithTimeout(ctx, defaultDialer.Timeout)
 	defer cancel()
-	allowPrivate := AllowPrivateFromContext(ctx)
 	var ips []net.IPAddr
 	if ip := net.ParseIP(host); ip != nil {
 		ips = []net.IPAddr{{IP: ip}}
@@ -89,7 +124,7 @@ func SSRFGuardedDialContext(ctx context.Context, network, addr string) (net.Conn
 	}
 	var lastErr, blockedErr error
 	for i, ipAddr := range ips {
-		if !allowPrivate && IsBlockedIP(ipAddr.IP) {
+		if refusedIP(ctx, ipAddr.IP) {
 			blockedErr = fmt.Errorf("%w %s", ErrPrivateAddressBlocked, ipAddr.IP)
 			continue
 		}

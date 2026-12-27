@@ -23,7 +23,7 @@ func TestFetchSendsStableHwid(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	res := fetchSubscriptionLinks(srv.URL)
+	res := fetchSubscriptionLinks(srv.URL, false)
 	if res.err != nil {
 		t.Fatalf("fetch: %v", res.err)
 	}

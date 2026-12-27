@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"math/big"
@@ -96,11 +97,55 @@ func basic(name, secret string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(name+":"+secret))
 }
 
-// browser is one HTTP/2 connection to the proxy, as Chrome and Firefox keep one.
+// browser is one HTTP/2 connection to the proxy, as Chrome and Firefox keep one. It passes traffic
+// with auth and asks the proxy's own questions with login.
 type browser struct {
-	conn  *http.ClientConn
-	close func()
-	auth  string
+	conn        *http.ClientConn
+	close       func()
+	name        string
+	auth, login string
+}
+
+// answer is what the self path says.
+type answer struct {
+	OK      bool
+	Error   string
+	Secret  string
+	Knock   string
+	RenewIn int
+}
+
+// signedIn is the browser of a signed-in device, on a connection of its own; it has no seat yet.
+func (r *rig) signedIn(t *testing.T, account, password, device string) *browser {
+	t.Helper()
+	name, secret := DeviceLogin(account, password, device)
+	b := r.browser(t, name, secret)
+	b.auth = ""
+	return b
+}
+
+// take asks for the seat with the login the browser has, and goes on with the secret it is given.
+func (b *browser) take(t *testing.T) (int, answer) {
+	t.Helper()
+	status, body := b.ask(t, http.MethodPost, SelfPath)
+	var got answer
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("answer %q: %v", body, err)
+	}
+	if got.Secret != "" {
+		b.auth = basic(b.name, got.Secret)
+	}
+	return status, got
+}
+
+// seated is a signed-in browser that took its seat.
+func (r *rig) seated(t *testing.T, account, password, device string) *browser {
+	t.Helper()
+	b := r.signedIn(t, account, password, device)
+	if status, got := b.take(t); status != http.StatusOK || got.Secret == "" {
+		t.Fatalf("%s's %s got no seat: %d %+v", account, device, status, got)
+	}
+	return b
 }
 
 func (r *rig) browser(t *testing.T, name, secret string) *browser {
@@ -112,7 +157,7 @@ func (r *rig) browser(t *testing.T, name, secret string) *browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &browser{conn: conn, close: func() { _ = conn.Close() }, auth: basic(name, secret)}
+	b := &browser{conn: conn, close: func() { _ = conn.Close() }, name: name, auth: basic(name, secret), login: basic(name, secret)}
 	t.Cleanup(b.close)
 	return b
 }
@@ -144,8 +189,8 @@ func (b *browser) ask(t *testing.T, method, path string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(method, "https://"+domain+path, nil).WithContext(t.Context())
 	req.RequestURI = ""
-	if b.auth != "" {
-		req.Header.Set("Authorization", b.auth)
+	if b.login != "" {
+		req.Header.Set("Authorization", b.login)
 	}
 	res, err := b.conn.RoundTrip(req)
 	if err != nil {
@@ -207,8 +252,7 @@ func eventually(t *testing.T, what string, check func() bool) {
 func TestTunnelCarriesAndBillsBothWays(t *testing.T) {
 	r := newRig(t, User{Name: "Dana@x", Password: "secret"})
 	site := echo(t)
-	name, secret := DeviceLogin("dana@x", "secret", "laptop")
-	s := r.browser(t, name, secret).connect(t, site)
+	s := r.seated(t, "dana@x", "secret", "laptop").connect(t, site)
 	if s.status != http.StatusOK {
 		t.Fatalf("status %d", s.status)
 	}
@@ -290,22 +334,96 @@ func TestPlainSitesPassOn(t *testing.T) {
 	}
 }
 
+func (b *browser) visit(t *testing.T, address, auth string) (int, http.Header) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, address, nil).WithContext(t.Context())
+	req.RequestURI = ""
+	if auth != "" {
+		req.Header.Set("Proxy-Authorization", auth)
+	}
+	res, err := b.conn.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, res.Body)
+	return res.StatusCode, res.Header
+}
+
 func TestStrangersFindAnOrdinaryServer(t *testing.T) {
 	r := newRig(t, User{Name: "dana", Password: "secret"})
 	b := r.browser(t, "", "")
-	b.auth = ""
+	b.auth, b.login = "", ""
 	for _, path := range []string{"/", SelfPath} {
 		if status, body := b.ask(t, http.MethodGet, path); status != http.StatusNotFound || body != "404 page not found" {
 			t.Errorf("%s: %d %q", path, status, body)
 		}
 	}
-	if s := b.connect(t, "example.com:443"); s.status != http.StatusProxyAuthRequired {
-		t.Errorf("a tunnel without a login: %d", s.status)
+	unknown := basic("nobody", "guess")
+	for _, auth := range []string{"", unknown} {
+		b.auth = auth
+		if s := b.connect(t, "example.com:443"); s.status != http.StatusMethodNotAllowed {
+			t.Errorf("a tunnel with login %q: %d", auth, s.status)
+		}
+		if status, header := b.visit(t, "http://example.com/", auth); status != http.StatusNotFound || header.Get("Proxy-Authenticate") != "" {
+			t.Errorf("another site with login %q: %d %v", auth, status, header)
+		}
 	}
-	name, _ := DeviceLogin("dana", "secret", "laptop")
-	_, other := DeviceLogin("dana", "secret", "phone")
-	if s := r.browser(t, name, other).connect(t, "example.com:443"); s.status != http.StatusProxyAuthRequired {
-		t.Errorf("one device's secret opened another's: %d", s.status)
+
+	hideFromStrangers = false
+	t.Cleanup(func() { hideFromStrangers = true })
+	for _, auth := range []string{"", unknown} {
+		b.auth = auth
+		if s := b.connect(t, "example.com:443"); s.status != http.StatusProxyAuthRequired {
+			t.Errorf("not hidden, a tunnel with login %q: %d", auth, s.status)
+		}
+		if status, header := b.visit(t, "http://example.com/", auth); status != http.StatusProxyAuthRequired || header.Get("Proxy-Authenticate") == "" {
+			t.Errorf("not hidden, another site with login %q: %d %v", auth, status, header)
+		}
+	}
+}
+
+func TestAKnownAccountIsAskedForItsLogin(t *testing.T) {
+	r := newRig(t, User{Name: "dana", Password: "secret"})
+	b := r.seated(t, "dana", "secret", "laptop")
+	good := b.auth
+	_, others := DeviceLogin("dana", "secret", "phone")
+	for name, auth := range map[string]string{
+		"the device login": b.login, "another device's": basic(b.name, others), "a wrong password": basic("dana", "guess"),
+	} {
+		b.auth = auth
+		if s := b.connect(t, "example.com:443"); s.status != http.StatusProxyAuthRequired {
+			t.Errorf("%s: %d", name, s.status)
+		}
+	}
+	b.auth = good
+	if s := b.connect(t, echo(t)); s.status != http.StatusOK {
+		t.Errorf("the seat's secret: %d", s.status)
+	}
+}
+
+func TestAKnockAsksForTheLogin(t *testing.T) {
+	r := newRig(t, User{Name: "dana", Password: "secret"}, User{Name: "omid", Password: "other"})
+	b := r.signedIn(t, "dana", "secret", "laptop")
+	_, got := b.take(t)
+	if !strings.HasSuffix(got.Knock, ".invalid") || got.RenewIn != 600 {
+		t.Fatalf("given %+v", got)
+	}
+	knock := "http://" + got.Knock + "/"
+	if status, header := b.visit(t, knock, ""); status != http.StatusProxyAuthRequired || header.Get("Proxy-Authenticate") == "" {
+		t.Errorf("without a login: %d %v", status, header)
+	}
+	if status, _ := b.visit(t, knock, b.auth); status != http.StatusNoContent {
+		t.Errorf("with it: %d", status)
+	}
+	if status, _ := b.visit(t, "http://"+strings.Repeat("a", 24)+".invalid/", ""); status != http.StatusNotFound {
+		t.Errorf("a knock nobody was given: %d", status)
+	}
+	if status, _ := b.ask(t, http.MethodDelete, SelfPath); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	if status, _ := r.browser(t, "", "").visit(t, knock, ""); status != http.StatusNotFound {
+		t.Errorf("the knock of a browser that left: %d", status)
 	}
 }
 
@@ -320,8 +438,10 @@ func TestSwitchedOffAccountIsToldWhy(t *testing.T) {
 	r := newRig(t)
 	name, secret := DeviceLogin("ended", "secret", "laptop")
 	b := r.browser(t, name, secret)
-	if status, body := b.ask(t, http.MethodGet, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"expired"}` {
-		t.Errorf("told %d %s", status, body)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		if status, body := b.ask(t, method, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"expired"}` {
+			t.Errorf("%s: told %d %s", method, status, body)
+		}
 	}
 	if s := b.connect(t, "example.com:443"); s.status != http.StatusForbidden {
 		t.Errorf("a tunnel: %d", s.status)
@@ -335,11 +455,7 @@ func TestSwitchedOffAccountIsToldWhy(t *testing.T) {
 func TestUserLimitCountsBrowsers(t *testing.T) {
 	r := newRig(t, User{Name: "dana", Password: "secret", MaxSessions: 1})
 	site := echo(t)
-	device := func(id string) *browser {
-		name, secret := DeviceLogin("dana", "secret", id)
-		return r.browser(t, name, secret)
-	}
-	laptop, phone := device("laptop"), device("phone")
+	laptop, phone := r.seated(t, "dana", "secret", "laptop"), r.signedIn(t, "dana", "secret", "phone")
 	// The first requests of a browser come together; they are one device.
 	statuses := make(chan int, 8)
 	for range cap(statuses) {
@@ -350,7 +466,9 @@ func TestUserLimitCountsBrowsers(t *testing.T) {
 			t.Fatalf("the first device got %d", status)
 		}
 	}
-	if s := device("laptop").connect(t, site); s.status != http.StatusOK {
+	second := r.browser(t, laptop.name, "")
+	second.auth = laptop.auth
+	if s := second.connect(t, site); s.status != http.StatusOK {
 		t.Fatalf("its second connection got %d", s.status)
 	}
 	if status, body := phone.ask(t, http.MethodGet, SelfPath); status != http.StatusOK {
@@ -359,13 +477,14 @@ func TestUserLimitCountsBrowsers(t *testing.T) {
 	if status, body := phone.ask(t, http.MethodPost, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"userLimit"}` {
 		t.Fatalf("the second device got %d %s", status, body)
 	}
-	if s := phone.connect(t, site); s.status != http.StatusForbidden {
-		t.Fatalf("the second device's tunnel got %d", s.status)
-	}
 	if status, _ := laptop.ask(t, http.MethodDelete, SelfPath); status != http.StatusOK {
 		t.Fatalf("leaving got %d", status)
 	}
-	eventually(t, "its login is asked for again", func() bool { return device("laptop").connect(t, site).status == http.StatusProxyAuthRequired })
+	third := r.browser(t, laptop.name, "")
+	third.auth = laptop.auth
+	if s := third.connect(t, site); s.status != http.StatusProxyAuthRequired {
+		t.Fatalf("the secret of a browser that left got %d", s.status)
+	}
 	eventually(t, "the seat is free", func() bool {
 		status, _ := phone.ask(t, http.MethodPost, SelfPath)
 		return status == http.StatusOK
@@ -381,13 +500,9 @@ func TestABrowserMovesBetweenPlacesOnItsOneSeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := echo(t)
-	name, secret := DeviceLogin("dana", "secret", "laptop")
 	// There, back, and there again: leaving a place must not shut the browser out of it.
 	for i, place := range []*rig{r, &second, r, &second} {
-		b := place.browser(t, name, secret)
-		if status, body := b.ask(t, http.MethodPost, SelfPath); status != http.StatusOK {
-			t.Fatalf("move %d: %d %s", i, status, body)
-		}
+		b := place.seated(t, "dana", "secret", "laptop")
 		if s := b.connect(t, site); s.status != http.StatusOK {
 			t.Fatalf("move %d: a tunnel got %d", i, s.status)
 		}
@@ -399,8 +514,7 @@ func TestABrowserMovesBetweenPlacesOnItsOneSeat(t *testing.T) {
 
 func TestDisconnectedByAdminStaysOut(t *testing.T) {
 	r := newRig(t, User{Name: "dana", Password: "secret"})
-	name, secret := DeviceLogin("dana", "secret", "laptop")
-	b := r.browser(t, name, secret)
+	b := r.seated(t, "dana", "secret", "laptop")
 	s := b.connect(t, echo(t))
 	held := r.m.seats.Seats("dana")
 	if len(held) != 1 || held[0].Protocol != "browser" || held[0].Inbound != 7 || held[0].Remote != "127.0.0.1" {
@@ -410,7 +524,7 @@ func TestDisconnectedByAdminStaysOut(t *testing.T) {
 		t.Fatal("the seat could not be ended")
 	}
 	waitClosed(t, s)
-	if status, body := r.browser(t, name, secret).ask(t, http.MethodPost, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"ended"}` {
+	if status, body := r.signedIn(t, "dana", "secret", "laptop").ask(t, http.MethodPost, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"ended"}` {
 		t.Fatalf("back with %d %s", status, body)
 	}
 }

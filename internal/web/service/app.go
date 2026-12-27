@@ -121,7 +121,10 @@ func (s *AppService) Login(subID, username string, device AppDevice) (string, er
 		if err := tx.Where("sub_id = ? AND hwid_hash = ?", subID, session.HwidHash).Delete(&model.AppSession{}).Error; err != nil {
 			return err
 		}
-		return tx.Create(&session).Error
+		if err := tx.Create(&session).Error; err != nil {
+			return err
+		}
+		return trimAppSessionsTx(tx, subID, devicesWithoutLimit)
 	})
 	if err != nil {
 		return "", err
@@ -195,6 +198,17 @@ func endAppSessionsTx(tx *gorm.DB, hwidHash string, subIDs ...string) error {
 		query = query.Where("hwid_hash = ?", hwidHash)
 	}
 	return query.Delete(&model.AppSession{}).Error
+}
+
+// trimAppSessionsTx keeps the sessions of a link used last; the devices of the others sign in again.
+func trimAppSessionsTx(tx *gorm.DB, subID string, keep int) error {
+	var past []int
+	if err := tx.Model(&model.AppSession{}).Where("sub_id = ?", subID).
+		Order("last_seen DESC").Order("id DESC").
+		Offset(keep).Limit(sqlInChunk).Pluck("id", &past).Error; err != nil || len(past) == 0 {
+		return err
+	}
+	return tx.Where("id IN ?", past).Delete(&model.AppSession{}).Error
 }
 
 // Locations lists the places the app offers, each with the inbounds that serve it.

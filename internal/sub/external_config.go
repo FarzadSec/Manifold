@@ -2,7 +2,9 @@ package sub
 
 import (
 	"encoding/base64"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 )
 
 // externalLinkEntry is one client × external-link row resolved for a request.
@@ -24,6 +27,8 @@ type externalLinkEntry struct {
 	Email      string
 	Enable     bool
 	Active     bool
+	// Reseller says the client is a reseller's, who may set its links but is no operator of this server.
+	Reseller bool
 }
 
 // expandedLink is a single share link contributed by an entry, with the display
@@ -67,6 +72,10 @@ func (s *SubService) getClientExternalLinksBySubId(subId string) ([]externalLink
 		return nil, nil
 	}
 
+	resellers, err := resellersOf(recs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]externalLinkEntry, 0, len(rows))
 	for _, r := range rows {
 		rec := byId[r.ClientId]
@@ -78,7 +87,32 @@ func (s *SubService) getClientExternalLinksBySubId(subId string) ([]externalLink
 			Email:      rec.Email,
 			Enable:     rec.Enable,
 			Active:     rec.Enable && (rec.ExpiryTime <= 0 || rec.ExpiryTime > now),
+			Reseller:   resellers[rec.OwnerId],
 		})
+	}
+	return out, nil
+}
+
+// resellersOf returns the owners of these clients who are not staff of this panel; one whose account
+// is gone counts as such.
+func resellersOf(recs []model.ClientRecord) (map[int]bool, error) {
+	out := map[int]bool{}
+	for _, rec := range recs {
+		if rec.OwnerId != 0 {
+			out[rec.OwnerId] = true
+		}
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	var staff []int
+	if err := database.GetDB().Model(&model.User{}).
+		Where("id IN ? AND tier <> ?", slices.Collect(maps.Keys(out)), access.TierReseller).
+		Pluck("id", &staff).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range staff {
+		delete(out, id)
 	}
 	return out, nil
 }
@@ -87,7 +121,7 @@ func (s *SubService) getClientExternalLinksBySubId(subId string) ([]externalLink
 // Names are never blank, so Clash/JSON do not fall back to the client email.
 func expandEntry(e externalLinkEntry) []expandedLink {
 	if e.Kind == model.ExternalLinkKindSubscription {
-		res := fetchSubscriptionLinks(e.Value)
+		res := fetchSubscriptionLinks(e.Value, e.Reseller)
 		if res.fetched {
 			recordExternalSubscriptionFetch(e.Value, res.err)
 		}

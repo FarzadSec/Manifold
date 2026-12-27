@@ -11,12 +11,17 @@ import (
 
 const deviceTagLength = 16
 
-// DeviceLogin is what a signed-in device gives the proxy: a name that tells the account's devices
-// apart for its user limit, and a secret good for that device alone, not the account's password.
+// DeviceLogin is what a signed-in device takes its seat with: a name that tells the account's devices
+// apart, and a password for that device alone. What passes traffic is the secret given for the seat.
 func DeviceLogin(account, password, device string) (name, secret string) {
-	sum := sha256.Sum256([]byte("browser-device|" + device))
-	tag := hex.EncodeToString(sum[:])[:deviceTagLength]
+	tag := DeviceTag(device)
 	return base64.RawURLEncoding.EncodeToString([]byte(account)) + "." + tag, deviceSecret(password, tag)
+}
+
+// DeviceTag names a device within its account's logins.
+func DeviceTag(device string) string {
+	sum := sha256.Sum256([]byte("browser-device|" + device))
+	return hex.EncodeToString(sum[:])[:deviceTagLength]
 }
 
 func deviceSecret(password, tag string) string {
@@ -38,7 +43,7 @@ func parseLogin(name, secret string) (login, bool) {
 	return login{account: name, secret: secret}, false
 }
 
-// opens reports whether the login's secret is right for an account with this password.
+// opens reports whether the login is the one worked out from an account's password.
 func (l login) opens(password string) bool {
 	want := password
 	if l.device != "" {

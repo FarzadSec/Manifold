@@ -3,8 +3,10 @@ package browserproxy
 import (
 	"context"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,19 +25,28 @@ const (
 	quietFor = 10 * time.Second
 	// endedFor keeps a device an admin disconnected from coming back with its very next request.
 	endedFor = time.Minute
-	// leftFor outlasts what a browser remembers of a login by itself: until it is taken up again, one
-	// that signed off is asked for, so that a browser given another account does not go on with it.
+	// leftFor outlasts what a browser remembers of an account's own login by itself: until it is taken
+	// up again, one that signed off is asked for.
 	leftFor = 24 * time.Hour
 	// A connection that has not signed in by then is no browser of ours.
 	strangerFor = 30 * time.Second
 )
 
-// Why a login is refused, beside the ledger's own reasons.
-const reasonEnded = "ended"
+// Why a login is refused, beside the ledger's own reasons. The last two are for this package alone:
+// a login of no account here, and an account with too much open.
+const (
+	reasonEnded    = "ended"
+	reasonReplaced = "replaced"
+	reasonStranger = "stranger"
+	reasonBusy     = "busy"
+)
 
-// limits are an account's speed limits, shared by all its connections on this inbound.
+// limits are an account's on this inbound, shared by all its connections.
 type limits struct {
 	up, down atomic.Pointer[rate.Limiter]
+	// carried are the tunnels and requests open; conns, the connections, are guarded by the server's lock.
+	carried atomic.Int64
+	conns   int
 }
 
 func (l *limits) set(mbps int) {
@@ -77,12 +88,17 @@ type session struct {
 // rawConn is a browser's connection under its encryption; it remembers when something last came.
 type rawConn struct {
 	net.Conn
+	server   *server
+	from     netip.Addr
 	lastRead atomic.Int64
 	// multiplexed connections are pinged, so silence on them means the browser is gone.
 	multiplexed atomic.Bool
 	stranger    *time.Timer
-	// session is guarded by the server's lock.
+	// leave takes it out of the count of strangers, once.
+	leave func()
+	// Guarded by the server's lock; passing says that traffic went over it, not questions alone.
 	session *session
+	passing bool
 }
 
 func (c *rawConn) Read(p []byte) (int, error) {
@@ -93,17 +109,42 @@ func (c *rawConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-type listener struct{ net.Listener }
+// Close lets the connection's session go of it, also where the standard library handed it over and
+// no longer tells.
+func (c *rawConn) Close() error {
+	err := c.Conn.Close()
+	c.server.gone(c)
+	return err
+}
+
+type listener struct {
+	net.Listener
+	server *server
+}
+
+// remoteAddress is where a connection comes from; tests have one machine and need several.
+var remoteAddress = func(conn net.Conn) netip.Addr {
+	at, _ := netip.ParseAddrPort(conn.RemoteAddr().String())
+	return at.Addr().Unmap()
+}
 
 func (l listener) Accept() (net.Conn, error) {
-	conn, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		from := remoteAddress(conn)
+		place, ok := l.server.strangers.admit(from)
+		if !ok {
+			_ = conn.Close()
+			continue
+		}
+		raw := &rawConn{Conn: conn, server: l.server, from: from, leave: sync.OnceFunc(func() { l.server.strangers.leave(place) })}
+		raw.lastRead.Store(time.Now().UnixNano())
+		raw.stranger = time.AfterFunc(strangerFor, func() { _ = conn.Close() })
+		return raw, nil
 	}
-	raw := &rawConn{Conn: conn}
-	raw.lastRead.Store(time.Now().UnixNano())
-	raw.stranger = time.AfterFunc(strangerFor, func() { _ = conn.Close() })
-	return raw, nil
 }
 
 func (s *server) userLocked(account string) (User, bool) {
@@ -120,31 +161,56 @@ const (
 	toTake                // its extension taking the seat, which also takes a login up again
 )
 
+// entry is how a login fares: the session it has, if any, or why it is refused.
+type entry struct {
+	key    sessionKey
+	sess   *session
+	reason string
+	// next is the secret to go on with, for a browser that took its seat or whose secret is old.
+	next *secret
+}
+
+func refused(reason string) entry { return entry{reason: reason} }
+
 // enter lets a login in and returns its session, or why not.
-func (s *server) enter(name, secret, remote string, conn *rawConn, why purpose) (*session, string) {
-	l, tagged := parseLogin(name, secret)
+func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) entry {
+	l, tagged := parseLogin(name, given)
 	s.mu.Lock()
 	user, ok := s.userLocked(l.account)
 	if !ok && tagged {
 		if plain, found := s.userLocked(name); found {
-			user, ok, l = plain, true, login{account: name, secret: secret}
+			user, ok, l = plain, true, login{account: name, secret: given}
 		}
 	}
 	if !ok {
 		s.mu.Unlock()
-		return nil, s.unservedReason(l, remote)
-	}
-	if !l.opens(user.Password) {
-		s.mu.Unlock()
-		s.refuse(user.Name, remote, seats.ReasonLogin)
-		return nil, seats.ReasonLogin
+		return refused(s.unservedReason(l, remote))
 	}
 	key := sessionKey{strings.ToLower(user.Name), l.device}
 	if l.device == "" {
 		key.device = "@" + remote
 	}
+	worth := s.standingLocked(key, l, user.Password)
+	if why != toAsk && (worth == deviceLogin || worth == seatSecret) {
+		s.touchLocked(key, user)
+	}
+	switch {
+	case worth == replacedLogin && why != toPass:
+		s.mu.Unlock()
+		return refused(reasonReplaced)
+	case worth == spentLogin || worth == replacedLogin || worth == noLogin && l.device != "":
+		// A browser gives what it remembers until it is asked for another, also after a restart of
+		// the panel, which knows no secret any more: nobody mistyped a password.
+		s.mu.Unlock()
+		return refused(seats.ReasonLogin)
+	case worth == noLogin || worth == deviceLogin && why == toPass || s.signedOut[key]:
+		s.mu.Unlock()
+		s.refuse(user.Name, remote, seats.ReasonLogin)
+		return refused(seats.ReasonLogin)
+	}
+	anew := worth == deviceLogin && why == toTake
 	sess := s.sessions[key]
-	if sess != nil {
+	if sess != nil && worth != deviceLogin {
 		s.attachLocked(conn, sess)
 	}
 	now := time.Now()
@@ -152,39 +218,70 @@ func (s *server) enter(name, secret, remote string, conn *rawConn, why purpose) 
 	if why == toTake {
 		delete(s.left, key)
 	}
-	left := now.Before(s.left[key])
+	hasLeft := now.Before(s.left[key])
 	s.mu.Unlock()
+	in := entry{key: key, sess: sess}
 	switch {
-	case sess != nil:
-		return sess, ""
+	case sess != nil && !anew:
 	case ended:
-		return nil, reasonEnded
+		return refused(reasonEnded)
 	case why == toAsk:
-		return nil, ""
-	case left:
-		return nil, seats.ReasonLogin
+		return in
+	case hasLeft:
+		return refused(seats.ReasonLogin)
+	case anew && s.isSignedOut(user.Name, l.device):
+		s.refuse(user.Name, remote, seats.ReasonLogin)
+		return refused(seats.ReasonLogin)
+	default:
+		if in = s.begin(key, user, l, worth, remote, conn); in.reason != "" {
+			return in
+		}
 	}
-	return s.begin(key, user, l.device, remote, conn)
+	switch {
+	case why == toPass:
+		if !s.move(in.sess, conn, remote) {
+			return refused(reasonBusy)
+		}
+	case why == toTake && worth == seatSecret:
+		s.mu.Lock()
+		if s.standingLocked(key, l, user.Password) != seatSecret {
+			in = refused(reasonReplaced)
+		} else if next, due := s.renewLocked(key, l.secret); due {
+			in.next = &next
+		}
+		s.mu.Unlock()
+	}
+	return in
 }
 
-// begin takes a seat for a browser that has none. One at a time: its first requests come together,
-// and two seats for one device would cut each other.
-func (s *server) begin(key sessionKey, user User, device, remote string, conn *rawConn) (*session, string) {
+// begin takes a seat for a browser that has none, or with a device login the seat of the one that has
+// it. One at a time: its first requests come together, and two seats for one device would cut each other.
+func (s *server) begin(key sessionKey, user User, l login, worth standing, remote string, conn *rawConn) entry {
 	s.door.Lock()
 	defer s.door.Unlock()
+	anew := worth == deviceLogin
 	s.mu.Lock()
-	if sess := s.sessions[key]; sess != nil {
+	if now := s.standingLocked(key, l, user.Password); now != worth {
+		s.mu.Unlock()
+		if now == replacedLogin {
+			return refused(reasonReplaced)
+		}
+		return refused(seats.ReasonLogin)
+	}
+	if sess := s.sessions[key]; sess != nil && !anew {
 		s.attachLocked(conn, sess)
 		s.mu.Unlock()
-		return sess, ""
+		return entry{key: key, sess: sess}
 	}
+	// The connection that asks goes on; the others end with the session they belong to.
+	s.detachLocked(conn)
 	s.count++
 	sess := &session{key: key, user: user.Name, seat: s.owner + strconv.Itoa(s.count), limits: s.limitsLocked(user), conns: map[*rawConn]struct{}{}}
 	sess.ctx, sess.end = context.WithCancel(context.Background())
 	s.mu.Unlock()
 
 	hold := seats.Hold{
-		ID: sess.seat, Account: user.Name, Protocol: Protocol, Inbound: s.id, Device: device, Remote: remote, Speaks: true,
+		ID: sess.seat, Account: user.Name, Protocol: Protocol, Inbound: s.id, Device: l.device, Remote: remote, Speaks: true,
 		Look:  func() { s.hear(sess) },
 		Kick:  func() { s.cut(sess, false) },
 		End:   func() { s.cut(sess, true) },
@@ -193,40 +290,109 @@ func (s *server) begin(key sessionKey, user User, device, remote string, conn *r
 	if !s.seats.Take(hold, user.MaxSessions, 0) {
 		s.seats.Claim(hold, user.MaxSessions)
 		sess.end()
-		return nil, seats.ReasonUserLimit
+		return refused(seats.ReasonUserLimit)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if now, ok := s.userLocked(user.Name); s.closed || !ok || now.Password != user.Password {
+		s.mu.Unlock()
 		sess.end()
 		s.seats.Release(sess.seat)
-		return nil, seats.ReasonDisabled
+		return refused(seats.ReasonDisabled)
+	}
+	in := entry{key: key, sess: sess}
+	old := s.sessions[key]
+	var hers []*rawConn
+	if old != nil {
+		hers = s.forgetLocked(old)
+	}
+	if anew {
+		next := s.issueLocked(key, user)
+		in.next = &next
 	}
 	s.sessions[key] = sess
 	s.attachLocked(conn, sess)
-	return sess, ""
+	s.mu.Unlock()
+	if old != nil {
+		hangUp(hers)
+		s.seats.Release(old.seat)
+	}
+	return in
 }
 
+// attachLocked counts a connection to a session, unless the account or the browser has too many: it
+// then stays a stranger's, which passes nothing and is closed before long.
 func (s *server) attachLocked(conn *rawConn, sess *session) {
 	if conn == nil || conn.session == sess {
 		return
 	}
-	if conn.session != nil {
-		delete(conn.session.conns, conn)
+	multiplexed := 0
+	for other := range sess.conns {
+		if other.multiplexed.Load() {
+			multiplexed++
+		}
 	}
+	if sess.limits.conns >= connsPerAccount || conn.multiplexed.Load() && multiplexed >= multiplexedPerBrowser {
+		return
+	}
+	s.detachLocked(conn)
 	conn.stranger.Stop()
+	conn.leave()
 	conn.session = sess
 	sess.conns[conn] = struct{}{}
+	sess.limits.conns++
 	sess.quietSince = time.Time{}
 }
 
-func (s *server) gone(conn *rawConn) {
-	conn.stranger.Stop()
+// detachLocked takes a connection from its session. Unless another takes it on, it is a stranger's.
+func (s *server) detachLocked(conn *rawConn) {
+	if conn == nil || conn.session == nil {
+		return
+	}
+	delete(conn.session.conns, conn)
+	conn.session.limits.conns--
+	conn.session, conn.passing = nil, false
+	conn.stranger.Reset(strangerFor)
+}
+
+// move gives the seat to the address a browser passes traffic from now, and closes the connections
+// that did from another: it changed networks, or two people share its login. False says that the
+// session did not take this connection.
+func (s *server) move(sess *session, conn *rawConn, remote string) bool {
+	if conn == nil {
+		return true
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if conn.session != nil {
-		delete(conn.session.conns, conn)
-		conn.session = nil
+	if conn.session != sess {
+		s.mu.Unlock()
+		return false
+	}
+	conn.passing = true
+	var left []*rawConn
+	for other := range sess.conns {
+		if other.passing && elsewhere(other.from, conn.from) {
+			s.detachLocked(other)
+			left = append(left, other)
+		}
+	}
+	s.mu.Unlock()
+	if len(left) > 0 {
+		s.seats.Rehome(sess.seat, remote)
+		hangUp(left)
+	}
+	return true
+}
+
+func (s *server) gone(conn *rawConn) {
+	s.mu.Lock()
+	s.detachLocked(conn)
+	conn.stranger.Stop()
+	s.mu.Unlock()
+	conn.leave()
+}
+
+func hangUp(conns []*rawConn) {
+	for _, conn := range conns {
+		_ = conn.Close()
 	}
 }
 
@@ -238,25 +404,31 @@ func (s *server) cut(sess *session, forGood bool) { s.finish(sess, forGood, fals
 func (s *server) finish(sess *session, forGood, leaving bool) {
 	s.mu.Lock()
 	conns := s.forgetLocked(sess)
-	if leaving {
-		s.left[sess.key] = time.Now().Add(leftFor)
-	}
 	if forGood {
 		s.ended[sess.key] = time.Now().Add(endedFor)
 	}
 	s.mu.Unlock()
-	hangUp := func() {
-		for _, conn := range conns {
-			_ = conn.Close()
-		}
-	}
 	if leaving {
 		// The answer goes out before its connection is closed with the others.
-		time.AfterFunc(200*time.Millisecond, hangUp)
+		time.AfterFunc(200*time.Millisecond, func() { hangUp(conns) })
 	} else {
-		hangUp()
+		hangUp(conns)
 	}
 	s.seats.Release(sess.seat)
+}
+
+// signOff ends a browser's session at its own word, and the login it went on with.
+func (s *server) signOff(in entry) {
+	s.mu.Lock()
+	if d := s.deviceLocked(in.key); d != nil {
+		s.voidLocked(d, false)
+	} else {
+		s.left[in.key] = time.Now().Add(leftFor)
+	}
+	s.mu.Unlock()
+	if in.sess != nil {
+		s.finish(in.sess, false, true)
+	}
 }
 
 // forgetLocked takes a session out, keeping what it still owes, and returns its connections to close.
@@ -269,10 +441,9 @@ func (s *server) forgetLocked(sess *session) []*rawConn {
 	s.departed = append(s.departed, sess)
 	conns := make([]*rawConn, 0, len(sess.conns))
 	for conn := range sess.conns {
-		conn.session = nil
+		s.detachLocked(conn)
 		conns = append(conns, conn)
 	}
-	clear(sess.conns)
 	return conns
 }
 
@@ -318,6 +489,7 @@ func (s *server) sweep(now time.Time) {
 			}
 		}
 	}
+	s.ageDevicesLocked(now)
 	s.mu.Unlock()
 	for _, sess := range live {
 		s.hear(sess)
@@ -382,11 +554,17 @@ func (s *server) refuse(account, remote, reason string) {
 func (s *server) unservedReason(l login, remote string) string {
 	lookup := unserved.Load()
 	if lookup == nil {
-		return seats.ReasonLogin
+		return reasonStranger
 	}
 	password, reason := (*lookup)(l.account)
-	if reason == "" || !l.opens(password) {
-		return seats.ReasonLogin
+	if reason == "" {
+		return reasonStranger
+	}
+	s.mu.Lock()
+	worth := s.standingLocked(sessionKey{strings.ToLower(l.account), l.device}, l, password)
+	s.mu.Unlock()
+	if worth == noLogin {
+		return reasonStranger
 	}
 	s.refuse(l.account, remote, reason)
 	return reason
@@ -396,3 +574,41 @@ var unserved atomic.Pointer[func(name string) (password, reason string)]
 
 // SetUnserved names the lookup that says why an account is not served, and its password.
 func SetUnserved(f func(name string) (password, reason string)) { unserved.Store(&f) }
+
+var signedOutLookup atomic.Pointer[func(Browsers) Browsers]
+
+// SetSignedOutLookup names the lookup that says which of some browsers signed in at this panel no
+// longer are, for one that comes to take its seat; Manager.SetSignedOut is for those that have one.
+func SetSignedOutLookup(f func(Browsers) Browsers) { signedOutLookup.Store(&f) }
+
+func (s *server) isSignedOut(account, tag string) bool {
+	lookup := signedOutLookup.Load()
+	return lookup != nil && len((*lookup)(Browsers{account: {tag}})) > 0
+}
+
+// setSignedOut ends the logins and sessions of the browsers named, and lets in those no longer named.
+func (s *server) setSignedOut(by map[Judge]Browsers) {
+	next := map[sessionKey]bool{}
+	for _, browsers := range by {
+		for account, tags := range browsers {
+			for _, tag := range tags {
+				next[sessionKey{strings.ToLower(account), tag}] = true
+			}
+		}
+	}
+	var cut []*session
+	s.mu.Lock()
+	s.signedOut = next
+	for key := range next {
+		if d := s.deviceLocked(key); d != nil {
+			s.voidLocked(d, false)
+		}
+		if sess := s.sessions[key]; sess != nil {
+			cut = append(cut, sess)
+		}
+	}
+	s.mu.Unlock()
+	for _, sess := range cut {
+		s.cut(sess, false)
+	}
+}

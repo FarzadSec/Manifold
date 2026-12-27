@@ -48,6 +48,11 @@ type HwidSlotStatus struct {
 const (
 	minHwidLength         = 6
 	hwidFingerprintLength = 12
+	// hwidMetaLength is what is kept of each thing a device says of itself.
+	hwidMetaLength = 128
+	// devicesWithoutLimit is how many devices, and sessions of the app, a subscription without a
+	// device limit keeps: a new one takes the place of the one longest unseen.
+	devicesWithoutLimit = 200
 )
 
 var errClientHwidWriteNotSerialized = errors.New("client HWID write requires the serialized transaction")
@@ -78,8 +83,8 @@ func shortHwidFingerprint(hash string) string {
 func trimHwidMeta(s string) string {
 	s = strings.TrimSpace(s)
 	r := []rune(s)
-	if len(r) > 512 {
-		return string(r[:512])
+	if len(r) > hwidMetaLength {
+		return string(r[:hwidMetaLength])
 	}
 	return s
 }
@@ -153,11 +158,8 @@ func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (Hwid
 	hwidHash := hashHwid(req.Hwid)
 
 	touch := func(tx *gorm.DB) (known bool, err error) {
-		seen := tx.Model(&model.ClientHwid{}).Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).Updates(map[string]any{
-			"last_seen": time.Now().UnixMilli(), "user_agent": req.UserAgent, "device_os": req.DeviceOS, "os_version": req.OsVersion, "device_model": req.DeviceModel,
-		})
-		if seen.Error != nil || seen.RowsAffected == 0 {
-			return false, seen.Error
+		if known, err := touchHwid(tx, subID, hwidHash, req); err != nil || !known {
+			return false, err
 		}
 		var count int64
 		if err := tx.Model(&model.ClientHwid{}).Where("sub_id = ?", subID).Count(&count).Error; err != nil {
@@ -223,6 +225,14 @@ func (s *ClientService) EnforceHwidForSubID(subID string, req HwidRequest) (Hwid
 	return res, err
 }
 
+// touchHwid notes that a device was seen; false when the subscription does not know it.
+func touchHwid(tx *gorm.DB, subID, hwidHash string, req HwidRequest) (known bool, err error) {
+	seen := tx.Model(&model.ClientHwid{}).Where("sub_id = ? AND hwid_hash = ?", subID, hwidHash).Updates(map[string]any{
+		"last_seen": time.Now().UnixMilli(), "user_agent": req.UserAgent, "device_os": req.DeviceOS, "os_version": req.OsVersion, "device_model": req.DeviceModel,
+	})
+	return seen.Error == nil && seen.RowsAffected > 0, seen.Error
+}
+
 const (
 	// An app updates its subscription at least once a day; a device unseen this long is not in use.
 	deviceAbandoned = 30 * 24 * time.Hour
@@ -271,10 +281,18 @@ func trackUnlimitedHwid(db *gorm.DB, subID string, req HwidRequest) bool {
 		if limited = limit > 0; limited {
 			return nil
 		}
-		return tx.Clauses(clause.OnConflict{
+		hwidHash := hashHwid(req.Hwid)
+		if known, err := touchHwid(tx, subID, hwidHash, req); err != nil || known {
+			return err
+		}
+		err = tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "sub_id"}, {Name: "hwid_hash"}},
 			DoUpdates: clause.AssignmentColumns([]string{"last_seen", "user_agent", "device_os", "os_version", "device_model"}),
-		}).Create(&model.ClientHwid{SubID: subID, HwidHash: hashHwid(req.Hwid), FirstSeen: now, LastSeen: now, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error
+		}).Create(&model.ClientHwid{SubID: subID, HwidHash: hwidHash, FirstSeen: now, LastSeen: now, UserAgent: req.UserAgent, DeviceOS: req.DeviceOS, OsVersion: req.OsVersion, DeviceModel: req.DeviceModel}).Error
+		if err != nil {
+			return err
+		}
+		return trimClientHwidsForSubID(tx, subID, devicesWithoutLimit)
 	})
 	if err != nil {
 		logger.Warning("track HWID for unlimited subscription failed:", err)

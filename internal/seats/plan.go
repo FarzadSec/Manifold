@@ -19,6 +19,8 @@ type Plan struct {
 	Proven map[string]int `json:"proven,omitempty"`
 	// Report asks for a Report; a master without it reads the seats alone.
 	Report bool `json:"report,omitempty"`
+	// SignedOut are those of the browsers last reported whose device is no longer signed in.
+	SignedOut map[string][]string `json:"signedOut,omitempty"`
 }
 
 // Report is what one server tells the master.
@@ -26,6 +28,8 @@ type Report struct {
 	Seats []Seat `json:"seats"`
 	// Claims are the accounts a connection here wants a full seat of, by how long ago in milliseconds.
 	Claims map[string]int64 `json:"claims,omitempty"`
+	// Browsers are the browsers that lately used a login of the master's here, by account and device tag.
+	Browsers map[string][]string `json:"browsers,omitempty"`
 }
 
 // Follow applies the master's plan: what it says of the other servers, and the seats to cut here.
