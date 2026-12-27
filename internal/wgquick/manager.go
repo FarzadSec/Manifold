@@ -98,7 +98,7 @@ type Manager struct {
 	dir          string
 	sys          system
 	now          func() time.Time
-	applyEgress  func(owner, device string) error
+	applyEgress  func(owner, device string, dns []string) error
 	removeEgress func(owner string)
 	seats        *seats.Ledger
 	upkeep       *upkeep.Tracker
@@ -188,6 +188,10 @@ func (m *Manager) applyLocked(inst Instance, structuralFP string) error {
 	}
 	if m.upLocked(inst, structuralFP) {
 		cur.inst.Tag = inst.Tag
+		if !slices.Equal(cur.inst.DNS, inst.DNS) {
+			cur.inst.DNS = inst.DNS
+			m.openEgress(inst)
+		}
 		return m.applyPeersLocked(cur, inst)
 	}
 	return m.startLocked(cur, inst, structuralFP)
@@ -235,12 +239,16 @@ func (m *Manager) startLocked(cur *managed, inst Instance, structuralFP string) 
 		routed = append(routed, next.peers[key].AllowedIPs...)
 	}
 	m.sys.setRoutes(inst.Interface, nil, routed)
-	if err := m.applyEgress(egressOwner(inst.Id), inst.Interface); err != nil {
-		logger.Warningf("wireguard: inbound %d has no NAT: %v", inst.Id, err)
-	}
+	m.openEgress(inst)
 	m.ifaces[inst.Id] = next
 	logger.Infof("wireguard: inbound %d is up as %s on port %d", inst.Id, inst.Interface, inst.ListenPort)
 	return nil
+}
+
+func (m *Manager) openEgress(inst Instance) {
+	if err := m.applyEgress(egressOwner(inst.Id), inst.Interface, inst.DNS); err != nil {
+		logger.Warningf("wireguard: inbound %d has no NAT: %v", inst.Id, err)
+	}
 }
 
 func (m *Manager) applyPeersLocked(cur *managed, inst Instance) error {

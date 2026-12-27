@@ -153,8 +153,8 @@ func TestBuildSpecRouteThroughXrayOnlyDeletesNAT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.nat != "add table ip xui_awg1\ndelete table ip xui_awg1\n" {
-		t.Fatalf("NAT transaction = %q, want only the table delete", s.nat)
+	if !strings.HasPrefix(s.nat, "add table ip xui_awg1\ndelete table ip xui_awg1\nadd table inet manifold_awg1\n") || strings.Contains(s.nat, "masquerade") {
+		t.Fatalf("NAT transaction = %q, want the table delete and the guard", s.nat)
 	}
 	if s.forward != (forwardRules{}) {
 		t.Fatalf("forward rules = %+v, want none without NAT egress", s.forward)

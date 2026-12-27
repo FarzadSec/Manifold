@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
+	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 )
 
@@ -482,7 +483,7 @@ func (m *Manager) teardown(id int) error {
 			return err
 		}
 	}
-	if out, err := m.host.run(natTransaction(id, ""), "nft", "-f", "-"); err != nil {
+	if out, err := m.host.run(natTransaction(id, "")+egress.Unguard(guardOwner(id)), "nft", "-f", "-"); err != nil {
 		return fmt.Errorf("amneziawgkern: removing NAT for %s: %w (%s)", name, err, out)
 	}
 	m.removeForwardRules(name)

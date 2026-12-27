@@ -44,6 +44,12 @@ const cliFallbackTokenName = "cli-fallback"
 // not the rotated slot, so the credential the installer recorded keeps working.
 const installTokenName = "install"
 
+// Every user of a server can read a command line. The scripts pass secrets by these variables.
+const (
+	panelPasswordEnv = "MANIFOLD_PANEL_PASSWORD"
+	migrateDsnEnv    = "MANIFOLD_MIGRATE_DSN"
+)
+
 // initNodeTokenCrypto loads the process codec, preferring the key file over
 // the environment and failing closed when an enabled policy lacks a key.
 func initNodeTokenCrypto() error {
@@ -638,7 +644,7 @@ func main() {
 	var migrateDump string
 	var migrateRestore string
 	var migrateOut string
-	migrateDbCmd.StringVar(&migrateDsn, "dsn", "", "Destination PostgreSQL DSN (postgres://user:pass@host:port/db?sslmode=disable)")
+	migrateDbCmd.StringVar(&migrateDsn, "dsn", "", "Destination PostgreSQL DSN (postgres://user:pass@host:port/db?sslmode=disable). "+migrateDsnEnv+" gives it out of sight of the server's other users")
 	migrateDbCmd.StringVar(&migrateSrc, "src", "", "Source SQLite file (defaults to the configured manifold.db)")
 	migrateDbCmd.StringVar(&migrateDump, "dump", "", "Write a portable SQL text dump of --src to this file (.db -> .dump)")
 	migrateDbCmd.StringVar(&migrateRestore, "restore", "", "Rebuild a SQLite database from this SQL text dump (.dump -> .db); requires --out")
@@ -672,7 +678,7 @@ func main() {
 	settingCmd.IntVar(&port, "port", 0, "Set panel port number")
 	settingCmd.IntVar(&subPort, "subPort", 0, "Set subscription server port number")
 	settingCmd.StringVar(&username, "username", "", "Set login username")
-	settingCmd.StringVar(&password, "password", "", "Set login password")
+	settingCmd.StringVar(&password, "password", "", "Set login password. "+panelPasswordEnv+" gives it out of sight of the server's other users")
 	settingCmd.StringVar(&webBasePath, "webBasePath", "", "Set base path for Panel")
 	settingCmd.StringVar(&listenIP, "listenIP", "", "set panel listenIP IP")
 	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Reset two-factor authentication settings")
@@ -721,6 +727,9 @@ func main() {
 			fmt.Println(err)
 			return
 		}
+		if migrateDsn == "" {
+			migrateDsn = os.Getenv(migrateDsnEnv)
+		}
 		src := migrateSrc
 		if src == "" {
 			src = config.GetDBPath()
@@ -767,6 +776,9 @@ func main() {
 		if rest := settingCmd.Args(); len(rest) > 0 {
 			fmt.Printf("warning: ignored %q and any flags after it; put flags before positional arguments\n", strings.Join(rest, " "))
 		}
+		if username != "" && password == "" {
+			password = os.Getenv(panelPasswordEnv)
+		}
 		if reset {
 			if err = resetSetting(); err != nil {
 				return
@@ -803,7 +815,7 @@ func main() {
 	case "cert":
 		os.Exit(runCertCLI(os.Args[2:]))
 	case "tunnel":
-		os.Exit(runTunnelCLI(os.Args[2:], os.Stdout))
+		os.Exit(runTunnelCLI(os.Args[2:], os.Stdin, os.Stdout))
 	default:
 		fmt.Println("Invalid subcommands")
 		fmt.Println()

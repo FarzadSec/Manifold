@@ -1722,6 +1722,8 @@
       "externalTrafficInformURIDesc": "Trafik güncellemeleri bu URI'ye gönderilir.",
       "restartXrayOnClientDisable": "Devre Dışı İstemcilerin Bağlantılarını Kes",
       "restartXrayOnClientDisableDesc": "Bir istemci artık sunulmadığında — süre dolumu veya trafik limiti nedeniyle otomatik, ya da elle devre dışı bırakıldığında veya silindiğinde — açık bağlantıları hemen kesilir. Diğer istemciler bağlı kalır; Xray yalnızca bu bağlantılar tek başına kesilemezse yeniden başlatılır.",
+      "vpnAllowPrivate": "VPN Kullanıcılarının Özel Ağlara Erişmesine İzin Ver",
+      "vpnAllowPrivateDesc": "Kapalıyken WireGuard, OpenVPN, L2TP ve çekirdek modundaki AmneziaWG kullanıcıları bu sunucu üzerinden internete çıkar, ancak sunucunun özel ağlarına (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), konteynerlerine ve birbirlerine erişemez; profillerindeki DNS sunucusu çalışmaya devam eder. Bu VPN ile kendi ev veya ofis ağına bağlanan varsa açın. Bulutun meta veri adresi ve internette 25 numaralı porta e-posta her iki durumda da kapalı kalır. Yalnızca bu sunucu içindir: her düğümün anahtarı kendi panelindedir.",
       "fragment": "Parçalama",
       "fragmentDesc": "TLS merhaba paketinin parçalanmasını etkinleştirir.",
       "fragmentSett": "Parçalama Ayarları",

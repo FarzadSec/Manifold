@@ -1847,6 +1847,8 @@
       "externalTrafficInformURIDesc": "Traffic updates are sent to this URI.",
       "restartXrayOnClientDisable": "End Connections of Disabled Clients",
       "restartXrayOnClientDisableDesc": "When a client stops being served - auto-disabled by expiration or traffic limit, or disabled or deleted by hand - end its live connections at once. The other clients stay connected; Xray is restarted only when the connections cannot be ended on their own.",
+      "vpnAllowPrivate": "Let VPN Users Reach Private Networks",
+      "vpnAllowPrivateDesc": "While this is off, users of WireGuard, OpenVPN, L2TP and AmneziaWG in kernel mode reach the internet through this server, but not its private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), its containers or each other; the DNS server their profile names still works. Turn it on if people use this VPN to reach their own home or office network. The cloud's metadata address and mail to port 25 on the internet stay closed either way. It is for this server only: each node has the switch in its own panel.",
       "fragment": "Fragmentation",
       "fragmentDesc": "Enable fragmentation for TLS hello packet.",
       "fragmentSett": "Fragmentation Settings",

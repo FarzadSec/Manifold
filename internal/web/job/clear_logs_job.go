@@ -30,19 +30,20 @@ func NewPruneXrayLogsJob() *PruneXrayLogsJob {
 	return new(PruneXrayLogsJob)
 }
 
-// ensureFileExists creates the necessary directories and file if they don't exist
+// ensureFileExists creates the necessary directories and file if they don't exist. The lines name
+// customers and their addresses, so nobody but root reads them.
 func ensureFileExists(path string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
 	file.Close()
-	return nil
+	return os.Chmod(path, 0o600)
 }
 
 // Here Run is an interface method of the Job interface
@@ -61,7 +62,7 @@ func (j *ClearLogsJob) Run() {
 	for i := range len(logFiles) {
 		if i > 0 {
 			// Copy to previous logs
-			logFilePrev, err := os.OpenFile(logFilesPrev[i-1], os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+			logFilePrev, err := os.OpenFile(logFilesPrev[i-1], os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 			if err != nil {
 				logger.Warning("Failed to open previous log file for writing:", logFilesPrev[i-1], "-", err)
 				continue

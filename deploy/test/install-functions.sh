@@ -196,6 +196,8 @@ mkdir -p "$INSTALL_DIR" "$DATA_DIR"
 cat >"$INSTALL_DIR/manifold" <<'FAKE'
 #!/usr/bin/env bash
 echo "[$*]" >>"$FAKE_LOG"
+[ -z "${MANIFOLD_PANEL_PASSWORD:-}" ] || echo "(password ${MANIFOLD_PANEL_PASSWORD})" >>"$FAKE_LOG"
+[ -z "${MANIFOLD_MIGRATE_DSN:-}" ] || echo "(dsn ${MANIFOLD_MIGRATE_DSN})" >>"$FAKE_LOG"
 case "$1 $2" in "cert issue") exit "${FAKE_ISSUE_EXIT:-0}" ;; esac
 FAKE
 chmod +x "$INSTALL_DIR/manifold"
@@ -254,13 +256,13 @@ check "an update of a panel on PostgreSQL is not a first install" "${FIRST_INSTA
 : >"$ENV_FILE"
 
 # A first install on PostgreSQL has it set up before the panel's database is made in it.
-first_calls() { calls | sed -E 's/\[setting [^]]*\]/[setting]/'; }
+first_calls() { calls | sed -E 's/\[setting [^]]*\]\(password [^)]*\)/[setting]/'; }
 INTERACTIVE=1 EDITION=full DB_TYPE="" DB_DSN="" PANEL_PORT=""
 first_setup <<<$'2\n1\nn' >/dev/null
 check "the answer PostgreSQL installs it here, before the panel database" "$(first_calls)" "[db postgres --yes --no-start][setting]"
 DB_TYPE="" DB_DSN="" PANEL_PORT=""
 first_setup <<<$'2\n2\npostgres://u:p@db:5432/m\nn' >/dev/null
-check "or uses the server whose DSN is given" "$(first_calls)" "[db postgres postgres://u:p@db:5432/m --yes --no-start][setting]"
+check "or uses the server whose DSN is given" "$(first_calls)" "[db postgres --yes --no-start](dsn postgres://u:p@db:5432/m)[setting]"
 DB_TYPE="" PANEL_PORT=""
 first_setup <<<$'\nn' >/dev/null
 check "the first answer is SQLite: nothing to set up" "$(first_calls)" "[setting]"
@@ -273,6 +275,28 @@ check "a relay is not asked: it keeps little data" "$(first_calls)" "[setting]"
 EDITION="" DB_TYPE="" INTERACTIVE=0
 check "--db-dsn means PostgreSQL" "$(parse_args --db-dsn postgres://u:p@db/m; echo "$DB_TYPE")" "postgres"
 check "--db takes only the two it supports" "$( (parse_args --db mysql) 2>&1 || true)" "error: --db must be sqlite or postgres"
+# Every user of the server can read a command line, for as long as the command runs.
+INTERACTIVE=0 DB_TYPE="" DB_DSN="" PANEL_PORT=31337 PANEL_USERNAME=alice PANEL_PASSWORD=s3cret
+first_setup >/dev/null
+check "the password of a new panel is not on a command line" "$(calls)" "[setting -port 31337 -webBasePath /p/ -username alice](password s3cret)"
+cp "$INSTALL_DIR/manifold" "$work/knows"
+sed -i '/MANIFOLD_/d' "$INSTALL_DIR/manifold"
+DB_TYPE=postgres DB_DSN=postgres://u:p@db/m
+first_setup >/dev/null
+check "a version from before gets both the way it knows" "$(calls)" \
+    "[db postgres postgres://u:p@db/m --yes --no-start][setting -port 31337 -webBasePath /p/ -username alice -password s3cret]"
+mv "$work/knows" "$INSTALL_DIR/manifold"
+DB_TYPE="" DB_DSN="" PANEL_USERNAME="" PANEL_PASSWORD=""
+printf 'from the file\nsecond line\n' >"$work/password"
+printf 'no newline' >"$work/password2"
+check "--password-file gives the first line" \
+    "$(parse_args --password-file "$work/password"; echo "$PANEL_PASSWORD")/$(parse_args --password-file "$work/password2"; echo "$PANEL_PASSWORD")" "from the file/no newline"
+check "an empty password file is refused" "$( (parse_args --password-file /dev/null) 2>&1 || true)" "error: no password in /dev/null"
+curl() { echo "[$*]"; cat; }
+check "the GitHub token goes to curl by its input" "$(MANIFOLD_TOKEN=ghp_x github_curl -o f https://api.github.com/x)" \
+    "[-fsSL -K - -o f https://api.github.com/x]
+header = \"Authorization: Bearer ghp_x\""
+unset -f curl
 unset -f port_in_use free_port
 
 # Which product a run installs: the flag, what an update finds, or the answer to a question.

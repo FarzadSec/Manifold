@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 )
 
@@ -318,6 +319,34 @@ func TestEnsureBuildsInterfaceWithoutShell(t *testing.T) {
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("config holding the private key: mode %v err %v, want 0600", info.Mode().Perm(), err)
 		}
+	}
+}
+
+// TestEnsureHoldsCustomersBack: with the server's address, a client reached the cloud's metadata and the
+// server's LAN; the guard follows the admin's choice within a tick, without touching the link.
+func TestEnsureHoldsCustomersBack(t *testing.T) {
+	m, h, _ := newTestManager(t)
+	t.Cleanup(func() { _ = egress.AllowPrivate(false) })
+	d := managerDesired(1)
+	d.Instance.DNS = []string{"10.53.0.5", ""}
+	if err := m.Ensure(d); err != nil {
+		t.Fatal(err)
+	}
+	const lan = "ip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } "
+	for _, want := range []string{`iifname "xui-awg1" jump from_tunnel`, "169.254.0.0/16 } drop", lan + "drop", "ip daddr { 10.53.0.5 } meta l4proto { tcp, udp } th dport { 53, 853 } accept"} {
+		if !strings.Contains(h.nat["manifold_awg1"], want) {
+			t.Fatalf("no %q in the guard:\n%s", want, h.nat["manifold_awg1"])
+		}
+	}
+	h.commands = nil
+	if err := egress.AllowPrivate(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Ensure(d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.nat["manifold_awg1"], lan+"accept") || strings.Join(h.commands, "; ") != "nft -f -" {
+		t.Fatalf("after the switch %q ran and the guard is\n%s", h.commands, h.nat["manifold_awg1"])
 	}
 }
 

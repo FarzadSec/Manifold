@@ -1847,6 +1847,8 @@
       "externalTrafficInformURIDesc": "Na túto URI sa posielajú aktualizácie spotreby.",
       "restartXrayOnClientDisable": "Ukončiť spojenia vypnutých klientov",
       "restartXrayOnClientDisableDesc": "Keď klient stratí prístup pre skončenú platnosť alebo vyčerpaný limit, prípadne ho správca vypne či odstráni, jeho aktívne spojenia sa hneď ukončia. Ostatní klienti zostanú pripojení; Xray sa reštartuje len vtedy, keď sa tieto spojenia nedajú ukončiť samostatne.",
+      "vpnAllowPrivate": "Povoliť používateľom VPN prístup do súkromných sietí",
+      "vpnAllowPrivateDesc": "Kým je to vypnuté, používatelia WireGuard, OpenVPN, L2TP a AmneziaWG v režime jadra sa cez tento server dostanú na internet, ale nie do jeho súkromných sietí (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), jeho kontajnerov ani k sebe navzájom; server DNS z ich profilu funguje ďalej. Zapnite to, ak niekto cez túto VPN pristupuje do vlastnej domácej alebo firemnej siete. Adresa metadát cloudu a pošta na port 25 v internete zostávajú zatvorené v oboch prípadoch. Platí len pre tento server: každý uzol má prepínač vo vlastnom paneli.",
       "fragment": "Fragmentácia",
       "fragmentDesc": "Zapnúť delenie paketu TLS hello.",
       "fragmentSett": "Nastavenia fragmentácie",

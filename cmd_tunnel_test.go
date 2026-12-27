@@ -37,11 +37,12 @@ func TestTunnelImportAndListWorkWithoutThePanelsPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if rc := runTunnelCLI([]string{"import", code}, &out); rc != 0 {
+	// "-" is how the management command hands the code on: any user of the server can read a command line.
+	if rc := runTunnelCLI([]string{"import", "-"}, strings.NewReader(code+"\n"), &out); rc != 0 {
 		t.Fatalf("import exited %d: %s", rc, out.String())
 	}
 	out.Reset()
-	if rc := runTunnelCLI([]string{"list"}, &out); rc != 0 {
+	if rc := runTunnelCLI([]string{"list"}, nil, &out); rc != 0 {
 		t.Fatalf("list exited %d: %s", rc, out.String())
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -58,7 +59,7 @@ func TestTunnelImportAndListWorkWithoutThePanelsPages(t *testing.T) {
 	if !strings.Contains(out.String(), plain+", "+mapped+"→22") || !strings.Contains(out.String(), "BackPack is not running") {
 		t.Fatalf("the list leaves out the forwards or why the end is down:\n%s", out.String())
 	}
-	if rc := runTunnelCLI([]string{"import", "manifold-tunnel://not-a-code"}, &out); rc != 1 {
+	if rc := runTunnelCLI([]string{"import", "manifold-tunnel://not-a-code"}, nil, &out); rc != 1 {
 		t.Fatalf("a broken code exited %d", rc)
 	}
 }

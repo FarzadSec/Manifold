@@ -1722,6 +1722,8 @@
       "externalTrafficInformURIDesc": "流量更新將會傳送到此 URI",
       "restartXrayOnClientDisable": "中斷已停用用戶的連線",
       "restartXrayOnClientDisableDesc": "當用戶不再被服務時——因到期或流量上限被自動停用，或被手動停用、刪除——立即中斷其作用中的連線。其他用戶維持連線；僅當這些連線無法單獨中斷時才重新啟動 Xray。",
+      "vpnAllowPrivate": "允許 VPN 使用者存取內部網路",
+      "vpnAllowPrivateDesc": "關閉時，WireGuard、OpenVPN、L2TP 和核心模式 AmneziaWG 的使用者可以透過本伺服器連上網際網路，但不能存取伺服器的內部網路（10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10）、容器以及其他使用者；其設定檔中的 DNS 伺服器仍可使用。如果有人透過此 VPN 連到自己家裡或公司的網路，請開啟。雲端平台的中繼資料位址和寄往網際網路 25 連接埠的郵件一律封鎖。僅對本伺服器生效：每個節點在自己的面板中設定。",
       "fragment": "分片",
       "fragmentDesc": "啟用 TLS hello 資料包分片",
       "fragmentSett": "設定",

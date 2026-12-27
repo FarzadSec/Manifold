@@ -342,6 +342,17 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 />
               </SettingListItem>
 
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.vpnAllowPrivate')}
+                description={t('pages.settings.vpnAllowPrivateDesc')}
+              >
+                <Switch
+                  checked={allSetting.vpnAllowPrivate}
+                  onChange={(v) => updateSetting({ vpnAllowPrivate: v })}
+                />
+              </SettingListItem>
+
               <SettingListItem paddings="small" title={t('pages.settings.language')}>
                 <Select
                   value={lang}

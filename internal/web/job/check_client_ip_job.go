@@ -725,7 +725,7 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 			continue
 		}
 		if logIpFile == nil {
-			f, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+			f, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 			if err != nil {
 				logger.Errorf("failed to open IP limit log file: %s", err)
 				return published

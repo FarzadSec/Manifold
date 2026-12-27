@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 )
 
 const (
@@ -24,6 +26,8 @@ const (
 	// Reachable only through the server, and with no route back to the tunnel
 	// subnet, so an answer from it proves both the tunnel and the NAT.
 	e2eInternetAddr = "198.18.0.2"
+	// A machine of the network the server itself stands in, behind the same link.
+	e2ePrivateAddr = "10.233.0.1"
 )
 
 type lockedBuffer struct {
@@ -93,6 +97,8 @@ func e2eNetwork(t *testing.T) (clientNS string) {
 	sh(t, "ip", "link", "set", "mfe2ei0", "up")
 	sh(t, "ip", "netns", "exec", internetNS, "ip", "addr", "add", e2eInternetAddr+"/24", "dev", "mfe2ei1")
 	sh(t, "ip", "netns", "exec", internetNS, "ip", "link", "set", "mfe2ei1", "up")
+	sh(t, "ip", "netns", "exec", internetNS, "ip", "addr", "add", e2ePrivateAddr+"/32", "dev", "mfe2ei1")
+	sh(t, "ip", "route", "add", e2ePrivateAddr, "via", e2eInternetAddr)
 	return clientNS
 }
 
@@ -210,6 +216,16 @@ func TestRealServerAndClient(t *testing.T) {
 	alice.waitFor(t, "Initialization Sequence Completed", 40*time.Second)
 
 	sh(t, "ip", "netns", "exec", clientNS, "ping", "-c", "20", "-i", "0.05", "-s", "1000", "-W", "3", e2eInternetAddr)
+	reachesPrivate := func() bool {
+		return quiet("ip", "netns", "exec", clientNS, "ping", "-c", "2", "-i", "0.2", "-W", "1", e2ePrivateAddr) == nil
+	}
+	if reachesPrivate() {
+		t.Fatal("a client reached a machine of the server's private network")
+	}
+	t.Cleanup(func() { _ = egress.AllowPrivate(false) })
+	if err := egress.AllowPrivate(true); err != nil || !reachesPrivate() {
+		t.Fatalf("the admin's leave did not open the private network: %v", err)
+	}
 
 	var up, down int64
 	var online []string
