@@ -1168,6 +1168,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "twoFactorToken": {
         "type": "string"
       },
+      "vpnAllowPrivate": {
+        "type": "boolean"
+      },
       "warpUpdateInterval": {
         "minimum": 0,
         "type": "integer"
@@ -1383,6 +1386,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "trustedProxyCIDRs",
       "twoFactorEnable",
       "twoFactorToken",
+      "vpnAllowPrivate",
       "warpUpdateInterval",
       "webBasePath",
       "webCertFile",
@@ -2025,6 +2029,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "twoFactorToken": {
         "type": "string"
       },
+      "vpnAllowPrivate": {
+        "type": "boolean"
+      },
       "warpUpdateInterval": {
         "minimum": 0,
         "type": "integer"
@@ -2248,6 +2255,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "trustedProxyCIDRs",
       "twoFactorEnable",
       "twoFactorToken",
+      "vpnAllowPrivate",
       "warpUpdateInterval",
       "webBasePath",
       "webCertFile",
@@ -2825,7 +2833,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "array"
       },
       "renewUrl": {
-        "example": "https://t.me/datacraft_bot?start=renew",
+        "example": "https://t.me/example_bot?start=renew",
         "type": "string"
       },
       "stats": {
@@ -2838,7 +2846,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "title": {
-        "example": "DataCraft",
+        "example": "Example VPN",
         "type": "string"
       }
     },
@@ -8233,6 +8241,10 @@ export const SCHEMAS: Record<string, unknown> = {
     "properties": {
       "address": {
         "type": "string"
+      },
+      "allowPlainHttp": {
+        "description": "a new http:// node on a public address",
+        "type": "boolean"
       },
       "allowPrivateAddress": {
         "type": "boolean"

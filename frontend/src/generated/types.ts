@@ -329,6 +329,7 @@ export interface AllSetting {
   trustedProxyCIDRs: string;
   twoFactorEnable: boolean;
   twoFactorToken: string;
+  vpnAllowPrivate: boolean;
   warpUpdateInterval: number;
   webBasePath: string;
   webCertFile: string;
@@ -536,6 +537,7 @@ export interface AllSettingView {
   trustedProxyCIDRs: string;
   twoFactorEnable: boolean;
   twoFactorToken: string;
+  vpnAllowPrivate: boolean;
   warpUpdateInterval: number;
   webBasePath: string;
   webCertFile: string;
@@ -1831,6 +1833,7 @@ export interface NodeInstallRequest {
 
 export interface NodeMutationRequest {
   address: string;
+  allowPlainHttp?: boolean;
   allowPrivateAddress: boolean;
   apiToken?: string | null;
   basePath: string;

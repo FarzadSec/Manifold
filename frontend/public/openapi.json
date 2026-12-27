@@ -1194,6 +1194,9 @@
           "twoFactorToken": {
             "type": "string"
           },
+          "vpnAllowPrivate": {
+            "type": "boolean"
+          },
           "warpUpdateInterval": {
             "minimum": 0,
             "type": "integer"
@@ -1409,6 +1412,7 @@
           "trustedProxyCIDRs",
           "twoFactorEnable",
           "twoFactorToken",
+          "vpnAllowPrivate",
           "warpUpdateInterval",
           "webBasePath",
           "webCertFile",
@@ -2051,6 +2055,9 @@
           "twoFactorToken": {
             "type": "string"
           },
+          "vpnAllowPrivate": {
+            "type": "boolean"
+          },
           "warpUpdateInterval": {
             "minimum": 0,
             "type": "integer"
@@ -2274,6 +2281,7 @@
           "trustedProxyCIDRs",
           "twoFactorEnable",
           "twoFactorToken",
+          "vpnAllowPrivate",
           "warpUpdateInterval",
           "webBasePath",
           "webCertFile",
@@ -2851,7 +2859,7 @@
             "type": "array"
           },
           "renewUrl": {
-            "example": "https://t.me/datacraft_bot?start=renew",
+            "example": "https://t.me/example_bot?start=renew",
             "type": "string"
           },
           "stats": {
@@ -2864,7 +2872,7 @@
             "type": "string"
           },
           "title": {
-            "example": "DataCraft",
+            "example": "Example VPN",
             "type": "string"
           }
         },
@@ -8259,6 +8267,10 @@
         "properties": {
           "address": {
             "type": "string"
+          },
+          "allowPlainHttp": {
+            "description": "a new http:// node on a public address",
+            "type": "boolean"
           },
           "allowPrivateAddress": {
             "type": "boolean"
@@ -20743,7 +20755,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.",
+        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.",
         "operationId": "post_panel_api_nodes_add",
         "requestBody": {
           "required": true,
@@ -20857,7 +20869,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Replace a node’s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.",
+        "summary": "Replace a node’s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. The stored token is sent only to the server it was entered for: a new scheme, address, port or proxy, or a certificate no longer checked, needs apiToken again. So do /test and /inbounds with the id of a node.",
         "operationId": "post_panel_api_nodes_update_id",
         "parameters": [
           {
@@ -25204,6 +25216,10 @@
                   "token": {
                     "type": "string",
                     "description": "API token of the tunnel scope."
+                  },
+                  "allowPlainHttp": {
+                    "type": "boolean",
+                    "description": "Accept http:// to a public address, where the token travels unencrypted."
                   }
                 },
                 "required": [
@@ -25255,7 +25271,7 @@
         "tags": [
           "Tunnels"
         ],
-        "summary": "Change a relay; an empty token keeps the stored one.",
+        "summary": "Change a relay; an empty token keeps the stored one, which a new scheme, host or port needs again.",
         "operationId": "post_panel_api_tunnels_relays_update_id",
         "parameters": [
           {
@@ -25286,6 +25302,10 @@
                   "token": {
                     "type": "string",
                     "description": "API token of the tunnel scope."
+                  },
+                  "allowPlainHttp": {
+                    "type": "boolean",
+                    "description": "Accept a new http:// address on a public network."
                   }
                 },
                 "required": [
@@ -33269,10 +33289,10 @@
                       "level": "critical"
                     }
                   ],
-                  "renewUrl": "https://t.me/datacraft_bot?start=renew",
+                  "renewUrl": "https://t.me/example_bot?start=renew",
                   "stats": true,
                   "supportUrl": "https://t.me/support",
-                  "title": "DataCraft"
+                  "title": "Example VPN"
                 },
                 "schema": {
                   "$ref": "#/components/schemas/AppProfile"

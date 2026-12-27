@@ -386,6 +386,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "trustedProxyCIDRs": "",
     "twoFactorEnable": false,
     "twoFactorToken": "",
+    "vpnAllowPrivate": false,
     "warpUpdateInterval": 0,
     "webBasePath": "",
     "webCertFile": "",
@@ -592,6 +593,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "trustedProxyCIDRs": "",
     "twoFactorEnable": false,
     "twoFactorToken": "",
+    "vpnAllowPrivate": false,
     "warpUpdateInterval": 0,
     "webBasePath": "",
     "webCertFile": "",
@@ -777,10 +779,10 @@ export const EXAMPLES: Record<string, unknown> = {
         "level": "critical"
       }
     ],
-    "renewUrl": "https://t.me/datacraft_bot?start=renew",
+    "renewUrl": "https://t.me/example_bot?start=renew",
     "stats": true,
     "supportUrl": "https://t.me/support",
-    "title": "DataCraft"
+    "title": "Example VPN"
   },
   "AppReport": {
     "appVersion": "1.1.0",
@@ -2278,6 +2280,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "NodeMutationRequest": {
     "address": "",
+    "allowPlainHttp": false,
     "allowPrivateAddress": false,
     "apiToken": null,
     "basePath": "",

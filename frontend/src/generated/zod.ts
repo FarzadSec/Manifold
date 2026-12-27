@@ -382,6 +382,7 @@ export const AllSettingSchema = z.object({
   trustedProxyCIDRs: z.string(),
   twoFactorEnable: z.boolean(),
   twoFactorToken: z.string(),
+  vpnAllowPrivate: z.boolean(),
   warpUpdateInterval: z.number().int().min(0),
   webBasePath: z.string(),
   webCertFile: z.string(),
@@ -590,6 +591,7 @@ export const AllSettingViewSchema = z.object({
   trustedProxyCIDRs: z.string(),
   twoFactorEnable: z.boolean(),
   twoFactorToken: z.string(),
+  vpnAllowPrivate: z.boolean(),
   warpUpdateInterval: z.number().int().min(0),
   webBasePath: z.string(),
   webCertFile: z.string(),
@@ -1987,6 +1989,7 @@ export type NodeInstallRequest = z.infer<typeof NodeInstallRequestSchema>;
 
 export const NodeMutationRequestSchema = z.object({
   address: z.string(),
+  allowPlainHttp: z.boolean().optional(),
   allowPrivateAddress: z.boolean(),
   apiToken: z.string().nullable().optional(),
   basePath: z.string(),
