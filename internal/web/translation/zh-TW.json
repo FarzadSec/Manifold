@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "選擇此面板信任的主控面板還需要「Manage admins and roles」權限。",
+        "settings_write": "不包括 LDAP 登入、機器人的權杖和管理員、傳送備份到聊天、郵件伺服器和流量回報位址：這些需要「Manage admins and roles」權限。",
+        "admins_write": "完整管理：決定由誰管理面板的一切，擁有者自己的帳戶除外。",
+        "tokens_write": "只能為自己的帳戶建立權杖，且權限不會超過該帳戶。",
+        "audit_read": "清除或關閉日誌需要「Manage admins and roles」權限。"
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "此處決定由誰管理面板、資料送往何處，因此只有擁有「Manage admins and roles」權限的帳戶才能變更。",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "允許擁有者透過 LDAP 登入",
+      "ldapLoginHint": "關閉：擁有者只能用此帳戶自己的密碼登入。開啟：管理 LDAP 伺服器的人也能開啟擁有者的帳戶。",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "請在「My account」中變更自己的密碼。",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "可存取的使用者",
       "usersScopeHint": "此角色的帳戶是讀取並修改所有使用者，還是只讀取修改自己建立的使用者。經銷商一律只能存取自己的使用者。",
+      "ownScopeNote": "無論有哪些權限，這類帳戶都看不到原始設定、日誌、應用程式回報和備份，因為其中包含所有使用者。",
       "scope": {
         "all": "所有使用者",
         "readAll": "可檢視所有使用者，只能修改自己的",

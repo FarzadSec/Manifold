@@ -72,6 +72,7 @@ func migrationModels() []any {
 		&model.Role{},
 		&model.Plan{},
 		&model.AuditEntry{},
+		&model.AdminSession{},
 		&model.ClientUsage{},
 		&model.NodeHealth{},
 		&model.IngressListener{},

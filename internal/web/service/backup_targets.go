@@ -110,6 +110,7 @@ func (s *BackupService) Save(in BackupTargetInput) (BackupTargetView, error) {
 		}
 		t = stored
 	}
+	was := t
 	t.Name, t.Enable, t.Kind = strings.TrimSpace(in.Name), in.Enable, in.Kind
 	t.EveryHours, t.Keep = in.EveryHours, in.Keep
 	t.Dir, t.Endpoint, t.Region = strings.TrimSpace(in.Dir), strings.TrimSpace(in.Endpoint), strings.TrimSpace(in.Region)
@@ -119,6 +120,10 @@ func (s *BackupService) Save(in BackupTargetInput) (BackupTargetView, error) {
 	t.SecretKey = keepSecret(t.SecretKey, in.SecretKey)
 	t.Password = keepSecret(t.Password, in.Password)
 	t.PrivateKey = keepSecret(t.PrivateKey, in.PrivateKey)
+	// Of the stored secrets only the SSH password is itself sent to the server.
+	if t.Kind == "ssh" && in.Password == nil && was.Password != "" && (t.Host != was.Host || t.Port != was.Port) {
+		return BackupTargetView{}, common.NewError("the password would now be sent to another server: enter it again")
+	}
 	if err := validateBackupTarget(&t); err != nil {
 		return BackupTargetView{}, err
 	}

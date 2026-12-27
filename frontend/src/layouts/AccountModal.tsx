@@ -6,28 +6,21 @@ import { SafetyOutlined } from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
 import { keys } from '@/api/queryKeys';
-import { postJson, useAccess } from '@/api/queries/useAccess';
-import type { TwoFactorSetupView } from '@/generated/types';
-import TwoFactorModal from '@/pages/settings/TwoFactorModal';
+import { useAccess } from '@/api/queries/useAccess';
+import { useTwoFactorSwitch } from './useTwoFactorSwitch';
 
 // Every account's own password and two-factor, reachable without the settings page.
 export default function AccountModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { me } = useAccess();
-  const [setup, setSetup] = useState<TwoFactorSetupView | null>(null);
-  const [confirmOff, setConfirmOff] = useState(false);
+  const twoFactor = useTwoFactorSwitch();
   const [oldPassword, setOldPassword] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
   const refreshMe = () => queryClient.invalidateQueries({ queryKey: keys.access.me() });
-
-  async function beginSetup() {
-    const msg = await HttpUtil.get<TwoFactorSetupView>('/panel/api/access/me/twoFactor');
-    if (msg.success && msg.obj) setSetup(msg.obj);
-  }
 
   async function changeCredentials() {
     setSaving(true);
@@ -66,17 +59,17 @@ export default function AccountModal({ open, onClose }: { open: boolean; onClose
           <Divider titlePlacement="start">{t('pages.access.twoFactor')}</Divider>
           <Space>
             <SafetyOutlined aria-hidden />
-            {me?.twoFactorEnabled ? (
+            {twoFactor.on ? (
               <>
                 <Tag color="green">{t('pages.access.twoFactorOn')}</Tag>
-                <Button danger onClick={() => setConfirmOff(true)}>
+                <Button danger onClick={() => void twoFactor.toggle()}>
                   {t('pages.access.turnOff')}
                 </Button>
               </>
             ) : (
               <>
                 <Tag>{t('pages.access.twoFactorOff')}</Tag>
-                <Button type="primary" onClick={() => void beginSetup()}>
+                <Button type="primary" onClick={() => void twoFactor.toggle()}>
                   {t('pages.access.turnOn')}
                 </Button>
               </>
@@ -131,42 +124,7 @@ export default function AccountModal({ open, onClose }: { open: boolean; onClose
           </Form>
         </Space>
       </Modal>
-      <TwoFactorModal
-        open={!!setup}
-        title={t('pages.access.twoFactor')}
-        token={setup?.secret ?? ''}
-        type="set"
-        onConfirm={async (ok, entered) => {
-          if (!ok || !setup) return;
-          const msg = await postJson('/panel/api/access/me/twoFactor', {
-            enable: true,
-            secret: setup.secret,
-            code: entered,
-          });
-          if (msg.success) {
-            setSetup(null);
-            void refreshMe();
-          }
-        }}
-        onOpenChange={(o) => !o && setSetup(null)}
-      />
-      <TwoFactorModal
-        open={confirmOff}
-        title={t('pages.access.turnOff')}
-        type="confirm"
-        onConfirm={async (ok, entered) => {
-          if (!ok) return;
-          const msg = await postJson('/panel/api/access/me/twoFactor', {
-            enable: false,
-            code: entered,
-          });
-          if (msg.success) {
-            setConfirmOff(false);
-            void refreshMe();
-          }
-        }}
-        onOpenChange={(o) => !o && setConfirmOff(false)}
-      />
+      {twoFactor.dialogs}
     </>
   );
 }

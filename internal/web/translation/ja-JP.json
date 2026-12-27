@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "このパネルが信頼するマスターを選ぶには「Manage admins and roles」の権限も必要です。",
+        "settings_write": "LDAP ログイン、ボットのトークンと管理者、チャットへのバックアップ送信、メールサーバー、トラフィック通知先は除きます。これらには「Manage admins and roles」の権限が必要です。",
+        "admins_write": "完全な管理権限：所有者自身のアカウントを除き、誰がパネルを管理するかを決めるすべて。",
+        "tokens_write": "自分のアカウント用のトークンのみで、アカウントの権限を超えることはありません。",
+        "audit_read": "ログの消去や停止には「Manage admins and roles」の権限が必要です。"
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "ここでは誰がパネルを管理し、データがどこへ送られるかが決まるため、「Manage admins and roles」の権限を持つアカウントだけが変更できます。",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "所有者の LDAP ログインを許可",
+      "ldapLoginHint": "オフ：所有者はこのアカウント自身のパスワードでのみログインします。オン：LDAP サーバーの管理者も所有者のアカウントを開けます。",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "自分のパスワードは「My account」で変更してください。",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "扱えるユーザー",
       "usersScopeHint": "このロールのアカウントがすべてのユーザーを閲覧・変更できるか、自分が作成したユーザーだけか。リセラーは常に自分のユーザーのみです。",
+      "ownScopeNote": "このアカウントは、ほかの権限にかかわらず、生の設定、ログ、アプリの報告、バックアップを見られません。すべてのユーザーが含まれるためです。",
       "scope": {
         "all": "すべてのユーザー",
         "readAll": "すべて閲覧、変更は自分のユーザーのみ",

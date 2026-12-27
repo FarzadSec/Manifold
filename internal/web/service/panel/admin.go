@@ -53,6 +53,8 @@ type AdminInput struct {
 	BrandTitle         string   `json:"brandTitle"`
 	BrandSupportUrl    string   `json:"brandSupportUrl"`
 	BrandAnnounce      string   `json:"brandAnnounce"`
+	// LdapLogin lets the directory open the owner's account; only the owner sets it, on its own account.
+	LdapLogin bool `json:"ldapLogin" example:"false"`
 }
 
 // AdminService manages the panel's admin accounts.
@@ -128,12 +130,8 @@ func (s *AdminService) validate(in *AdminInput, id int) error {
 		return common.NewError("role tier must be admin, operator or reseller")
 	}
 	db := database.GetDB()
-	var clash int64
-	if err := db.Model(&model.User{}).Where("username = ? AND id <> ?", in.Username, id).Count(&clash).Error; err != nil {
+	if err := checkUsernameFree(db, in.Username, id); err != nil {
 		return err
-	}
-	if clash > 0 {
-		return common.NewError("that username is taken")
 	}
 	if in.RoleId > 0 {
 		var role model.Role
@@ -185,6 +183,7 @@ func (in *AdminInput) apply(u *model.User) {
 	u.AllowedPlanIds, u.InboundsLimited, u.AllowedInboundIds = in.AllowedPlanIds, in.InboundsLimited, in.AllowedInboundIds
 	u.SubDomain = strings.TrimSpace(in.SubDomain)
 	u.BrandTitle, u.BrandSupportUrl, u.BrandAnnounce = in.BrandTitle, in.BrandSupportUrl, in.BrandAnnounce
+	u.LdapLogin = u.IsOwner && in.LdapLogin
 }
 
 // Add creates an admin account.
@@ -206,6 +205,22 @@ func (s *AdminService) Add(in AdminInput) (*AdminView, error) {
 	}
 	v := toAdminView(u, nil, nil)
 	return &v, nil
+}
+
+// CheckChange refuses an edit that is not the caller's to make: the owner's account belongs to the
+// owner, and nobody sets its own password without giving the current one.
+func (s *AdminService) CheckChange(by *access.Actor, id int, in AdminInput) error {
+	var u model.User
+	if err := database.GetDB().First(&u, id).Error; err != nil {
+		return common.NewError("admin not found")
+	}
+	if u.IsOwner && !by.OwnerLogin() {
+		return common.NewError("only the owner changes the owner's account, from its own login")
+	}
+	if u.Id == by.UserId && in.Password != "" {
+		return common.NewError("change your own password under My account, with the current one")
+	}
+	return nil
 }
 
 // Update edits an account; a new tier, role or password ends its sessions.
@@ -262,6 +277,9 @@ func (s *AdminService) Delete(actorID, id int) error {
 		return err
 	}
 	if err := s.tokenService.DeleteForUser(u.Id); err != nil {
+		return err
+	}
+	if err := (&service.WebhookService{}).ReleaseAccount(u.Id); err != nil {
 		return err
 	}
 	return db.Delete(&model.User{}, u.Id).Error
@@ -373,6 +391,21 @@ func (s *RoleService) Save(r *model.Role) error {
 		return tx.Model(&model.User{}).Where("role_id = ?", r.Id).
 			Update("login_epoch", gorm.Expr("login_epoch + 1")).Error
 	})
+}
+
+// CheckChange refuses an edit of the role the panel's owner holds, by anybody else.
+func (s *RoleService) CheckChange(by *access.Actor, id int) error {
+	if id == 0 || by.OwnerLogin() {
+		return nil
+	}
+	var held int64
+	if err := database.GetDB().Model(&model.User{}).Where("role_id = ? AND is_owner = ?", id, true).Count(&held).Error; err != nil {
+		return err
+	}
+	if held > 0 {
+		return common.NewError("only the owner changes the role the owner holds, from its own login")
+	}
+	return nil
 }
 
 // Delete removes a role no account holds.

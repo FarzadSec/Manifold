@@ -2,6 +2,7 @@
 package loginlimit
 
 import (
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -54,7 +55,7 @@ func (l *Limiter) Allow(ip, username string) (time.Time, bool) {
 	defer l.mu.Unlock()
 
 	now := l.now()
-	ipKey := strings.TrimSpace(ip)
+	ipKey := addressKey(ip)
 	if blockedUntil, ok := l.admit(l.ipAttempts, ipKey, l.maxFailures*loginLimitIPFactor, now); !ok {
 		return blockedUntil, false
 	}
@@ -92,7 +93,7 @@ func (l *Limiter) RegisterFailure(ip, username string) (time.Time, bool) {
 	defer l.mu.Unlock()
 
 	now := l.now()
-	ipBlockedUntil, ipBlocked := l.fail(l.ipAttempts, strings.TrimSpace(ip), l.maxFailures*loginLimitIPFactor, now)
+	ipBlockedUntil, ipBlocked := l.fail(l.ipAttempts, addressKey(ip), l.maxFailures*loginLimitIPFactor, now)
 	blockedUntil, blocked := l.fail(l.attempts, loginLimitKey(ip, username), l.maxFailures, now)
 	if blocked {
 		return blockedUntil, true
@@ -121,7 +122,7 @@ func (l *Limiter) RegisterSuccess(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.attempts, loginLimitKey(ip, username))
-	if record := l.ipAttempts[strings.TrimSpace(ip)]; record != nil {
+	if record := l.ipAttempts[addressKey(ip)]; record != nil {
 		record.dropReservation()
 	}
 }
@@ -186,8 +187,24 @@ func (l *Limiter) Tracked(ip, username string) bool {
 	return kept
 }
 
+// addressKey is who an address belongs to: one IPv4 address, or the /64 a single IPv6 line is given,
+// inside which its holder picks a new address at will.
+func addressKey(ip string) string {
+	ip = strings.TrimSpace(ip)
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	line, _ := addr.Prefix(64)
+	return line.String()
+}
+
 func loginLimitKey(ip, username string) string {
-	return strings.TrimSpace(ip) + "\x00" + strings.ToLower(strings.TrimSpace(username))
+	return addressKey(ip) + "\x00" + strings.ToLower(strings.TrimSpace(username))
 }
 
 func pruneLoginFailures(failures []time.Time, cutoff time.Time) []time.Time {

@@ -25,12 +25,14 @@ import dayjs from 'dayjs';
 import { keys } from '@/api/queryKeys';
 import {
   postJson,
+  useAccess,
   useAuditPage,
   useAuditSettings,
   type AuditFilter,
 } from '@/api/queries/useAccess';
 import type { AuditEntry } from '@/generated/types';
 import PageShell from './PageShell';
+import { FullAdminNote } from './FullAdminOnly';
 import { onNumber } from '@/utils/onNumber';
 
 const ENTITIES = [
@@ -58,6 +60,7 @@ const ACTIONS = [
   'update',
   'delete',
   'clear',
+  'settings',
 ];
 
 const ACTION_COLORS: Record<string, string> = {
@@ -85,6 +88,7 @@ export default function AuditPage() {
   const [viewing, setViewing] = useState<AuditEntry | null>(null);
   const page = useAuditPage(filter);
   const settings = useAuditSettings();
+  const { fullAdmin } = useAccess();
   const enabled = settings.data?.enabled ?? false;
 
   const patch = (next: Partial<AuditFilter>) =>
@@ -133,12 +137,14 @@ export default function AuditPage() {
     <PageShell className="access-page">
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <Card size="small" title={t('pages.access.auditSettings')}>
+          <FullAdminNote />
           <Row gutter={[16, 8]} align="middle">
             <Col>
               <Space>
                 <Switch
                   aria-label={t('pages.access.logChanges')}
                   checked={enabled}
+                  disabled={!fullAdmin}
                   loading={settings.isLoading}
                   onChange={(on) =>
                     void saveSettings({
@@ -156,6 +162,7 @@ export default function AuditPage() {
                 <InputNumber
                   aria-label={t('pages.access.keepDays')}
                   min={0}
+                  disabled={!fullAdmin}
                   value={settings.data?.retentionDays ?? 90}
                   onChange={onNumber((v) => void saveSettings({ enabled, retentionDays: v }))}
                 />
@@ -183,7 +190,7 @@ export default function AuditPage() {
                 if (msg.success) void refresh();
               }}
             >
-              <Button danger icon={<ClearOutlined aria-hidden />}>
+              <Button danger disabled={!fullAdmin} icon={<ClearOutlined aria-hidden />}>
                 {t('pages.access.clearLog')}
               </Button>
             </Popconfirm>

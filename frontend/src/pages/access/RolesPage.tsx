@@ -153,6 +153,7 @@ function RoleFormModal({
                   label={t('pages.access.usersScope')}
                   htmlFor={`${uid}-scope`}
                   tooltip={t('pages.access.usersScopeHint')}
+                  extra={readScope === 'own' ? t('pages.access.ownScopeNote') : undefined}
                 >
                   <Select
                     id={`${uid}-scope`}

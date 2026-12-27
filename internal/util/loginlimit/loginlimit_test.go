@@ -160,3 +160,31 @@ func TestLoginLimiterCountsAttemptsStillBeingChecked(t *testing.T) {
 		t.Fatal("attempts that never reported back still block after the window and cooldown")
 	}
 }
+
+// One IPv6 line holds a whole /64, so counting its addresses one by one gives a guesser as many
+// budgets as it wants; the same line written another way is no second one either.
+func TestLoginLimiterCountsAnIPv6LineOnce(t *testing.T) {
+	limiter := New(5, 5*time.Minute, 15*time.Minute)
+	for i := range 5 {
+		addr := "2001:db8:1:2::" + strconv.Itoa(i+1)
+		if _, ok := limiter.Allow(addr, "admin"); !ok {
+			t.Fatalf("attempt %d refused", i+1)
+		}
+		limiter.RegisterFailure(addr, "admin")
+	}
+	if _, ok := limiter.Allow("2001:db8:1:2:ffff::9", "admin"); ok {
+		t.Fatal("another address of the same /64 has a budget of its own")
+	}
+	if _, ok := limiter.Allow("2001:db8:1:3::1", "admin"); !ok {
+		t.Fatal("the neighbouring /64 is blocked too")
+	}
+	for range 5 {
+		limiter.RegisterFailure("::ffff:192.0.2.10", "admin")
+	}
+	if _, ok := limiter.Allow("192.0.2.10", "admin"); ok {
+		t.Fatal("an IPv4 address written as IPv6 has a second budget")
+	}
+	if _, ok := limiter.Allow("192.0.2.11", "admin"); !ok {
+		t.Fatal("IPv4 addresses are no longer counted one by one")
+	}
+}

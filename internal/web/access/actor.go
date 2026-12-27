@@ -2,6 +2,7 @@ package access
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -27,7 +28,9 @@ type Actor struct {
 	Perms    Set
 	Account  model.User
 	Role     *model.Role
+	// ViaToken is set for a token or machine acting as the account; Token is the API token, if any.
 	ViaToken bool
+	Token    *model.ApiToken
 	// ReadScope and WriteScope say which users it reads and changes: ScopeAll or ScopeOwn.
 	ReadScope  string
 	WriteScope string
@@ -59,7 +62,37 @@ func (a *Actor) Allows(r Rule) bool {
 			return false
 		}
 	}
+	if r.EveryUser && (a.ReadsOwnOnly() || !strings.HasSuffix(r.Perm, readSuffix) && a.WritesOwnOnly()) {
+		return false
+	}
+	if r.Full && !a.FullAdmin() {
+		return false
+	}
 	return a.Perms.Has(r.Perm)
+}
+
+// OwnerLogin is the owner signed in itself, not a token or a machine acting as it.
+func (a *Actor) OwnerLogin() bool {
+	return a != nil && a.Owner && !a.ViaToken
+}
+
+// FullAdmin reports whether the actor runs the panel: it manages the admins, or is the owner.
+func (a *Actor) FullAdmin() bool {
+	return a != nil && (a.Perms.Has(AdminsWrite) || a.OwnerLogin())
+}
+
+// Covers reports whether everything b may do is within a's own reach.
+func (a *Actor) Covers(b *Actor) bool {
+	if a == nil || b == nil || b.Owner && !a.Owner {
+		return false
+	}
+	for p := range b.Perms {
+		if !a.Perms.Has(p) {
+			return false
+		}
+	}
+	same := a.UserId == b.UserId
+	return (!a.ReadsOwnOnly() || same && b.ReadsOwnOnly()) && (!a.WritesOwnOnly() || same && b.WritesOwnOnly())
 }
 
 // ReadsOwnOnly is true when the actor sees only the users it owns.
@@ -171,7 +204,7 @@ func ResolveToken(token *model.ApiToken) (*Actor, error) {
 	if err != nil {
 		return nil, err
 	}
-	actor.ViaToken = true
+	actor.ViaToken, actor.Token = true, token
 	if ValidTier(token.Tier) && TierRank(token.Tier) < TierRank(actor.Tier) {
 		actor.Tier = token.Tier
 		actor.Perms = actor.Perms.Intersect(NewSet(token.Tier, Ceiling(token.Tier)))

@@ -31,6 +31,7 @@ import { useNodesQuery } from '@/api/queries/useNodesQuery';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { useNodeMutations } from '@/api/queries/useNodeMutations';
 import AppSidebar from '@/layouts/AppSidebar';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 import NodeList from './NodeList';
 import NodeFormModal from './NodeFormModal';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -410,20 +411,23 @@ export default function NodesPage() {
             {t('pages.nodes.mtls.copyCaHint')}
           </Typography.Paragraph>
           <Typography.Text strong>{t('pages.nodes.mtls.trustLabel')}</Typography.Text>
-          <Input.TextArea
-            aria-label={t('pages.nodes.mtls.trustLabel')}
-            rows={5}
-            value={trustCa}
-            onChange={(e) => setTrustCa(e.target.value)}
-            placeholder={t('pages.nodes.mtls.trustPlaceholder')}
-            style={{ marginTop: 4, fontFamily: 'monospace' }}
-          />
-          <Typography.Paragraph type="secondary" style={{ marginTop: 4 }}>
-            {t('pages.nodes.mtls.trustHint')}
-          </Typography.Paragraph>
-          <Button type="primary" onClick={onSaveTrustCa} loading={savingTrustCa} block>
-            {t('pages.nodes.mtls.save')}
-          </Button>
+          <FullAdminNote />
+          <FullAdminOnly>
+            <Input.TextArea
+              aria-label={t('pages.nodes.mtls.trustLabel')}
+              rows={5}
+              value={trustCa}
+              onChange={(e) => setTrustCa(e.target.value)}
+              placeholder={t('pages.nodes.mtls.trustPlaceholder')}
+              style={{ marginTop: 4, fontFamily: 'monospace' }}
+            />
+            <Typography.Paragraph type="secondary" style={{ marginTop: 4 }}>
+              {t('pages.nodes.mtls.trustHint')}
+            </Typography.Paragraph>
+            <Button type="primary" onClick={onSaveTrustCa} loading={savingTrustCa} block>
+              {t('pages.nodes.mtls.save')}
+            </Button>
+          </FullAdminOnly>
         </Modal>
       </Layout>
     </ConfigProvider>

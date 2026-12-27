@@ -3,11 +3,14 @@ package session
 import (
 	"encoding/gob"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/clientip"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
@@ -16,25 +19,97 @@ import (
 const (
 	loginUserKey      = "LOGIN_USER"
 	loginEpochKey     = "LOGIN_EPOCH"
+	loginTicketKey    = "LOGIN_TICKET"
 	apiAuthUserKey    = "api_auth_user"
+	cookieOptionsKey  = "session_cookie_options"
 	sessionCookieName = "manifold"
+	// What the cookie library itself allows when no session length is set.
+	longestLogin = 30 * 24 * time.Hour
 )
 
 func init() {
 	gob.Register(model.User{})
 }
 
+// UseCookieOptions sets how the session cookie is written, and by its MaxAge how long a sign-in lasts.
+func UseCookieOptions(o sessions.Options) gin.HandlerFunc {
+	return func(c *gin.Context) { c.Set(cookieOptionsKey, o) }
+}
+
+func cookieOptions(c *gin.Context) sessions.Options {
+	v, _ := c.Get(cookieOptionsKey)
+	o, ok := v.(sessions.Options)
+	if !ok {
+		o = sessions.Options{Path: c.GetString("base_path"), HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	}
+	if o.Path == "" {
+		o.Path = "/"
+	}
+	o.Secure = overHTTPS(c)
+	return o
+}
+
+// overHTTPS reports whether the browser reached the panel over HTTPS, here or at a trusted proxy.
+func overHTTPS(c *gin.Context) bool {
+	if c.Request.TLS != nil {
+		return true
+	}
+	proto, _, _ := strings.Cut(c.GetHeader("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(proto), "https") && clientip.ViaTrustedProxy(c)
+}
+
+func save(c *gin.Context, s sessions.Session) error {
+	s.Options(cookieOptions(c))
+	return s.Save()
+}
+
+// SetLoginUser signs the account in. The cookie carries a ticket the database keeps too, so
+// taking the ticket away ends every copy of the cookie.
 func SetLoginUser(c *gin.Context, user *model.User) error {
 	if user == nil {
 		return nil
 	}
 	s := sessions.Default(c)
+	dropTicket(s)
+	ticket, err := newToken()
+	if err != nil {
+		return err
+	}
+	lasts := time.Duration(cookieOptions(c).MaxAge) * time.Second
+	if lasts <= 0 {
+		lasts = longestLogin
+	}
+	now := time.Now()
+	db := database.GetDB()
+	if db == nil {
+		return http.ErrServerClosed
+	}
+	if err := db.Where("expires_at <= ?", now.UnixMilli()).Delete(&model.AdminSession{}).Error; err != nil {
+		logger.Warning("session: failed to clear ended sign-ins:", err)
+	}
+	row := model.AdminSession{TicketHash: crypto.HashTokenSHA256(ticket), UserId: user.Id, ExpiresAt: now.Add(lasts).UnixMilli()}
+	if err := db.Create(&row).Error; err != nil {
+		return err
+	}
 	// Anyone can mint the anonymous session this request carried and plant it in a browser,
 	// so nothing in it, the CSRF token above all, outlives the privilege change.
 	s.Clear()
 	s.Set(loginUserKey, user.Id)
 	s.Set(loginEpochKey, user.LoginEpoch)
-	return s.Save()
+	s.Set(loginTicketKey, ticket)
+	return save(c, s)
+}
+
+// dropTicket ends the sign-in this session carries, for every copy of its cookie.
+func dropTicket(s sessions.Session) {
+	ticket, _ := s.Get(loginTicketKey).(string)
+	db := database.GetDB()
+	if ticket == "" || db == nil {
+		return
+	}
+	if err := db.Where("ticket_hash = ?", crypto.HashTokenSHA256(ticket)).Delete(&model.AdminSession{}).Error; err != nil {
+		logger.Warning("session: failed to end a sign-in:", err)
+	}
 }
 
 func SetAPIAuthUser(c *gin.Context, user *model.User) {
@@ -51,72 +126,93 @@ func GetLoginUser(c *gin.Context) *model.User {
 		}
 	}
 	s := sessions.Default(c)
-	obj := s.Get(loginUserKey)
-	if obj == nil {
+	if s.Get(loginUserKey) == nil {
 		return nil
 	}
-	userID, ok := sessionUserID(obj)
+	login, ok := loginOf(s)
 	if !ok {
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
-		if err := s.Save(); err != nil {
-			logger.Warning("session: failed to drop stale user payload:", err)
-		}
+		forget(c, s)
 		return nil
 	}
-	if legacyUserID, ok := legacySessionUserID(obj); ok {
-		s.Set(loginUserKey, legacyUserID)
-		if err := s.Save(); err != nil {
-			logger.Warning("session: failed to migrate legacy user payload:", err)
-		}
+	user := login.User()
+	if user == nil {
+		forget(c, s)
 	}
-	user, err := getUserByID(userID)
+	return user
+}
+
+func forget(c *gin.Context, s sessions.Session) {
+	s.Delete(loginUserKey)
+	s.Delete(loginEpochKey)
+	s.Delete(loginTicketKey)
+	if err := save(c, s); err != nil {
+		logger.Warning("session: failed to drop an ended sign-in:", err)
+	}
+}
+
+// Login names one sign-in, for a connection that outlives the request it came with.
+type Login struct {
+	userID int
+	epoch  int64
+	ticket string
+}
+
+// CurrentLogin is the sign-in this request's cookie carries.
+func CurrentLogin(c *gin.Context) Login {
+	login, _ := loginOf(sessions.Default(c))
+	return login
+}
+
+// loginOf reads the sign-in out of the cookie; one from before tickets were kept is no sign-in.
+func loginOf(s sessions.Session) (Login, bool) {
+	userID, ok := sessionUserID(s.Get(loginUserKey))
+	epoch, epochOK := sessionEpoch(s.Get(loginEpochKey))
+	ticket, _ := s.Get(loginTicketKey).(string)
+	return Login{userID: userID, epoch: epoch, ticket: ticket}, ok && epochOK && ticket != ""
+}
+
+// User is the account behind the sign-in, or nil once it was signed out, ran out or lost its
+// account, or the account's sessions were ended.
+func (l Login) User() *model.User {
+	if l.ticket == "" {
+		return nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return nil
+	}
+	var row model.AdminSession
+	err := db.Where("ticket_hash = ? AND user_id = ? AND expires_at > ?",
+		crypto.HashTokenSHA256(l.ticket), l.userID, time.Now().UnixMilli()).Limit(1).Find(&row).Error
+	if err != nil {
+		logger.Warning("session: failed to look up a sign-in:", err)
+		return nil
+	}
+	if row.Id == 0 {
+		return nil
+	}
+	user, err := getUserByID(l.userID)
 	if err != nil {
 		logger.Warning("session: failed to load user:", err)
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
-		if saveErr := s.Save(); saveErr != nil {
-			logger.Warning("session: failed to drop missing user:", saveErr)
-		}
 		return nil
 	}
-	if !sessionEpochMatches(s.Get(loginEpochKey), user.LoginEpoch) {
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
-		if saveErr := s.Save(); saveErr != nil {
-			logger.Warning("session: failed to drop stale epoch:", saveErr)
-		}
+	if user.LoginEpoch != l.epoch {
 		return nil
 	}
 	return user
 }
 
-// StillSignedIn returns the account behind a connection that outlives its request, or nil once the
-// account is gone or its sessions were ended.
-func StillSignedIn(userID int, epoch int64) *model.User {
-	user, err := getUserByID(userID)
-	if err != nil || user.LoginEpoch != epoch {
-		return nil
-	}
-	return user
-}
-
-func sessionEpochMatches(cookieVal any, userEpoch int64) bool {
-	var got int64
+func sessionEpoch(cookieVal any) (int64, bool) {
 	switch v := cookieVal.(type) {
 	case nil:
+		return 0, true
 	case int64:
-		got = v
+		return v, true
 	case int:
-		got = int64(v)
-	case int32:
-		got = int64(v)
-	case float64:
-		got = int64(v)
+		return int64(v), true
 	default:
-		return false
+		return 0, false
 	}
-	return got == userEpoch
 }
 
 func IsLogin(c *gin.Context) bool {
@@ -124,40 +220,8 @@ func IsLogin(c *gin.Context) bool {
 }
 
 func sessionUserID(obj any) (int, bool) {
-	switch v := obj.(type) {
-	case int:
-		return v, v > 0
-	case int64:
-		return int(v), v > 0
-	case int32:
-		return int(v), v > 0
-	case float64:
-		id := int(v)
-		return id, v == float64(id) && id > 0
-	case model.User:
-		return v.Id, v.Id > 0
-	case *model.User:
-		if v == nil {
-			return 0, false
-		}
-		return v.Id, v.Id > 0
-	default:
-		return 0, false
-	}
-}
-
-func legacySessionUserID(obj any) (int, bool) {
-	switch v := obj.(type) {
-	case model.User:
-		return v.Id, v.Id > 0
-	case *model.User:
-		if v == nil {
-			return 0, false
-		}
-		return v.Id, v.Id > 0
-	default:
-		return 0, false
-	}
+	id, ok := obj.(int)
+	return id, ok && id > 0
 }
 
 func getUserByID(id int) (*model.User, error) {
@@ -172,25 +236,18 @@ func getUserByID(id int) (*model.User, error) {
 	return user, nil
 }
 
+// ClearSession signs this session out: the browser drops its cookie and a copy of it is void.
 func ClearSession(c *gin.Context) error {
 	s := sessions.Default(c)
+	dropTicket(s)
 	s.Clear()
-	cookiePath := c.GetString("base_path")
-	if cookiePath == "" {
-		cookiePath = "/"
-	}
-	secure := c.Request.TLS != nil
-	s.Options(sessions.Options{
-		Path:     cookiePath,
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	options := cookieOptions(c)
+	options.MaxAge = -1
+	s.Options(options)
 	if err := s.Save(); err != nil {
 		return err
 	}
-	if cookiePath != "/" {
+	if options.Path != "/" {
 		http.SetCookie(c.Writer, &http.Cookie{
 			Name:     sessionCookieName,
 			Value:    "",
@@ -198,7 +255,7 @@ func ClearSession(c *gin.Context) error {
 			MaxAge:   -1,
 			Expires:  time.Unix(0, 0),
 			HttpOnly: true,
-			Secure:   secure,
+			Secure:   options.Secure,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}

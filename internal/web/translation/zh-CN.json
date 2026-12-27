@@ -3782,6 +3782,13 @@
         "backup_deliver": "发送备份到聊天",
         "audit_read": "查看审计日志"
       },
+      "permHint": {
+        "nodes_write": "选择此面板信任的主控面板还需要“管理管理员和角色”权限。",
+        "settings_write": "不包括 LDAP 登录、机器人的令牌和管理员、发送备份到聊天、邮件服务器和流量上报地址：这些需要“管理管理员和角色”权限。",
+        "admins_write": "完全管理：决定由谁管理面板的一切，所有者自己的账户除外。",
+        "tokens_write": "只能为自己的账户创建令牌，且权限不会超过该账户。",
+        "audit_read": "清空或关闭日志需要“管理管理员和角色”权限。"
+      },
       "permGroup": {
         "users": "用户",
         "fleet": "节点群",
@@ -3848,6 +3855,7 @@
       "entity": "对象",
       "expiresOn": "{date} 到期",
       "fromFirstUse": "首次使用起",
+      "fullAdminOnly": "此处决定由谁管理面板、数据发往何处，因此只有拥有“管理管理员和角色”权限的账户才能更改。",
       "group": "分组",
       "handover": "移交所有权",
       "handoverConfirm": "让 {name} 成为面板所有者？此后只有新所有者能再移交面板。",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "开启：其创建的用户只会被分配到允许的入站，因此只能访问对应服务器。",
       "keepDays": "保留记录（天）",
       "lastLogin": "最后登录",
+      "ldapLogin": "允许所有者通过 LDAP 登录",
+      "ldapLoginHint": "关闭：所有者只能用此账户自己的密码登录。开启：管理 LDAP 服务器的人也能打开所有者的账户。",
       "length": "时长",
       "lengthDays": "时长（天）",
       "limits": "限制",
@@ -3889,6 +3899,7 @@
       "order": "排序",
       "owner": "所有者",
       "panel": "面板",
+      "ownPasswordHint": "请在“我的账户”中更改自己的密码。",
       "passwordKeep": "留空则保留当前密码。",
       "passwordMin": "至少 8 个字符。",
       "permCount": "{n} 项权限",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "此代理商用户的链接使用该域名;*.domain 为每个用户生成专属主机名。需要指向本服务器的 DNS 记录。",
       "usersScope": "可访问的用户",
       "usersScopeHint": "此角色的账户是读取并修改所有用户，还是只读取修改自己创建的用户。分销商始终只能访问自己的用户。",
+      "ownScopeNote": "无论有哪些权限，这类账户都看不到原始配置、日志、应用报告和备份，因为其中包含所有用户。",
       "scope": {
         "all": "所有用户",
         "readAll": "可查看所有用户，只能修改自己的",

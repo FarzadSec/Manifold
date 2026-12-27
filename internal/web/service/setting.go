@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -1800,7 +1801,7 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	default:
 		return errors.New("subscription profile mode must be none, builtin, or custom")
 	}
-	if err := s.preserveRedactedSecrets(allSetting, clears); err != nil {
+	if err := s.keepStoredSecrets(allSetting, clears); err != nil {
 		return err
 	}
 	if err := validateSettingsURLs(allSetting); err != nil {
@@ -1913,34 +1914,80 @@ func ValidateRegex(pattern string) error {
 	return nil
 }
 
-func (s *SettingService) preserveRedactedSecrets(allSetting *entity.AllSetting, clears SecretClears) error {
-	if !clears.TgBotToken && strings.TrimSpace(allSetting.TgBotToken) == "" {
-		value, err := s.GetTgBotToken()
-		if err != nil {
-			return err
-		}
-		allSetting.TgBotToken = value
+// fullAdminSettings decide who may sign in as an admin and where the panel's data and secrets go;
+// every LDAP setting is one as well.
+var fullAdminSettings = map[string]bool{
+	"tgBotToken": true, "tgBotChatId": true, "tgBotAPIServer": true, "tgBotProxy": true, "tgBotBackup": true,
+	"discordBotToken": true, "discordChannelId": true, "discordAdminIds": true, "discordBotBackup": true,
+	"smtpHost": true, "smtpPort": true, "smtpUsername": true, "smtpPassword": true, "smtpEncryptionType": true, "smtpTo": true,
+	"externalTrafficInformEnable": true, "externalTrafficInformURI": true,
+}
+
+// FullAdminChanges names the settings in next that only a full administrator may change and that
+// differ from the stored ones; a blank secret that is not cleared is the stored one.
+func (s *SettingService) FullAdminChanges(next *entity.AllSetting, clears SecretClears) ([]string, error) {
+	stored, err := s.GetAllSetting()
+	if err != nil {
+		return nil, err
 	}
-	if !clears.LdapPassword && strings.TrimSpace(allSetting.LdapPassword) == "" {
-		value, err := s.GetLdapPassword()
-		if err != nil {
-			return err
-		}
-		allSetting.LdapPassword = value
+	cleared := map[string]bool{
+		"tgBotToken": clears.TgBotToken, "ldapPassword": clears.LdapPassword,
+		"smtpPassword": clears.SmtpPassword, "discordBotToken": clears.DiscordBotToken,
 	}
-	if !clears.SmtpPassword && strings.TrimSpace(allSetting.SmtpPassword) == "" {
-		value, err := s.GetSmtpPassword()
-		if err != nil {
-			return err
+	was, now := reflect.ValueOf(stored).Elem(), reflect.ValueOf(next).Elem()
+	var changed []string
+	for _, field := range reflect_util.GetFields(reflect.TypeFor[entity.AllSetting]()) {
+		key := field.Tag.Get("json")
+		if !fullAdminSettings[key] && !strings.HasPrefix(key, "ldap") {
+			continue
 		}
-		allSetting.SmtpPassword = value
+		value := now.FieldByName(field.Name)
+		clear, secret := cleared[key]
+		if secret && !clear && strings.TrimSpace(value.String()) == "" {
+			continue
+		}
+		if !value.Equal(was.FieldByName(field.Name)) {
+			changed = append(changed, key)
+		}
 	}
-	if !clears.DiscordBotToken && strings.TrimSpace(allSetting.DiscordBotToken) == "" {
-		value, err := s.GetDiscordBotToken()
-		if err != nil {
-			return err
+	return changed, nil
+}
+
+// sameServer reports whether two addresses lead to the same scheme, host and port.
+func sameServer(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	return errA == nil && errB == nil && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// keepStoredSecrets fills in the secrets the form left blank, unless one would now be sent to
+// another server or without the protection it had: that one has to be entered again.
+func (s *SettingService) keepStoredSecrets(next *entity.AllSetting, clears SecretClears) error {
+	stored, err := s.GetAllSetting()
+	if err != nil {
+		return err
+	}
+	for _, k := range []struct {
+		name         string
+		next, stored *string
+		clear, moved bool
+	}{
+		{"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
+			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer)},
+		{"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
+			next.LdapHost != stored.LdapHost || next.LdapPort != stored.LdapPort || stored.LdapUseTLS && !next.LdapUseTLS ||
+				next.LdapUseTLS && next.LdapInsecureSkipVerify && !(stored.LdapUseTLS && stored.LdapInsecureSkipVerify)},
+		{"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
+			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort},
+		{"the Discord bot token", &next.DiscordBotToken, &stored.DiscordBotToken, clears.DiscordBotToken, false},
+	} {
+		if k.clear || strings.TrimSpace(*k.next) != "" {
+			continue
 		}
-		allSetting.DiscordBotToken = value
+		if k.moved && *k.stored != "" {
+			return common.NewErrorf("the server it is sent to has changed: enter %s again", k.name)
+		}
+		*k.next = *k.stored
 	}
 	return nil
 }

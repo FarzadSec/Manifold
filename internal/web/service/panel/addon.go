@@ -117,17 +117,22 @@ func (s *AddonService) Install(raw []byte, actor *access.Actor) (AddonInstalled,
 	if actor == nil {
 		return AddonInstalled{}, common.NewError("no account to install the addon as")
 	}
-	for _, p := range m.Permissions {
-		if !actor.Owner && !actor.Perms.Has(p) {
-			return AddonInstalled{}, common.NewError("the addon asks for", p, "which this account does not have")
-		}
-	}
 	manifest, _ := json.Marshal(m)
 	db := database.GetDB()
 	var row model.Addon
 	db.Where("addon_id = ?", m.Id).First(&row)
 	out := AddonInstalled{}
 	tokens := &ApiTokenService{}
+	actsAs := actor.UserId
+	if row.Id != 0 {
+		var tok model.ApiToken
+		if err := db.First(&tok, row.TokenId).Error; err == nil {
+			actsAs = tok.UserId
+		}
+	}
+	if err := tokens.CheckGrant(actor, TokenAccess{UserId: actsAs, Permissions: m.Permissions}, 0); err != nil {
+		return out, err
+	}
 	if row.Id == 0 {
 		tok, err := tokens.CreateBound("addon:"+m.Id, 0, TokenAccess{UserId: actor.UserId, Permissions: m.Permissions})
 		if err != nil {

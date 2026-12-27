@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Щоб обрати головну панель, якій довіряє ця, потрібне ще право «Manage admins and roles».",
+        "settings_write": "Крім входу через LDAP, токенів та адміністраторів ботів, надсилання резервних копій у чат, поштового сервера й адреси звітів про трафік: для них потрібне право «Manage admins and roles».",
+        "admins_write": "Повне адміністрування: усе, що визначає, хто керує панеллю, крім облікового запису самого власника.",
+        "tokens_write": "Токени лише для свого облікового запису й не ширші за його права.",
+        "audit_read": "Щоб очистити або вимкнути журнал, потрібне право «Manage admins and roles»."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Це визначає, хто керує панеллю і куди йдуть її дані, тому змінити це може лише обліковий запис із правом «Manage admins and roles».",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Дозволити власнику вхід через LDAP",
+      "ldapLoginHint": "Вимкнено: власник входить лише з паролем цього облікового запису. Увімкнено: відкрити його зможе й той, хто керує сервером LDAP.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Свій пароль змінюйте в розділі «My account».",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Доступні користувачі",
       "usersScopeHint": "Чи бачать і змінюють акаунти з цією роллю всіх користувачів або лише створених ними. Реселер завжди працює лише зі своїми.",
+      "ownScopeNote": "Такий обліковий запис за будь-яких прав не отримує сиру конфігурацію, журнали, звіти застосунку та резервні копії: у них видно всіх користувачів.",
       "scope": {
         "all": "Усі користувачі",
         "readAll": "Бачить усіх, змінює лише своїх",

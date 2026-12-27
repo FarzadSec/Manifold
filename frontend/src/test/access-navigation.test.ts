@@ -10,6 +10,7 @@ function accessFor(tier: string, perms: string[]): Access {
     can: (p: string) => p === '' || held.has(p),
     isReseller: tier === 'reseller',
     isMainAdmin: tier === 'admin',
+    fullAdmin: held.has('admins:write'),
   };
 }
 

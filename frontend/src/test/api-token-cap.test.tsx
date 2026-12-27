@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-import type { AllSetting } from '@/models/setting';
 import SecurityTab from '@/pages/settings/SecurityTab';
 import { HttpUtil } from '@/utils';
 
@@ -13,9 +12,7 @@ function renderTab(tokens: unknown[]) {
       ? { success: true, msg: '', obj: tokens }
       : { success: false, msg: 'not mocked', obj: null },
   );
-  renderWithProviders(
-    <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />,
-  );
+  renderWithProviders(<SecurityTab />);
   fireEvent.click(screen.getByRole('tab', { name: /API Token/ }));
 }
 

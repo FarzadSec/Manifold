@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Elegir el panel maestro en el que confía este requiere además «Manage admins and roles».",
+        "settings_write": "Salvo el acceso por LDAP, los tokens y administradores de los bots, las copias enviadas a un chat, el servidor de correo y la dirección de tráfico: eso requiere «Manage admins and roles».",
+        "admins_write": "Administración completa: todo lo que decide quién dirige el panel, salvo la cuenta del propio propietario.",
+        "tokens_write": "Tokens para su propia cuenta, nunca con más permisos que ella.",
+        "audit_read": "Vaciar el registro o desactivarlo requiere «Manage admins and roles»."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Esto decide quién dirige el panel o adónde van sus datos, así que solo puede cambiarlo una cuenta con «Manage admins and roles».",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Permitir que el propietario entre con LDAP",
+      "ldapLoginHint": "Desactivado: el propietario entra solo con la contraseña de esta cuenta. Activado: quien administre el servidor LDAP también podrá abrir la cuenta del propietario.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Cambia tu propia contraseña en «My account».",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Usuarios a los que llega",
       "usersScopeHint": "Si las cuentas con este rol leen y cambian todos los usuarios o solo los que crearon. Un revendedor siempre se queda con los suyos.",
+      "ownScopeNote": "Una cuenta así tampoco recibe la configuración sin procesar, los registros, los informes de la app ni las copias de seguridad, tenga los permisos que tenga: en ellos aparecen todos los usuarios.",
       "scope": {
         "all": "Todos los usuarios",
         "readAll": "Ve a todos, cambia solo los suyos",

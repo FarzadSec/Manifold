@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AllSetting } from '@/models/setting';
 import SecurityTab from '@/pages/settings/SecurityTab';
 import { HttpUtil } from '@/utils';
 
@@ -38,9 +37,7 @@ describe('API token creation date', () => {
       },
     ]);
 
-    renderWithProviders(
-      <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />,
-    );
+    renderWithProviders(<SecurityTab />);
     fireEvent.click(screen.getByRole('tab', { name: /API Token/ }));
 
     expect(await screen.findByText('seconds-token')).toBeTruthy();
@@ -58,9 +55,7 @@ describe('API token creation date', () => {
       obj: { token: 'created-token' },
     });
 
-    renderWithProviders(
-      <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />,
-    );
+    renderWithProviders(<SecurityTab />);
     fireEvent.click(screen.getByRole('tab', { name: /API Token/ }));
     fireEvent.click(await screen.findByRole('button', { name: /New token/ }));
     fireEvent.change(screen.getByPlaceholderText('e.g. central-panel-a'), {

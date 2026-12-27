@@ -16,8 +16,7 @@ import {
   message,
 } from 'antd';
 import { ApiOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
-import { ClipboardManager, HttpUtil, IntlUtil, RandomUtil } from '@/utils';
-import type { AllSetting } from '@/models/setting';
+import { ClipboardManager, HttpUtil, IntlUtil } from '@/utils';
 import { SettingListItem } from '@/components/ui';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catTabLabel } from './catTabLabel';
@@ -26,6 +25,7 @@ import { onNumber } from '@/utils/onNumber';
 import PermissionPicker from '@/pages/access/PermissionPicker';
 import { TIERS } from '@/pages/access/accessInfo';
 import { useAccess, useAdmins } from '@/api/queries/useAccess';
+import { useTwoFactorSwitch } from '@/layouts/useTwoFactorSwitch';
 import './SecurityTab.css';
 
 interface ApiMsg<T = unknown> {
@@ -52,46 +52,21 @@ interface ApiTokenRow {
   lastUsedAt?: number;
 }
 
-interface SecurityTabProps {
-  allSetting: AllSetting;
-  updateSetting: (patch: Partial<AllSetting>) => void;
-  saveSetting: (payload: Partial<AllSetting> & Record<string, unknown>) => Promise<unknown>;
-}
-
 const UNIX_MILLISECONDS_THRESHOLD = 100_000_000_000;
 
 function apiTokenCreatedAtMilliseconds(createdAt: number): number {
   return createdAt < UNIX_MILLISECONDS_THRESHOLD ? createdAt * 1000 : createdAt;
 }
 
-type TfaType = 'set' | 'confirm';
-
-interface TfaState {
-  open: boolean;
-  title: string;
-  description: string;
-  token: string;
-  type: TfaType;
-  onConfirm: (success: boolean, code?: string) => void;
-}
-
-const TFA_INITIAL: TfaState = {
-  open: false,
-  title: '',
-  description: '',
-  token: '',
-  type: 'set',
-  onConfirm: () => {},
-};
-
-export default function SecurityTab({ allSetting, updateSetting, saveSetting }: SecurityTabProps) {
+export default function SecurityTab() {
   const { t } = useTranslation();
   const uid = useId();
   const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
 
-  const [tfa, setTfa] = useState<TfaState>(TFA_INITIAL);
+  const twoFactor = useTwoFactorSwitch();
+  const [confirmingChange, setConfirmingChange] = useState(false);
   const [user, setUser] = useState({
     oldUsername: '',
     oldPassword: '',
@@ -119,17 +94,6 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
   const [creating, setCreating] = useState(false);
   const [createdToken, setCreatedToken] = useState<{ name: string; token: string } | null>(null);
 
-  const openTfa = useCallback((opts: Omit<TfaState, 'open'>) => {
-    setTfa({ ...opts, open: true });
-  }, []);
-
-  const onTfaConfirm = useCallback(
-    (success: boolean, code?: string) => {
-      tfa.onConfirm(success, code);
-    },
-    [tfa],
-  );
-
   function updateUserField<K extends keyof typeof user>(key: K, value: string) {
     setUser((prev) => ({ ...prev, [key]: value }));
   }
@@ -142,11 +106,11 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
           ...user,
           twoFactorCode,
         })) as ApiMsg;
-        if (msg?.success) {
-          await HttpUtil.post('/logout');
-          const basePath = window.X_UI_BASE_PATH || '/';
-          window.location.replace(basePath);
-        }
+        if (!msg?.success) return false;
+        await HttpUtil.post('/logout');
+        const basePath = window.X_UI_BASE_PATH || '/';
+        window.location.replace(basePath);
+        return true;
       } finally {
         setUpdating(false);
       }
@@ -155,19 +119,8 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
   );
 
   function onUpdateUserClick() {
-    if (allSetting.twoFactorEnable) {
-      openTfa({
-        title: t('pages.settings.security.twoFactorModalChangeCredentialsTitle'),
-        description: t('pages.settings.security.twoFactorModalChangeCredentialsStep'),
-        token: '',
-        type: 'confirm',
-        onConfirm: (ok: boolean, code?: string) => {
-          if (ok) sendUpdateUser(code || '');
-        },
-      });
-    } else {
-      sendUpdateUser();
-    }
+    if (twoFactor.on) setConfirmingChange(true);
+    else void sendUpdateUser();
   }
 
   const fetchApiTokens = useCallback(async () => {
@@ -305,46 +258,9 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
     },
   };
 
-  function toggleTwoFactor() {
-    if (!allSetting.twoFactorEnable) {
-      const newToken = RandomUtil.randomBase32String();
-      openTfa({
-        title: t('pages.settings.security.twoFactorModalSetTitle'),
-        description: '',
-        token: newToken,
-        type: 'set',
-        onConfirm: (ok: boolean) => {
-          if (ok) {
-            messageApi.success(t('pages.settings.security.twoFactorModalSetSuccess'));
-            updateSetting({ twoFactorToken: newToken, twoFactorEnable: true });
-          } else {
-            updateSetting({ twoFactorEnable: false });
-          }
-        },
-      });
-    } else {
-      openTfa({
-        title: t('pages.settings.security.twoFactorModalDeleteTitle'),
-        description: t('pages.settings.security.twoFactorModalRemoveStep'),
-        token: '',
-        type: 'confirm',
-        onConfirm: async (ok: boolean, code?: string) => {
-          if (!ok) return;
-          const next = {
-            ...allSetting,
-            twoFactorEnable: false,
-            twoFactorToken: '',
-            twoFactorCode: code || '',
-          };
-          const msg = (await saveSetting(next)) as ApiMsg;
-          if (msg?.success) {
-            messageApi.success(t('pages.settings.security.twoFactorModalDeleteSuccess'));
-            updateSetting({ twoFactorEnable: false, twoFactorToken: '', hasTwoFactorToken: false });
-          }
-        },
-      });
-    }
-  }
+  const grantableScopes = (Object.keys(scopeMeta) as ApiTokenScope[]).filter(
+    (scope) => access.fullAdmin || scope === 'admin' || scope === 'monitor',
+  );
 
   return (
     <>
@@ -412,7 +328,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                 title={t('pages.settings.security.twoFactorEnable')}
                 description={t('pages.settings.security.twoFactorEnableDesc')}
               >
-                <Switch checked={allSetting.twoFactorEnable} onClick={toggleTwoFactor} />
+                <Switch checked={twoFactor.on} onClick={() => void twoFactor.toggle()} />
               </SettingListItem>
             ),
           },
@@ -535,7 +451,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
             <Select
               aria-label={t('pages.settings.security.apiTokenScope')}
               value={createScope}
-              options={(Object.keys(scopeMeta) as ApiTokenScope[]).map((scope) => ({
+              options={grantableScopes.map((scope) => ({
                 value: scope,
                 label: scopeMeta[scope].label,
               }))}
@@ -560,10 +476,12 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     }}
                     options={[
                       { label: t('pages.access.myself'), value: 0 },
-                      ...admins.map((a) => ({
-                        label: `${a.username} · ${t(`pages.access.tier.${a.tier}`)}`,
-                        value: a.id,
-                      })),
+                      ...admins
+                        .filter((a) => !a.isOwner || access.me?.isOwner)
+                        .map((a) => ({
+                          label: `${a.username} · ${t(`pages.access.tier.${a.tier}`)}`,
+                          value: a.id,
+                        })),
                     ]}
                   />
                 </Form.Item>
@@ -679,14 +597,14 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
       </Modal>
 
       <TwoFactorModal
-        open={tfa.open}
-        title={tfa.title}
-        description={tfa.description}
-        token={tfa.token}
-        type={tfa.type}
-        onConfirm={onTfaConfirm}
-        onOpenChange={(open) => setTfa((prev) => ({ ...prev, open }))}
+        open={confirmingChange}
+        title={t('pages.settings.security.twoFactorModalChangeCredentialsTitle')}
+        description={t('pages.settings.security.twoFactorModalChangeCredentialsStep')}
+        type="confirm"
+        onConfirm={sendUpdateUser}
+        onClose={() => setConfirmingChange(false)}
       />
+      {twoFactor.dialogs}
     </>
   );
 }

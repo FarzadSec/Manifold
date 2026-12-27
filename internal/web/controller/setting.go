@@ -11,7 +11,9 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/subtheme"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
@@ -33,12 +35,14 @@ type updateUserForm struct {
 }
 
 // updateSettingForm carries the persisted settings plus request-scoped fields
-// that must never land in the settings table: the 2FA confirmation code and
-// the explicit clear flags for redacted secrets (a blank secret alone means
-// "unchanged", so clearing needs its own signal — see #5724).
+// that must never land in the settings table: the explicit clear flags for
+// redacted secrets (a blank secret alone means "unchanged", so clearing needs
+// its own signal — see #5724).
 type updateSettingForm struct {
 	entity.AllSetting
-	TwoFactorCode        string `json:"twoFactorCode" form:"twoFactorCode"`
+	// Two-factor is not changed here; a form that says nothing about it leaves it alone.
+	TwoFactorEnable      *bool  `json:"twoFactorEnable" form:"twoFactorEnable"`
+	TwoFactorToken       string `json:"twoFactorToken" form:"twoFactorToken"`
 	ClearTgBotToken      bool   `json:"clearTgBotToken" form:"clearTgBotToken"`
 	ClearLdapPassword    bool   `json:"clearLdapPassword" form:"clearLdapPassword"`
 	ClearSmtpPassword    bool   `json:"clearSmtpPassword" form:"clearSmtpPassword"`
@@ -140,8 +144,16 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 		return
 	}
 	allSetting := &form.AllSetting
-	account := session.GetLoginUser(c)
-	oldTwoFactor, storedSecret, twoFactorErr := a.settingService.AccountTwoFactor(account.Id)
+	clears := service.SecretClears{
+		TgBotToken:      form.ClearTgBotToken,
+		LdapPassword:    form.ClearLdapPassword,
+		SmtpPassword:    form.ClearSmtpPassword,
+		DiscordBotToken: form.ClearDiscordBotToken,
+	}
+	if err := a.checkMayChangeSettings(c, form, clears); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
+	}
 	oldPanelOutbound, _ := a.settingService.GetPanelOutbound()
 	oldTgEnable, _ := a.settingService.GetTgbotEnabled()
 	oldTgToken, _ := a.settingService.GetTgBotToken()
@@ -151,42 +163,7 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	oldDiscordToken, _ := a.settingService.GetDiscordBotToken()
 	oldDiscordChannelId, _ := a.settingService.GetDiscordChannelId()
 	oldDiscordRunTime, _ := a.settingService.GetDiscordRunTime()
-	submittedSecret := strings.TrimSpace(allSetting.TwoFactorToken)
-	if twoFactorErr == nil && oldTwoFactor {
-		// Rebinding the authenticator is the same class of change as turning 2FA
-		// off, so both need a current code. Blank still means "unchanged".
-		if !allSetting.TwoFactorEnable || (submittedSecret != "" && submittedSecret != storedSecret) {
-			if err := a.settingService.VerifyTwoFactorCode(account.Id, form.TwoFactorCode); err != nil {
-				jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
-				return
-			}
-		}
-	}
-	if submittedSecret == "" {
-		submittedSecret = storedSecret
-	}
-	if allSetting.TwoFactorEnable && twoFactorErr == nil && (!oldTwoFactor || submittedSecret != storedSecret) {
-		if err := a.settingService.SetAccountTwoFactor(account.Id, true, submittedSecret); err != nil {
-			jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
-			return
-		}
-	} else if !allSetting.TwoFactorEnable && oldTwoFactor {
-		if err := a.settingService.SetAccountTwoFactor(account.Id, false, ""); err != nil {
-			jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
-			return
-		}
-	}
-	err := a.settingService.UpdateAllSetting(allSetting, service.SecretClears{
-		TgBotToken:      form.ClearTgBotToken,
-		LdapPassword:    form.ClearLdapPassword,
-		SmtpPassword:    form.ClearSmtpPassword,
-		DiscordBotToken: form.ClearDiscordBotToken,
-	})
-	if err == nil && twoFactorErr == nil && !oldTwoFactor && allSetting.TwoFactorEnable {
-		if bumpErr := a.userService.BumpLoginEpochFor(account.Id); bumpErr != nil {
-			err = bumpErr
-		}
-	}
+	err := a.settingService.UpdateAllSetting(allSetting, clears)
 	if err == nil && form.PanelOutbound != oldPanelOutbound {
 		// The egress bridge lives in the generated config; reconcile the
 		// running core. One SOCKS inbound plus one routing rule — both
@@ -217,6 +194,30 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
+// checkMayChangeSettings refuses what the settings form carries but settings:write does not reach:
+// the account's two-factor, and what decides who runs the panel or where its secrets go.
+func (a *SettingController) checkMayChangeSettings(c *gin.Context, form *updateSettingForm, clears service.SecretClears) error {
+	enabled, secret, err := a.settingService.AccountTwoFactor(session.GetLoginUser(c).Id)
+	if err != nil {
+		return err
+	}
+	submitted := strings.TrimSpace(form.TwoFactorToken)
+	if form.TwoFactorEnable != nil && *form.TwoFactorEnable != enabled || submitted != "" && submitted != secret {
+		return common.NewError("two-factor is switched under My account, with the current password")
+	}
+	if access.ActorFrom(c).FullAdmin() {
+		return nil
+	}
+	changed, err := a.settingService.FullAdminChanges(&form.AllSetting, clears)
+	if err != nil {
+		return err
+	}
+	if len(changed) > 0 {
+		return common.NewError("only an account that manages the admins changes " + strings.Join(changed, ", "))
+	}
+	return nil
+}
+
 // updateUser updates the current user's username and password.
 func (a *SettingController) updateUser(c *gin.Context) {
 	form := &updateUserForm{}
@@ -225,8 +226,12 @@ func (a *SettingController) updateUser(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 		return
 	}
+	if access.ActorFrom(c).ViaToken {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUserError"), errors.New("the password is changed from the account's own login, not with a token"))
+		return
+	}
 	user := session.GetLoginUser(c)
-	if user.Username != form.OldUsername || !crypto.CheckPasswordHash(user.Password, form.OldPassword) {
+	if user.Username != form.OldUsername || a.userService.ConfirmPassword(user, form.OldPassword) != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUserError"), errors.New(I18nWeb(c, "pages.settings.toasts.originalUserPassIncorrect")))
 		return
 	}
@@ -241,6 +246,7 @@ func (a *SettingController) updateUser(c *gin.Context) {
 	err = a.userService.UpdateUser(user.Id, form.NewUsername, form.NewPassword)
 	if err == nil {
 		user.Username = form.NewUsername
+		user.LoginEpoch++
 		user.Password, _ = crypto.HashPasswordAsBcrypt(form.NewPassword)
 		if saveErr := session.SetLoginUser(c, user); saveErr != nil {
 			err = saveErr
@@ -290,7 +296,7 @@ type apiTokenScopeForm struct {
 }
 
 func (a *SettingController) listApiTokens(c *gin.Context) {
-	rows, err := a.apiTokenService.List()
+	rows, err := a.apiTokenService.ListFor(access.ActorFrom(c))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
 		return
@@ -307,19 +313,26 @@ func (a *SettingController) createApiToken(c *gin.Context) {
 	if form.ValidityDays > 0 {
 		form.ExpiresAt = time.Now().Add(time.Duration(form.ValidityDays) * 24 * time.Hour).UnixMilli()
 	}
+	actor := access.ActorFrom(c)
 	var row *panel.ApiTokenView
-	var err error
-	if scope, _ := panel.NormalizeScope(form.Scope); scope == model.ApiScopeAdmin {
-		userID := form.UserId
-		if userID == 0 {
-			userID = session.GetLoginUser(c).Id
-		}
-		row, err = a.apiTokenService.CreateBound(form.Name, form.ExpiresAt, panel.TokenAccess{
-			UserId: userID, Tier: form.Tier, Permissions: form.Permissions, RateLimit: form.RateLimit,
+	scope, err := panel.NormalizeScope(form.Scope)
+	switch {
+	case err != nil:
+	case scope == model.ApiScopeAdmin:
+		ta := panel.TokenAccess{
+			UserId: form.UserId, Tier: form.Tier, Permissions: form.Permissions, RateLimit: form.RateLimit,
 			MaxRequests: form.MaxRequests, DeleteOnLimit: form.DeleteOnLimit,
-		})
-	} else {
-		row, err = a.apiTokenService.Create(form.Name, form.Scope, form.ExpiresAt)
+		}
+		if ta.UserId == 0 {
+			ta.UserId = session.GetLoginUser(c).Id
+		}
+		if err = a.apiTokenService.CheckGrant(actor, ta, form.ExpiresAt); err == nil {
+			row, err = a.apiTokenService.CreateBound(form.Name, form.ExpiresAt, ta)
+		}
+	default:
+		if err = a.apiTokenService.CheckMachineGrant(actor, mayGrantScope(actor, scope), form.ExpiresAt); err == nil {
+			row, err = a.apiTokenService.Create(form.Name, scope, form.ExpiresAt)
+		}
 	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
@@ -339,7 +352,11 @@ func (a *SettingController) deleteApiToken(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), bindErr)
 		return
 	}
-	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.apiTokenService.DeleteExpectedScope(id, form.ExpectedScope))
+	err = a.apiTokenService.CheckMine(access.ActorFrom(c), id)
+	if err == nil {
+		err = a.apiTokenService.DeleteExpectedScope(id, form.ExpectedScope)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
 func (a *SettingController) setApiTokenEnabled(c *gin.Context) {
@@ -353,7 +370,11 @@ func (a *SettingController) setApiTokenEnabled(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), bindErr)
 		return
 	}
-	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.apiTokenService.SetEnabledExpectedScope(id, form.ExpectedScope, form.Enabled))
+	err = a.apiTokenService.CheckMine(access.ActorFrom(c), id)
+	if err == nil {
+		err = a.apiTokenService.SetEnabledExpectedScope(id, form.ExpectedScope, form.Enabled)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
 func (a *SettingController) testSmtp(c *gin.Context) {

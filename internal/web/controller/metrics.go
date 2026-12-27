@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/metrics"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
@@ -15,7 +16,11 @@ import (
 // the instance whose ticker keeps the status warm.
 func NewMetricsController(api *gin.RouterGroup, server *service.ServerService) {
 	api.GET("/metrics", func(c *gin.Context) {
-		fams, err := service.Metrics(server.CurrentStatus(), service.MetricsOptions{PerUser: c.Query("users") == "1"}, time.Now())
+		opt := service.MetricsOptions{PerUser: c.Query("users") == "1"}
+		if actor := access.ActorFrom(c); actor.ReadsOwnOnly() {
+			opt.OwnedBy = actor.UserId
+		}
+		fams, err := service.Metrics(server.CurrentStatus(), opt, time.Now())
 		if err != nil {
 			c.String(http.StatusInternalServerError, "# %v\n", err)
 			return

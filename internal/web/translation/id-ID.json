@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Memilih panel induk yang dipercaya panel ini juga memerlukan izin “Manage admins and roles”.",
+        "settings_write": "Kecuali login LDAP, token dan admin bot, pengiriman cadangan ke obrolan, server email, dan alamat laporan trafik: semua itu memerlukan izin “Manage admins and roles”.",
+        "admins_write": "Administrasi penuh: semua yang menentukan siapa yang menjalankan panel, kecuali akun pemilik sendiri.",
+        "tokens_write": "Token untuk akunnya sendiri, tidak pernah melebihi izin akun itu.",
+        "audit_read": "Mengosongkan atau mematikan log memerlukan izin “Manage admins and roles”."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Bagian ini menentukan siapa yang menjalankan panel atau ke mana datanya dikirim, jadi hanya akun dengan izin “Manage admins and roles” yang dapat mengubahnya.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Izinkan pemilik masuk lewat LDAP",
+      "ldapLoginHint": "Mati: pemilik hanya masuk dengan kata sandi akun ini sendiri. Nyala: siapa pun yang mengelola server LDAP juga dapat membuka akun pemilik.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Ubah kata sandi Anda sendiri di “My account”.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Pengguna yang dijangkau",
       "usersScopeHint": "Apakah akun dengan peran ini membaca dan mengubah semua pengguna atau hanya pengguna yang mereka buat. Reseller selalu hanya pada miliknya.",
+      "ownScopeNote": "Akun seperti ini juga tidak mendapat konfigurasi mentah, log, laporan aplikasi, atau cadangan, apa pun izinnya: semua pengguna terlihat di sana.",
       "scope": {
         "all": "Semua pengguna",
         "readAll": "Melihat semua, mengubah miliknya saja",

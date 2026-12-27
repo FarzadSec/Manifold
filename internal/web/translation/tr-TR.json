@@ -3782,6 +3782,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Bu panelin güvendiği ana paneli seçmek için ayrıca “Manage admins and roles” izni gerekir.",
+        "settings_write": "LDAP girişi, botların belirteçleri ve yöneticileri, sohbete yedek gönderme, e-posta sunucusu ve trafik adresi hariç: bunlar “Manage admins and roles” izni ister.",
+        "admins_write": "Tam yönetim: sahibin kendi hesabı dışında, paneli kimin yönettiğini belirleyen her şey.",
+        "tokens_write": "Yalnızca kendi hesabı için, hesabın izinlerini aşmayan belirteçler.",
+        "audit_read": "Günlüğü temizlemek veya kapatmak “Manage admins and roles” izni ister."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3855,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Bu, paneli kimin yönettiğini veya verilerin nereye gittiğini belirler; bu yüzden yalnızca “Manage admins and roles” izni olan bir hesap değiştirebilir.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3864,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Sahibin LDAP ile girişine izin ver",
+      "ldapLoginHint": "Kapalı: sahip yalnızca bu hesabın kendi parolasıyla girer. Açık: LDAP sunucusunu yöneten kişi de sahibin hesabını açabilir.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +3899,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Kendi parolanızı “My account” bölümünden değiştirin.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +3949,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Eriştiği kullanıcılar",
       "usersScopeHint": "Bu roldeki hesaplar tüm kullanıcıları mı yoksa yalnızca kendi oluşturduklarını mı okuyup değiştirir. Bayi her zaman kendi kullanıcılarıyla kalır.",
+      "ownScopeNote": "Böyle bir hesap, izinleri ne olursa olsun ham yapılandırmayı, günlükleri, uygulama bildirimlerini ve yedekleri de göremez: bunlarda bütün kullanıcılar yer alır.",
       "scope": {
         "all": "Tüm kullanıcılar",
         "readAll": "Herkesi görür, yalnızca kendisininkini değiştirir",
