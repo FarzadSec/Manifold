@@ -37,7 +37,7 @@ type osBenchEngine struct{}
 func benchDir() string { return filepath.Join(config.GetBinFolderPath(), "tunnel-test") }
 
 func (osBenchEngine) startEnd(t tunnel.Tunnel) (benchEnd, error) {
-	return tunnel.StartBenchEnd(t, benchDir(), t.Binary())
+	return tunnel.StartBenchEnd(t, benchDir(), t.Binary(), false)
 }
 
 func (osBenchEngine) listen(port int, key []byte, allow func(local, remote netip.Addr) bool) (io.Closer, error) {
