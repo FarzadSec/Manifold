@@ -277,10 +277,7 @@ func (a *ClientController) create(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	needRestart, err := a.clientService.Create(&a.inboundService, &payload)
-	if err == nil && owner > 0 {
-		err = service.SetOwner([]string{payload.Client.Email}, owner)
-	}
+	needRestart, err := a.clientService.CreateOwned(&a.inboundService, &payload, owner)
 	// Flagged before the error check: a partly-applied create leaves clients
 	// committed on the inbounds that succeeded, and those still need the restart.
 	if needRestart {
@@ -309,7 +306,7 @@ func (a *ClientController) update(c *gin.Context) {
 		return
 	}
 	inboundFilter := parseInboundIdsQuery(c.Query("inboundIds"))
-	needRestart, err := a.clientService.UpdateByEmailJSON(&a.inboundService, email, body, inboundFilter...)
+	needRestart, err := a.clientService.UpdateByEmailJSON(clientAccess(c), &a.inboundService, email, body, inboundFilter...)
 	// Flagged before the error check: a partly-applied edit leaves the change
 	// committed on the inbounds that succeeded, and those still need the restart.
 	if needRestart {
@@ -366,7 +363,7 @@ func (a *ClientController) attach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	narrowed, err := service.ClientAccess{Actor: access.ActorFrom(c)}.NarrowInbounds(body.InboundIds)
+	narrowed, err := clientAccess(c).NarrowInbounds(body.InboundIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -435,7 +432,7 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	result, needRestart, err := a.clientService.BulkAdjustWithLimits(&a.inboundService, req.Emails, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid, req.AdTag,
+	result, needRestart, err := a.clientService.BulkAdjustWithLimits(clientAccess(c), &a.inboundService, req.Emails, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid, req.AdTag,
 		service.BulkLimits{SpeedLimit: req.SpeedLimit, LimitIP: req.LimitIp, UserLimit: req.UserLimit})
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -464,7 +461,7 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	narrowed, err := service.ClientAccess{Actor: access.ActorFrom(c)}.NarrowInbounds(req.InboundIds)
+	narrowed, err := clientAccess(c).NarrowInbounds(req.InboundIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -571,14 +568,7 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	result, needRestart, err := a.clientService.BulkCreate(&a.inboundService, payloads)
-	if err == nil && owner > 0 {
-		emails := make([]string, 0, len(payloads))
-		for _, p := range payloads {
-			emails = append(emails, p.Client.Email)
-		}
-		err = service.SetOwner(emails, owner)
-	}
+	result, needRestart, err := a.clientService.BulkCreateOwned(&a.inboundService, payloads, owner)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -714,6 +704,10 @@ func (a *ClientController) importClients(c *gin.Context) {
 	}
 	var items []service.ClientCreatePayload
 	if err := json.Unmarshal([]byte(req.Data), &items); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := clientAccess(c).CheckImport(items); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -991,7 +985,7 @@ func (a *ClientController) prepareCreate(c *gin.Context, payloads []*service.Cli
 			all = append(all, o.Id)
 		}
 	}
-	return service.ClientAccess{Actor: access.ActorFrom(c)}.PrepareCreate(payloads, planID, ownerID, all, time.Now())
+	return clientAccess(c).PrepareCreate(payloads, planID, ownerID, all, time.Now())
 }
 
 type changeOwnerRequest struct {

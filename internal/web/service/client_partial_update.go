@@ -10,8 +10,8 @@ import (
 )
 
 // UpdateByEmailJSON applies a POST /clients/update body: an omitted key keeps the
-// stored value and an explicit zero, empty or null value clears it.
-func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email string, body []byte, inboundFilter ...int) (bool, error) {
+// stored value and an explicit zero, empty or null value clears it. ca's limits hold on the result.
+func (s *ClientService) UpdateByEmailJSON(ca ClientAccess, inboundSvc *InboundService, email string, body []byte, inboundFilter ...int) (bool, error) {
 	var req clientPayloadWithHwid
 	if err := json.Unmarshal(body, &req); err != nil {
 		return false, err
@@ -25,7 +25,7 @@ func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email stri
 	}
 	keys := clientPayloadKeys(body)
 	fillAbsentClientFields(rec, &req.Client, &req.LimitHwid, keys)
-	return s.update(inboundSvc, rec.Id, req.Client, req.LimitHwid, !keys.has("flow"), inboundFilter)
+	return s.update(ca, inboundSvc, rec.Id, req.Client, req.LimitHwid, !keys.has("flow"), inboundFilter)
 }
 
 // payloadKeys is a struct so tools/openapigen, which exports every named

@@ -160,7 +160,8 @@ func (s *ResellerService) enforceOne(db *gorm.DB, inboundSvc *InboundService, r 
 		}
 		want = resellerSuspension(r, now.UnixMilli())
 	}
-	if off := usersOffFor(r, want); off != r.UsersOff {
+	// Off on every run: a renewal or a reset cycle may have switched a user back on since the last.
+	if off := usersOffFor(r, want); off || r.UsersOff {
 		if err := s.switchUsers(db, inboundSvc, r, off); err != nil {
 			return err
 		}
@@ -197,8 +198,11 @@ func (s *ResellerService) switchUsers(db *gorm.DB, inboundSvc *InboundService, r
 			Update("owner_suspended", true).Error; err != nil {
 			return err
 		}
+		logger.Infof("account %q: %d users switched off", r.Username, len(emails))
 	}
-	logger.Infof("account %q: %d users switched off", r.Username, len(emails))
+	if r.UsersOff {
+		return nil
+	}
 	return db.Model(&model.User{}).Where("id = ?", r.Id).Update("users_off", true).Error
 }
 
@@ -251,38 +255,41 @@ func (s *ResellerService) ReleaseUsers(inboundSvc *InboundService, ownerID int) 
 	return db.Model(&model.ClientRecord{}).Where("owner_id = ?", ownerID).Update("owner_id", 0).Error
 }
 
-// NotOwned returns the emails of the list the account does not own, matched case-insensitively.
+// NotOwned returns the names of the list that are not users of the account. A name means the
+// record stored under it, letter case included, whether its handler trims the name or not.
 func NotOwned(ownerID int, emails []string) ([]string, error) {
-	wanted := map[string]string{}
+	spelled := make([]string, 0, 2*len(emails))
 	for _, e := range emails {
-		if e = strings.TrimSpace(e); e != "" {
-			wanted[strings.ToLower(e)] = e
+		spelled = append(spelled, e, strings.TrimSpace(e))
+	}
+	owners := make(map[string]int, len(emails))
+	for _, batch := range chunkStrings(uniqueNonEmptyStrings(spelled), sqlInChunk) {
+		var rows []model.ClientRecord
+		if err := database.GetDB().Select("email", "owner_id").Where("email IN ?", batch).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			owners[r.Email] = r.OwnerId
 		}
 	}
-	if len(wanted) == 0 {
-		return nil, nil
+	var out []string
+	for _, e := range uniqueNonEmptyStrings(emails) {
+		trimmed := strings.TrimSpace(e)
+		asIs, found := owners[e]
+		clean, foundClean := owners[trimmed]
+		if !found && !foundClean || found && asIs != ownerID || foundClean && clean != ownerID {
+			out = append(out, trimmed)
+		}
 	}
-	var owned []string
-	if err := database.GetDB().Model(&model.ClientRecord{}).
-		Where("owner_id = ? AND LOWER(email) IN ?", ownerID, slices.Collect(maps.Keys(wanted))).
-		Pluck("LOWER(email)", &owned).Error; err != nil {
-		return nil, err
-	}
-	for _, e := range owned {
-		delete(wanted, e)
-	}
-	return slices.Sorted(maps.Values(wanted)), nil
+	slices.Sort(out)
+	return out, nil
 }
 
-// OwnedEmailSet is every email the account owns, lower-cased, for filtering lists.
+// OwnedEmailSet is every email the account owns, as it is stored, for filtering lists.
 func OwnedEmailSet(ownerID int) (map[string]bool, error) {
-	return ownedEmailsOf(ownerID)
-}
-
-func ownedEmailsOf(ownerID int) (map[string]bool, error) {
 	var emails []string
 	if err := database.GetDB().Model(&model.ClientRecord{}).Where("owner_id = ?", ownerID).
-		Pluck("LOWER(email)", &emails).Error; err != nil {
+		Pluck("email", &emails).Error; err != nil {
 		return nil, err
 	}
 	set := make(map[string]bool, len(emails))
@@ -301,15 +308,13 @@ func CountOwned(ownerID int) (int64, error) {
 
 // SetOwner hands users to an account (0 is the panel).
 func SetOwner(emails []string, ownerID int) error {
-	if len(emails) == 0 {
-		return nil
+	for _, batch := range chunkStrings(trimmedUniqueEmails(emails), sqlInChunk) {
+		if err := database.GetDB().Model(&model.ClientRecord{}).Where("email IN ?", batch).
+			Updates(map[string]any{"owner_id": ownerID, "owner_suspended": false}).Error; err != nil {
+			return err
+		}
 	}
-	lower := make([]string, 0, len(emails))
-	for _, e := range emails {
-		lower = append(lower, strings.ToLower(strings.TrimSpace(e)))
-	}
-	return database.GetDB().Model(&model.ClientRecord{}).Where("LOWER(email) IN ?", lower).
-		Updates(map[string]any{"owner_id": ownerID, "owner_suspended": false}).Error
+	return nil
 }
 
 // ChangeOwner hands users to another account (0 is the panel); a reseller's user limit is

@@ -131,6 +131,16 @@ func TestANodesTagFindsThePanelsInbound(t *testing.T) {
 	}
 }
 
+// A speed shows under the stored name, to its owner only: two names may differ in letter case alone.
+func TestASpeedBelongsToTheNameAsItIsStored(t *testing.T) {
+	d := newDirectory(nil, []model.ClientRecord{{Email: "ali", OwnerId: 3}, {Email: "Ali", OwnerId: 9}, {Email: "Bob", OwnerId: 9}})
+	for email, want := range map[string]account{"ali": {"ali", 3}, "Ali": {"Ali", 9}, "Bob": {"Bob", 9}, "bob": {"Bob", 9}} {
+		if got, _ := d.account(email); got != want {
+			t.Errorf("%q is taken for %+v, want %+v", email, got, want)
+		}
+	}
+}
+
 type watcher struct {
 	client *websocket.Client
 	frames chan LiveFrame

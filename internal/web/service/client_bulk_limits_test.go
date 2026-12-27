@@ -22,7 +22,7 @@ func TestBulkSetLimitsReachesTheRecordAndTheInboundCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	speed := 25
-	res, _, err := svc.BulkAdjustWithLimits(&InboundService{}, []string{"s1@x"}, 0, 0, "", nil, "", BulkLimits{SpeedLimit: &speed})
+	res, _, err := svc.BulkAdjustWithLimits(ClientAccess{}, &InboundService{}, []string{"s1@x"}, 0, 0, "", nil, "", BulkLimits{SpeedLimit: &speed})
 	if err != nil || res.Adjusted != 1 {
 		t.Fatalf("BulkAdjustWithLimits = %+v, %v; want one client adjusted", res, err)
 	}
@@ -48,7 +48,7 @@ func TestBulkSetLimitsReachesTheRecordAndTheInboundCopy(t *testing.T) {
 		}
 	}
 	tooFast := 200000
-	if _, _, err := svc.BulkAdjustWithLimits(&InboundService{}, []string{"s1@x"}, 0, 0, "", nil, "", BulkLimits{SpeedLimit: &tooFast}); err == nil {
+	if _, _, err := svc.BulkAdjustWithLimits(ClientAccess{}, &InboundService{}, []string{"s1@x"}, 0, 0, "", nil, "", BulkLimits{SpeedLimit: &tooFast}); err == nil {
 		t.Fatal("a speed past the table's range was accepted")
 	}
 }
@@ -68,7 +68,7 @@ func TestBulkSetUserLimitReachesTheTunnelCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	two := 2
-	if res, _, err := svc.BulkAdjustWithLimits(&InboundService{}, []string{"u1", "detached"}, 0, 0, "", nil, "", BulkLimits{UserLimit: &two}); err != nil || res.Adjusted != 2 {
+	if res, _, err := svc.BulkAdjustWithLimits(ClientAccess{}, &InboundService{}, []string{"u1", "detached"}, 0, 0, "", nil, "", BulkLimits{UserLimit: &two}); err != nil || res.Adjusted != 2 {
 		t.Fatalf("BulkAdjustWithLimits = %+v, %v; want two clients adjusted", res, err)
 	}
 	if rec := lookupClientRecord(t, "u1"); rec.UserLimit != 2 || rec.LimitIP != 4 {
@@ -87,7 +87,7 @@ func TestBulkSetUserLimitReachesTheTunnelCopy(t *testing.T) {
 		}
 	}
 	negative := -1
-	if _, _, err := svc.BulkAdjustWithLimits(&InboundService{}, []string{"u1"}, 0, 0, "", nil, "", BulkLimits{UserLimit: &negative}); err == nil {
+	if _, _, err := svc.BulkAdjustWithLimits(ClientAccess{}, &InboundService{}, []string{"u1"}, 0, 0, "", nil, "", BulkLimits{UserLimit: &negative}); err == nil {
 		t.Fatal("a negative user limit was accepted")
 	}
 }

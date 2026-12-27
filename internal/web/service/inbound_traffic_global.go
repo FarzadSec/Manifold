@@ -127,11 +127,10 @@ func overlayGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic) {
 		if r == nil || r.Email == "" {
 			continue
 		}
-		key := strings.ToLower(r.Email)
-		if _, ok := byEmail[key]; !ok {
+		if _, ok := byEmail[r.Email]; !ok {
 			emails = append(emails, r.Email)
 		}
-		byEmail[key] = append(byEmail[key], r)
+		byEmail[r.Email] = append(byEmail[r.Email], r)
 	}
 	for _, batch := range chunkStrings(emails, sqlInChunk) {
 		var globals []model.ClientGlobalTraffic
@@ -140,7 +139,7 @@ func overlayGlobalTraffic(db *gorm.DB, rows []*xray.ClientTraffic) {
 			return
 		}
 		for i := range globals {
-			for _, r := range byEmail[strings.ToLower(globals[i].Email)] {
+			for _, r := range byEmail[globals[i].Email] {
 				if globals[i].Up > r.Up {
 					r.Up = globals[i].Up
 				}

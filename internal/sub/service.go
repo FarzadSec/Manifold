@@ -488,19 +488,29 @@ func (s *SubService) overlayInboundTunnelIdentity(inbound *model.Inbound, client
 		return nil, err
 	}
 	byEmail := make(map[string]model.Client, len(embedded))
-	for i := range embedded {
-		key := strings.ToLower(embedded[i].Email)
-		if key == "" {
+	byFolded := make(map[string]model.Client, len(embedded))
+	for _, peer := range embedded {
+		if peer.Email == "" {
 			continue
 		}
-		if _, exists := byEmail[key]; exists {
-			continue
+		if _, exists := byEmail[peer.Email]; !exists {
+			byEmail[peer.Email] = peer
 		}
-		byEmail[key] = embedded[i]
+		if _, exists := byFolded[strings.ToLower(peer.Email)]; !exists {
+			byFolded[strings.ToLower(peer.Email)] = peer
+		}
 	}
 	out := make([]model.Client, 0, len(clients))
 	for _, client := range clients {
-		peer, ok := byEmail[strings.ToLower(client.Email)]
+		peer, ok := byEmail[client.Email]
+		if !ok {
+			// A drifted spelling is this client's peer unless another client has that very name.
+			if peer, ok = byFolded[strings.ToLower(client.Email)]; ok {
+				if ok, err = service.SameUser(database.GetDB(), peer.Email, client.Email); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if !ok {
 			continue
 		}

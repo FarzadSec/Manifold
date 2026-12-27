@@ -46,8 +46,18 @@ func newDirectory(inbounds []model.Inbound, clients []model.ClientRecord) *direc
 		}
 		tags[in.Tag] = in.Id
 	}
+	// Under the stored name, and under the lower-case one an engine may report where that names
+	// one user only: two that differ in letter case alone may have two owners.
+	folded := map[string]int{}
 	for _, c := range clients {
-		d.accounts[strings.ToLower(c.Email)] = account{email: c.Email, owner: c.OwnerId}
+		folded[strings.ToLower(c.Email)]++
+	}
+	for _, c := range clients {
+		a := account{email: c.Email, owner: c.OwnerId}
+		if lower := strings.ToLower(c.Email); folded[lower] == 1 {
+			d.accounts[lower] = a
+		}
+		d.accounts[c.Email] = a
 	}
 	return d
 }
@@ -67,7 +77,10 @@ func (d *directory) inboundOn(node int, tag string) int {
 }
 
 func (d *directory) account(email string) (account, bool) {
-	a, ok := d.accounts[strings.ToLower(email)]
+	a, ok := d.accounts[email]
+	if !ok {
+		a, ok = d.accounts[strings.ToLower(email)]
+	}
 	return a, ok
 }
 
