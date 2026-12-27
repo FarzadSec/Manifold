@@ -26,6 +26,7 @@ import {
 
 import NodeHistoryPanel from './NodeHistoryPanel';
 import NodeTrafficTags from './NodeTrafficTags';
+import PlainHttpTag from './PlainHttpTag';
 import NodeStatsModal from './NodeStatsModal';
 import LogModal from '@/pages/index/LogModal';
 import NodeInstallModal from './NodeInstallModal';
@@ -377,6 +378,9 @@ export default function NodeList({
               {record.name}
             </span>
             {record.remark && <span className="remark">{record.remark}</span>}
+            <span>
+              <PlainHttpTag url={record.url} />
+            </span>
             <NodeTrafficTags record={record} />
           </div>
         ),
@@ -686,6 +690,7 @@ export default function NodeList({
                       />
                       <StatusDot status={record.status} xrayState={record.xrayState} />
                       <span className="node-name">{record.name}</span>
+                      <PlainHttpTag url={record.url} />
                       <div className="card-actions">
                         <Tooltip title={t('info')}>
                           <InfoCircleOutlined

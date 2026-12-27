@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "Token desde la página de Configuración del panel remoto",
       "apiTokenHint": "El panel remoto expone su token de API en Configuraciones de Seguridad → Token de API.",
       "apiTokenKeepHint": "Déjalo en blanco para mantener el token actual",
+      "apiTokenAgain": "Introduce de nuevo el token de API: el guardado solo se envía al servidor para el que se introdujo, y esta conexión ha cambiado.",
       "allowPrivateAddress": "Permitir dirección privada",
       "allowPrivateAddressHint": "Habilitar solo para nodos en una red privada o VPN.",
       "outboundTag": "Outbound de conexión",
@@ -1498,6 +1499,10 @@
         "saved": "CA de confianza guardado — reinicia el panel para aplicar"
       },
       "tlsSkipWarning": "Omitir la verificación elimina la protección contra ataques de intermediario; el token de API podría ser interceptado. Es preferible fijar el certificado.",
+      "plainHttpWarning": "http:// no está cifrado: cualquiera en el camino entre los dos servidores puede leer el token de API y todo lo que intercambian los paneles. Usa https:// siempre que puedas.",
+      "plainHttpAccept": "Acepto que esta conexión no está cifrada",
+      "plainHttpNeeded": "Usa https:// o marca esta casilla para continuar sin cifrado",
+      "notEncrypted": "Sin cifrar",
       "pinnedCert": "SHA-256 del certificado fijado",
       "pinnedCertHint": "SHA-256 del certificado del nodo en base64 o hex. Usa Obtener para leerlo del nodo ahora.",
       "pinnedCertPlaceholder": "SHA-256 en base64 o hex",

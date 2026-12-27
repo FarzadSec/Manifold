@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "Token dari halaman Pengaturan panel jarak jauh",
       "apiTokenHint": "Panel jarak jauh menampilkan token API-nya di Otentikasi → Token API.",
       "apiTokenKeepHint": "Biarkan kosong untuk mempertahankan token saat ini",
+      "apiTokenAgain": "Masukkan lagi token API: token tersimpan hanya dikirim ke server tempat token itu dimasukkan, dan koneksi ini telah berubah.",
       "allowPrivateAddress": "Izinkan alamat pribadi",
       "allowPrivateAddressHint": "Aktifkan hanya untuk node di jaringan pribadi atau VPN.",
       "outboundTag": "Outbound koneksi",
@@ -1498,6 +1499,10 @@
         "saved": "CA tepercaya disimpan — mulai ulang panel untuk menerapkan"
       },
       "tlsSkipWarning": "Melewati verifikasi menghilangkan perlindungan terhadap serangan man-in-the-middle — token API bisa disadap. Lebih baik pin sertifikat.",
+      "plainHttpWarning": "http:// tidak terenkripsi: siapa pun di jalur antara kedua server dapat membaca token API dan semua yang dipertukarkan panel. Gunakan https:// bila memungkinkan.",
+      "plainHttpAccept": "Saya menerima bahwa koneksi ini tidak terenkripsi",
+      "plainHttpNeeded": "Gunakan https://, atau centang kotak ini untuk melanjutkan tanpa enkripsi",
+      "notEncrypted": "Tidak terenkripsi",
       "pinnedCert": "SHA-256 sertifikat yang dipin",
       "pinnedCertHint": "SHA-256 sertifikat node dalam base64 atau hex. Gunakan Ambil untuk membacanya dari node sekarang.",
       "pinnedCertPlaceholder": "SHA-256 base64 atau hex",

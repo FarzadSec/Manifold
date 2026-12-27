@@ -1532,6 +1532,7 @@
       "apiTokenPlaceholder": "Token from the remote panel's Settings page",
       "apiTokenHint": "The remote panel exposes its API token under Authentication → API Token.",
       "apiTokenKeepHint": "Leave blank to keep the current token",
+      "apiTokenAgain": "Enter the API token again: the stored one is sent only to the server it was entered for, and this connection has changed.",
       "allowPrivateAddress": "Allow private address",
       "allowPrivateAddressHint": "Enable only for nodes on a private network or VPN.",
       "outboundTag": "Connection outbound",
@@ -1619,6 +1620,10 @@
         "saved": "Trust CA saved — restart the panel to apply"
       },
       "tlsSkipWarning": "Skipping verification removes protection against man-in-the-middle attacks — the API token could be intercepted. Prefer pinning the certificate.",
+      "plainHttpWarning": "http:// is not encrypted: anyone on the way between the two servers can read the API token and everything the panels exchange. Use https:// where you can.",
+      "plainHttpAccept": "I accept that this connection is not encrypted",
+      "plainHttpNeeded": "Use https://, or tick this box to go on without encryption",
+      "notEncrypted": "Not encrypted",
       "pinnedCert": "Pinned certificate SHA-256",
       "pinnedCertHint": "Base64 or hex SHA-256 of the node's certificate. Use Fetch to read it from the node now.",
       "pinnedCertPlaceholder": "base64 or hex SHA-256",

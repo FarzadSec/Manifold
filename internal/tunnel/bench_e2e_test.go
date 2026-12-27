@@ -48,7 +48,7 @@ func TestBenchRelayHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer egress.CloseInput(BenchFirewallOwner)
-	end, err := StartBenchEnd(spec.End, spec.Dir, spec.Binary)
+	end, err := StartBenchEnd(spec.End, spec.Dir, spec.Binary, false)
 	if err != nil {
 		m.Error = "relay end: " + err.Error()
 	} else {
@@ -119,6 +119,11 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 	origin := BenchSide{Role: RoleClient, Addr4: "192.168.252.1"}
 	relay := BenchSide{Role: RoleServer, Addr4: "192.168.252.2"}
+	// The origin measures with the relay held to the test, as the panel has it.
+	if err := ConfineBench([]netip.Addr{netip.MustParseAddr(relay.Addr4)}, base); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ReleaseBench)
 
 	candidates := []string{
 		KindGRE, KindIPIP, KindSIT, KindGRETAP,
@@ -138,7 +143,7 @@ func TestRealBenchMeasuresEachKindOfTunnel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			end, err := StartBenchEnd(mine, t.TempDir(), binary)
+			end, err := StartBenchEnd(mine, t.TempDir(), binary, true)
 			if err != nil {
 				t.Fatal(err)
 			}

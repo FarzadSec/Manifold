@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "远程面板设置页中的令牌",
       "apiTokenHint": "远程面板在 安全设定 → API 令牌 中显示其 API 令牌。",
       "apiTokenKeepHint": "留空以保留当前令牌",
+      "apiTokenAgain": "请重新输入 API 令牌：已保存的令牌只会发送到当初为其输入的服务器，而此连接已更改。",
       "allowPrivateAddress": "允许私有地址",
       "allowPrivateAddressHint": "仅对私有网络或 VPN 上的节点启用。",
       "outboundTag": "连接出站",
@@ -1498,6 +1499,10 @@
         "saved": "受信任的 CA 已保存 — 重启面板后生效"
       },
       "tlsSkipWarning": "跳过校验会失去对中间人攻击的防护，API 令牌可能被截获。建议改用固定证书。",
+      "plainHttpWarning": "http:// 未加密：两台服务器之间路径上的任何人都能读取 API 令牌以及面板之间交换的所有内容。请尽可能使用 https://。",
+      "plainHttpAccept": "我接受此连接未加密",
+      "plainHttpNeeded": "请使用 https://，或勾选此框以在未加密的情况下继续",
+      "notEncrypted": "未加密",
       "pinnedCert": "固定证书的 SHA-256",
       "pinnedCertHint": "节点证书的 SHA-256（base64 或 hex）。点击“获取”可立即从节点读取。",
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",

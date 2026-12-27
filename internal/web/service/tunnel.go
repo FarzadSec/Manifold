@@ -22,6 +22,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 
 	"gorm.io/gorm"
 )
@@ -575,8 +576,9 @@ func normalizeRelayURL(raw string) (string, error) {
 
 func relayTokenBinding(id int) []byte { return []byte(fmt.Sprintf("tunnel-relay:%d", id)) }
 
-// SaveRelay adds a relay, or changes one when id is set; an empty token keeps the stored one.
-func (s *TunnelService) SaveRelay(id int, name, rawURL, token string) (*model.TunnelRelay, error) {
+// SaveRelay adds a relay, or changes one when id is set; an empty token keeps the stored one for the
+// same server. plainHTTP accepts a new http:// address on a public network.
+func (s *TunnelService) SaveRelay(id int, name, rawURL, token string, plainHTTP bool) (*model.TunnelRelay, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 64 {
 		return nil, common.NewError("a relay's name is 1 to 64 characters")
@@ -593,13 +595,17 @@ func (s *TunnelService) SaveRelay(id int, name, rawURL, token string) (*model.Tu
 	} else if strings.TrimSpace(token) == "" {
 		return nil, common.NewError("a relay needs the API token made on it with the tunnel scope")
 	}
+	token = strings.TrimSpace(token)
+	if err := checkRelayURL(row.Url, u, token != "", plainHTTP); err != nil {
+		return nil, err
+	}
 	row.Name, row.Url = name, u
 	if err := database.GetDB().Save(row).Error; err != nil {
 		return nil, err
 	}
 	// The address may be another server's now.
 	relayFeatures.Delete(row.Id)
-	if token = strings.TrimSpace(token); token != "" {
+	if token != "" {
 		sealed, err := nodetoken.EncryptBound(relayTokenBinding(row.Id), token)
 		if err != nil {
 			return nil, err
@@ -621,6 +627,9 @@ func (s *TunnelService) DeleteRelay(id int) error {
 		return tx.Delete(&model.TunnelRelay{}, id).Error
 	})
 }
+
+// relayHTTPClient does not take a relay's token and pairing codes to where it redirects.
+var relayHTTPClient = &http.Client{CheckRedirect: runtime.NoCrossHostRedirect}
 
 // VersionHeader carries a panel's product version on its tunnel answers, so the panel
 // that manages a relay sees when the two have drifted apart.
@@ -653,7 +662,7 @@ func (s *TunnelService) relayDo(ctx context.Context, relayID int, method, path, 
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := relayHTTPClient.Do(req)
 	if err != nil && sent.Load() {
 		return relaySilence{err}
 	}

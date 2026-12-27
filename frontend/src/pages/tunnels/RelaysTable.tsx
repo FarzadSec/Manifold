@@ -5,6 +5,7 @@ import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 
 import type { TunnelRelay } from '@/generated/types';
 import { HttpUtil } from '@/utils';
+import PlainHttpTag from '@/pages/nodes/PlainHttpTag';
 
 interface Props {
   relays: TunnelRelay[];
@@ -57,7 +58,12 @@ export default function RelaysTable({ relays, panelVersion, onEdit, onDelete, on
         {
           title: 'URL',
           dataIndex: 'url',
-          render: (u: string) => <Typography.Text code>{u}</Typography.Text>,
+          render: (u: string) => (
+            <Space size={4} wrap>
+              <Typography.Text code>{u}</Typography.Text>
+              <PlainHttpTag url={u} />
+            </Space>
+          ),
         },
         {
           title: t('pages.tunnels.state'),

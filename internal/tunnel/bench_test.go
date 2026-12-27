@@ -501,7 +501,7 @@ func TestBenchLinksStayOutOfTheTunnelJobsWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	end, err := StartBenchEnd(mine, t.TempDir(), "")
+	end, err := StartBenchEnd(mine, t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

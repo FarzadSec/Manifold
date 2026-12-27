@@ -1411,6 +1411,7 @@
       "apiTokenPlaceholder": "Token từ trang Cài đặt của panel từ xa",
       "apiTokenHint": "Panel từ xa hiển thị token API tại Bảo mật → Token API.",
       "apiTokenKeepHint": "Để trống để giữ token hiện tại",
+      "apiTokenAgain": "Nhập lại token API: token đã lưu chỉ được gửi tới máy chủ mà nó được nhập cho, và kết nối này đã thay đổi.",
       "allowPrivateAddress": "Cho phép địa chỉ riêng",
       "allowPrivateAddressHint": "Chỉ bật cho các nút trên mạng riêng hoặc VPN.",
       "outboundTag": "Outbound kết nối",
@@ -1498,6 +1499,10 @@
         "saved": "Đã lưu CA tin cậy — khởi động lại bảng điều khiển để áp dụng"
       },
       "tlsSkipWarning": "Bỏ qua xác minh sẽ loại bỏ bảo vệ trước tấn công xen giữa — token API có thể bị chặn bắt. Nên ghim chứng chỉ thay vì vậy.",
+      "plainHttpWarning": "http:// không được mã hóa: bất kỳ ai trên đường truyền giữa hai máy chủ đều có thể đọc token API và mọi thứ hai panel trao đổi. Hãy dùng https:// khi có thể.",
+      "plainHttpAccept": "Tôi chấp nhận kết nối này không được mã hóa",
+      "plainHttpNeeded": "Dùng https://, hoặc đánh dấu ô này để tiếp tục mà không mã hóa",
+      "notEncrypted": "Không mã hóa",
       "pinnedCert": "SHA-256 của chứng chỉ đã ghim",
       "pinnedCertHint": "SHA-256 của chứng chỉ node ở dạng base64 hoặc hex. Dùng Lấy để đọc trực tiếp từ node.",
       "pinnedCertPlaceholder": "SHA-256 base64 hoặc hex",

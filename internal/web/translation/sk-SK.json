@@ -1532,6 +1532,7 @@
       "apiTokenPlaceholder": "Token zo stránky Nastavenia vzdialeného panelu",
       "apiTokenHint": "Token API nájdete vo vzdialenom paneli v časti Overovanie → Token API.",
       "apiTokenKeepHint": "Prázdne pole ponechá aktuálny token",
+      "apiTokenAgain": "Zadajte API token znova: uložený sa posiela iba na server, pre ktorý bol zadaný, a toto pripojenie sa zmenilo.",
       "allowPrivateAddress": "Povoliť súkromnú adresu",
       "allowPrivateAddressHint": "Zapnite iba pri serveroch v súkromnej sieti alebo VPN.",
       "outboundTag": "Výstup na pripojenie",
@@ -1619,6 +1620,10 @@
         "saved": "Dôveryhodná autorita bola uložená. Zmenu použijete reštartom panelu."
       },
       "tlsSkipWarning": "Vynechanie overenia odstráni ochranu pred útokom sprostredkovateľa a token API môže byť zachytený. Uprednostnite pevný odtlačok certifikátu.",
+      "plainHttpWarning": "http:// nie je šifrované: ktokoľvek na ceste medzi oboma servermi si môže prečítať API token aj všetko, čo si panely vymieňajú. Ak je to možné, použite https://.",
+      "plainHttpAccept": "Súhlasím, že toto pripojenie nie je šifrované",
+      "plainHttpNeeded": "Použite https:// alebo začiarknite toto políčko, ak chcete pokračovať bez šifrovania",
+      "notEncrypted": "Nešifrované",
       "pinnedCert": "Pevný odtlačok certifikátu SHA-256",
       "pinnedCertHint": "SHA-256 certifikátu servera vo formáte Base64 alebo hex. Tlačidlo Získať ho načíta zo servera.",
       "pinnedCertPlaceholder": "SHA-256 vo formáte base64 alebo hex",
