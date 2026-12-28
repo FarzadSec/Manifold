@@ -29,7 +29,7 @@ Open the address the installer printed and sign in with the login it showed. `ma
 ## Selling an account: the basic flow
 
 1. **Create an inbound** on the Inbounds page: choose the protocol, the port, and the transport and security settings. Open that port in the firewall.
-2. **Create a client** on the Clients page: give it a traffic quota and an expiry date, and choose the inbounds it may use. One client can use several inbounds; its quota and expiry are shared across all of them.
+2. **Create a client** on the Clients page: give it a traffic quota and an expiry date, and choose the inbounds it may use. One client can use several inbounds; its quota and expiry are shared across all of them. Its name (email) may hold letters of any script, digits, emoji and symbols, but no spaces, control characters, quotes (`"`, `'` or the backquote) or `/ \ < >`; a name stored by an older version keeps working, and the further accounts of a service named so are named after it with those characters as `-`.
 3. **Hand over the access**: either the share link or QR code of one inbound, or the client's subscription URL, which follows later changes. Opened in a browser it shows every inbound the client may use. A proxy app such as v2rayNG, v2rayN, NekoBox, Hiddify, Streisand or Clash gets only the proxies from it: WireGuard, OpenVPN and L2TP are never put in its list.
 4. **Renew** by raising the quota, moving the expiry date or resetting the used traffic.
 

@@ -38,9 +38,9 @@ func TestAClientNameHoldingTheStatsSeparatorIsRefused(t *testing.T) {
 	}
 }
 
-// A new or renamed name holds letters and digits of any script and _ . @ - + = :; a name stored
+// A new or renamed name holds anything but what a sink of names reads specially; a name stored
 // before the rule keeps working as long as it is not changed.
-func TestNewClientNamesFollowTheAllowList(t *testing.T) {
+func TestNewClientNamesRefuseOnlyWhatASinkReadsSpecially(t *testing.T) {
 	setupBulkDB(t)
 	svc, inboundSvc := &ClientService{}, &InboundService{}
 	ib := mkInbound(t, 23111, model.VLESS, `{"clients":[]}`)
@@ -52,32 +52,72 @@ func TestNewClientNamesFollowTheAllowList(t *testing.T) {
 		})
 		return err
 	}
-	for _, email := range []string{"علی_۱۲", "می\u200cلاد", "user+1@mail.example", "datacraft_4242", "a=b:c"} {
+	for _, email := range []string{"علی_۱۲", "می\u200cلاد", "user+1@mail.example", "datacraft_4242", "a=b:c", "vip😀", "👨\u200d👩\u200d👧", "a#b!(c),d", "x%y?z&w"} {
 		if err := create(email, "", ib.Id); err != nil {
 			t.Errorf("Create(%q) = %v, want it kept", email, err)
 		}
 	}
-	for _, email := range []string{"vip😀", "a#b", "a?b", "a%b", "a<b", "a,b", "a\u202eb"} {
-		if err := create(email, "", ib.Id); err == nil || !strings.Contains(err.Error(), "letters, digits") {
-			t.Errorf("Create(%q) = %v, want the allow-list refusal", email, err)
+	for name, email := range map[string]string{
+		"a path": "a/b", "a Windows path": `a\b`, "the stats separator": "a>b", "markup": "a<b",
+		"a double quote": `a"b`, "a single quote": "a'b", "a backquote": "a`b",
+		"a space": "a b", "a tab": "a\tb", "a line break": "a\nb", "a NUL": "a\x00b", "DEL": "a\x7fb",
+		"a no-break space": "a\u00a0b", "a line separator": "a\u2028b", "a right-to-left override": "a\u202eb",
+	} {
+		if err := create(email, "", ib.Id); err == nil || !strings.Contains(err.Error(), "client email") {
+			t.Errorf("%s: Create(%q) = %v, want the name refused", name, email, err)
 		}
 	}
 	if err := create("bad-sub", "sub?x", ib.Id); err == nil || !strings.Contains(err.Error(), "subId") {
 		t.Errorf("a new subId with '?' = %v, want it refused", err)
 	}
 
-	legacy := model.ClientRecord{Email: "old⭐", SubID: "legacy-sub", UUID: nameRuleUUID, Enable: true}
+	legacy := model.ClientRecord{Email: `old"svc`, SubID: "legacy-sub", UUID: nameRuleUUID, Enable: true}
 	if err := database.GetDB().Create(&legacy).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := create("old⭐", "legacy-sub", other.Id); err != nil {
+	if err := create(`old"svc`, "legacy-sub", other.Id); err != nil {
 		t.Fatalf("re-adding a stored name to another inbound = %v, want it kept", err)
 	}
-	if _, err := svc.Update(inboundSvc, legacy.Id, model.Client{Email: "old⭐", SubID: "legacy-sub", ID: nameRuleUUID, Enable: true, Comment: "renewed"}, 0); err != nil {
+	if _, err := svc.Update(inboundSvc, legacy.Id, model.Client{Email: `old"svc`, SubID: "legacy-sub", ID: nameRuleUUID, Enable: true, Comment: "renewed"}, 0); err != nil {
 		t.Fatalf("an edit keeping a stored name = %v, want it kept", err)
 	}
-	if _, err := svc.Update(inboundSvc, legacy.Id, model.Client{Email: "new⭐", SubID: "legacy-sub", ID: nameRuleUUID, Enable: true}, 0); err == nil {
-		t.Fatal("a rename to a name outside the allow-list was kept")
+	if _, err := svc.Update(inboundSvc, legacy.Id, model.Client{Email: `new"svc`, SubID: "legacy-sub", ID: nameRuleUUID, Enable: true}, 0); err == nil {
+		t.Fatal("a rename to a name a sink reads specially was kept")
+	}
+}
+
+// M1: the bot names a sale after the admin's free-text prefix and an upgrade's next account after
+// the first; emoji and symbols there are sold and upgraded, and a stored name the rule now refuses
+// still gets its next account.
+func TestBotNamesWithEmojiAndSymbolsAreSoldAndUpgraded(t *testing.T) {
+	setupBulkDB(t)
+	svc, inboundSvc := &ClientService{}, &InboundService{}
+	wg := mkInbound(t, 23141, model.WireGuard, `{"secretKey":"`+wgTestSecretKey()+`","subnetIp":"10.68.0.0","subnetCidr":24,"clients":[]}`)
+	vl := mkInbound(t, 23142, model.VLESS, `{"clients":[],"decryption":"none"}`)
+	for _, email := range []string{"🔥name", "VIP⭐_77"} {
+		if _, err := svc.CreateOwned(inboundSvc, &ClientCreatePayload{
+			Client: model.Client{Email: email, Enable: true}, InboundIds: []int{wg.Id, vl.Id},
+		}, 0); err != nil {
+			t.Fatalf("a sale named %q: %v", email, err)
+		}
+	}
+	upgraded, _, err := svc.SetAccounts(mainAdmin, inboundSvc, "🔥name", ClientAccountsRequest{Count: 2})
+	if err != nil || len(upgraded.Accounts) != 2 || upgraded.Accounts[1].Email != "🔥name_2" {
+		t.Fatalf("upgrading 🔥name to two accounts = %+v, %v", upgraded, err)
+	}
+
+	stored := model.ClientRecord{Email: `VIP"svc`, SubID: "vip-sub", UUID: nameRuleUUID, Enable: true}
+	if err := database.GetDB().Create(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(inboundSvc, &ClientCreatePayload{
+		Client: model.Client{Email: `VIP"svc`, SubID: "vip-sub", ID: nameRuleUUID, Enable: true}, InboundIds: []int{wg.Id, vl.Id},
+	}); err != nil {
+		t.Fatalf("putting the stored service on its inbounds: %v", err)
+	}
+	upgraded, _, err = svc.SetAccounts(mainAdmin, inboundSvc, `VIP"svc`, ClientAccountsRequest{Count: 2})
+	if err != nil || len(upgraded.Accounts) != 2 || upgraded.Accounts[1].Email != "VIP-svc_2" {
+		t.Fatalf("upgrading a stored name holding a quote = %+v, %v", upgraded, err)
 	}
 }
 

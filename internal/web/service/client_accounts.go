@@ -278,6 +278,8 @@ func accountCopy(base *model.ClientRecord, email string) model.Client {
 
 // freeAccountName is <first>_<position>, or that with a random tail when another user has it.
 func freeAccountName(first string, position int) (string, error) {
+	// A name stored before the rule may hold what a new one may not; the next account's is new.
+	first = cleanClientName(first, "account")
 	name := first + "_" + strconv.Itoa(position)
 	db := database.GetDB()
 	for range 8 {

@@ -57,28 +57,6 @@ type wireGuardHost interface {
 	Release(name string) (restore func(), err error)
 }
 
-// importedEmail turns a peer's name into a client email, each run of what a
-// new client name may not hold becoming one '-'.
-func importedEmail(name, fallback string) string {
-	var b strings.Builder
-	gap := false
-	for _, r := range strings.TrimSpace(name) {
-		if !newClientNameRune(r) {
-			gap = true
-			continue
-		}
-		if gap && b.Len() > 0 {
-			b.WriteByte('-')
-		}
-		gap = false
-		b.WriteRune(r)
-	}
-	if email := b.String(); email != "" && email != "." && email != ".." {
-		return email
-	}
-	return fallback
-}
-
 type wireGuardImportBuilder struct {
 	iface   string
 	taken   func(email string) bool
@@ -116,7 +94,7 @@ func (b *wireGuardImportBuilder) add(name, publicKey, presharedKey string, allow
 	}
 	fallback := b.iface + "-" + wireguardHostAddr(normalized[0]).String()
 	client := model.Client{
-		Email:        b.freeEmail(importedEmail(name, fallback)),
+		Email:        b.freeEmail(cleanClientName(name, fallback)),
 		PublicKey:    publicKey,
 		PreSharedKey: presharedKey,
 		AllowedIPs:   normalized,

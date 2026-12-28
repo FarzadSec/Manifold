@@ -41,21 +41,29 @@ func hasForbiddenClientChar(s string) bool {
 	return false
 }
 
-// newClientNameRune is what a new or renamed name and subId may hold: they reach the core's counters,
-// URL paths and other engines' logins, where most punctuation means something.
-func newClientNameRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || r == '\u200c' || r == '\u200d' ||
-		strings.ContainsRune("_.@-+=:", r)
+// clientNameRune is what a new or renamed name may hold: emoji and symbols of the bot's prefixes, but
+// nothing a line, path, markup or quoted sink reads specially; ZWNJ and ZWJ join Persian and emoji.
+func clientNameRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r), unicode.IsSpace(r):
+		return false
+	case unicode.Is(unicode.Cf, r):
+		return r == '\u200c' || r == '\u200d'
+	}
+	return !strings.ContainsRune(`/\<>"'`+"`", r)
 }
 
-const newClientNameRule = "may hold only letters, digits and _ . @ - + = :"
+// subIDRune is what a new subId may hold: it is a path of the subscription server.
+func subIDRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || strings.ContainsRune("_.@-+=:", r)
+}
 
 func validateNewClientEmail(email string) error {
 	if err := validateClientEmail(email); err != nil {
 		return err
 	}
-	if strings.IndexFunc(email, func(r rune) bool { return !newClientNameRune(r) }) >= 0 {
-		return common.NewErrorf("client email %q %s", email, newClientNameRule)
+	if strings.IndexFunc(email, func(r rune) bool { return !clientNameRune(r) }) >= 0 {
+		return common.NewErrorf("client email %q may not hold spaces, control characters or / \\ < > \" ' `", email)
 	}
 	return nil
 }
@@ -64,10 +72,31 @@ func validateNewClientSubID(subID string) error {
 	if err := validateClientSubID(subID); err != nil {
 		return err
 	}
-	if strings.IndexFunc(subID, func(r rune) bool { return !newClientNameRune(r) }) >= 0 {
-		return common.NewErrorf("client subId %q %s", subID, newClientNameRule)
+	if strings.IndexFunc(subID, func(r rune) bool { return !subIDRune(r) }) >= 0 {
+		return common.NewErrorf("client subId %q may hold only letters, digits and _ . @ - + = :", subID)
 	}
 	return nil
+}
+
+// cleanClientName is name with each run of what a new name may not hold made one '-', or fallback.
+func cleanClientName(name, fallback string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.TrimSpace(name) {
+		if !clientNameRune(r) {
+			gap = true
+			continue
+		}
+		if gap && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		gap = false
+		b.WriteRune(r)
+	}
+	if clean := b.String(); clean != "" && clean != "." && clean != ".." {
+		return clean
+	}
+	return fallback
 }
 
 func validateClientEmail(email string) error {
