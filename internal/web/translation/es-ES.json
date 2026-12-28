@@ -3206,6 +3206,7 @@
         "allow": "Permitir que el otro servidor cree un túnel aquí tras la prueba",
         "allowHint": "Durante una hora después de la prueba, el servidor que ejecuta este enlace puede configurar el extremo de este servidor de un túnel que haya medido: dirigido solo a ese servidor, en un puerto libre y con los puertos que se elijan allí. Si lo dejas desactivado, configuras ese extremo tú mismo con un código de emparejamiento.",
         "allowTrust": "Actívalo solo si el otro servidor también es tuyo: supone tanta confianza como un código de emparejamiento. A través de un túnel inverso de BackPack, el relé alcanza todos los servicios a los que llega el servidor del panel, incluso los abiertos solo para ese servidor, sean cuales sean los puertos elegidos.",
+        "testTrust": "Haz pruebas solo con un servidor tuyo o de confianza: mientras dura la prueba, envía tráfico a este servidor por los túneles de la prueba. El panel lo limita al puerto de la propia prueba y deja fuera los túneles que no puede limitar así.",
         "runHint": "Pega el enlace creado en el otro servidor. Este servidor construye los túneles con él, los mide y los ordena del mejor al peor. Ambos paneles deben tener la misma versión.",
         "code": "Enlace de prueba",
         "profile": "Prueba",

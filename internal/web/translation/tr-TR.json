@@ -3206,6 +3206,7 @@
         "allow": "Diğer sunucu testten sonra burada tünel oluşturabilsin",
         "allowHint": "Testten sonraki bir saat boyunca, bu bağlantıyı çalıştıran sunucu ölçtüğü bir tünelin bu sunucudaki ucunu kurabilir: yalnızca o sunucuya yönelik, boş bir portta ve orada seçilen portları yönlendirerek. Kapalı bırakırsanız bu ucu eşleştirme koduyla kendiniz kurarsınız.",
         "allowTrust": "Yalnızca diğer sunucu da sizinse açın: bir eşleştirme kodu kadar güven gerektirir. BackPack ters tüneli üzerinden aktarıcı, hangi portlar seçilmiş olursa olsun, panel sunucusunun ulaşabildiği her hizmete, yalnızca o sunucunun kendisine açık olanlara da ulaşır.",
+        "testTrust": "Yalnızca size ait ya da güvendiğiniz bir sunucuyla test yapın: test sürerken o sunucu, testin tünelleri üzerinden bu sunucuya trafik gönderir. Panel onu testin kendi portuyla sınırlar ve böyle sınırlayamadığı tünelleri dışarıda bırakır.",
         "runHint": "Diğer sunucuda oluşturulan bağlantıyı yapıştırın. Bu sunucu onunla tünelleri kurar, ölçer ve iyiden kötüye listeler. İki panel de aynı sürümde olmalıdır.",
         "code": "Test bağlantısı",
         "profile": "Test",

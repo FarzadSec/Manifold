@@ -3206,6 +3206,7 @@
         "allow": "Let the other server create a tunnel here after the test",
         "allowHint": "For an hour after the test, the server that runs this link can set up this server's end of a tunnel it measured: pointed at that server only, on a free port, forwarding the ports chosen there. Left off, you set that end up yourself with a pairing code.",
         "allowTrust": "Turn it on only when the other server is yours too: it is as much trust as a pairing code. Through a BackPack reverse tunnel the relay reaches every service the panel's server can, also those open to that server alone, whichever ports are chosen.",
+        "testTrust": "Test only with a server that is yours or that you trust: while the test runs, it sends traffic into this server through the test's tunnels. The panel holds it to the test's own port, and leaves out the tunnels it cannot hold to it.",
         "runHint": "Paste the link made on the other server. This server then builds each tunnel with it, measures them and lists them best first. Both panels must run the same version.",
         "code": "Test link",
         "profile": "Test",

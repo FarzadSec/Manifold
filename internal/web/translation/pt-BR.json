@@ -3206,6 +3206,7 @@
         "allow": "Permitir que o outro servidor crie um túnel aqui após o teste",
         "allowHint": "Por uma hora após o teste, o servidor que executar este link pode configurar o lado deste servidor de um túnel que ele mediu: apontado apenas para aquele servidor, em uma porta livre e encaminhando as portas escolhidas lá. Se ficar desativado, você mesmo configura esse lado com um código de pareamento.",
         "allowTrust": "Ative somente se o outro servidor também for seu: é tanta confiança quanto um código de pareamento. Por um túnel reverso do BackPack, o relay alcança todos os serviços que o servidor do painel alcança, inclusive os abertos só para ele mesmo, sejam quais forem as portas escolhidas.",
+        "testTrust": "Teste apenas com um servidor seu ou de confiança: enquanto o teste roda, ele envia tráfego para este servidor pelos túneis do teste. O painel o restringe à porta do próprio teste e deixa de fora os túneis que não consegue restringir assim.",
         "runHint": "Cole o link criado no outro servidor. Este servidor monta os túneis com ele, mede-os e os lista do melhor para o pior. Os dois painéis precisam estar na mesma versão.",
         "code": "Link de teste",
         "profile": "Teste",
