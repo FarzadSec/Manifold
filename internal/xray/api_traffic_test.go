@@ -266,3 +266,27 @@ func TestAProcessIsBilledFromItsFirstByteAndOnlyOnce(t *testing.T) {
 		}
 	}
 }
+
+// An account named "x>>>user>>>bob" makes the core count "user>>>x>>>user>>>bob>>>traffic>>>…": read
+// from the middle, that is bob's traffic, billed to bob and his reseller (P5-02).
+func TestGetTrafficReadsAnEmailHoldingTheSeparatorWhole(t *testing.T) {
+	const crafted = "x>>>user>>>bob"
+	api := startFakeStats(t, [][]*statsService.Stat{
+		{stat("user>>>"+crafted+">>>traffic>>>uplink", 0)},
+		{stat("user>>>"+crafted+">>>traffic>>>uplink", 7000)},
+	})
+	if _, _, err := api.GetTraffic(); err != nil {
+		t.Fatalf("GetTraffic (baseline): %v", err)
+	}
+	_, clients, err := api.GetTraffic()
+	if err != nil {
+		t.Fatalf("GetTraffic: %v", err)
+	}
+	byEmail := clientTrafficByEmail(t, clients)
+	if bob := byEmail["bob"]; bob != nil && bob.Up != 0 {
+		t.Fatalf("bob was billed %d bytes of another account's traffic", bob.Up)
+	}
+	if got := byEmail[crafted]; got == nil || got.Up != 7000 {
+		t.Fatalf("the account %q was counted %+v, want its own 7000 bytes", crafted, got)
+	}
+}
