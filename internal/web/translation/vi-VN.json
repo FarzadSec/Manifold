@@ -1073,9 +1073,9 @@
       "expiryTime": "Hết hạn",
       "addClients": "Thêm khách hàng",
       "limitIp": "Giới hạn IP",
-      "limitIpDesc": "Số IP đồng thời tối đa trên inbound Xray. 0 = không giới hạn.",
+      "limitIpDesc": "Số IP đồng thời tối đa trên inbound Xray, và trên inbound Browser với tài khoản không có giới hạn người dùng. 0 = không giới hạn.",
       "userLimit": "Giới hạn người dùng",
-      "userLimitDesc": "Số thiết bị một tài khoản được kết nối cùng lúc qua OpenVPN, L2TP và WireGuard, tính chung trên mọi vị trí. 0 = không giới hạn.",
+      "userLimitDesc": "Số thiết bị một tài khoản được kết nối cùng lúc qua OpenVPN, L2TP, WireGuard và trình duyệt, tính chung trên mọi vị trí. 0 = không giới hạn.",
       "connections": {
         "title": "Kết nối",
         "none": "Không có kết nối OpenVPN, L2TP hay WireGuard nào đang mở.",

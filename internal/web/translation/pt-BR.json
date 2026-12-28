@@ -1073,9 +1073,9 @@
       "expiryTime": "Expiração",
       "addClients": "Adicionar clientes",
       "limitIp": "Limite de IP",
-      "limitIpDesc": "Máximo de IPs simultâneos nas entradas do Xray. 0 = ilimitado.",
+      "limitIpDesc": "Máximo de IPs simultâneos nas entradas do Xray, e nas entradas Browser para uma conta sem limite de usuários. 0 = ilimitado.",
       "userLimit": "Limite de usuários",
-      "userLimitDesc": "Dispositivos que uma conta pode ter conectados ao mesmo tempo por OpenVPN, L2TP e WireGuard, contados juntos em todos os locais. 0 = ilimitado.",
+      "userLimitDesc": "Dispositivos que uma conta pode ter conectados ao mesmo tempo por OpenVPN, L2TP, WireGuard e navegadores, contados juntos em todos os locais. 0 = ilimitado.",
       "connections": {
         "title": "Conexões",
         "none": "Nenhuma conexão OpenVPN, L2TP ou WireGuard aberta.",

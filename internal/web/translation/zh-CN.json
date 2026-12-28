@@ -1073,9 +1073,9 @@
       "expiryTime": "过期时间",
       "addClients": "添加客户端",
       "limitIp": "IP 限制",
-      "limitIpDesc": "Xray 入站上的最大同时 IP 数。0 表示不限。",
+      "limitIpDesc": "Xray 入站上的最大同时 IP 数；没有用户限制的账户在 Browser 入站上也受此限制。0 表示不限。",
       "userLimit": "用户数限制",
-      "userLimitDesc": "一个账户可同时通过 OpenVPN、L2TP 和 WireGuard 连接的设备数，在所有地点合并计算。0 表示不限。",
+      "userLimitDesc": "一个账户可同时通过 OpenVPN、L2TP、WireGuard 和浏览器连接的设备数，在所有地点合并计算。0 表示不限。",
       "connections": {
         "title": "连接",
         "none": "没有打开的 OpenVPN、L2TP 或 WireGuard 连接。",

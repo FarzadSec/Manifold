@@ -1073,9 +1073,9 @@
       "expiryTime": "Expiry",
       "addClients": "Add Clients",
       "limitIp": "IP Limit",
-      "limitIpDesc": "Maximum simultaneous IPs on Xray inbounds. 0 = unlimited.",
+      "limitIpDesc": "Maximum simultaneous IPs on Xray inbounds, and on Browser inbounds for an account without a user limit. 0 = unlimited.",
       "userLimit": "User limit",
-      "userLimitDesc": "Devices an account may have connected at once over OpenVPN, L2TP and WireGuard, counted together on every location. 0 = unlimited.",
+      "userLimitDesc": "Devices an account may have connected at once over OpenVPN, L2TP, WireGuard and browsers, counted together on every location. 0 = unlimited.",
       "connections": {
         "title": "Connections",
         "none": "No open OpenVPN, L2TP or WireGuard connection.",

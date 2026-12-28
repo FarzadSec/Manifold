@@ -1073,9 +1073,9 @@
       "expiryTime": "Platnosť do",
       "addClients": "Pridať klientov",
       "limitIp": "Limit IP adries",
-      "limitIpDesc": "Najvyšší počet súčasne používaných IP adries na vstupoch Xray. Hodnota 0 znamená bez obmedzenia.",
+      "limitIpDesc": "Najvyšší počet súčasne používaných IP adries na vstupoch Xray a pri účte bez limitu používateľov aj na vstupoch Browser. Hodnota 0 znamená bez obmedzenia.",
       "userLimit": "Limit používateľov",
-      "userLimitDesc": "Počet zariadení, ktoré môže mať účet pripojené naraz cez OpenVPN, L2TP a WireGuard, spolu vo všetkých lokalitách. Hodnota 0 znamená bez obmedzenia.",
+      "userLimitDesc": "Počet zariadení, ktoré môže mať účet pripojené naraz cez OpenVPN, L2TP, WireGuard a prehliadače, spolu vo všetkých lokalitách. Hodnota 0 znamená bez obmedzenia.",
       "connections": {
         "title": "Pripojenia",
         "none": "Žiadne otvorené pripojenie OpenVPN, L2TP ani WireGuard.",

@@ -1073,9 +1073,9 @@
       "expiryTime": "Son Kullanma",
       "addClients": "Kullanıcı Ekle",
       "limitIp": "IP Limiti",
-      "limitIpDesc": "Xray girişlerinde eş zamanlı en fazla IP sayısı. 0 = sınırsız.",
+      "limitIpDesc": "Xray girişlerinde ve kullanıcı sınırı olmayan bir hesap için Browser girişlerinde eş zamanlı en fazla IP sayısı. 0 = sınırsız.",
       "userLimit": "Kullanıcı sınırı",
-      "userLimitDesc": "Bir hesabın OpenVPN, L2TP ve WireGuard üzerinden aynı anda bağlı tutabileceği cihaz sayısı; tüm konumlarda birlikte sayılır. 0 = sınırsız.",
+      "userLimitDesc": "Bir hesabın OpenVPN, L2TP, WireGuard ve tarayıcılar üzerinden aynı anda bağlı tutabileceği cihaz sayısı; tüm konumlarda birlikte sayılır. 0 = sınırsız.",
       "connections": {
         "title": "Bağlantılar",
         "none": "Açık OpenVPN, L2TP veya WireGuard bağlantısı yok.",

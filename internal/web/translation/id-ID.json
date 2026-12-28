@@ -1073,9 +1073,9 @@
       "expiryTime": "Kedaluwarsa",
       "addClients": "Tambah klien",
       "limitIp": "Batas IP",
-      "limitIpDesc": "Jumlah maksimum IP bersamaan pada inbound Xray. 0 = tidak terbatas.",
+      "limitIpDesc": "Jumlah maksimum IP bersamaan pada inbound Xray, dan pada inbound Browser untuk akun tanpa batas pengguna. 0 = tidak terbatas.",
       "userLimit": "Batas pengguna",
-      "userLimitDesc": "Jumlah perangkat yang boleh terhubung bersamaan untuk satu akun lewat OpenVPN, L2TP, dan WireGuard, dihitung bersama di semua lokasi. 0 = tidak terbatas.",
+      "userLimitDesc": "Jumlah perangkat yang boleh terhubung bersamaan untuk satu akun lewat OpenVPN, L2TP, WireGuard, dan browser, dihitung bersama di semua lokasi. 0 = tidak terbatas.",
       "connections": {
         "title": "Koneksi",
         "none": "Tidak ada koneksi OpenVPN, L2TP, atau WireGuard yang terbuka.",
