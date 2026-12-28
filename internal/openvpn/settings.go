@@ -346,6 +346,7 @@ func NormalizeServer(server, previous *ServerSettings) (*ServerSettings, error) 
 		out.CACert, out.CAKey = pki.caCert, pki.caKey
 		out.ServerCert, out.ServerKey = pki.serverCert, pki.serverKey
 	}
+	out.CACert = certificatesOnly(out.CACert)
 	if out.ServerName, err = checkPKI(out); err != nil {
 		return nil, err
 	}
@@ -358,7 +359,7 @@ func NormalizeServer(server, previous *ServerSettings) (*ServerSettings, error) 
 			return nil, err
 		}
 		out.TLSCryptKey = key
-	} else if err := checkStaticKey(out.TLSCryptKey); err != nil {
+	} else if out.TLSCryptKey, err = normalizeStaticKey(out.TLSCryptKey); err != nil {
 		return nil, err
 	}
 	return &out, nil
