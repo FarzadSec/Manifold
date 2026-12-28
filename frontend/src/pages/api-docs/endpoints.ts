@@ -2414,7 +2414,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/webhooks/save',
         summary:
-          'Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token.',
+          "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token. Only an account that runs the panel may point a webhook at this server or a private network; everyone else's are delivered to public addresses alone.",
         body: '{\n  "id": 0,\n  "name": "mirza",\n  "enable": true,\n  "kind": "http",\n  "url": "https://bot.example.com/manifold",\n  "events": ["user.limited", "user.expired"]\n}',
         responseSchema: 'WebhookView',
       },
@@ -2434,7 +2434,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/webhooks/deliveries/:id',
         summary:
-          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer.",
+          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer (its status code only when the webhook may reach this server's network).",
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Webhook ID.' }],
         responseSchema: 'WebhookDelivery',
         responseSchemaArray: true,

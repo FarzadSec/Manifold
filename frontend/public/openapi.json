@@ -22832,7 +22832,7 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token.",
+        "summary": "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token. Only an account that runs the panel may point a webhook at this server or a private network; everyone else's are delivered to public addresses alone.",
         "operationId": "post_panel_api_webhooks_save",
         "requestBody": {
           "required": true,
@@ -22985,7 +22985,7 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "A webhook's last 200 deliveries, newest first, with the payload sent and the answer.",
+        "summary": "A webhook's last 200 deliveries, newest first, with the payload sent and the answer (its status code only when the webhook may reach this server's network).",
         "operationId": "get_panel_api_webhooks_deliveries_id",
         "parameters": [
           {
