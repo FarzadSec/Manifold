@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
-	"unicode"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -58,13 +57,13 @@ type wireGuardHost interface {
 	Release(name string) (restore func(), err error)
 }
 
-// importedEmail turns a peer's name into a client email: the panel allows no
-// spaces, slashes or control characters in one.
+// importedEmail turns a peer's name into a client email, each run of what a
+// new client name may not hold becoming one '-'.
 func importedEmail(name, fallback string) string {
 	var b strings.Builder
 	gap := false
 	for _, r := range strings.TrimSpace(name) {
-		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
+		if !newClientNameRune(r) {
 			gap = true
 			continue
 		}

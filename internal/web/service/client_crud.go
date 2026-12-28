@@ -31,13 +31,43 @@ import (
 	"gorm.io/gorm"
 )
 
+// hasForbiddenClientChar holds for any client name: '>' splits the core's "user>>>NAME>>>traffic" counters.
 func hasForbiddenClientChar(s string) bool {
 	for _, r := range s {
-		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
+		if r == '/' || r == '\\' || r == '>' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
 			return true
 		}
 	}
 	return false
+}
+
+// newClientNameRune is what a new or renamed name and subId may hold: they reach the core's counters,
+// URL paths and other engines' logins, where most punctuation means something.
+func newClientNameRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || r == '\u200c' || r == '\u200d' ||
+		strings.ContainsRune("_.@-+=:", r)
+}
+
+const newClientNameRule = "may hold only letters, digits and _ . @ - + = :"
+
+func validateNewClientEmail(email string) error {
+	if err := validateClientEmail(email); err != nil {
+		return err
+	}
+	if strings.IndexFunc(email, func(r rune) bool { return !newClientNameRune(r) }) >= 0 {
+		return common.NewErrorf("client email %q %s", email, newClientNameRule)
+	}
+	return nil
+}
+
+func validateNewClientSubID(subID string) error {
+	if err := validateClientSubID(subID); err != nil {
+		return err
+	}
+	if strings.IndexFunc(subID, func(r rune) bool { return !newClientNameRune(r) }) >= 0 {
+		return common.NewErrorf("client subId %q %s", subID, newClientNameRule)
+	}
+	return nil
 }
 
 func validateClientEmail(email string) error {
@@ -301,6 +331,14 @@ func (s *ClientService) CreateOwned(inboundSvc *InboundService, payload *ClientC
 		return false, err
 	}
 	emailTaken := !errors.Is(err, gorm.ErrRecordNotFound)
+	if !emailTaken {
+		if err := validateNewClientEmail(client.Email); err != nil {
+			return false, err
+		}
+		if err := validateNewClientSubID(client.SubID); err != nil {
+			return false, err
+		}
+	}
 	if emailTaken {
 		if existing.SubID == "" || existing.SubID != client.SubID {
 			return false, common.NewError("email already in use:", client.Email)
@@ -851,6 +889,17 @@ func (s *ClientService) update(ca ClientAccess, inboundSvc *InboundService, id i
 	}
 	if updated.SubID == "" {
 		updated.SubID = uuid.NewString()
+	}
+	// A name stored before the allow-list keeps working until it is changed.
+	if updated.Email != existing.Email {
+		if err := validateNewClientEmail(updated.Email); err != nil {
+			return false, err
+		}
+	}
+	if updated.SubID != existing.SubID {
+		if err := validateNewClientSubID(updated.SubID); err != nil {
+			return false, err
+		}
 	}
 	updated.UpdatedAt = time.Now().UnixMilli()
 	if updated.CreatedAt == 0 {

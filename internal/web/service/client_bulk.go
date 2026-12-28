@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -1538,6 +1539,13 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 			failed[idx] = true
 			reason[idx] = "subId already in use: " + prep[idx].client.SubID
 			continue
+		}
+		if !prep[idx].reused {
+			if e := errors.Join(validateNewClientEmail(prep[idx].client.Email), validateNewClientSubID(prep[idx].client.SubID)); e != nil {
+				failed[idx] = true
+				reason[idx] = e.Error()
+				continue
+			}
 		}
 
 		ok := true

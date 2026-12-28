@@ -309,3 +309,22 @@ func TestImportWireGuardWithCommandsNeedsAFullAdmin(t *testing.T) {
 		t.Fatalf("the imported interface runs %+v, want the server's own PostUp", inst.Hooks)
 	}
 }
+
+// Peers are named freely in other tools ("Ali's iPhone (old)", "x>y"); an imported client's
+// name follows the panel's rule, so one odd name does not fail the whole import (P5-02).
+func TestWireGuardImportNamesFollowTheClientNameRule(t *testing.T) {
+	for name, want := range map[string]string{
+		"Ali's iPhone (old)": "Ali-s-iPhone-old",
+		"x>>>user>>>bob":     "x-user-bob",
+		"گوشی‌ مریم":         "گوشی\u200c-مریم",
+		"⭐⭐":                 "wg0-10.0.0.2",
+	} {
+		got := importedEmail(name, "wg0-10.0.0.2")
+		if got != want {
+			t.Errorf("importedEmail(%q) = %q, want %q", name, got, want)
+		}
+		if err := validateNewClientEmail(got); err != nil {
+			t.Errorf("importedEmail(%q) = %q, which the panel refuses: %v", name, got, err)
+		}
+	}
+}

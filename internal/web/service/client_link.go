@@ -192,6 +192,9 @@ func (s *ClientService) syncInboundClients(tx *gorm.DB, inboundId int, clients [
 		incoming.ClientHostRuleIds = model.NormalizeClientHostRuleIds(incoming.ClientHostRuleIds)
 		row, ok := existing[email]
 		if !ok {
+			if err := validateClientEmail(email); err != nil {
+				return err
+			}
 			if _, dup := pending[email]; !dup {
 				incoming.OwnerId = owner
 				pending[email] = incoming
