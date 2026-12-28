@@ -1148,6 +1148,29 @@ export const ClientSchema = z.object({
 });
 export type Client = z.infer<typeof ClientSchema>;
 
+export const ClientAccountSchema = z.object({
+  created: z.boolean(),
+  email: z.string(),
+  subId: z.string(),
+});
+export type ClientAccount = z.infer<typeof ClientAccountSchema>;
+
+export const ClientAccountsRequestSchema = z.object({
+  accounts: z.array(z.string()).optional(),
+  count: z.number().int(),
+  limitHwid: z.number().int().nullable().optional(),
+  limitIp: z.number().int().nullable().optional(),
+  speedLimit: z.number().int().nullable().optional(),
+  userLimit: z.number().int().nullable().optional(),
+});
+export type ClientAccountsRequest = z.infer<typeof ClientAccountsRequestSchema>;
+
+export const ClientAccountsResultSchema = z.object({
+  accounts: z.array(z.lazy(() => ClientAccountSchema)),
+  removed: z.array(z.string()),
+});
+export type ClientAccountsResult = z.infer<typeof ClientAccountsResultSchema>;
+
 export const ClientConnectionSchema = z.object({
   address: z.string(),
   gone: z.boolean(),

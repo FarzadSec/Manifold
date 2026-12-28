@@ -78,6 +78,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/:email/attach", a.attach)
 	g.POST("/:email/detach", a.detach)
 	g.POST("/:email/externalLinks", a.setExternalLinks)
+	g.POST("/:email/accounts", a.setAccounts)
 	g.GET("/export", a.export)
 	g.POST("/import", a.importClients)
 	g.POST("/delOrphans", a.delOrphans)
@@ -346,6 +347,31 @@ func (a *ClientController) delete(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientDeleteSuccess"), nil)
+}
+
+// setAccounts gives a sold service the number of accounts its plan now has, one per person.
+func (a *ClientController) setAccounts(c *gin.Context) {
+	email, ok := clientEmailParam(c)
+	if !ok {
+		return
+	}
+	var req service.ClientAccountsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	result, needRestart, err := a.clientService.SetAccounts(clientAccess(c), &a.inboundService, email, req)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if needRestart || err == nil {
+		notifyClientsChanged()
+	}
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, result, nil)
 }
 
 type attachDetachBody struct {

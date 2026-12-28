@@ -59,6 +59,7 @@ var resellerClientRoutes = map[string]resellerTarget{
 	"POST /clients/:email/attach":        targetEmailWrite,
 	"POST /clients/:email/detach":        targetEmailWrite,
 	"POST /clients/:email/externalLinks": targetEmailWrite,
+	"POST /clients/:email/accounts":      targetEmailWrite,
 	"POST /clients/resetTraffic/:email":  targetEmailWrite,
 	"POST /clients/clearIps/:email":      targetEmailWrite,
 	"POST /clients/disconnect/:email":    targetEmailWrite,

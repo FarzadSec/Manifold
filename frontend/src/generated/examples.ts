@@ -1198,6 +1198,31 @@ export const EXAMPLES: Record<string, unknown> = {
     "updated_at": 0,
     "userLimit": 0
   },
+  "ClientAccount": {
+    "created": true,
+    "email": "ali_2",
+    "subId": "3f6c2a9e8b7d4c1f"
+  },
+  "ClientAccountsRequest": {
+    "accounts": [
+      "ali_2"
+    ],
+    "count": 2,
+    "limitHwid": 2,
+    "limitIp": 0,
+    "speedLimit": 0,
+    "userLimit": 1
+  },
+  "ClientAccountsResult": {
+    "accounts": [
+      {
+        "created": true,
+        "email": "ali_2",
+        "subId": "3f6c2a9e8b7d4c1f"
+      }
+    ],
+    "removed": []
+  },
   "ClientConnection": {
     "address": "10.8.0.6",
     "gone": false,

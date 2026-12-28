@@ -74,6 +74,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/clients/:email/attach"):        need(UsersWrite),
 	key("POST", "/clients/:email/detach"):        need(UsersWrite),
 	key("POST", "/clients/:email/externalLinks"): need(UsersWrite),
+	key("POST", "/clients/:email/accounts"):      need(UsersWrite),
 	key("POST", "/clients/bulkAdjust"):           need(UsersWrite),
 	key("POST", "/clients/bulkAttach"):           need(UsersWrite),
 	key("POST", "/clients/bulkDetach"):           need(UsersWrite),
