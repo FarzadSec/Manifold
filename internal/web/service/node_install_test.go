@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -15,7 +16,11 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -174,7 +179,7 @@ func TestNodeInstallPinsTheCertificateItMade(t *testing.T) {
 	if !strings.Contains(script, "--port '2443'") || !strings.Contains(script, "-tokenScope node-admin") || !strings.Contains(script, "subjectAltName=IP:203.0.113.40") {
 		t.Fatalf("script lacks the port, token scope or address:\n%s", script)
 	}
-	pass := regexpFind(script, `--password '([0-9a-f]+)'`)
+	pass := regexpFind(script, `printf '%s\\n' '([0-9a-f]+)' >"\$dir/password"`)
 	if pass == "" || strings.Contains(log, pass) {
 		t.Fatalf("the node's panel password %q is missing from the script or reached the log", pass)
 	}
@@ -243,4 +248,52 @@ func regexpFind(s, pattern string) string {
 		return ""
 	}
 	return m[1]
+}
+
+// The install script ran a download at the fixed /tmp/manifold-install.sh as root, which another user of
+// the server could put in place or change first, and gave the panel password on bash's command line,
+// there for every user to read (INFRA-11, INFRA-12).
+func TestNodeInstallScriptKeepsItsDownloadAndPasswordPrivate(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("runs the script with bash")
+	}
+	stubs, record := t.TempDir(), filepath.Join(t.TempDir(), "record")
+	installer := "#!/bin/bash\n" +
+		`{ echo "path=$0"; echo "mode=$(stat -c %a "$(dirname "$0")")"; echo "args=$*"; ` +
+		`while [ $# -gt 0 ]; do [ "$1" = --password-file ] && echo "file=$(cat "$2")"; shift; done; } >"$RECORD"` + "\n" +
+		"exit 1\n"
+	writeStub := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(stubs, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeStub("curl", "#!/bin/bash\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && cat >\"$2\" <<'EOS'\n"+installer+"EOS\nshift; done\n")
+	writeStub("sudo", "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n")
+
+	const password = "0123456789abcdef01234567"
+	script := nodeInstallScript(NodeInstallRequest{Address: "203.0.113.40", PanelPort: 2443}, "/base/", password)
+	cmd := exec.CommandContext(context.Background(), "bash", "-s")
+	cmd.Stdin = strings.NewReader(script)
+	cmd.Env = append(os.Environ(), "PATH="+stubs+":"+os.Getenv("PATH"), "RECORD="+record)
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("the script went on after the installer failed:\n%s", out)
+	}
+	raw, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatalf("the installer never ran: %v", err)
+	}
+	got := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		key, value, _ := strings.Cut(line, "=")
+		got[key] = value
+	}
+	if got["path"] == "/tmp/manifold-install.sh" || got["mode"] != "700" {
+		t.Fatalf("the installer ran from %s in a directory of mode %s, want a private one of its own", got["path"], got["mode"])
+	}
+	if strings.Contains(got["args"], password) || got["file"] != password {
+		t.Fatalf("installer args %q, password file %q: want the password in the file alone", got["args"], got["file"])
+	}
+	if _, err := os.Stat(filepath.Dir(got["path"])); !os.IsNotExist(err) {
+		t.Fatalf("the download directory is left behind: %v", err)
+	}
 }
