@@ -1548,6 +1548,11 @@ func (s *XrayService) restartLocked(isForce bool) error {
 				return nil
 			}
 		}
+		// The core that serves stops only for a config the binary loads.
+		if err := xray.CheckConfig(xray.GetBinaryPath(), xrayConfig); err != nil {
+			xrayState.holdBack(fmt.Sprintf("config refused: %v", err))
+			return fmt.Errorf("xray config refused: %w", err)
+		}
 		invalidateTuicRelayReadiness(process.GetConfig())
 		invalidateTuicRelayReadiness(xrayConfig)
 		// Written while the old core still serves, so the ports stay closed for less long.
