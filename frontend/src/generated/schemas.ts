@@ -828,6 +828,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "subExpiredTemplate": {
         "type": "string"
       },
+      "subGuideMaxUploadMB": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      },
       "subHappAlwaysHwid": {
         "type": "boolean"
       },
@@ -1277,6 +1282,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subEnableRouting",
       "subEncrypt",
       "subExpiredTemplate",
+      "subGuideMaxUploadMB",
       "subHappAlwaysHwid",
       "subHappAutoConnect",
       "subHappAutoConnectType",
@@ -1688,6 +1694,11 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subExpiredTemplate": {
         "type": "string"
+      },
+      "subGuideMaxUploadMB": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
       },
       "subHappAlwaysHwid": {
         "type": "boolean"
@@ -2146,6 +2157,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subEnableRouting",
       "subEncrypt",
       "subExpiredTemplate",
+      "subGuideMaxUploadMB",
       "subHappAlwaysHwid",
       "subHappAutoConnect",
       "subHappAutoConnectType",
@@ -6025,6 +6037,141 @@ export const SCHEMAS: Record<string, unknown> = {
       "to",
       "tunnel",
       "why"
+    ],
+    "type": "object"
+  },
+  "GuideBlock": {
+    "description": "GuideBlock is one piece of a guide. Text is the body of a heading, paragraph or callout and the\ncaption of a video or image; Media names an upload, URL a link outside the panel.",
+    "properties": {
+      "items": {
+        "example": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "label": {
+        "example": "دانلود WireGuard",
+        "type": "string"
+      },
+      "media": {
+        "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "type": "string"
+      },
+      "text": {
+        "example": "برنامه را باز کنید",
+        "type": "string"
+      },
+      "tone": {
+        "example": "info",
+        "type": "string"
+      },
+      "type": {
+        "example": "steps",
+        "type": "string"
+      },
+      "url": {
+        "example": "https://www.wireguard.com/install/",
+        "type": "string"
+      }
+    },
+    "required": [
+      "type"
+    ],
+    "type": "object"
+  },
+  "GuideSection": {
+    "description": "GuideSection is one tab, platform and language of the connection guide; Custom is set when the\nadmin saved it, otherwise Blocks are the shipped default.",
+    "properties": {
+      "blocks": {
+        "items": {
+          "$ref": "#/components/schemas/GuideBlock"
+        },
+        "type": "array"
+      },
+      "custom": {
+        "example": false,
+        "type": "boolean"
+      },
+      "lang": {
+        "example": "fa",
+        "type": "string"
+      },
+      "platform": {
+        "example": "android",
+        "type": "string"
+      },
+      "tab": {
+        "example": "wireguard",
+        "type": "string"
+      }
+    },
+    "required": [
+      "blocks",
+      "custom",
+      "lang",
+      "platform",
+      "tab"
+    ],
+    "type": "object"
+  },
+  "GuideSectionSave": {
+    "description": "GuideSectionSave is one section to store; Blocks are ignored by reset.",
+    "properties": {
+      "blocks": {
+        "items": {
+          "$ref": "#/components/schemas/GuideBlock"
+        },
+        "type": "array"
+      },
+      "lang": {
+        "example": "fa",
+        "type": "string"
+      },
+      "platform": {
+        "example": "android",
+        "type": "string"
+      },
+      "tab": {
+        "example": "wireguard",
+        "type": "string"
+      }
+    },
+    "required": [
+      "blocks",
+      "lang",
+      "platform",
+      "tab"
+    ],
+    "type": "object"
+  },
+  "GuideView": {
+    "description": "GuideView is the whole guide for the editor: every section, the uploads and the upload size limit.",
+    "properties": {
+      "maxUploadMB": {
+        "example": 100,
+        "type": "integer"
+      },
+      "media": {
+        "items": {
+          "$ref": "#/components/schemas/SubGuideMedia"
+        },
+        "type": "array"
+      },
+      "sections": {
+        "items": {
+          "$ref": "#/components/schemas/GuideSection"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "maxUploadMB",
+      "media",
+      "sections"
     ],
     "type": "object"
   },
@@ -9923,6 +10070,46 @@ export const SCHEMAS: Record<string, unknown> = {
       "locationId",
       "protocol",
       "sortOrder"
+    ],
+    "type": "object"
+  },
+  "SubGuideMedia": {
+    "description": "SubGuideMedia is a video or picture an admin uploaded for the guide, stored under Name in the\npanel's sub-guide folder; Title is the name it was uploaded with.",
+    "properties": {
+      "createdAt": {
+        "example": 1767225600000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "kind": {
+        "example": "video",
+        "type": "string"
+      },
+      "name": {
+        "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "type": "string"
+      },
+      "size": {
+        "example": 7340032,
+        "format": "int64",
+        "type": "integer"
+      },
+      "title": {
+        "example": "wireguard-android.mp4",
+        "type": "string"
+      }
+    },
+    "required": [
+      "createdAt",
+      "id",
+      "kind",
+      "name",
+      "size",
+      "title"
     ],
     "type": "object"
   },

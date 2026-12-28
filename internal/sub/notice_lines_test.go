@@ -49,7 +49,7 @@ func setQuota(t *testing.T, email string, totalBytes int64) {
 // reordering the words.
 func TestTheNoticeNamesTheAccountsProtocolsAndSaysUnlimitedOnlyWhenItIs(t *testing.T) {
 	tail := []string{
-		rtl("❌ این برنامه از آن‌ها پشتیبانی نمی‌کند"),
+		rtl("❌ این برنامه از آن\u200cها پشتیبانی نمی\u200cکند"),
 		rtl("📴 اول VPN را خاموش کنید"),
 		rtl("🌐 بعد همین لینک را در Chrome باز کنید"),
 		rtl("📖 و بخش «راهنمای اتصال» را بخوانید"),

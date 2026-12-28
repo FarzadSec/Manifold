@@ -78,6 +78,8 @@ func allModels() []any {
 		&model.AppSession{},
 		&model.AppLocation{},
 		&model.AppNotice{},
+		&model.SubGuideSection{},
+		&model.SubGuideMedia{},
 		&model.AppReport{},
 		&model.AppConnEvent{},
 		&model.AppLocationInbound{},

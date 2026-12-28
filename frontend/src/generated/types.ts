@@ -2,6 +2,7 @@
 export type AudienceCheck = unknown;
 export type BlockerCode = string;
 export type GeoKind = string;
+export type GuidePage = Record<string, Record<string, Record<string, GuideBlock[]>>>;
 export type OnlineAPISupport = number;
 export type ProcessState = string;
 export type Protocol = string;
@@ -220,6 +221,7 @@ export interface AllSetting {
   subEnableRouting: boolean;
   subEncrypt: boolean;
   subExpiredTemplate: string;
+  subGuideMaxUploadMB: number;
   subHappAlwaysHwid: boolean;
   subHappAutoConnect: boolean;
   subHappAutoConnectType: string;
@@ -428,6 +430,7 @@ export interface AllSettingView {
   subEnableRouting: boolean;
   subEncrypt: boolean;
   subExpiredTemplate: string;
+  subGuideMaxUploadMB: number;
   subHappAlwaysHwid: boolean;
   subHappAutoConnect: boolean;
   subHappAutoConnectType: string;
@@ -1363,6 +1366,37 @@ export interface GroupSwitch {
   why: string;
 }
 
+export interface GuideBlock {
+  items?: string[];
+  label?: string;
+  media?: string;
+  text?: string;
+  tone?: string;
+  type: string;
+  url?: string;
+}
+
+export interface GuideSection {
+  blocks: GuideBlock[];
+  custom: boolean;
+  lang: string;
+  platform: string;
+  tab: string;
+}
+
+export interface GuideSectionSave {
+  blocks: GuideBlock[];
+  lang: string;
+  platform: string;
+  tab: string;
+}
+
+export interface GuideView {
+  maxUploadMB: number;
+  media: SubGuideMedia[];
+  sections: GuideSection[];
+}
+
 export interface HappLinkResult {
   encryptedLink: string;
 }
@@ -2199,6 +2233,15 @@ export interface SubEntry {
   locationId: number;
   protocol: string;
   sortOrder: number;
+}
+
+export interface SubGuideMedia {
+  createdAt: number;
+  id: number;
+  kind: string;
+  name: string;
+  size: number;
+  title: string;
 }
 
 export interface TgBotCapabilities {

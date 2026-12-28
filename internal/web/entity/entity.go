@@ -46,6 +46,7 @@ type AllSetting struct {
 	SubExpiredTemplate         string `json:"subExpiredTemplate" form:"subExpiredTemplate"`
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
 	SubVpnOnlyTemplate         string `json:"subVpnOnlyTemplate" form:"subVpnOnlyTemplate"`
+	SubGuideMaxUploadMB        int    `json:"subGuideMaxUploadMB" form:"subGuideMaxUploadMB" validate:"gte=1,lte=4096"`
 	Datepicker                 string `json:"datepicker" form:"datepicker"`
 
 	TgBotEnable     bool   `json:"tgBotEnable" form:"tgBotEnable"`

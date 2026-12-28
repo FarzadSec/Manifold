@@ -46,7 +46,7 @@ const (
 	// Apps cut a long entry name, so each line is an entry of its own; {{PROTOCOLS}} names the
 	// account's VPN protocols and {{UNLIMITED}} says نامحدود for an account without a quota.
 	DefaultSubVpnOnlyTemplate = "⚠️ اشتراک {{UNLIMITED}} شما: {{PROTOCOLS}}\n" +
-		"❌ این برنامه از آن‌ها پشتیبانی نمی‌کند\n" +
+		"❌ این برنامه از آن\u200cها پشتیبانی نمی\u200cکند\n" +
 		"📴 اول VPN را خاموش کنید\n" +
 		"🌐 بعد همین لینک را در Chrome باز کنید\n" +
 		"📖 و بخش «راهنمای اتصال» را بخوانید"
@@ -98,6 +98,7 @@ var defaultValueMap = map[string]string{
 	"subExpiredTemplate":          DefaultSubExpiredTemplate,
 	"subTrafficDepletedTemplate":  DefaultSubTrafficDepletedTemplate,
 	"subVpnOnlyTemplate":          DefaultSubVpnOnlyTemplate,
+	"subGuideMaxUploadMB":         "100",
 	"timeLocation":                "Local",
 	"tgBotEnable":                 "false",
 	"tgBotToken":                  "",
@@ -841,6 +842,11 @@ func (s *SettingService) GetSubTrafficDepletedTemplate() (string, error) {
 // GetSubVpnOnlyTemplate names the one entry a proxy app gets for an account without proxies.
 func (s *SettingService) GetSubVpnOnlyTemplate() (string, error) {
 	return s.getString("subVpnOnlyTemplate")
+}
+
+// GetSubGuideMaxUploadMB is the largest video or picture the connection guide takes, in MB.
+func (s *SettingService) GetSubGuideMaxUploadMB() (int, error) {
+	return s.getInt("subGuideMaxUploadMB")
 }
 
 func (s *SettingService) GetSecret() ([]byte, error) {

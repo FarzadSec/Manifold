@@ -2351,7 +2351,18 @@
       "subThemeRemove": "删除",
       "subThemeInstalled": "{name} 已安装。在“页面主题”中选择并保存。",
       "subThemeInstalledTag": "已安装",
-      "subThemeMissing": "未找到,显示面板页面"
+      "subThemeMissing": "未找到,显示面板页面",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        }
+      }
     },
     "xray": {
       "importRules": "导入规则",

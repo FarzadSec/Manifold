@@ -2351,7 +2351,18 @@
       "subThemeRemove": "Удалить",
       "subThemeInstalled": "{name} установлена. Выберите её в «Теме страницы» и сохраните.",
       "subThemeInstalledTag": "Установлена",
-      "subThemeMissing": "не найдена, показывается страница панели"
+      "subThemeMissing": "не найдена, показывается страница панели",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        }
+      }
     },
     "xray": {
       "importRules": "Импорт правил",

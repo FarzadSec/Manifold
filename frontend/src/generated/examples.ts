@@ -277,6 +277,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subEnableRouting": false,
     "subEncrypt": false,
     "subExpiredTemplate": "",
+    "subGuideMaxUploadMB": 1,
     "subHappAlwaysHwid": false,
     "subHappAutoConnect": false,
     "subHappAutoConnectType": "",
@@ -484,6 +485,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subEnableRouting": false,
     "subEncrypt": false,
     "subExpiredTemplate": "",
+    "subGuideMaxUploadMB": 1,
     "subHappAlwaysHwid": false,
     "subHappAutoConnect": false,
     "subHappAutoConnectType": "",
@@ -1662,6 +1664,92 @@ export const EXAMPLES: Record<string, unknown> = {
     "tunnel": 1,
     "why": "down"
   },
+  "GuideBlock": {
+    "items": [
+      "برنامه را نصب کنید",
+      "روی اتصال بزنید"
+    ],
+    "label": "دانلود WireGuard",
+    "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+    "text": "برنامه را باز کنید",
+    "tone": "info",
+    "type": "steps",
+    "url": "https://www.wireguard.com/install/"
+  },
+  "GuideSection": {
+    "blocks": [
+      {
+        "items": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "label": "دانلود WireGuard",
+        "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "text": "برنامه را باز کنید",
+        "tone": "info",
+        "type": "steps",
+        "url": "https://www.wireguard.com/install/"
+      }
+    ],
+    "custom": false,
+    "lang": "fa",
+    "platform": "android",
+    "tab": "wireguard"
+  },
+  "GuideSectionSave": {
+    "blocks": [
+      {
+        "items": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "label": "دانلود WireGuard",
+        "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "text": "برنامه را باز کنید",
+        "tone": "info",
+        "type": "steps",
+        "url": "https://www.wireguard.com/install/"
+      }
+    ],
+    "lang": "fa",
+    "platform": "android",
+    "tab": "wireguard"
+  },
+  "GuideView": {
+    "maxUploadMB": 100,
+    "media": [
+      {
+        "createdAt": 1767225600000,
+        "id": 3,
+        "kind": "video",
+        "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "size": 7340032,
+        "title": "wireguard-android.mp4"
+      }
+    ],
+    "sections": [
+      {
+        "blocks": [
+          {
+            "items": [
+              "برنامه را نصب کنید",
+              "روی اتصال بزنید"
+            ],
+            "label": "دانلود WireGuard",
+            "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "text": "برنامه را باز کنید",
+            "tone": "info",
+            "type": "steps",
+            "url": "https://www.wireguard.com/install/"
+          }
+        ],
+        "custom": false,
+        "lang": "fa",
+        "platform": "android",
+        "tab": "wireguard"
+      }
+    ]
+  },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
   },
@@ -2682,6 +2770,14 @@ export const EXAMPLES: Record<string, unknown> = {
     "locationId": 1,
     "protocol": "openvpn",
     "sortOrder": 0
+  },
+  "SubGuideMedia": {
+    "createdAt": 1767225600000,
+    "id": 3,
+    "kind": "video",
+    "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+    "size": 7340032,
+    "title": "wireguard-android.mp4"
   },
   "TgBotCapabilities": {
     "groupPrivacy": false,
