@@ -31,6 +31,7 @@ export default function SubAppPanel({ kind, subUrl, appSignIn }: SubAppPanelProp
           </Button>
           <div className="sub-app-qr">
             <QRCode
+              aria-label={t('subscription.appSignIn')}
               value={appSignIn}
               size={176}
               type="svg"
