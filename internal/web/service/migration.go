@@ -968,17 +968,21 @@ func adoptNodeTokenEncryption(m BackupManifest) error {
 		return err
 	}
 	nodetoken.Init(codec)
-	if err := os.Setenv("NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption); err != nil {
+	// The archive's own spelling never reaches the file systemd reads (P6-06): the parsed mode's does.
+	if err := os.Setenv("NODE_TOKEN_ENCRYPTION", mode.String()); err != nil {
 		return err
 	}
 	if path := serviceEnvFile(); path != "" {
-		return setEnvFileValue(path, "NODE_TOKEN_ENCRYPTION", m.NodeTokenEncryption)
+		return setEnvFileValue(path, "NODE_TOKEN_ENCRYPTION", mode.String())
 	}
 	return nil
 }
 
 // setEnvFileValue sets key in an environment file, keeping every other line.
 func setEnvFileValue(path, key, value string) error {
+	if strings.ContainsAny(key+value, "\r\n") {
+		return common.NewErrorf("%s would span more than one line of %s", key, path)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err

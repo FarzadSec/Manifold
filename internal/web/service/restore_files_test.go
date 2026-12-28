@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
@@ -125,5 +126,41 @@ func TestUnpackBackupRefusesAPathThatClimbs(t *testing.T) {
 	_, err := unpackBackup(bytes.NewReader(tarGz(t, map[string]string{"manifest.json": string(raw), "database.db": "x", "files/etc/shadow": "x"})))
 	if err == nil || !strings.Contains(err.Error(), "never writes") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+// P6-06: the archive's own spelling of the mode went into the file systemd reads at every start;
+// only the parsed word may, and nothing that could end a line.
+func TestRestoredNodeTokenModeIsWrittenInThePanelsOwnWords(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), "manifold")
+	if err := os.WriteFile(envFile, []byte("MANIFOLD_DB_TYPE=sqlite\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := setEnvFileValue(envFile, "NODE_TOKEN_ENCRYPTION", "off\nXUI_BIN_FOLDER=/tmp/evil"); err == nil {
+		t.Fatal("a value with a line break was written")
+	}
+	if env, _ := os.ReadFile(envFile); string(env) != "MANIFOLD_DB_TYPE=sqlite\n" {
+		t.Fatalf("service environment = %q after a refused value", env)
+	}
+
+	keyFile := filepath.Join(t.TempDir(), "node_token_key.json")
+	key := strings.Repeat("A", 43) + "="
+	if err := os.WriteFile(keyFile, []byte(`{"active":"k1","keys":{"k1":"`+key+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XUI_NODE_TOKEN_KEY_FILE", keyFile)
+	t.Setenv("NODE_TOKEN_ENCRYPTION", "")
+	prevEnv := serviceEnvFile
+	serviceEnvFile = func() string { return envFile }
+	t.Cleanup(func() { serviceEnvFile = prevEnv })
+	useNodeTokenCodec(t, nodetoken.ModeOff, nil)
+	if err := adoptNodeTokenEncryption(BackupManifest{NodeTokenEncryption: "  REQUIRED  "}); err != nil {
+		t.Fatal(err)
+	}
+	if env, _ := os.ReadFile(envFile); string(env) != "MANIFOLD_DB_TYPE=sqlite\nNODE_TOKEN_ENCRYPTION=required\n" {
+		t.Fatalf("service environment = %q", env)
+	}
+	if got := os.Getenv("NODE_TOKEN_ENCRYPTION"); got != "required" {
+		t.Fatalf("NODE_TOKEN_ENCRYPTION = %q", got)
 	}
 }
