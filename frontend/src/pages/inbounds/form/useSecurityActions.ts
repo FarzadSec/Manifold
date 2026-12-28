@@ -4,7 +4,6 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { MessageInstance } from 'antd/es/message/interface';
 import type { HookAPI as ModalHookAPI } from 'antd/es/modal/useModal';
 
-import { useAccess } from '@/api/queries/useAccess';
 import { HttpUtil, RandomUtil } from '@/utils';
 import { createTlsSettingsWithDefaultCert } from '@/lib/xray/inbound-tls-defaults';
 import { RealityStreamSettingsSchema } from '@/schemas/protocols/security/reality';
@@ -42,7 +41,6 @@ export function useSecurityActions({
   setScanning,
 }: UseSecurityActionsArgs) {
   const { t } = useTranslation();
-  const { fullAdmin } = useAccess();
   const setValue = methods.setValue as unknown as (name: string, value: unknown) => void;
   const getValues = methods.getValues as unknown as (name?: string) => unknown;
 
@@ -135,10 +133,10 @@ export function useSecurityActions({
       const r = msg.obj;
       applyRealityScanResult(r);
       /*
-       * The SSRF guard refuses a LAN/Docker target until an account that runs the
-       * panel confirms it; the retry carries the opt-in for this one probe.
+       * The SSRF guard refuses a LAN/Docker target until the operator confirms
+       * it; the retry carries the opt-in for this one probe.
        */
-      if (r.privateTarget && !allowPrivate && fullAdmin) {
+      if (r.privateTarget && !allowPrivate) {
         modal.confirm({
           title: t('pages.inbounds.form.scanPrivateConfirmTitle'),
           content: t('pages.inbounds.form.scanPrivateConfirmContent', {
@@ -275,9 +273,9 @@ export function useSecurityActions({
         { server: target, allowPrivate },
         { silent: true },
       );
-      // The SSRF guard refuses a LAN/loopback endpoint until an account that runs the panel confirms it.
+      // The SSRF guard refuses a LAN/loopback endpoint until the operator confirms it.
       const blocked = (msg?.obj as { privateTarget?: boolean } | null | undefined)?.privateTarget;
-      if (!msg?.success && blocked && !allowPrivate && fullAdmin) {
+      if (!msg?.success && blocked && !allowPrivate) {
         modal.confirm({
           title: t('pages.inbounds.form.scanPrivateConfirmTitle'),
           content: t('pages.inbounds.form.scanPrivateConfirmContent', { target }),
