@@ -14,7 +14,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
@@ -101,6 +103,45 @@ func getOptionalUserString(user map[string]any, key string) (string, error) {
 	return strValue, nil
 }
 
+// apiSockets holds, by API port, the unix socket a running core serves that API on in place of TCP.
+var apiSockets sync.Map
+
+func setAPISocket(port int, socket string) {
+	if socket == "" {
+		apiSockets.Delete(port)
+		return
+	}
+	apiSockets.Store(port, socket)
+}
+
+// APISocketPath is where the panel's own core serves its API, for root alone: on loopback TCP any user
+// of the server, and every forwarder that dials 127.0.0.1, could add inbounds and read every account.
+func APISocketPath() string { return filepath.Join(config.GetBinFolderPath(), "xray-api.sock") }
+
+// PinAPIToSocket has the config's API inbound listen on APISocketPath; its port stays the API's name.
+// Windows keeps loopback TCP: a path there does not start with '/', which is how the panel finds the socket.
+func PinAPIToSocket(cfg *Config) {
+	if goruntime.GOOS == "windows" {
+		return
+	}
+	listen, _ := json.Marshal(APISocketPath() + ",0600")
+	for i := range cfg.InboundConfigs {
+		if cfg.InboundConfigs[i].Tag == "api" {
+			cfg.InboundConfigs[i].Listen = listen
+		}
+	}
+}
+
+// unixListenPath is the socket a listen value names ("/path,mode"), or "" for an address.
+func unixListenPath(listen []byte) string {
+	var value string
+	if json.Unmarshal(listen, &value) != nil || !strings.HasPrefix(value, "/") {
+		return ""
+	}
+	path, _, _ := strings.Cut(value, ",")
+	return path
+}
+
 // Init connects to the Xray API server and initializes handler and stats service clients.
 func (x *XrayAPI) Init(apiPort int) error {
 	if apiPort <= 0 || apiPort > math.MaxUint16 {
@@ -108,6 +149,9 @@ func (x *XrayAPI) Init(apiPort int) error {
 	}
 
 	addr := fmt.Sprintf("127.0.0.1:%d", apiPort)
+	if socket, onSocket := apiSockets.Load(apiPort); onSocket {
+		addr = "unix://" + socket.(string)
+	}
 	conn, err := grpc.NewClient(addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxStatsReplyBytes)),

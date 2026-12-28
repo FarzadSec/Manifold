@@ -2,7 +2,9 @@ package xray
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -288,5 +290,34 @@ func TestGetTrafficReadsAnEmailHoldingTheSeparatorWhole(t *testing.T) {
 	}
 	if got := byEmail[crafted]; got == nil || got.Up != 7000 {
 		t.Fatalf("the account %q was counted %+v, want its own 7000 bytes", crafted, got)
+	}
+}
+
+// The panel's core serves its API on a socket for root alone (INFRA-06); a client asking for the
+// API by its port reaches that socket, not 127.0.0.1, where nothing listens any more.
+func TestTheAPIOfACoreOnASocketIsReachedThere(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "api.sock")
+	lis, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer()
+	statsService.RegisterStatsServiceServer(srv, &fakeStatsServer{rounds: [][]*statsService.Stat{{stat("user>>>alice>>>traffic>>>uplink", 1)}}, calls: map[string]int{}})
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	listen, _ := json.Marshal(socket + ",0600")
+	p := newTestProcess(&Config{InboundConfigs: []InboundConfig{{Tag: "api", Port: 62789, Protocol: "tunnel", Listen: listen}}}, filepath.Join(t.TempDir(), "c.json"))
+	t.Cleanup(func() { setAPISocket(62789, "") })
+	if p.apiPort != 62789 {
+		t.Fatalf("api port = %d", p.apiPort)
+	}
+	api := &XrayAPI{}
+	if err := api.Init(62789); err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	if _, _, err := api.GetTraffic(); err != nil {
+		t.Fatalf("the API on the socket was not reached: %v", err)
 	}
 }

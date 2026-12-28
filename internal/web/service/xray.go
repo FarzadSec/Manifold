@@ -499,6 +499,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	xrayConfig.DNSConfig = dropRefusedScript(xrayConfig.DNSConfig, "dns", dnsScriptRefused)
 	// Last, so every rule another feature added is honoured for limited users too.
 	injectSpeedLimits(xrayConfig, limitedClientMarks())
+	xray.PinAPIToSocket(xrayConfig)
 	if excludedClients > 0 {
 		logger.Infof("Xray config generated: excluded %d disabled client entries across %d inbounds", excludedClients, excludedInbounds)
 	}

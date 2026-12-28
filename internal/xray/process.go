@@ -600,14 +600,21 @@ func (p *Process) GetUptime() uint64 {
 	return uint64(time.Since(p.startTime).Seconds())
 }
 
+// apiOf is the port that names a config's API and the socket it is served on, if not on TCP.
+func apiOf(cfg *Config) (port int, socket string) {
+	for _, inbound := range cfg.InboundConfigs {
+		if inbound.Tag == "api" {
+			return inbound.Port, unixListenPath(inbound.Listen)
+		}
+	}
+	return 0, ""
+}
+
 // refreshAPIPort updates the API port from the inbound configs.
 func (p *process) refreshAPIPort() {
-	port := 0
-	for _, inbound := range p.config.InboundConfigs {
-		if inbound.Tag == "api" {
-			port = inbound.Port
-			break
-		}
+	port, socket := apiOf(p.config)
+	if port > 0 {
+		setAPISocket(port, socket)
 	}
 	p.mu.Lock()
 	p.apiPort = port
@@ -735,6 +742,10 @@ func (p *process) Start() (err error) {
 		configPath = p.configPath
 	}
 
+	// A killed core leaves its API socket behind, and a socket path that exists cannot be bound.
+	if _, socket := apiOf(p.config); socket != "" {
+		_ = os.Remove(socket)
+	}
 	cmd := exec.CommandContext(context.Background(), GetBinaryPath(), "-c", configPath)
 	cmd.Env = coreEnvironment()
 	cmd.Stdout = p.logWriter
