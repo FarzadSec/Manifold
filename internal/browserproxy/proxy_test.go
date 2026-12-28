@@ -403,6 +403,46 @@ func TestAKnownAccountIsAskedForItsLogin(t *testing.T) {
 	}
 }
 
+// A browser whose secret was refused forgets it at once and sends what starts meanwhile without a login
+// until its extension gives the next. Turned away as a stranger's, those requests fail for good.
+func TestAConnectionTheProxyShowedItselfOnIsAskedForTheLogin(t *testing.T) {
+	r := newRig(t, User{Name: "dana", Password: "secret"})
+	site := echo(t)
+	b := r.seated(t, "dana", "secret", "laptop")
+	seat := b.auth
+	r.m.StopAll()
+	if err := r.m.Ensure(r.inst); err != nil {
+		t.Fatal(err)
+	}
+	after := r.signedIn(t, "dana", "secret", "laptop")
+	after.auth = seat
+	if s := after.connect(t, site); s.status != http.StatusProxyAuthRequired {
+		t.Fatalf("the secret of before the restart: %d", s.status)
+	}
+	after.auth = ""
+	if s := after.connect(t, site); s.status != http.StatusProxyAuthRequired {
+		t.Errorf("a tunnel without a login, on that connection: %d", s.status)
+	}
+	if status, header := after.visit(t, "http://example.com/", ""); status != http.StatusProxyAuthRequired || header.Get("Proxy-Authenticate") == "" {
+		t.Errorf("a plain site without a login, on that connection: %d %v", status, header)
+	}
+	if _, got := after.take(t); got.Secret == "" {
+		t.Fatalf("no seat after the restart: %+v", got)
+	}
+	if s := after.connect(t, site); s.status != http.StatusOK {
+		t.Errorf("the new secret on that connection: %d", s.status)
+	}
+	after.auth = ""
+	if s := after.connect(t, site); s.status != http.StatusProxyAuthRequired {
+		t.Errorf("without a login, on a connection that carried traffic: %d", s.status)
+	}
+	stranger := r.browser(t, "", "")
+	stranger.auth = ""
+	if s := stranger.connect(t, site); s.status != http.StatusMethodNotAllowed {
+		t.Errorf("a connection of its own without a login: %d", s.status)
+	}
+}
+
 func TestAKnockAsksForTheLogin(t *testing.T) {
 	r := newRig(t, User{Name: "dana", Password: "secret"}, User{Name: "omid", Password: "other"})
 	b := r.signedIn(t, "dana", "secret", "laptop")
@@ -417,7 +457,7 @@ func TestAKnockAsksForTheLogin(t *testing.T) {
 	if status, _ := b.visit(t, knock, b.auth); status != http.StatusNoContent {
 		t.Errorf("with it: %d", status)
 	}
-	if status, _ := b.visit(t, "http://"+strings.Repeat("a", 24)+".invalid/", ""); status != http.StatusNotFound {
+	if status, _ := r.browser(t, "", "").visit(t, "http://"+strings.Repeat("a", 24)+".invalid/", ""); status != http.StatusNotFound {
 		t.Errorf("a knock nobody was given: %d", status)
 	}
 	if status, _ := b.ask(t, http.MethodDelete, SelfPath); status != http.StatusOK {

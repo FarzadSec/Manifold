@@ -188,8 +188,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := refused(seats.ReasonLogin)
 	if ok {
 		in = s.enter(name, given, remoteOf(r, conn), conn, toPass)
-	} else if !plain || !s.knocked(r, nil) {
+	} else if (!plain || !s.knocked(r, nil)) && (conn == nil || !conn.shown.Load()) {
 		in = refused(reasonStranger)
+	}
+	// A browser whose login was refused sends what starts meanwhile without one, until it has the next.
+	if in.reason != reasonStranger && conn != nil {
+		conn.shown.Store(true)
 	}
 	switch {
 	case in.reason == reasonStranger && hideFromStrangers && plain:
