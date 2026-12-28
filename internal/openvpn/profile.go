@@ -90,8 +90,8 @@ func (p Profile) Render() string {
 	// Logins carry no client certificate; without saying so OpenVPN Connect asks for one.
 	line("setenv CLIENT_CERT 0")
 	line("verb 3")
-	if p.Server.ClientDirectives != "" {
-		b.WriteString(p.Server.ClientDirectives + "\n")
+	if extra := profileDirectives(p.Server.ClientDirectives); extra != "" {
+		b.WriteString(extra + "\n")
 	}
 	if p.Server.PromptCredentials || p.Username == "" {
 		line("auth-user-pass")

@@ -384,3 +384,39 @@ func TestServerAndProfilesAgreeOnAPathSafeSize(t *testing.T) {
 		})
 	}
 }
+
+// The extra lines go into every customer's profile, and many OpenVPN directives read or write files,
+// run programs or change whom the client trusts: only connection settings are taken (P5-04).
+func TestExtraProfileLinesHoldOnlyConnectionSettings(t *testing.T) {
+	for _, line := range []string{
+		"config /etc/passwd", "management 0.0.0.0 7505", "management-hold", "route-pre-down /tmp/x", "up-restart",
+		"down-pre", "askpass /root/pass", "crl-verify /etc/x", "extra-certs /etc/x", "tls-crypt-v2-verify /tmp/x",
+		"auth-user-pass-verify /tmp/x via-file", "client-connect /tmp/x", "client-disconnect /tmp/x", "learn-address /tmp/x",
+		"log /tmp/x", "status /tmp/x", "writepid /tmp/x", "iproute /tmp/x", "engine dynamic", "http-proxy-user-pass /x",
+		"setenv FORWARD_COMPATIBLE 1", "setenv opt management 0.0.0.0 7505", "ignore-unknown-option management",
+		`dhcp-option DOMAIN \\host\share`, "sndbuf /0", "verb " + strings.Repeat("3", 300),
+	} {
+		raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": line}})
+		if _, err := NormalizeSettings(string(raw), ""); err == nil {
+			t.Errorf("the extra line %q was taken", line)
+		}
+	}
+	kept := "sndbuf 0\nrcvbuf 0\nconnect-retry 1\nsetenv UV_DEVICE phone\nroute-ipv6 2001:db8::/32\nblock-outside-dns\ncompress lz4-v2"
+	raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": kept}})
+	if parsed := mustNormalize(t, string(raw), ""); parsed.Server.ClientDirectives != kept {
+		t.Fatalf("connection settings became %q", parsed.Server.ClientDirectives)
+	}
+}
+
+// Lines stored before the allow-list still reach no profile.
+func TestAProfileCarriesOnlyConnectionSettingsStoredBefore(t *testing.T) {
+	keys, err := GenerateKeys(PKIOptions{KeyType: KeyRSA2048, Days: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ServerSettings{CACert: keys.CACert, TLSCryptKey: keys.TLSCryptKey, ClientDirectives: "sndbuf 0\nmanagement 0.0.0.0 7505\nlog /tmp/x\nrcvbuf 0"}
+	profile := Profile{Host: "h", Port: 1, Server: server}.Render()
+	if !strings.Contains(profile, "\nsndbuf 0\nrcvbuf 0\n") || strings.Contains(profile, "management") || strings.Contains(profile, "log /tmp") {
+		t.Fatalf("profile:\n%s", profile)
+	}
+}
