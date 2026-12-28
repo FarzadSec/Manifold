@@ -29,8 +29,12 @@ func (c Confinement) table(owner string) (string, error) {
 		return "", errors.New("egress: a confinement needs a group and the port it leaves open")
 	}
 	served := "meta l4proto { tcp, udp } th dport " + strconv.Itoa(c.Served) + " accept"
-	dials := chain{name: "from_programs", head: "type filter hook output priority 0; policy accept;", rules: []string{
-		"meta skgid != " + strconv.Itoa(c.Group) + " accept",
+	// Only the group is held: what the kernel sends from sockets of its own, as a ping's answer, has no
+	// group, and "skgid != group accept" let that fall through to the reject.
+	programs := chain{name: "from_programs", head: "type filter hook output priority 0; policy accept;", rules: []string{
+		"meta skgid " + strconv.Itoa(c.Group) + " jump group_dials",
+	}}
+	dials := chain{name: "group_dials", rules: []string{
 		// Only what opens a connection is held: the rest belongs to one let through here.
 		"tcp flags & (syn | ack) != syn accept",
 	}}
@@ -54,7 +58,7 @@ func (c Confinement) table(owner string) (string, error) {
 	only := chain{name: "served_only", rules: []string{
 		"ct state established,related accept", "meta l4proto { icmp, ipv6-icmp } accept", served, "drop",
 	}}
-	t := table{family: "inet", name: tableName(owner), chains: []chain{only, dials, arrives, passes}}
+	t := table{family: "inet", name: tableName(owner), chains: []chain{only, dials, programs, arrives, passes}}
 	head := fmt.Sprintf("table inet %s {\n", t.name)
 	set := fmt.Sprintf("\tset %s {\n\t\ttype inet_service\n\t}\n", confinedPorts)
 	return strings.Replace(t.replace(), head, head+set, 1), nil

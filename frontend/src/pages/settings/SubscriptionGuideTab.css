@@ -54,7 +54,8 @@
   height: 22px;
   border-radius: 50%;
   background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary);
+  /* The brand's primary on its own tint reads at 2.6:1; the page's text colour does at 8.5:1. */
+  color: var(--ant-color-text);
   font-size: 12px;
 }
 

@@ -584,7 +584,8 @@ a.sub-row-title:hover {
 .sub-pill.is-selected {
   border-color: var(--ant-color-primary);
   background: var(--ant-color-primary);
-  color: #fff;
+  /* White on the dark theme's lighter primary reads at 2.8:1. */
+  color: var(--sub-on-primary, #fff);
 }
 
 .sub-pill-icon {

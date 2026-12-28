@@ -1,7 +1,8 @@
 // What an admin sees: creates an OpenVPN, a WireGuard, an L2TP and a Browser
 // inbound and a client through the panel's own forms in a real browser, then requires the
 // client's windows and its subscription page to show something to hand out for
-// each. The API alone passing says nothing about this.
+// each: on the page, the tab of each kind and the files it downloads. The API alone
+// passing says nothing about this.
 //
 //   PANEL_URL=http://host:port/path PANEL_USER=… PANEL_PASSWORD=… node deploy/test/panel-ui.cjs
 //
@@ -63,6 +64,18 @@ async function shows(what, locator, texts) {
   console.log(`== ${what} shows ${texts.length} things to hand out`);
 }
 
+// downloaded clicks a download button and returns what the customer saved, which has to hold each of texts.
+async function downloaded(what, page, button, texts) {
+  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  const failure = await file.failure();
+  if (failure) fail(`${what} (${file.suggestedFilename()}) did not download: ${failure}`);
+  const body = fs.readFileSync(await file.path(), 'utf8');
+  for (const wanted of texts) {
+    if (!body.includes(wanted)) fail(`${what} (${file.suggestedFilename()}) has no "${wanted}". It holds: ${body.slice(0, 800)}`);
+  }
+  console.log(`== ${what} downloads as ${file.suggestedFilename()}`);
+}
+
 (async () => {
   if (!BASE || !USER || !PASSWORD) fail('set PANEL_URL, PANEL_USER and PANEL_PASSWORD');
   // CHROME_PATH runs it with an installed Chrome where Playwright's own cannot be fetched.
@@ -120,11 +133,21 @@ async function shows(what, locator, texts) {
   // The address is built for whoever reads the window; this browser reaches the same server through the panel's host.
   const address = new URL(subscription);
   address.hostname = new URL(BASE).hostname;
-  const customer = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
+  const customer = await browser.newPage({ viewport: { width: 1200, height: 1600 }, acceptDownloads: true });
   const answer = await customer.goto(address.toString());
   if (answer.status() !== 200) fail(`the subscription page answered ${answer.status()} at ${address}`);
-  await customer.click('[role=tab]:has-text("Configs")');
-  await shows('the subscription page', customer.locator('body'), ['OpenVPN profile', 'L2TP account', `Username: ${CLIENT}`]);
+  // The page has a tab of its own for each kind of config the account holds, by id whatever its language.
+  const panel = customer.locator('#sub-panel');
+  const tab = async (kind) => {
+    await customer.click(`#sub-tab-${kind}`);
+    await customer.locator(`#sub-tab-${kind}[aria-selected="true"]`).waitFor();
+    return panel;
+  };
+  await shows('the OpenVPN tab', await tab('openvpn'), [CLIENT]);
+  await downloaded('its OpenVPN profile', customer, panel.locator('button[aria-label$=".ovpn"]').first(), ['client', 'remote ', '<ca>']);
+  await tab('wireguard');
+  await downloaded('its WireGuard config', customer, panel.locator('button[aria-label$=".conf"]').first(), ['[Interface]', 'PrivateKey', '[Peer]']);
+  await shows('the L2TP tab', await tab('l2tp'), ['L2TP/IPsec PSK', CLIENT]);
 
   // A tunnel test link is made from the Tunnels page and withdrawn there.
   await page.goto(`${BASE}/panel/tunnels`);

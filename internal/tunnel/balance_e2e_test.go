@@ -73,8 +73,13 @@ func inNS(t *testing.T, ns string, fn func() error) {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		// Left locked, the thread ends with the goroutine instead of going back to the pool.
 		runtime.LockOSThread()
+		home, err := os.Open("/proc/thread-self/ns/net")
+		if err != nil {
+			done <- err
+			return
+		}
+		defer home.Close()
 		f, err := os.Open("/var/run/netns/" + ns)
 		if err != nil {
 			done <- err
@@ -85,7 +90,13 @@ func inNS(t *testing.T, ns string, fn func() error) {
 			done <- err
 			return
 		}
-		done <- fn()
+		err = fn()
+		// Home again before it is let go: Go parks its main thread for good when a goroutine ends locked to
+		// it, and /proc/net, which Listeners reads, is that thread's namespace.
+		if unix.Setns(int(home.Fd()), unix.CLONE_NEWNET) == nil {
+			runtime.UnlockOSThread()
+		}
+		done <- err
 	}()
 	if err := <-done; err != nil {
 		t.Fatalf("in %s: %v", ns, err)

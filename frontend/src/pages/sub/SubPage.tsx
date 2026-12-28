@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, ConfigProvider, Empty, Layout, message } from 'antd';
 import {
@@ -16,6 +24,7 @@ import {
 import { ClipboardManager, LanguageManager } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { useTheme } from '@/hooks/useTheme';
+import { modePalette } from '@/theme/brand';
 import { languageDirection } from '@/i18n/direction';
 import SubHeader from './SubHeader';
 import SubHero from './SubHero';
@@ -179,6 +188,8 @@ export function SubPageView({
   const pageClass = ['subscription-page', isDark && 'is-dark', isUltra && 'is-ultra']
     .filter(Boolean)
     .join(' ');
+  // What the page draws on the primary colour itself takes the text colour antd's primary buttons have.
+  const pageStyle = { '--sub-on-primary': modePalette(isDark, isUltra).onPrimary } as CSSProperties;
   const account = view.username ? data.accounts?.[view.username] : undefined;
   const files = data.files ?? {};
   const updateHours = Number(data.subUpdates || 0);
@@ -226,7 +237,7 @@ export function SubPageView({
     <SubActionsContext.Provider value={actions}>
       <ConfigProvider theme={antdThemeConfig} direction={direction}>
         {messageContextHolder}
-        <Layout className={pageClass} dir={direction}>
+        <Layout className={pageClass} style={pageStyle} dir={direction}>
           <Layout.Content className="sub-content">
             <Card className="sub-card">
               <SubHeader
