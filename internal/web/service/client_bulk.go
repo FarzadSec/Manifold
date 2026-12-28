@@ -923,6 +923,9 @@ func (s *ClientService) bulkAdjustInboundClients(
 		if adTagChanged && oldInbound.Protocol == model.MTProto && oldInbound.NodeID == nil {
 			inboundSvc.applyLocalMtproto(oldInbound.Id)
 		}
+		if oldInbound.NodeID == nil && isNativeProtocol(oldInbound.Protocol) {
+			inboundSvc.applyLocalNative(oldInbound.Id)
+		}
 		if oldInbound.NodeID != nil && !flowChanged && len(foundEmails) <= nodeBulkPushThreshold {
 			rt, push, _, perr := inboundSvc.nodePushPlan(oldInbound)
 			if perr != nil {
@@ -1295,6 +1298,8 @@ func (s *ClientService) bulkDelInboundClients(
 				res.perEmailSkipped[email] = txErr.Error()
 			}
 		}
+	} else if oldInbound.NodeID == nil && isNativeProtocol(oldInbound.Protocol) {
+		inboundSvc.applyLocalNative(oldInbound.Id)
 	} else if oldInbound.NodeID == nil {
 		rt, rterr := inboundSvc.runtimeFor(oldInbound)
 		if rterr != nil {

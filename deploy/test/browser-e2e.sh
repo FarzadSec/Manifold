@@ -195,6 +195,17 @@ carol_passes_at 198.51.100.2 || fail "carol's second browser at the same address
 pkill -P "$first" || true
 wait "$first" 2>/dev/null || true
 wait_until 40 "carol's second address to be let in once the first is gone" carol_passes_at 198.51.100.3
+browse carol "$carol" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 60 --interface 198.51.100.3 2>/dev/null &
+first=$!
+wait_until 15 "carol's browser to be connected there" carol_connected
+# Changed and deleted in bulk, an account's browsers follow before the panel answers.
+must_succeed "$(api POST /panel/api/clients/bulkAdjust '{"emails":["carol"],"limitIp":2}')" "raising carol's IP limit"
+carol_passes_at 198.51.100.2 || fail "carol at a second address once her IP limit is 2"
+pkill -P "$first" || true
+wait "$first" 2>/dev/null || true
+must_succeed "$(api POST /panel/api/clients/bulkDel '{"emails":["carol"]}')" "deleting carol"
+gone="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "carol:$carol" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
+[ "$(field "$gone" 'r["error"]')" = login ] || fail "carol, deleted, is told: $gone"
 
 log "disabling alice shuts her out at once, and tells her browser why"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
