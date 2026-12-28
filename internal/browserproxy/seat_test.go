@@ -199,29 +199,86 @@ func TestTheSeatFollowsTheBrowserToAnotherNetwork(t *testing.T) {
 			p := newPlaces(t)
 			r := newRig(t, User{Name: "dana", Password: "secret"})
 			site := echo(t)
-			b := r.seated(t, "dana", "secret", "laptop")
-			before, after := r.at(t, p, tc.before, b), r.at(t, p, tc.after, b)
-			tunnel := before.connect(t, site)
+			b := r.at(t, p, tc.before, r.signedIn(t, "dana", "secret", "laptop"))
+			if status, _ := b.take(t); status != http.StatusOK {
+				t.Fatalf("taking the seat: %d", status)
+			}
+			tunnel := b.connect(t, site)
 			if !carries(tunnel) {
 				t.Fatal("no tunnel to begin with")
 			}
-			// Asking the proxy a question is no traffic, and moves nothing.
+			after := r.at(t, p, tc.after, b)
 			after.login = b.auth
-			if status, _ := after.ask(t, http.MethodPost, SelfPath); status != http.StatusOK || !carries(tunnel) {
-				t.Fatalf("a question from elsewhere: %d", status)
+			if !tc.moves {
+				if s := after.connect(t, site); s.status != http.StatusOK || !carries(s) || !carries(tunnel) {
+					t.Fatalf("the other address got %d", s.status)
+				}
+				if status, got := after.take(t); status != http.StatusOK || got.Secret != "" {
+					t.Fatalf("asking from there: %d %+v", status, got)
+				}
+				return
+			}
+			// The secret from elsewhere passes nothing: the browser takes its seat there first.
+			if s := after.connect(t, site); s.status != http.StatusProxyAuthRequired || !carries(tunnel) {
+				t.Fatalf("traffic from the other network got %d", s.status)
+			}
+			if status, got := after.take(t); status != http.StatusOK || got.Secret == "" || after.auth == b.auth {
+				t.Fatalf("taking the seat there: %d %+v", status, got)
+			}
+			waitClosed(t, tunnel)
+			if held := r.m.seats.Seats("dana"); len(held) != 1 || held[0].Remote != tc.after {
+				t.Fatalf("seats %+v", held)
 			}
 			if s := after.connect(t, site); s.status != http.StatusOK || !carries(s) {
-				t.Fatalf("the newer address got %d", s.status)
+				t.Fatalf("its new secret there: %d", s.status)
 			}
-			if tc.moves {
-				waitClosed(t, tunnel)
-				if held := r.m.seats.Seats("dana"); len(held) != 1 || held[0].Remote != tc.after {
-					t.Fatalf("seats %+v", held)
-				}
-			} else if !carries(tunnel) {
-				t.Fatal("the other address was cut off")
+			left := r.at(t, p, tc.before, b)
+			left.login = b.auth
+			if s := left.connect(t, site); s.status != http.StatusProxyAuthRequired {
+				t.Fatalf("the old secret where the seat was: %d", s.status)
+			}
+			if status, body := left.ask(t, http.MethodPost, SelfPath); status != http.StatusUnauthorized || body != `{"ok":false,"error":"replaced"}` {
+				t.Fatalf("the old secret asking there: %d %s", status, body)
 			}
 		})
+	}
+}
+
+// Its answer lost on the way, a browser that moved asks again with what it had, and is told the new
+// secret; the network it left is not, also within the minute an old secret lives on.
+func TestAMovedBrowserWhoseAnswerWasLostIsToldAgain(t *testing.T) {
+	p := newPlaces(t)
+	r := newRig(t, User{Name: "dana", Password: "secret"})
+	owner := r.at(t, p, "203.0.113.7", r.signedIn(t, "dana", "secret", "laptop"))
+	if status, _ := owner.take(t); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	copied := owner.auth
+	mover := r.at(t, p, "198.51.100.9", owner)
+	mover.login = copied
+	_, moved := mover.take(t)
+	mover.login = copied
+	if status, again := mover.take(t); status != http.StatusOK || again.Secret != moved.Secret {
+		t.Fatalf("asked again from the new network: %d %+v, first told %+v", status, again, moved)
+	}
+	left := r.at(t, p, "203.0.113.7", owner)
+	left.login = copied
+	if status, body := left.ask(t, http.MethodPost, SelfPath); status != http.StatusUnauthorized || body != `{"ok":false,"error":"replaced"}` {
+		t.Fatalf("the network it left asking with the old secret: %d %s", status, body)
+	}
+	// Once the old secret no longer lingers, it still tells that another browser has the seat.
+	s := r.m.servers[r.inst.Id].server
+	s.mu.Lock()
+	for _, d := range s.devices["dana"] {
+		d.formerUntil = time.Now()
+	}
+	s.mu.Unlock()
+	s.sweep(time.Now())
+	for _, asking := range []*browser{left, mover} {
+		asking.login = copied
+		if status, body := asking.ask(t, http.MethodPost, SelfPath); status != http.StatusUnauthorized || body != `{"ok":false,"error":"replaced"}` {
+			t.Fatalf("the old secret a minute later: %d %s", status, body)
+		}
 	}
 }
 
@@ -243,8 +300,12 @@ func TestTheFirstRequestAlreadyHoldsThePlace(t *testing.T) {
 	if tunnel.status != http.StatusOK || !carries(tunnel) {
 		t.Fatalf("the secret takes no seat: %d", tunnel.status)
 	}
-	if s := r.at(t, p, "198.51.100.9", b).connect(t, site); s.status != http.StatusOK {
-		t.Fatalf("the newer address got %d", s.status)
+	elsewhere := r.at(t, p, "198.51.100.9", b)
+	if s := elsewhere.connect(t, site); s.status != http.StatusProxyAuthRequired || !carries(tunnel) {
+		t.Fatalf("the secret from another network got %d", s.status)
+	}
+	if status, got := elsewhere.take(t); status != http.StatusOK || got.Secret == "" {
+		t.Fatalf("taking the seat there: %d %+v", status, got)
 	}
 	waitClosed(t, tunnel)
 }
