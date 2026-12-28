@@ -124,6 +124,10 @@ func (s *BackupService) Save(in BackupTargetInput) (BackupTargetView, error) {
 	if t.Kind == "ssh" && in.Password == nil && was.Password != "" && (t.Host != was.Host || t.Port != was.Port) {
 		return BackupTargetView{}, common.NewError("the password would now be sent to another server: enter it again")
 	}
+	// The S3 key is never sent, but what it signs is good at the store it was entered for.
+	if t.Kind == "s3" && in.SecretKey == nil && was.SecretKey != "" && (was.Kind != "s3" || !sameServer(t.Endpoint, was.Endpoint)) {
+		return BackupTargetView{}, common.NewError("the secret key would now sign requests to another server: enter it again")
+	}
 	if err := validateBackupTarget(&t); err != nil {
 		return BackupTargetView{}, err
 	}
