@@ -387,6 +387,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.GET(":subid/openvpn/:n", a.openvpnFile)
 	gLink.GET(":subid/wireguard", a.wireguardPage)
 	gLink.GET(":subid/wireguard/:n", a.wireguardFile)
+	gLink.GET(":subid/v2ray/all.txt", a.proxyLinksFile)
 	gLink.GET(":subid/:key", a.legacyTwoPart)
 	a.registerAppRoutes(gLink)
 	if a.jsonEnabled {
