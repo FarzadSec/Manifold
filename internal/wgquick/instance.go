@@ -4,7 +4,6 @@ package wgquick
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/pathmtu"
+	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 )
 
 // defaultSubnet is where the panel allocates client addresses when an inbound
@@ -84,8 +84,8 @@ func ValidateInterface(name string) error {
 }
 
 func validKey(key string) bool {
-	raw, err := base64.StdEncoding.DecodeString(key)
-	return err == nil && len(raw) == 32
+	_, ok := wgutil.DecodeConfigKey(key)
+	return ok
 }
 
 // ParseAddresses reads the interface addresses an inbound names, separated by

@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 )
 
 // The generic netlink interface of the kernel's WireGuard, include/uapi/linux/wireguard.h.
@@ -203,8 +204,8 @@ func kernelSetPeers(iface string, changes []change) error {
 func peersAttribute(changes []change) (*nl.RtAttr, error) {
 	peers := nl.NewRtAttr(wgDevicePeers|unix.NLA_F_NESTED, nil)
 	for _, c := range changes {
-		key, err := base64.StdEncoding.DecodeString(c.key)
-		if err != nil || len(key) != 32 {
+		key, ok := wgutil.DecodeConfigKey(c.key)
+		if !ok {
 			return nil, errors.New("wireguard: a peer's key is not a key")
 		}
 		peer := peers.AddRtAttr(unix.NLA_F_NESTED, nil)
@@ -217,7 +218,7 @@ func peersAttribute(changes []change) (*nl.RtAttr, error) {
 		// All zeros is no preshared key, and takes away one that was set.
 		psk := make([]byte, 32)
 		if c.presharedKey != "" {
-			if psk, err = base64.StdEncoding.DecodeString(c.presharedKey); err != nil || len(psk) != 32 {
+			if psk, ok = wgutil.DecodeConfigKey(c.presharedKey); !ok {
 				return nil, errors.New("wireguard: a peer's preshared key is not a key")
 			}
 		}

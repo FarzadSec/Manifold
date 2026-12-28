@@ -304,6 +304,21 @@ func withoutKeptDefaultRoutes(entries, stored []string) []string {
 	})
 }
 
+// canonicalWireGuardKeys writes the keys a client was given as wg-quick reads them, one line each.
+func canonicalWireGuardKeys(c *model.Client) error {
+	for _, key := range []*string{&c.PrivateKey, &c.PublicKey, &c.PreSharedKey} {
+		if *key == "" {
+			continue
+		}
+		canonical, err := wgutil.CanonicalKey(*key)
+		if err != nil {
+			return common.NewError("wireguard: client", c.Email, "has a key that is not a key:", err)
+		}
+		*key = canonical
+	}
+	return nil
+}
+
 // defaultWireguardClients fills in blank WireGuard credentials for newly added
 // clients: a generated keypair when none was provided, a derived public key when
 // only a private key was given, and a unique tunnel address allocated from the
@@ -337,6 +352,9 @@ func defaultWireguardClients(settingsJSON string, existing, clients []model.Clie
 	used = append(used, wireguardServerHosts(settingsJSON)...)
 	for i := range clients {
 		c := &clients[i]
+		if err := canonicalWireGuardKeys(c); err != nil {
+			return err
+		}
 		if c.PrivateKey == "" && c.PublicKey == "" {
 			priv, pub, err := wgutil.GenerateWireguardKeypair()
 			if err != nil {

@@ -190,3 +190,38 @@ func TestInterfaceWithoutAnMTUFitsThePath(t *testing.T) {
 		})
 	}
 }
+
+// The base64 decoder skips line breaks, so a key with one in it decoded to 32 bytes and broke
+// the config line by line, taking the whole interface down with one client's key (P5-03).
+func TestAKeyWithALineBreakIsNoKey(t *testing.T) {
+	split := aliceKey[:20] + "\n" + aliceKey[20:]
+	withPSK := client("psk-split", carolKey, true, "10.0.0.6/32")
+	withPSK["preSharedKey"] = sharedKey[:10] + "\r\n" + sharedKey[10:]
+	inst, ok := InstanceFromInbound(wgInbound(t, map[string]any{"clients": []any{
+		client("split", split, true, "10.0.0.2/32"),
+		withPSK,
+		client("bob", bobKey, true, "10.0.0.3/32"),
+	}}))
+	if !ok {
+		t.Fatal("InstanceFromInbound refused the inbound")
+	}
+	if names := peerNamesOf(inst.Peers); !slices.Equal(names, []string{"bob"}) {
+		t.Fatalf("peers = %v, want only bob: the others' keys are not keys", names)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(renderConfig(inst)), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "[") && !strings.Contains(line, " = ") {
+			t.Fatalf("the config holds a line wg-quick cannot read: %q", line)
+		}
+	}
+	if _, ok := InstanceFromInbound(wgInbound(t, map[string]any{"secretKey": serverKey[:30] + "\n" + serverKey[30:]})); ok {
+		t.Fatal("a server key with a line break became an interface")
+	}
+}
+
+func peerNamesOf(peers []Peer) []string {
+	out := make([]string, 0, len(peers))
+	for _, p := range peers {
+		out = append(out, p.Name)
+	}
+	return out
+}
