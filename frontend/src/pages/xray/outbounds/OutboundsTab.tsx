@@ -37,6 +37,7 @@ import {
   ImportOutlined,
 } from '@ant-design/icons';
 
+import { useAccess } from '@/api/queries/useAccess';
 import { isOutboundProtocol } from '@/schemas/primitives';
 import { HttpUtil } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
@@ -124,6 +125,7 @@ export default function OutboundsTab({
   onRefreshXrayData,
 }: OutboundsTabProps) {
   const { t } = useTranslation();
+  const { fullAdmin } = useAccess();
   const uid = useId();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -797,6 +799,7 @@ export default function OutboundsTab({
               >
                 <Switch
                   id={`${uid}-allowPrivate`}
+                  disabled={!fullAdmin}
                   checked={newSub.allowPrivate}
                   onChange={(v) => setNewSub({ ...newSub, allowPrivate: v })}
                 />

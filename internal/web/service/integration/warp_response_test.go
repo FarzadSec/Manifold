@@ -20,6 +20,7 @@ func TestDoWarpRequestCapsResponseBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	withLoopbackWarpAPI(t)
 	s := &WarpService{}
 	req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
 	if err != nil {

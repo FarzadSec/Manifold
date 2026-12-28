@@ -404,7 +404,8 @@
           "tunnelLocalAddr": "Terowongan {tunnel} terikat ke {address} yang tidak dimiliki server ini; ia akan memakai alamat pilihan rute.",
           "listenMissing": "Inbound {inbound} mendengarkan di {address} yang tidak dimiliki server ini; ia akan mendengarkan di semua alamat.",
           "portBusy": "Port {port} milik inbound {inbound} dipakai program lain di server ini; bebaskan dahulu.",
-          "engineMissing": "{command} belum terpasang dan dibutuhkan inbound {inbounds}: jalankan lagi pemasang atau pasang."
+          "engineMissing": "{command} belum terpasang dan dibutuhkan inbound {inbounds}: jalankan lagi pemasang atau pasang.",
+          "fileRefused": "{path} tidak dipulihkan: pemulihan hanya menulis sertifikat atau kunci yang disebut basis data cadangan itu sendiri, di folder panel, /root/cert atau /etc/letsencrypt, dan tidak pernah menimpa berkas jenis lain. Salin sendiri jika sebuah inbound membutuhkannya."
         }
       },
       "biz": {

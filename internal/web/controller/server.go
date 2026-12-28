@@ -552,6 +552,9 @@ func (a *ServerController) openvpnCertInfo(c *gin.Context) {
 // its live certificate SHA-256 hash(es) for pinning.
 func (a *ServerController) getRemoteCertHash(c *gin.Context) {
 	allowPrivate := c.PostForm("allowPrivate") == "true"
+	if privateReachRefused(c, "get remote cert hash", allowPrivate) {
+		return
+	}
 	hashes, err := a.serverService.GetRemoteCertHash(c.PostForm("server"), allowPrivate)
 	if errors.Is(err, netsafe.ErrPrivateAddressBlocked) {
 		jsonMsgObj(c, "get remote cert hash", gin.H{"privateTarget": true}, err)
@@ -565,10 +568,13 @@ func (a *ServerController) getRemoteCertHash(c *gin.Context) {
 }
 
 // scanRealityTarget probes the candidate REALITY target with the given sni and
-// returns a feasibility verdict; allowPrivate is the panel's confirmed opt-in.
+// returns a feasibility verdict; allowPrivate is the confirmed opt-in of an account that runs the panel.
 func (a *ServerController) scanRealityTarget(c *gin.Context) {
 	xver, _ := strconv.Atoi(c.PostForm("xver"))
 	allowPrivate := c.PostForm("allowPrivate") == "true"
+	if privateReachRefused(c, I18nWeb(c, "pages.inbounds.toasts.scanRealityTargetError"), allowPrivate) {
+		return
+	}
 	res, err := a.serverService.ScanRealityTarget(c.PostForm("target"), c.PostForm("sni"), xver, allowPrivate)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.scanRealityTargetError"), err)

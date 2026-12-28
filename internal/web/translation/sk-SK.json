@@ -404,7 +404,8 @@
           "tunnelLocalAddr": "Tunel {tunnel} bol viazaný na {address}, ktorú tento server nemá; použije adresu podľa trasy.",
           "listenMissing": "Inbound {inbound} počúval na {address}, ktorú server nemá; bude počúvať na všetkých adresách.",
           "portBusy": "Port {port} inboundu {inbound} drží iný program; najprv ho uvoľnite.",
-          "engineMissing": "{command} nie je nainštalovaný a potrebujú ho inboundy {inbounds}: spustite inštalátor znova alebo ho nainštalujte."
+          "engineMissing": "{command} nie je nainštalovaný a potrebujú ho inboundy {inbounds}: spustite inštalátor znova alebo ho nainštalujte.",
+          "fileRefused": "{path} sa neobnoví: obnova zapisuje iba certifikát alebo kľúč, ktorý uvádza databáza samotnej zálohy, v priečinku panela, /root/cert alebo /etc/letsencrypt, a nikdy cez súbor iného druhu. Ak ho inbound potrebuje, skopírujte ho sami."
         }
       },
       "biz": {

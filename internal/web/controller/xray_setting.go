@@ -531,6 +531,9 @@ func (a *XraySettingController) createOutboundSub(c *gin.Context) {
 			interval = v
 		}
 	}
+	if privateReachRefused(c, "Failed to create outbound subscription", allowPrivate) {
+		return
+	}
 	sub, err := a.OutboundSubscriptionService.Create(remark, rawURL, prefix, userAgent, enabled, interval, allowPrivate, prepend, allowInsecure)
 	if err != nil {
 		jsonMsg(c, "Failed to create outbound subscription", err)
@@ -560,6 +563,14 @@ func (a *XraySettingController) updateOutboundSub(c *gin.Context) {
 		if v, err := parseIntSafe(intervalStr); err == nil && v > 0 {
 			interval = v
 		}
+	}
+	lifts, err := a.OutboundSubscriptionService.LiftsPrivateGuard(subID, rawURL, allowPrivate)
+	if err != nil {
+		jsonMsg(c, "Failed to update outbound subscription", err)
+		return
+	}
+	if privateReachRefused(c, "Failed to update outbound subscription", lifts) {
+		return
 	}
 	if err := a.OutboundSubscriptionService.Update(subID, remark, rawURL, prefix, userAgent, enabled, interval, allowPrivate, prepend, allowInsecure); err != nil {
 		jsonMsg(c, "Failed to update outbound subscription", err)
@@ -632,6 +643,9 @@ func (a *XraySettingController) parseOutboundSubURL(c *gin.Context) {
 	allowPrivate := c.PostForm("allowPrivate") == "true"
 	allowInsecure := c.PostForm("allowInsecure") == "true"
 	userAgent := c.PostForm("userAgent")
+	if privateReachRefused(c, "Failed to fetch/parse subscription", allowPrivate) {
+		return
+	}
 	obs, err := a.OutboundSubscriptionService.Preview(rawURL, userAgent, allowPrivate, allowInsecure)
 	if err != nil {
 		jsonMsg(c, "Failed to fetch/parse subscription", err)

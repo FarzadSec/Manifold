@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import * as OTPAuth from 'otpauth';
 import { afterEach, expect, it, vi } from 'vitest';
 

@@ -380,9 +380,13 @@ func TestOfflineRestoreStartsNothing(t *testing.T) {
 // had already written over stayed, beside a database that never came.
 func TestRestoreUndoesItsFilesWhenTheImportFails(t *testing.T) {
 	openBackupTestPanel(t, "sqlite")
-	dir := t.TempDir()
+	dir := filepath.Join(config.GetDBFolderPath(), "certs")
 	kept, added := filepath.Join(dir, "kept.pem"), filepath.Join(dir, "new", "added.pem")
-	if err := os.WriteFile(kept, []byte("THIS SERVER"), 0o600); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	thisServer := pemOf("CERTIFICATE", "this server")
+	if err := os.WriteFile(kept, []byte(thisServer), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	notAPanel := filepath.Join(t.TempDir(), "x.db")
@@ -390,7 +394,11 @@ func TestRestoreUndoesItsFilesWhenTheImportFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := scratch.Exec("CREATE TABLE inbounds (id integer primary key, port integer)").Error; err != nil {
+	if err := scratch.Exec("CREATE TABLE inbounds (id integer primary key, port integer, stream_settings text)").Error; err != nil {
+		t.Fatal(err)
+	}
+	names := `{"certificates":[{"certificateFile":"` + kept + `","keyFile":"` + added + `"}]}`
+	if err := scratch.Exec("INSERT INTO inbounds (port, stream_settings) VALUES (1, ?)", names).Error; err != nil {
 		t.Fatal(err)
 	}
 	if pool, err := scratch.DB(); err == nil {
@@ -402,7 +410,7 @@ func TestRestoreUndoesItsFilesWhenTheImportFails(t *testing.T) {
 	}
 	files := []BackupFile{{Path: kept, Mode: 0o600}, {Path: added, Mode: 0o600}}
 	entries := map[string]string{"database.db": string(dbBytes)}
-	for i, body := range []string{"BACKUP", "ADDED"} {
+	for i, body := range []string{pemOf("CERTIFICATE", "backup"), pemOf("PRIVATE KEY", "added")} {
 		sum := sha256.Sum256([]byte(body))
 		files[i].SHA256 = hex.EncodeToString(sum[:])
 		entries["files"+files[i].Path] = body
@@ -414,7 +422,7 @@ func TestRestoreUndoesItsFilesWhenTheImportFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not a panel database") {
 		t.Fatalf("restore error = %v, want the import's refusal", err)
 	}
-	if got, _ := os.ReadFile(kept); string(got) != "THIS SERVER" {
+	if got, _ := os.ReadFile(kept); string(got) != thisServer {
 		t.Fatalf("%s holds %q after a failed restore, want this server's file back", kept, got)
 	}
 	if _, err := os.Stat(kept + ".before-restore"); !os.IsNotExist(err) {

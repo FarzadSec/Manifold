@@ -404,7 +404,8 @@
           "tunnelLocalAddr": "Tunnel {tunnel} was bound to {address}, which this server does not have; it will use the address the route chooses.",
           "listenMissing": "Inbound {inbound} listened on {address}, which this server does not have; it will listen on every address.",
           "portBusy": "Port {port} of inbound {inbound} is held by another program on this server; free it first.",
-          "engineMissing": "{command} is not installed, and inbounds {inbounds} need it: run the installer again or install it."
+          "engineMissing": "{command} is not installed, and inbounds {inbounds} need it: run the installer again or install it.",
+          "fileRefused": "{path} is not restored: a restore writes only a certificate or key the backup's own database names, in the panel's folder, /root/cert or /etc/letsencrypt, and never over another kind of file. Copy it there yourself if an inbound needs it."
         }
       },
       "biz": {

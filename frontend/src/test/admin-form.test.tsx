@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 
 import AdminFormModal from '@/pages/access/AdminFormModal';
 import { overrideChoices } from '@/pages/access/PermissionOverrides';

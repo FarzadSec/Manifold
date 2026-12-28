@@ -95,9 +95,18 @@ func (f FileKeySource) Load() (*Keyring, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nodetoken: read key file %s: %w", f.Path, err)
 	}
+	ring, err := ParseKeyFile(data)
+	if err != nil {
+		return nil, fmt.Errorf("nodetoken: key file %s: %w", f.Path, err)
+	}
+	return ring, nil
+}
+
+// ParseKeyFile reads a key file's contents: the active key id and every base64 key.
+func ParseKeyFile(data []byte) (*Keyring, error) {
 	var kf keyFile
 	if err := json.Unmarshal(data, &kf); err != nil {
-		return nil, fmt.Errorf("nodetoken: parse key file %s: %w", f.Path, err)
+		return nil, fmt.Errorf("parse: %w", err)
 	}
 	return parseKeyring(kf.Active, kf.Keys)
 }

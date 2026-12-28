@@ -304,7 +304,7 @@ func sqliteUniquePortIndexes() (autoIndexes, explicitIndexes []string, err error
 		var cols []struct {
 			Name string `gorm:"column:name"`
 		}
-		if err = db.Raw(`PRAGMA index_info("` + idx.Name + `")`).Scan(&cols).Error; err != nil {
+		if err = db.Raw(`PRAGMA index_info(` + quoteSQLiteIdent(idx.Name) + `)`).Scan(&cols).Error; err != nil {
 			return nil, nil, err
 		}
 		if len(cols) != 1 || cols[0].Name != "port" {
@@ -330,7 +330,7 @@ func dropLegacyInboundPortUnique() error {
 		return err
 	}
 	for _, name := range explicitIndexes {
-		if err := db.Exec(`DROP INDEX IF EXISTS "` + name + `"`).Error; err != nil {
+		if err := db.Exec(`DROP INDEX IF EXISTS ` + quoteSQLiteIdent(name)).Error; err != nil {
 			return err
 		}
 	}
@@ -345,7 +345,7 @@ func sqliteTableColumns(tx *gorm.DB, table string) ([]string, error) {
 	var rows []struct {
 		Name string `gorm:"column:name"`
 	}
-	if err := tx.Raw(`PRAGMA table_info("` + table + `")`).Scan(&rows).Error; err != nil {
+	if err := tx.Raw(`PRAGMA table_info(` + quoteSQLiteIdent(table) + `)`).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	cols := make([]string, 0, len(rows))
@@ -365,7 +365,7 @@ func rebuildInboundsWithoutInlineUniquePort() error {
 			if idx.Origin != "c" {
 				continue
 			}
-			if err := tx.Exec(`DROP INDEX IF EXISTS "` + idx.Name + `"`).Error; err != nil {
+			if err := tx.Exec(`DROP INDEX IF EXISTS ` + quoteSQLiteIdent(idx.Name)).Error; err != nil {
 				return err
 			}
 		}
