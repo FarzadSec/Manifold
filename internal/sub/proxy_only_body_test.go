@@ -175,22 +175,19 @@ func TestAPlanWithoutProxiesAnswersWithANoticeInEveryFormat(t *testing.T) {
 		name      string
 		protocols []model.Protocol
 	}{
-		{"WireGuard only", []model.Protocol{model.WireGuard}},
-		{"OpenVPN only", []model.Protocol{model.OpenVPN}},
+		{"WireGuard", []model.Protocol{model.WireGuard}},
+		{"OpenVPN", []model.Protocol{model.OpenVPN}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seedFilesAccount(t)
 			keepOnly(t, tc.protocols...)
 			router := newBodyRouter()
-			notice := service.DefaultSubVpnOnlyTemplate
+			notice := rtl("⚠️ اشتراک نامحدود شما: " + tc.name)
+			const entries = 5
 
 			raw := fetchBody(t, router, "/sub/"+filesSubID, "v2rayNG/1.10.32")
-			u, err := url.Parse(strings.TrimSpace(raw.Body.String()))
-			if err != nil || u.Scheme != "socks" || u.Fragment != notice {
-				t.Fatalf("raw body = %q, want one socks entry named %q", raw.Body.String(), notice)
-			}
-			if port := u.Port(); port == "" || port == "1080" {
-				t.Fatalf("notice port = %q: 1080 is an app's own local proxy", port)
+			if names := rawNoticeNames(t, raw.Body.String()); len(names) != entries || names[0] != notice {
+				t.Fatalf("raw notice = %q, want %d entries from %q", names, entries, notice)
 			}
 			if !strings.Contains(raw.Header().Get("Subscription-Userinfo"), "upload=") {
 				t.Fatalf("userinfo header = %q", raw.Header().Get("Subscription-Userinfo"))
@@ -200,7 +197,7 @@ func TestAPlanWithoutProxiesAnswersWithANoticeInEveryFormat(t *testing.T) {
 			if err := json.Unmarshal(fetchBody(t, router, "/json/"+filesSubID, "Streisand").Body.Bytes(), &docs); err != nil {
 				t.Fatal(err)
 			}
-			if len(docs) != 1 || docs[0].Remarks != notice {
+			if len(docs) != entries || docs[0].Remarks != notice {
 				t.Fatalf("JSON body = %+v, want the notice alone", docs)
 			}
 
@@ -213,7 +210,7 @@ func TestAPlanWithoutProxiesAnswersWithANoticeInEveryFormat(t *testing.T) {
 				if err := yaml.Unmarshal(rec.Body.Bytes(), &profile); err != nil {
 					t.Fatalf("%s: %v\n%s", path, err, rec.Body.String())
 				}
-				if len(profile.Proxies) != 1 || profile.Proxies[0].Name != notice || len(profile.Groups) != 1 || profile.Groups[0].Proxies[0] != notice {
+				if len(profile.Proxies) != entries || profile.Proxies[0].Name != notice || len(profile.Groups) != 1 || profile.Groups[0].Proxies[0] != notice {
 					t.Fatalf("%s = %+v, want the notice as the one proxy a person can see", path, profile)
 				}
 			}
@@ -377,7 +374,7 @@ func TestTheNoticeStandsBesideTheUsageEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(decoded)), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], fmt.Sprintf("#usage%%20of%%20%s", filesUser)) || !strings.HasPrefix(lines[1], "socks://127.0.0.1:1#") {
+	if len(lines) != 6 || !strings.Contains(lines[0], fmt.Sprintf("#usage%%20of%%20%s", filesUser)) || !strings.HasPrefix(lines[1], "socks://127.0.0.1:1#") {
 		t.Fatalf("body = %q, want the usage entry, then the notice", lines)
 	}
 }

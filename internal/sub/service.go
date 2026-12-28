@@ -48,10 +48,12 @@ type SubService struct {
 	// the name-only template, like Remnawave.
 	subscriptionBody bool
 	// proxiesOnly keeps WireGuard and AmneziaWG out of a subscription body, for apps that
-	// connect with proxies; tunnelsLeftOut records that the account had such an entry.
-	proxiesOnly    bool
-	tunnelsLeftOut bool
-	forPanel       bool
+	// connect with proxies; tunnelsLeftOut records that the account had such an entry,
+	// leftOutProtocols which kinds, for the notice to name them.
+	proxiesOnly      bool
+	tunnelsLeftOut   bool
+	leftOutProtocols []model.Protocol
+	forPanel         bool
 	// signedInApp renders for the app API: the app has no password to prompt for,
 	// so OpenVPN profiles carry the login even when the server asks apps to prompt.
 	signedInApp bool
@@ -177,6 +179,7 @@ func (s *SubService) PrepareForRequest(host string) {
 	s.sharedGroupSni = nil
 	s.rendered = 0
 	s.tunnelsLeftOut = false
+	s.leftOutProtocols = nil
 	mode, _ := s.settingService.GetSubHostSortMode()
 	s.hostsFirst = mode == "hosts-first"
 	s.loadNodes()
@@ -463,7 +466,7 @@ func (s *SubService) skipInbound(inbound *model.Inbound, subId string, seenEmail
 	}
 	clients := s.subIdMembers(inbound, subId)
 	if !inbound.ExcludeFromSub && len(clients) > 0 {
-		s.leftOutTunnel()
+		s.leftOutTunnel(inbound.Protocol)
 	}
 	return true, countHiddenClients(clients, seenEmails)
 }
@@ -625,7 +628,9 @@ func (s *SubService) getSubs(subId string) ([]string, []string, int64, xray.Clie
 		result = append(result, l.text)
 	}
 	if len(result) == 0 && s.tunnelsLeftOut {
-		result = append(result, placeholderLink(noticePort, s.noticeRemark(subId, uniqueEmails)))
+		for i, line := range s.noticeLines(subId, uniqueEmails, traffic) {
+			result = append(result, placeholderLink(noticePort+i, line))
+		}
 	}
 	if mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0); mode != infoNodeNone {
 		dummyLink := placeholderLink(infoNodePort, remark)
@@ -752,7 +757,7 @@ func (s *SubService) subLinks(subId string) ([]subLink, []string, []string, int6
 		}
 		for _, el := range expandEntry(ext) {
 			if s.leavesOutLink(el.Link) {
-				s.leftOutTunnel()
+				s.leftOutTunnel(linkProtocol(el.Link))
 				seenEmails[ext.Email] = struct{}{}
 				continue
 			}

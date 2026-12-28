@@ -43,10 +43,15 @@ const (
 	DefaultRemarkTemplate             = "{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D"
 	DefaultSubExpiredTemplate         = "⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}"
 	DefaultSubTrafficDepletedTemplate = "🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}"
-	// Apps cut a long entry name, so it holds only what to do, in both languages customers read.
-	DefaultSubVpnOnlyTemplate = "🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser"
-	DefaultTrustedProxyCIDRs  = "127.0.0.1/32,::1/128"
-	maxRegexLength            = 2048
+	// Apps cut a long entry name, so each line is an entry of its own; {{PROTOCOLS}} names the
+	// account's VPN protocols and {{UNLIMITED}} says نامحدود for an account without a quota.
+	DefaultSubVpnOnlyTemplate = "⚠️ اشتراک {{UNLIMITED}} شما: {{PROTOCOLS}}\n" +
+		"❌ این برنامه از آن‌ها پشتیبانی نمی‌کند\n" +
+		"📴 اول VPN را خاموش کنید\n" +
+		"🌐 بعد همین لینک را در Chrome باز کنید\n" +
+		"📖 و بخش «راهنمای اتصال» را بخوانید"
+	DefaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128"
+	maxRegexLength           = 2048
 )
 
 // Built-in profile links expose the subscription URL and require an explicit opt-in.
