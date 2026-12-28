@@ -35,6 +35,8 @@ func TestAppDisconnectedFreesTheSeatItNames(t *testing.T) {
 	}
 
 	ledger := seats.Local()
+	// The ledger is the process's: departures other tests left are not this one's.
+	ledger.TakeDepartures()
 	var mu sync.Mutex
 	var cut []string
 	hold := func(id, address string) {

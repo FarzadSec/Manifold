@@ -13,10 +13,12 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/seats"
 )
 
 func TestBodiesOfTheAppAreBounded(t *testing.T) {
 	seedAppAccount(t, true)
+	t.Cleanup(func() { seats.Local().TakeDepartures() })
 	if err := database.GetDB().Model(&model.Setting{}).Where("key = ?", "subPath").Update("value", "/sub/").Error; err != nil {
 		t.Fatal(err)
 	}
