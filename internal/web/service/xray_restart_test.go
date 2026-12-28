@@ -80,6 +80,9 @@ func TestRestartKeepsTheRunningCoreWhenTheNewConfigDoesNotLoad(t *testing.T) {
 // On 127.0.0.1 every user of the server, and every forwarder that dials loopback, reached the core's
 // API without a login and could add inbounds or read every account (INFRA-06).
 func TestTheCoreServesItsAPIOnASocketForRootAlone(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("Windows keeps the API on loopback TCP")
+	}
 	setupSettingTestDB(t)
 	t.Setenv("XUI_BIN_FOLDER", t.TempDir())
 	cfg, err := (&XrayService{}).GetXrayConfig()

@@ -65,7 +65,7 @@ func (osBenchEngine) openFirewall(peer []netip.Addr, base int) error {
 	held := tunnel.ConfineBench(peer, base)
 	benchConfined.Store(held == nil)
 	if held != nil {
-		held = fmt.Errorf("%w (%v)", tunnel.ErrBenchUnconfined, held)
+		held = fmt.Errorf("%w: %w", tunnel.ErrBenchUnconfined, held)
 	}
 	return errors.Join(opened, held)
 }

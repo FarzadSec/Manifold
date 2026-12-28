@@ -316,7 +316,7 @@ func TestWireGuardImportNamesFollowTheClientNameRule(t *testing.T) {
 	for name, want := range map[string]string{
 		"Ali's iPhone (old)": "Ali-s-iPhone-old",
 		"x>>>user>>>bob":     "x-user-bob",
-		"گوشی‌ مریم":         "گوشی\u200c-مریم",
+		"گوشی\u200c مریم":    "گوشی\u200c-مریم",
 		"⭐⭐":                 "wg0-10.0.0.2",
 	} {
 		got := importedEmail(name, "wg0-10.0.0.2")
