@@ -502,6 +502,8 @@ jobs:
         run: bash deploy/test/install-functions.sh
       - name: Management command function tests
         run: bash deploy/test/manifold-functions.sh
+      - name: The update test's settings check
+        run: python3 -B -m unittest discover -s deploy/test -p '*_test.py' -v
 
   frontend:
     runs-on: ubuntu-latest
