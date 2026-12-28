@@ -4245,7 +4245,7 @@ export const sections: readonly Section[] = [
     id: 'sub-guide',
     title: 'Connection Guide',
     description:
-      "The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off.",
+      'The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off.',
     endpoints: [
       {
         method: 'GET',
@@ -4292,7 +4292,7 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/subGuide/media/:name',
-        summary: 'Return an upload for the editor\'s preview, with range requests.',
+        summary: "Return an upload for the editor's preview, with range requests.",
         params: [{ name: 'name', in: 'path', type: 'string', desc: 'Stored name of the upload.' }],
       },
     ],

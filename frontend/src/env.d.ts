@@ -25,6 +25,15 @@ interface SubPageData {
   downloadByte?: string | number;
   uploadByte?: string | number;
   usedByte?: string | number;
+  tabs?: string[];
+  files?: {
+    wireguard?: import('./pages/sub/subPageModel').SubPageFile[];
+    openvpn?: import('./pages/sub/subPageModel').SubPageFile[];
+    username?: string;
+    password?: string;
+  };
+  guide?: Record<string, Record<string, Record<string, import('./generated/types').GuideBlock[]>>>;
+  appSignIn?: string;
 }
 
 interface Window {
