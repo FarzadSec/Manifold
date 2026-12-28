@@ -4623,6 +4623,94 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "ClientAccount": {
+    "description": "ClientAccount is one account of a service after the change.",
+    "properties": {
+      "created": {
+        "example": true,
+        "type": "boolean"
+      },
+      "email": {
+        "example": "ali_2",
+        "type": "string"
+      },
+      "subId": {
+        "example": "3f6c2a9e8b7d4c1f",
+        "type": "string"
+      }
+    },
+    "required": [
+      "created",
+      "email",
+      "subId"
+    ],
+    "type": "object"
+  },
+  "ClientAccountsRequest": {
+    "description": "ClientAccountsRequest sets how many accounts one sold service has: one per person, each with\nits own WireGuard key and logins. Accounts names the service's accounts after the first, in order.",
+    "properties": {
+      "accounts": {
+        "example": [
+          "ali_2"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "count": {
+        "example": 2,
+        "type": "integer"
+      },
+      "limitHwid": {
+        "example": 2,
+        "nullable": true,
+        "type": "integer"
+      },
+      "limitIp": {
+        "example": 0,
+        "nullable": true,
+        "type": "integer"
+      },
+      "speedLimit": {
+        "example": 0,
+        "nullable": true,
+        "type": "integer"
+      },
+      "userLimit": {
+        "example": 1,
+        "nullable": true,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "count"
+    ],
+    "type": "object"
+  },
+  "ClientAccountsResult": {
+    "description": "ClientAccountsResult lists the service's accounts in order and those taken away.",
+    "properties": {
+      "accounts": {
+        "items": {
+          "$ref": "#/components/schemas/ClientAccount"
+        },
+        "type": "array"
+      },
+      "removed": {
+        "example": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "accounts",
+      "removed"
+    ],
+    "type": "object"
+  },
   "ClientConnection": {
     "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
     "properties": {

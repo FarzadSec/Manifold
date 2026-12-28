@@ -4649,6 +4649,94 @@
         ],
         "type": "object"
       },
+      "ClientAccount": {
+        "description": "ClientAccount is one account of a service after the change.",
+        "properties": {
+          "created": {
+            "example": true,
+            "type": "boolean"
+          },
+          "email": {
+            "example": "ali_2",
+            "type": "string"
+          },
+          "subId": {
+            "example": "3f6c2a9e8b7d4c1f",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "email",
+          "subId"
+        ],
+        "type": "object"
+      },
+      "ClientAccountsRequest": {
+        "description": "ClientAccountsRequest sets how many accounts one sold service has: one per person, each with\nits own WireGuard key and logins. Accounts names the service's accounts after the first, in order.",
+        "properties": {
+          "accounts": {
+            "example": [
+              "ali_2"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "count": {
+            "example": 2,
+            "type": "integer"
+          },
+          "limitHwid": {
+            "example": 2,
+            "nullable": true,
+            "type": "integer"
+          },
+          "limitIp": {
+            "example": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "speedLimit": {
+            "example": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "userLimit": {
+            "example": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
+      "ClientAccountsResult": {
+        "description": "ClientAccountsResult lists the service's accounts in order and those taken away.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ClientAccount"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "example": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts",
+          "removed"
+        ],
+        "type": "object"
+      },
       "ClientConnection": {
         "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
         "properties": {
@@ -18070,6 +18158,111 @@
                 },
                 "example": {
                   "success": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/{email}/accounts": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Give a sold service the number of accounts its plan now has: one account per person, each with its own WireGuard key and address, OpenVPN/L2TP login and subscription, as a fresh purchase of that many would make.",
+        "operationId": "post_panel_api_clients_email_accounts",
+        "description": "Used when a customer renews into a plan for more or fewer people. `:email` is the first account; `accounts` lists the service's other accounts in order (omit or send [] when it has none), so the panel never guesses which users belong together. New accounts copy the first account's inbounds, volume, expiry, group, Telegram id, comment and limits, are named `<email>_<n>` (with a short random tail when another user has that name) and belong to the first account's owner, counted against a reseller's user cap. A smaller `count` removes the last listed accounts. `userLimit`, `limitIp`, `limitHwid` and `speedLimit`, when sent, are set on every account; omitted ones keep their values. The first account and the accounts it keeps are never re-keyed, so their configs keep working. The request is checked whole before anything changes; if making an account fails, the accounts made and the limits changed by this call are put back.",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "The service's first account.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "description": "Accounts the service should have, the first included: 1 to 20."
+                  },
+                  "accounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The service's accounts after the first, in order."
+                  },
+                  "userLimit": {
+                    "type": "integer",
+                    "description": "Simultaneous OpenVPN, L2TP and WireGuard users per account."
+                  },
+                  "limitIp": {
+                    "type": "integer",
+                    "description": "Simultaneous IPs on Xray inbounds per account."
+                  },
+                  "limitHwid": {
+                    "type": "integer",
+                    "description": "Devices per account."
+                  },
+                  "speedLimit": {
+                    "type": "integer",
+                    "description": "Mbps in each direction per account."
+                  }
+                },
+                "required": [
+                  "count"
+                ]
+              },
+              "example": {
+                "count": 2,
+                "accounts": [],
+                "userLimit": 1,
+                "limitHwid": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ClientAccountsResult"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "accounts": [
+                      {
+                        "created": true,
+                        "email": "ali_2",
+                        "subId": "3f6c2a9e8b7d4c1f"
+                      }
+                    ],
+                    "removed": []
+                  }
                 }
               }
             }

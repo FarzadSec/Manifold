@@ -1597,6 +1597,60 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/clients/:email/accounts',
+        summary:
+          'Give a sold service the number of accounts its plan now has: one account per person, each with its own WireGuard key and address, OpenVPN/L2TP login and subscription, as a fresh purchase of that many would make.',
+        description:
+          "Used when a customer renews into a plan for more or fewer people. `:email` is the first account; `accounts` lists the service's other accounts in order (omit or send [] when it has none), so the panel never guesses which users belong together. New accounts copy the first account's inbounds, volume, expiry, group, Telegram id, comment and limits, are named `<email>_<n>` (with a short random tail when another user has that name) and belong to the first account's owner, counted against a reseller's user cap. A smaller `count` removes the last listed accounts. `userLimit`, `limitIp`, `limitHwid` and `speedLimit`, when sent, are set on every account; omitted ones keep their values. The first account and the accounts it keeps are never re-keyed, so their configs keep working. The request is checked whole before anything changes; if making an account fails, the accounts made and the limits changed by this call are put back.",
+        params: [
+          { name: 'email', in: 'path', type: 'string', desc: "The service's first account." },
+          {
+            name: 'count',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Accounts the service should have, the first included: 1 to 20.',
+          },
+          {
+            name: 'accounts',
+            in: 'body (json)',
+            type: 'string[]',
+            desc: "The service's accounts after the first, in order.",
+            optional: true,
+          },
+          {
+            name: 'userLimit',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Simultaneous OpenVPN, L2TP and WireGuard users per account.',
+            optional: true,
+          },
+          {
+            name: 'limitIp',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Simultaneous IPs on Xray inbounds per account.',
+            optional: true,
+          },
+          {
+            name: 'limitHwid',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Devices per account.',
+            optional: true,
+          },
+          {
+            name: 'speedLimit',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Mbps in each direction per account.',
+            optional: true,
+          },
+        ],
+        body: '{\n  "count": 2,\n  "accounts": [],\n  "userLimit": 1,\n  "limitHwid": 2\n}',
+        responseSchema: 'ClientAccountsResult',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/clients/resetAllTraffics',
         summary:
           'Reset the up/down counters for every client globally. Quotas and expiry are not affected. Triggers an Xray restart if any counter actually moved.',

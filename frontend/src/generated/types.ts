@@ -1059,6 +1059,26 @@ export interface Client {
   userLimit?: number;
 }
 
+export interface ClientAccount {
+  created: boolean;
+  email: string;
+  subId: string;
+}
+
+export interface ClientAccountsRequest {
+  accounts?: string[];
+  count: number;
+  limitHwid?: number | null;
+  limitIp?: number | null;
+  speedLimit?: number | null;
+  userLimit?: number | null;
+}
+
+export interface ClientAccountsResult {
+  accounts: ClientAccount[];
+  removed: string[];
+}
+
 export interface ClientConnection {
   address: string;
   gone: boolean;
