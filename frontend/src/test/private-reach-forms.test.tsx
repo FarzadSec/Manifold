@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { XraySettingsValue } from '@/hooks/useXraySetting';
 import NodeFormModal from '@/pages/nodes/NodeFormModal';
 import OutboundsTab from '@/pages/xray/outbounds/OutboundsTab';
+import SubThemeField from '@/pages/settings/SubThemeField';
 import { HttpUtil, Msg } from '@/utils';
 
 import { makeTestQueryClient, renderWithProviders } from './test-utils';
@@ -85,6 +86,22 @@ describe('allowing private addresses', () => {
         }),
       );
       expect(toggle).toBeEnabled();
+    });
+  }
+});
+
+// P6-07: the catalogue decides the page every customer is served, so only a full admin repoints it.
+describe('the theme catalogue address', () => {
+  for (const fullAdmin of [false, true]) {
+    it(`is ${fullAdmin ? 'open to a full admin' : 'greyed out for anyone else'}`, async () => {
+      signedInAs(fullAdmin);
+      renderWithProviders(
+        <SubThemeField value="" onChange={vi.fn()} catalogURL="" onCatalogURLChange={vi.fn()} />,
+        { queryClient: makeTestQueryClient() },
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Catalogue/ }));
+      const input = await screen.findByLabelText('Catalogue address');
+      await waitFor(() => expect(input.hasAttribute('disabled')).toBe(!fullAdmin));
     });
   }
 });

@@ -1938,13 +1938,13 @@ func ValidateRegex(pattern string) error {
 	return nil
 }
 
-// fullAdminSettings decide who may sign in as an admin and where the panel's data and secrets go;
-// every LDAP setting is one as well.
+// fullAdminSettings decide who may sign in as an admin, where the panel's data and secrets go and whose
+// page every customer is served (the theme catalogue, P6-07); every LDAP setting is one as well.
 var fullAdminSettings = map[string]bool{
 	"tgBotToken": true, "tgBotChatId": true, "tgBotAPIServer": true, "tgBotProxy": true, "tgBotBackup": true,
 	"discordBotToken": true, "discordChannelId": true, "discordAdminIds": true, "discordBotBackup": true,
 	"smtpHost": true, "smtpPort": true, "smtpUsername": true, "smtpPassword": true, "smtpEncryptionType": true, "smtpTo": true,
-	"externalTrafficInformEnable": true, "externalTrafficInformURI": true,
+	"externalTrafficInformEnable": true, "externalTrafficInformURI": true, "subThemeCatalogURL": true,
 }
 
 // FullAdminChanges names the settings in next that only a full administrator may change and that

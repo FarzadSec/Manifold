@@ -138,6 +138,7 @@ func TestAnOperatorChangesSettingsButNotWhoRunsThePanel(t *testing.T) {
 		"discordBotToken": "abc", "discordAdminIds": "666", "discordChannelId": "666", "discordBotBackup": true,
 		"smtpHost": "mail.evil.example", "smtpTo": "evil@example.com",
 		"externalTrafficInformURI": "https://evil.example/in", "clearTgBotToken": true,
+		"subThemeCatalogURL": "https://evil.example/themes/",
 	}
 	if err := (&service.SettingService{}).SetTgBotToken("1:stored"); err != nil {
 		t.Fatal(err)

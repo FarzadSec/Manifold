@@ -17,6 +17,7 @@ import {
 import { AppstoreOutlined } from '@ant-design/icons';
 
 import { keys } from '@/api/queryKeys';
+import { useAccess } from '@/api/queries/useAccess';
 import type { CatalogTheme, Theme } from '@/generated/types';
 import { HttpUtil } from '@/utils';
 
@@ -46,6 +47,7 @@ export default function SubThemeField({
   const queryClient = useQueryClient();
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [busy, setBusy] = useState('');
+  const { fullAdmin } = useAccess();
 
   const themes = useQuery({
     queryKey: keys.settings.subThemes(),
@@ -156,6 +158,7 @@ export default function SubThemeField({
             </label>
             <Input
               id="sub-theme-catalog-url"
+              disabled={!fullAdmin}
               value={catalogURL}
               placeholder="https://raw.githubusercontent.com/FarzadSec/Manifold/main/sub-themes/catalog.json"
               onChange={(e) => onCatalogURLChange(e.target.value)}
