@@ -1996,13 +1996,19 @@ func (s *SettingService) keepStoredSecrets(next *entity.AllSetting, clears Secre
 		next, stored *string
 		clear, moved bool
 	}{
-		{"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
-			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer)},
-		{"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
+		{
+			"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
+			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer),
+		},
+		{
+			"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
 			next.LdapHost != stored.LdapHost || next.LdapPort != stored.LdapPort || stored.LdapUseTLS && !next.LdapUseTLS ||
-				next.LdapUseTLS && next.LdapInsecureSkipVerify && !(stored.LdapUseTLS && stored.LdapInsecureSkipVerify)},
-		{"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
-			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort},
+				next.LdapUseTLS && next.LdapInsecureSkipVerify && (!stored.LdapUseTLS || !stored.LdapInsecureSkipVerify),
+		},
+		{
+			"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
+			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort,
+		},
 		{"the Discord bot token", &next.DiscordBotToken, &stored.DiscordBotToken, clears.DiscordBotToken, false},
 	} {
 		if k.clear || strings.TrimSpace(*k.next) != "" {
