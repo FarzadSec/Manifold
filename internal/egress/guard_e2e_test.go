@@ -50,6 +50,11 @@ func guardNet(t *testing.T) {
 	for _, ns := range names {
 		sh(t, "ip", "netns", "add", ns)
 		sh(t, "ip", "-n", ns, "link", "set", "lo", "up")
+		if kernelHasIPv6() {
+			// A router solicits neighbours from its link-local address, which DAD holds back for a second or two
+			// after link up: a server that has run a while has it, so the first forwarded packet need not wait.
+			sh(t, "ip", "netns", "exec", ns, "sysctl", "-qw", "net.ipv6.conf.default.accept_dad=0")
+		}
 	}
 	join := func(a, devA, b, devB string) {
 		sh(t, "ip", "link", "add", "fbgtmpa", "netns", a, "type", "veth", "peer", "name", "fbgtmpb", "netns", b)
