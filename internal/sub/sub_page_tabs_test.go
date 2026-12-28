@@ -125,8 +125,10 @@ func TestThePageOffersTheAppAndTheExtensionOnlyWhenTheAccountHasThem(t *testing.
 	if err := db.Where("email = ?", filesUser).First(&record).Error; err != nil {
 		t.Fatal(err)
 	}
-	browser := &model.Inbound{UserId: 1, Tag: "browser", Remark: "Browser", Enable: true, Port: 8444, Protocol: model.Browser,
-		Settings: fmt.Sprintf(`{"clients":[{"email":%q,"subId":%q,"enable":true,"password":"p"}]}`, filesUser, filesSubID)}
+	browser := &model.Inbound{
+		UserId: 1, Tag: "browser", Remark: "Browser", Enable: true, Port: 8444, Protocol: model.Browser,
+		Settings: fmt.Sprintf(`{"clients":[{"email":%q,"subId":%q,"enable":true,"password":"p"}]}`, filesUser, filesSubID),
+	}
 	if err := db.Create(browser).Error; err != nil {
 		t.Fatal(err)
 	}
