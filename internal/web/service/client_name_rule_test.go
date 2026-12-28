@@ -80,3 +80,42 @@ func TestNewClientNamesFollowTheAllowList(t *testing.T) {
 		t.Fatal("a rename to a name outside the allow-list was kept")
 	}
 }
+
+// An id the core cannot read fails the whole config, and with it every inbound of the core;
+// so does an unknown VMess security. Both are refused on the way in (P5-06).
+func TestXrayClientIdsAndSecurityAreWhatTheCoreReads(t *testing.T) {
+	setupBulkDB(t)
+	svc, inboundSvc := &ClientService{}, &InboundService{}
+	vless := mkInbound(t, 23121, model.VLESS, `{"clients":[],"decryption":"none"}`)
+	vmess := mkInbound(t, 23122, model.VMESS, `{"clients":[]}`)
+	create := func(email string, inbound int, client model.Client) error {
+		client.Email, client.Enable = email, true
+		_, err := svc.Create(inboundSvc, &ClientCreatePayload{Client: client, InboundIds: []int{inbound}})
+		return err
+	}
+	for name, err := range map[string]error{
+		"a UUID":                       create("uuid", vless.Id, model.Client{ID: nameRuleUUID}),
+		"a short id the core hashes":   create("short", vless.Id, model.Client{ID: "my-own-id"}),
+		"a VMess security of the core": create("aead", vmess.Id, model.Client{ID: "dddddddd-1111-2222-3333-444444444444", Security: "chacha20-poly1305"}),
+	} {
+		if err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+	}
+	for name, err := range map[string]error{
+		"an id neither UUID nor short":        create("long", vless.Id, model.Client{ID: strings.Repeat("x", 31)}),
+		"a VMess id of 33 non-hex characters": create("long-vmess", vmess.Id, model.Client{ID: strings.Repeat("z", 33)}),
+		"an unknown VMess security":           create("odd", vmess.Id, model.Client{ID: "eeeeeeee-1111-2222-3333-444444444444", Security: `x","level":9`}),
+	} {
+		if err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	_, _, err := inboundSvc.AddInbound(&model.Inbound{
+		UserId: 1, Enable: true, Port: 23123, Protocol: model.VLESS, Tag: "vless-bad-id",
+		Settings: `{"clients":[{"id":"` + strings.Repeat("y", 40) + `","email":"carried","enable":true}],"decryption":"none"}`,
+	})
+	if err == nil {
+		t.Fatal("an inbound carrying a client id the core cannot read was stored")
+	}
+}
