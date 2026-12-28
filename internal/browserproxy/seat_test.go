@@ -215,7 +215,7 @@ func TestTheSeatFollowsTheBrowserToAnotherNetwork(t *testing.T) {
 			}
 			if tc.moves {
 				waitClosed(t, tunnel)
-				if held := r.m.seats.Seats("dana"); len(held) != 1 || held[0].Remote != "127.0.0.1" {
+				if held := r.m.seats.Seats("dana"); len(held) != 1 || held[0].Remote != tc.after {
 					t.Fatalf("seats %+v", held)
 				}
 			} else if !carries(tunnel) {
