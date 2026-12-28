@@ -42,6 +42,7 @@ type server struct {
 	domain string
 	owner  string
 	seats  *seats.Ledger
+	speeds *speeds
 	http   *http.Server
 	plain  *httputil.ReverseProxy
 	// socksPort is the core's loopback proxy for this inbound, 0 while no routing rule names it.
@@ -74,7 +75,7 @@ type connKey struct{}
 
 type sessionInRequest struct{}
 
-func start(inst Instance, ledger *seats.Ledger) (*server, error) {
+func start(inst Instance, ledger *seats.Ledger, budgets *speeds) (*server, error) {
 	cert, err := loadCertificate(inst.CertificateFile, inst.KeyFile)
 	if err != nil {
 		return nil, err
@@ -84,7 +85,7 @@ func start(inst Instance, ledger *seats.Ledger) (*server, error) {
 		return nil, err
 	}
 	s := &server{
-		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, done: make(chan struct{}),
+		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, speeds: budgets, done: make(chan struct{}),
 		users: map[string]User{}, sessions: map[sessionKey]*session{}, limits: map[string]*limits{}, ended: map[sessionKey]time.Time{}, left: map[sessionKey]time.Time{},
 		devices: map[string]map[string]*device{}, knocks: map[string]sessionKey{}, strangers: strangers{from: map[netip.Prefix]int{}},
 	}

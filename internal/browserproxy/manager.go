@@ -3,6 +3,7 @@ package browserproxy
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,7 @@ type Manager struct {
 	routes map[string]int
 	upkeep *upkeep.Tracker
 	seats  *seats.Ledger
+	speeds *speeds
 	// signedOut are the browsers whose login no longer counts, by who said so.
 	signedOut map[Judge]Browsers
 }
@@ -58,7 +60,10 @@ var manager = newManager(seats.Local())
 func GetManager() *Manager { return manager }
 
 func newManager(ledger *seats.Ledger) *Manager {
-	return &Manager{servers: map[int]*running{}, owed: map[account]usage{}, upkeep: upkeep.New(), seats: ledger, signedOut: map[Judge]Browsers{}}
+	return &Manager{
+		servers: map[int]*running{}, owed: map[account]usage{}, upkeep: upkeep.New(), seats: ledger, signedOut: map[Judge]Browsers{},
+		speeds: &speeds{by: map[string]*speed{}},
+	}
 }
 
 // Ensure makes the inbound's proxy run with this configuration. A changed account set is applied
@@ -87,7 +92,7 @@ func (m *Manager) updateLocked(inst Instance) bool {
 
 func (m *Manager) startLocked(inst Instance) error {
 	m.stopLocked(inst.Id)
-	s, err := start(inst, m.seats)
+	s, err := start(inst, m.seats, m.speeds)
 	if err != nil {
 		m.upkeep.Failed(inst.Id, inst.structure(), err)
 		return err
@@ -161,6 +166,13 @@ func (m *Manager) Reconcile(desired []Instance) {
 			}
 		}
 	}
+	served := map[string]bool{}
+	for _, inst := range desired {
+		for _, u := range inst.Users {
+			served[strings.ToLower(u.Name)] = true
+		}
+	}
+	m.speeds.keep(served)
 }
 
 // Known returns the browsers that used a login here lately, to ask the panel that gave it.

@@ -1,6 +1,8 @@
 package browserproxy
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"testing"
@@ -248,5 +250,43 @@ func TestOfTwoBrowsersAtOnceTheLaterIsOneAddressTooMany(t *testing.T) {
 	user := User{Name: "dana", MaxAddresses: 1}
 	if s.crowded(user, "browser/7#1/1", "a", "203.0.113.7", true) || !s.crowded(user, "browser/7#1/2", "b", "198.51.100.9", true) {
 		t.Fatal("the earlier browser lost, or the later won")
+	}
+}
+
+// The speed limit holds on each server: an account's browsers share one budget over all its inbounds.
+func TestTheSpeedLimitIsOneBudgetOnAServer(t *testing.T) {
+	r := newRig(t, User{Name: "dana", Password: "secret", Mbps: 8})
+	second := *r
+	second.inst.Id, second.inst.Tag, second.inst.Port = 8, "in-8", freePort(t)
+	second.addr = net.JoinHostPort("127.0.0.1", itoa(second.inst.Port))
+	if err := r.m.Ensure(second.inst); err != nil {
+		t.Fatal(err)
+	}
+	site := echo(t)
+	payload := make([]byte, 750_000)
+	done := make(chan error, 2)
+	start := time.Now()
+	for _, place := range []*rig{r, &second} {
+		s := place.browser(t, "dana", "secret").connect(t, site)
+		go func() {
+			go func() {
+				_, _ = s.Write(payload)
+				_ = s.Close()
+			}()
+			n, err := io.Copy(io.Discard, s)
+			if err == nil && n != int64(len(payload)) {
+				err = io.ErrUnexpectedEOF
+			}
+			done <- err
+		}()
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A megabyte a second in all, less the burst of a tenth of one: two budgets took half of it.
+	if took := time.Since(start); took < 1200*time.Millisecond {
+		t.Fatalf("1.5 MB each way at 8 Mbps took %v", took)
 	}
 }

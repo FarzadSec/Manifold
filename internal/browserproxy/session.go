@@ -43,24 +43,57 @@ const (
 
 // limits are an account's on this inbound, shared by all its connections.
 type limits struct {
-	up, down atomic.Pointer[rate.Limiter]
+	*speed
 	// carried are the tunnels and requests open; conns, the connections, are guarded by the server's lock.
 	carried atomic.Int64
 	conns   int
 }
 
-func (l *limits) set(mbps int) {
+// speed is an account's speed limit on this server: one budget for its browsers on every inbound.
+type speed struct {
+	up, down atomic.Pointer[rate.Limiter]
+}
+
+func (sp *speed) set(mbps int) {
 	if mbps <= 0 {
-		l.up.Store(nil)
-		l.down.Store(nil)
+		sp.up.Store(nil)
+		sp.down.Store(nil)
 		return
 	}
 	perSecond := rate.Limit(mbps * 125_000)
 	// A tenth of a second's worth keeps the flow even, and never less than one read.
 	burst := max(mbps*12_500, copyBuffer)
-	for _, dir := range []*atomic.Pointer[rate.Limiter]{&l.up, &l.down} {
+	for _, dir := range []*atomic.Pointer[rate.Limiter]{&sp.up, &sp.down} {
 		if cur := dir.Load(); cur == nil || cur.Limit() != perSecond {
 			dir.Store(rate.NewLimiter(perSecond, burst))
+		}
+	}
+}
+
+// speeds are the accounts' budgets, by name in lower case.
+type speeds struct {
+	mu sync.Mutex
+	by map[string]*speed
+}
+
+func (b *speeds) of(name string) *speed {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	sp := b.by[name]
+	if sp == nil {
+		sp = &speed{}
+		b.by[name] = sp
+	}
+	return sp
+}
+
+// keep forgets the budgets of the accounts no proxy serves any more.
+func (b *speeds) keep(served map[string]bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for name := range b.by {
+		if !served[name] {
+			delete(b.by, name)
 		}
 	}
 }
@@ -581,7 +614,7 @@ func (s *server) sweep(now time.Time) {
 func (s *server) limitsLocked(user User) *limits {
 	name := strings.ToLower(user.Name)
 	if s.limits[name] == nil {
-		s.limits[name] = &limits{}
+		s.limits[name] = &limits{speed: s.speeds.of(name)}
 	}
 	s.limits[name].set(user.Mbps)
 	return s.limits[name]
