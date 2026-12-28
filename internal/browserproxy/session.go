@@ -157,7 +157,9 @@ type rawConn struct {
 	lastRead atomic.Int64
 	// multiplexed connections are pinged, so silence on them means the browser is gone.
 	multiplexed atomic.Bool
-	stranger    *time.Timer
+	// shown: the proxy admitted to being one here, by asking for a login or carrying traffic.
+	shown    atomic.Bool
+	stranger *time.Timer
 	// leave takes it out of the count of strangers, once.
 	leave func()
 	// Guarded by the server's lock.
