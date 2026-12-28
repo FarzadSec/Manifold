@@ -84,7 +84,22 @@ func (s *ClientService) SetAccounts(ca ClientAccess, inboundSvc *InboundService,
 		}
 	}
 
+	// A removal cannot be undone, so a downgrade removes before the limits change: one that fails
+	// leaves the plan's limits as they were. A downgrade adds nothing.
+	removedRestart := false
+	for _, rec := range remove {
+		restart, delErr := s.DeleteByEmail(inboundSvc, rec.Email, false)
+		removedRestart = removedRestart || restart
+		if delErr != nil {
+			if len(result.Removed) > 0 {
+				delErr = fmt.Errorf("%w (already removed: %s)", delErr, strings.Join(result.Removed, ", "))
+			}
+			return ClientAccountsResult{}, removedRestart, fmt.Errorf("removing %s: %w", rec.Email, delErr)
+		}
+		result.Removed = append(result.Removed, rec.Email)
+	}
 	restore, needRestart, err := s.applyAccountLimits(ca, inboundSvc, append([]*model.ClientRecord{base}, keep...), req)
+	needRestart = needRestart || removedRestart
 	if err != nil {
 		restored := restore()
 		return result, needRestart || restored, err
@@ -118,15 +133,6 @@ func (s *ClientService) SetAccounts(ca ClientAccess, inboundSvc *InboundService,
 		}
 		created = append(created, payload.Client.Email)
 	}
-	for _, rec := range remove {
-		restart, delErr := s.DeleteByEmail(inboundSvc, rec.Email, false)
-		needRestart = needRestart || restart
-		if delErr != nil {
-			return result, needRestart, fmt.Errorf("removing %s: %w", rec.Email, delErr)
-		}
-		result.Removed = append(result.Removed, rec.Email)
-	}
-
 	order := []string{base.Email}
 	for _, rec := range keep {
 		order = append(order, rec.Email)
