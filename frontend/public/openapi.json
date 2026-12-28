@@ -591,6 +591,10 @@
           "appBrowser": {
             "type": "boolean"
           },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
+            "type": "boolean"
+          },
           "appEnable": {
             "type": "boolean"
           },
@@ -1229,6 +1233,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",
@@ -1432,6 +1437,10 @@
       "AllSettingView": {
         "properties": {
           "appBrowser": {
+            "type": "boolean"
+          },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
             "type": "boolean"
           },
           "appEnable": {
@@ -2096,6 +2105,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",

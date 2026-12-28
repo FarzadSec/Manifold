@@ -2244,6 +2244,8 @@
         "statsEnableDesc": "Aplikácia posiela výsledky pokusov o pripojenie (protokol, lokalita, sieť, čas, kód chyby) bez účtu a zariadenia, aby bolo vidieť, kde pripojenie zlyháva.",
         "browser": "Rozšírenie prehliadača pre všetkých",
         "browserDesc": "Každý používateľ, nový aj starý, sa automaticky pridá do vstupov Browser bez ohľadu na plán. Dáta, platnosť aj limit používateľov sa počítajú aj tam.",
+        "browserOldExtensions": "Povoliť rozšírenia prehliadača staršie ako 2.3",
+        "browserOldExtensionsDesc": "Rozšírenia DT Connect pred verziou 2.3 prepúšťajú prevádzku s vlastným prihlásením zariadenia, ktoré by mohla použiť aj jeho kópia. Kým je to zapnuté, taký prehliadač prejde len kým drží svoje miesto a len zo siete, v ktorej ho obsadil, a návštevníka z tej siete požiada o prihlásenie. Vypnite to, keď budú mať vaši zákazníci rozšírenie 2.3.",
         "fragment": "Fragmentácia TLS",
         "fragmentDesc": "Aplikácia rozdelí TLS hello konfigurácií V2Ray tejto lokality na malé časti, čo v niektorých sieťach obíde filtrovanie podľa SNI.",
         "stats": {

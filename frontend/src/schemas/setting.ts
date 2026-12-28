@@ -58,6 +58,7 @@ export const AllSettingSchema = z
     appRenewUrl: z.string().max(2048).optional(),
     appStats: z.boolean().optional(),
     appBrowser: z.boolean().optional(),
+    appBrowserOldExtensions: z.boolean().optional(),
     subJsonAutoDetect: z.boolean().optional(),
     subJsonAlwaysArray: z.boolean().optional(),
     subJsonUserAgentRegex: z.string().max(2048).optional(),

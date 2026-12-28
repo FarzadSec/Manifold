@@ -2123,6 +2123,8 @@
         "statsEnableDesc": "Aplikasi mengirim hasil percobaan koneksinya (protokol, lokasi, jaringan, waktu, kode galat) tanpa akun atau perangkat, agar terlihat di mana koneksi gagal.",
         "browser": "Ekstensi peramban untuk semua pengguna",
         "browserDesc": "Setiap pengguna, baru maupun lama, otomatis ditambahkan ke inbound Browser apa pun paketnya. Trafik, masa berlaku, dan batas pengguna juga dihitung di sana.",
+        "browserOldExtensions": "Izinkan ekstensi browser yang lebih lama dari 2.3",
+        "browserOldExtensionsDesc": "Ekstensi DT Connect sebelum 2.3 meneruskan lalu lintas dengan login perangkat itu sendiri, yang juga bisa dipakai oleh salinannya. Selama ini aktif, browser tersebut hanya lolos selama memegang kursinya dan hanya dari jaringan tempat ia mengambil kursi itu, dan pengunjung dari jaringan itu diminta login. Matikan setelah pelanggan Anda memakai ekstensi 2.3.",
         "fragment": "Fragmen TLS",
         "fragmentDesc": "Aplikasi memecah TLS hello konfigurasi V2Ray lokasi ini menjadi potongan kecil, yang menembus penyaringan berbasis SNI di beberapa jaringan.",
         "stats": {

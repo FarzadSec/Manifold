@@ -2123,6 +2123,8 @@
         "statsEnableDesc": "Uygulama bağlantı denemelerinin sonuçlarını (protokol, konum, ağ, süre, hata kodu) hesap ya da cihaz olmadan gönderir; böylece bağlantının nerede başarısız olduğu görülür.",
         "browser": "Herkes için tarayıcı eklentisi",
         "browserDesc": "Yeni veya eski her kullanıcı, planı ne olursa olsun Browser girişlerine otomatik eklenir. Trafik, süre ve kullanıcı sınırı orada da sayılır.",
+        "browserOldExtensions": "2.3'ten eski tarayıcı eklentilerine izin ver",
+        "browserOldExtensionsDesc": "2.3 öncesi DT Connect eklentileri trafiği cihazın kendi girişiyle geçirir; bunun bir kopyası da aynısını yapabilir. Bu açıkken böyle bir tarayıcı yalnızca yerini tuttuğu sürece ve yalnızca yeri aldığı ağdan geçer, o ağdan gelen bir ziyaretçiden giriş istenir. Müşterileriniz 2.3 eklentisine geçince kapatın.",
         "fragment": "TLS parçalama",
         "fragmentDesc": "Uygulama bu konumun V2Ray yapılandırmalarının TLS hello mesajını küçük parçalara böler; bu, bazı ağlarda SNI tabanlı filtrelemeyi aşar.",
         "stats": {

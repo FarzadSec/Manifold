@@ -198,6 +198,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSetting": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -398,6 +399,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSettingView": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",

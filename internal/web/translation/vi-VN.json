@@ -2123,6 +2123,8 @@
         "statsEnableDesc": "Ứng dụng gửi kết quả các lần thử kết nối (giao thức, vị trí, mạng, thời gian, mã lỗi) mà không kèm tài khoản hay thiết bị, để thấy kết nối thất bại ở đâu.",
         "browser": "Tiện ích trình duyệt cho mọi người dùng",
         "browserDesc": "Mọi người dùng, mới hay cũ, tự động được thêm vào các inbound Browser, bất kể gói nào. Lưu lượng, hạn dùng và giới hạn người dùng cũng được tính ở đó.",
+        "browserOldExtensions": "Cho phép tiện ích trình duyệt cũ hơn 2.3",
+        "browserOldExtensionsDesc": "Tiện ích DT Connect trước 2.3 cho lưu lượng đi qua bằng thông tin đăng nhập của chính thiết bị, mà một bản sao cũng có thể dùng. Khi bật, trình duyệt đó chỉ đi qua khi đang giữ chỗ và chỉ từ mạng nơi nó đã lấy chỗ, và khách truy cập từ mạng đó sẽ được hỏi đăng nhập. Hãy tắt khi khách hàng của bạn đã có tiện ích 2.3.",
         "fragment": "Phân mảnh TLS",
         "fragmentDesc": "Ứng dụng chia TLS hello của cấu hình V2Ray ở vị trí này thành các mảnh nhỏ, giúp vượt lọc dựa trên SNI ở một số mạng.",
         "stats": {

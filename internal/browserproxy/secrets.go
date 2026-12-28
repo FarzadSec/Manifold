@@ -60,6 +60,8 @@ type device struct {
 	formerMoved bool
 	spent       []spentSecret
 	usedAt      time.Time
+	// usedSecret tells extension 2.3 and later from an older one, which passes with the device login.
+	usedSecret bool
 }
 
 // standing is what a login is worth.

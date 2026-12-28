@@ -121,6 +121,7 @@ var defaultValueMap = map[string]string{
 	"appRenewUrl":                 "",
 	"appStats":                    "false",
 	"appBrowser":                  "true",
+	"appBrowserOldExtensions":     "true",
 	"subJsonAutoDetect":           "false",
 	"subJsonAlwaysArray":          "false",
 	"subJsonUserAgentRegex":       "",
@@ -976,6 +977,11 @@ func (s *SettingService) GetAppStats() (bool, error) {
 // GetAppBrowser says whether every user is given the browser inbounds, whatever their plan holds.
 func (s *SettingService) GetAppBrowser() (bool, error) {
 	return s.getBool("appBrowser")
+}
+
+// GetAppBrowserOldExtensions says whether browsers with an extension before 2.3 still pass traffic.
+func (s *SettingService) GetAppBrowserOldExtensions() (bool, error) {
+	return s.getBool("appBrowserOldExtensions")
 }
 
 func (s *SettingService) GetSubJsonEnable() (bool, error) {

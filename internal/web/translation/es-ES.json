@@ -2123,6 +2123,8 @@
         "statsEnableDesc": "La app envía cómo fueron sus intentos de conexión (protocolo, ubicación, red, tiempo, código de error), sin la cuenta ni el dispositivo, para ver dónde falla la conexión.",
         "browser": "Extensión del navegador para todos",
         "browserDesc": "Todos los usuarios, nuevos o antiguos, se añaden automáticamente a las entradas Browser, sea cual sea su plan. El tráfico, el vencimiento y el límite de usuarios también cuentan allí.",
+        "browserOldExtensions": "Permitir extensiones de navegador anteriores a la 2.3",
+        "browserOldExtensionsDesc": "Las extensiones de DT Connect anteriores a la 2.3 pasan tráfico con el acceso propio del dispositivo, que una copia también podría usar. Mientras esté activo, ese navegador solo pasa mientras ocupa su plaza y solo desde la red en la que la tomó, y a un visitante de esa red se le pide un acceso. Desactívalo cuando tus clientes tengan la extensión 2.3.",
         "fragment": "Fragmentación TLS",
         "fragmentDesc": "La app divide el saludo TLS de las configuraciones V2Ray de esta ubicación en trozos pequeños, lo que evita el filtrado por SNI en algunas redes.",
         "stats": {

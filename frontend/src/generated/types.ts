@@ -142,6 +142,7 @@ export interface AdminView {
 
 export interface AllSetting {
   appBrowser: boolean;
+  appBrowserOldExtensions: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
@@ -343,6 +344,7 @@ export interface AllSetting {
 
 export interface AllSettingView {
   appBrowser: boolean;
+  appBrowserOldExtensions: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
