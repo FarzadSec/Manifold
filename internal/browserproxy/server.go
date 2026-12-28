@@ -42,6 +42,7 @@ type server struct {
 	domain string
 	owner  string
 	seats  *seats.Ledger
+	speeds *speeds
 	http   *http.Server
 	plain  *httputil.ReverseProxy
 	// socksPort is the core's loopback proxy for this inbound, 0 while no routing rule names it.
@@ -74,7 +75,7 @@ type connKey struct{}
 
 type sessionInRequest struct{}
 
-func start(inst Instance, ledger *seats.Ledger) (*server, error) {
+func start(inst Instance, ledger *seats.Ledger, budgets *speeds) (*server, error) {
 	cert, err := loadCertificate(inst.CertificateFile, inst.KeyFile)
 	if err != nil {
 		return nil, err
@@ -84,7 +85,7 @@ func start(inst Instance, ledger *seats.Ledger) (*server, error) {
 		return nil, err
 	}
 	s := &server{
-		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, done: make(chan struct{}),
+		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, speeds: budgets, done: make(chan struct{}),
 		users: map[string]User{}, sessions: map[sessionKey]*session{}, limits: map[string]*limits{}, ended: map[sessionKey]time.Time{}, left: map[sessionKey]time.Time{},
 		devices: map[string]map[string]*device{}, knocks: map[string]sessionKey{}, strangers: strangers{from: map[netip.Prefix]int{}},
 	}
@@ -186,7 +187,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, given, ok := basicAuth(r.Header.Get("Proxy-Authorization"))
 	in := refused(seats.ReasonLogin)
 	if ok {
-		in = s.enter(name, given, remoteOf(r), conn, toPass)
+		in = s.enter(name, given, remoteOf(r, conn), conn, toPass)
 	} else if !plain || !s.knocked(r, nil) {
 		in = refused(reasonStranger)
 	}
@@ -274,7 +275,7 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, conn *rawConn) {
 	if r.Method == http.MethodPost {
 		why = toTake
 	}
-	in := s.enter(name, given, remoteOf(r), conn, why)
+	in := s.enter(name, given, remoteOf(r, conn), conn, why)
 	if in.reason == reasonStranger {
 		in.reason = seats.ReasonLogin
 	}
@@ -314,7 +315,11 @@ func basicAuth(header string) (name, secret string, ok bool) {
 	return strings.Cut(string(raw), ":")
 }
 
-func remoteOf(r *http.Request) string {
+// remoteOf is the address the browser connects from, the same that tells its networks apart.
+func remoteOf(r *http.Request, conn *rawConn) string {
+	if conn != nil && conn.from.IsValid() {
+		return conn.from.String()
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

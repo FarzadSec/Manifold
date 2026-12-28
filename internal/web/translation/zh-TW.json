@@ -1073,9 +1073,9 @@
       "expiryTime": "到期時間",
       "addClients": "新增客戶端",
       "limitIp": "IP 限制",
-      "limitIpDesc": "Xray 入站上的最大同時連線 IP 數。0 = 不限制。",
+      "limitIpDesc": "Xray 入站上的最大同時連線 IP 數；沒有使用者限制的帳戶在 Browser 入站上也受此限制。0 = 不限制。",
       "userLimit": "使用者數限制",
-      "userLimitDesc": "一個帳戶可同時透過 OpenVPN、L2TP 與 WireGuard 連線的裝置數，所有地點合併計算。0 = 不限制。",
+      "userLimitDesc": "一個帳戶可同時透過 OpenVPN、L2TP、WireGuard 與瀏覽器連線的裝置數，所有地點合併計算。0 = 不限制。",
       "connections": {
         "title": "連線",
         "none": "沒有開啟中的 OpenVPN、L2TP 或 WireGuard 連線。",

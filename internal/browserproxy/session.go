@@ -43,24 +43,57 @@ const (
 
 // limits are an account's on this inbound, shared by all its connections.
 type limits struct {
-	up, down atomic.Pointer[rate.Limiter]
+	*speed
 	// carried are the tunnels and requests open; conns, the connections, are guarded by the server's lock.
 	carried atomic.Int64
 	conns   int
 }
 
-func (l *limits) set(mbps int) {
+// speed is an account's speed limit on this server: one budget for its browsers on every inbound.
+type speed struct {
+	up, down atomic.Pointer[rate.Limiter]
+}
+
+func (sp *speed) set(mbps int) {
 	if mbps <= 0 {
-		l.up.Store(nil)
-		l.down.Store(nil)
+		sp.up.Store(nil)
+		sp.down.Store(nil)
 		return
 	}
 	perSecond := rate.Limit(mbps * 125_000)
 	// A tenth of a second's worth keeps the flow even, and never less than one read.
 	burst := max(mbps*12_500, copyBuffer)
-	for _, dir := range []*atomic.Pointer[rate.Limiter]{&l.up, &l.down} {
+	for _, dir := range []*atomic.Pointer[rate.Limiter]{&sp.up, &sp.down} {
 		if cur := dir.Load(); cur == nil || cur.Limit() != perSecond {
 			dir.Store(rate.NewLimiter(perSecond, burst))
+		}
+	}
+}
+
+// speeds are the accounts' budgets, by name in lower case.
+type speeds struct {
+	mu sync.Mutex
+	by map[string]*speed
+}
+
+func (b *speeds) of(name string) *speed {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	sp := b.by[name]
+	if sp == nil {
+		sp = &speed{}
+		b.by[name] = sp
+	}
+	return sp
+}
+
+// keep forgets the budgets of the accounts no proxy serves any more.
+func (b *speeds) keep(served map[string]bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for name := range b.by {
+		if !served[name] {
+			delete(b.by, name)
 		}
 	}
 }
@@ -83,6 +116,35 @@ type session struct {
 	conns                map[*rawConn]struct{}
 	heardAt              int64
 	quietSince           time.Time
+	// place is the network the browser passes traffic from, one of each family as a dual-stack one has.
+	place [2]netip.Addr
+}
+
+func family(addr netip.Addr) int {
+	if addr.Is4() {
+		return 0
+	}
+	return 1
+}
+
+// isAt reports whether from is where the session's browser is; with nothing known yet of that
+// family, settle says to take it as such.
+func (sess *session) isAt(from netip.Addr, settle bool) bool {
+	if sharedByMany(from) {
+		return true
+	}
+	at := &sess.place[family(from)]
+	if !at.IsValid() {
+		if settle {
+			*at = from
+		}
+		return settle
+	}
+	if elsewhere(*at, from) {
+		return false
+	}
+	*at = from
+	return true
 }
 
 // rawConn is a browser's connection under its encryption; it remembers when something last came.
@@ -96,9 +158,8 @@ type rawConn struct {
 	stranger    *time.Timer
 	// leave takes it out of the count of strangers, once.
 	leave func()
-	// Guarded by the server's lock; passing says that traffic went over it, not questions alone.
+	// Guarded by the server's lock.
 	session *session
-	passing bool
 }
 
 func (c *rawConn) Read(p []byte) (int, error) {
@@ -190,7 +251,8 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 	if l.device == "" {
 		key.device = "@" + remote
 	}
-	worth := s.standingLocked(key, l, user.Password)
+	from := addressOf(conn, remote)
+	worth := s.standingLocked(key, l, user.Password, from)
 	if why != toAsk && (worth == deviceLogin || worth == seatSecret) {
 		s.touchLocked(key, user)
 	}
@@ -239,18 +301,52 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 	}
 	switch {
 	case why == toPass:
-		if !s.move(in.sess, conn, remote) {
-			return refused(reasonBusy)
+		if reason := s.pass(in.sess, conn); reason != "" {
+			return refused(reason)
 		}
 	case why == toTake && worth == seatSecret:
-		s.mu.Lock()
-		if s.standingLocked(key, l, user.Password) != seatSecret {
-			in = refused(reasonReplaced)
-		} else if next, due := s.renewLocked(key, l.secret); due {
+		return s.keep(in, l, user, conn, remote)
+	}
+	return in
+}
+
+// keep answers a browser that asks with its secret: from where its seat is, a secret that is old is
+// renewed; from another network the seat moves there with a new one, and the browser left is replaced.
+func (s *server) keep(in entry, l login, user User, conn *rawConn, remote string) entry {
+	from := addressOf(conn, remote)
+	crowded := s.crowded(user, in.sess.seat, l.device, remote, false)
+	s.mu.Lock()
+	if s.standingLocked(in.key, l, user.Password, from) != seatSecret {
+		s.mu.Unlock()
+		return refused(reasonReplaced)
+	}
+	d := s.deviceLocked(in.key)
+	if in.sess.isAt(from, true) || d == nil || !d.current.is(l.secret) {
+		if next, due := s.renewLocked(in.key, l.secret, from); due {
 			in.next = &next
 		}
 		s.mu.Unlock()
+		return in
 	}
+	if crowded {
+		s.mu.Unlock()
+		return s.refuseAddress(user, remote)
+	}
+	in.sess.place = [2]netip.Addr{}
+	in.sess.isAt(from, true)
+	var left []*rawConn
+	for other := range in.sess.conns {
+		if other != conn && !in.sess.isAt(other.from, false) {
+			s.detachLocked(other)
+			left = append(left, other)
+		}
+	}
+	s.replaceCurrentLocked(in.key, d, from, true)
+	next := d.current
+	in.next = &next
+	s.mu.Unlock()
+	s.seats.Rehome(in.sess.seat, remote)
+	hangUp(left)
 	return in
 }
 
@@ -260,8 +356,9 @@ func (s *server) begin(key sessionKey, user User, l login, worth standing, remot
 	s.door.Lock()
 	defer s.door.Unlock()
 	anew := worth == deviceLogin
+	from := addressOf(conn, remote)
 	s.mu.Lock()
-	if now := s.standingLocked(key, l, user.Password); now != worth {
+	if now := s.standingLocked(key, l, user.Password, from); now != worth {
 		s.mu.Unlock()
 		if now == replacedLogin {
 			return refused(reasonReplaced)
@@ -277,6 +374,7 @@ func (s *server) begin(key sessionKey, user User, l login, worth standing, remot
 	s.detachLocked(conn)
 	s.count++
 	sess := &session{key: key, user: user.Name, seat: s.owner + strconv.Itoa(s.count), limits: s.limitsLocked(user), conns: map[*rawConn]struct{}{}}
+	sess.isAt(from, true)
 	sess.ctx, sess.end = context.WithCancel(context.Background())
 	s.mu.Unlock()
 
@@ -291,6 +389,11 @@ func (s *server) begin(key sessionKey, user User, l login, worth standing, remot
 		s.seats.Claim(hold, user.MaxSessions)
 		sess.end()
 		return refused(seats.ReasonUserLimit)
+	}
+	if s.crowded(user, sess.seat, l.device, remote, true) {
+		sess.end()
+		s.seats.Release(sess.seat)
+		return s.refuseAddress(user, remote)
 	}
 	s.mu.Lock()
 	if now, ok := s.userLocked(user.Name); s.closed || !ok || now.Password != user.Password {
@@ -350,36 +453,35 @@ func (s *server) detachLocked(conn *rawConn) {
 	}
 	delete(conn.session.conns, conn)
 	conn.session.limits.conns--
-	conn.session, conn.passing = nil, false
+	conn.session = nil
 	conn.stranger.Reset(strangerFor)
 }
 
-// move gives the seat to the address a browser passes traffic from now, and closes the connections
-// that did from another: it changed networks, or two people share its login. False says that the
-// session did not take this connection.
-func (s *server) move(sess *session, conn *rawConn, remote string) bool {
+// pass lets a connection carry its session's traffic where the browser is. From another network a
+// browser takes its seat there first, so its secret, copied, passes nothing: the login is asked for.
+func (s *server) pass(sess *session, conn *rawConn) string {
 	if conn == nil {
-		return true
+		return ""
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if conn.session != sess {
-		s.mu.Unlock()
-		return false
+		return reasonBusy
 	}
-	conn.passing = true
-	var left []*rawConn
-	for other := range sess.conns {
-		if other.passing && elsewhere(other.from, conn.from) {
-			s.detachLocked(other)
-			left = append(left, other)
-		}
+	if !sess.isAt(conn.from, true) {
+		s.detachLocked(conn)
+		return seats.ReasonLogin
 	}
-	s.mu.Unlock()
-	if len(left) > 0 {
-		s.seats.Rehome(sess.seat, remote)
-		hangUp(left)
+	return ""
+}
+
+// addressOf is where a login comes from: the connection's own address, or the one the request names.
+func addressOf(conn *rawConn, remote string) netip.Addr {
+	if conn != nil {
+		return conn.from
 	}
-	return true
+	addr, _ := netip.ParseAddr(remote)
+	return addr.Unmap()
 }
 
 func (s *server) gone(conn *rawConn) {
@@ -490,6 +592,12 @@ func (s *server) sweep(now time.Time) {
 		}
 	}
 	s.ageDevicesLocked(now)
+	held := map[string]User{}
+	for _, sess := range live {
+		if user, ok := s.userLocked(sess.user); ok && user.MaxAddresses > 0 {
+			held[user.Name] = user
+		}
+	}
 	s.mu.Unlock()
 	for _, sess := range live {
 		s.hear(sess)
@@ -497,12 +605,16 @@ func (s *server) sweep(now time.Time) {
 	for _, sess := range left {
 		s.seats.Release(sess.seat)
 	}
+	// A lower IP limit, and two browsers that moved at once to an address each, are held to here.
+	for _, user := range held {
+		s.holdToAddresses(user)
+	}
 }
 
 func (s *server) limitsLocked(user User) *limits {
 	name := strings.ToLower(user.Name)
 	if s.limits[name] == nil {
-		s.limits[name] = &limits{}
+		s.limits[name] = &limits{speed: s.speeds.of(name)}
 	}
 	s.limits[name].set(user.Mbps)
 	return s.limits[name]
@@ -561,7 +673,7 @@ func (s *server) unservedReason(l login, remote string) string {
 		return reasonStranger
 	}
 	s.mu.Lock()
-	worth := s.standingLocked(sessionKey{strings.ToLower(l.account), l.device}, l, password)
+	worth := s.standingLocked(sessionKey{strings.ToLower(l.account), l.device}, l, password, addressOf(nil, remote))
 	s.mu.Unlock()
 	if worth == noLogin {
 		return reasonStranger

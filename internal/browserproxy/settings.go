@@ -110,6 +110,8 @@ type User struct {
 	MaxSessions int
 	// Mbps is the account's speed limit in each direction; zero means none.
 	Mbps int
+	// MaxAddresses caps the public addresses its browsers on this server come from at once; zero means none.
+	MaxAddresses int
 }
 
 // Instance is the desired runtime configuration of one browser inbound.
@@ -141,7 +143,12 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 	users := make([]User, 0, len(parsed.Clients))
 	for _, c := range parsed.Clients {
 		if c.Enable && c.Email != "" && c.Password != "" {
-			users = append(users, User{Name: c.Email, Password: c.Password, MaxSessions: max(c.UserLimit, 0), Mbps: max(c.SpeedLimit, 0)})
+			user := User{Name: c.Email, Password: c.Password, MaxSessions: max(c.UserLimit, 0), Mbps: max(c.SpeedLimit, 0)}
+			// A plan sold by its IP limit alone is held to it here too, so a browser is no way around it.
+			if user.MaxSessions == 0 {
+				user.MaxAddresses = max(c.LimitIP, 0)
+			}
+			users = append(users, user)
 		}
 	}
 	return Instance{

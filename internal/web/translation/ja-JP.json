@@ -1073,9 +1073,9 @@
       "expiryTime": "有効期限",
       "addClients": "クライアントを追加",
       "limitIp": "IP 制限",
-      "limitIpDesc": "Xray インバウンドでの同時接続 IP の最大数。0 = 無制限。",
+      "limitIpDesc": "Xray インバウンドでの同時接続 IP の最大数。ユーザー制限のないアカウントでは Browser インバウンドにも適用されます。0 = 無制限。",
       "userLimit": "ユーザー上限",
-      "userLimitDesc": "OpenVPN・L2TP・WireGuard で 1 アカウントが同時に接続できる端末数。全ロケーション合計で数えます。0 = 無制限。",
+      "userLimitDesc": "OpenVPN・L2TP・WireGuard・ブラウザで 1 アカウントが同時に接続できる端末数。全ロケーション合計で数えます。0 = 無制限。",
       "connections": {
         "title": "接続",
         "none": "OpenVPN、L2TP、WireGuard の接続はありません。",

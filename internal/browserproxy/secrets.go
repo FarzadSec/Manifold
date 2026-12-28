@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -54,6 +55,9 @@ type device struct {
 	current     secret
 	former      secret
 	formerUntil time.Time
+	// formerAt is the network the former secret is still good from; moved says the seat left another for it.
+	formerAt    netip.Addr
+	formerMoved bool
 	spent       []spentSecret
 	usedAt      time.Time
 }
@@ -72,8 +76,8 @@ const (
 
 func (s *server) deviceLocked(key sessionKey) *device { return s.devices[key.account][key.device] }
 
-// standingLocked judges a login of an account that has this password.
-func (s *server) standingLocked(key sessionKey, l login, password string) standing {
+// standingLocked judges a login of an account that has this password, given from a browser at from.
+func (s *server) standingLocked(key sessionKey, l login, password string, from netip.Addr) standing {
 	d := s.deviceLocked(key)
 	switch {
 	case password == "":
@@ -84,11 +88,19 @@ func (s *server) standingLocked(key sessionKey, l login, password string) standi
 		}
 		return noLogin
 	case d != nil && d.password == password:
-		if d.current.is(l.secret) || d.former.is(l.secret) && time.Now().Before(d.formerUntil) {
+		if d.current.is(l.secret) {
 			return seatSecret
 		}
 		hash := sha256.Sum256([]byte(l.secret))
 		if d.former.is(l.secret) {
+			switch {
+			case d.formerAt.IsValid() && !near(d.formerAt, from):
+				return replacedLogin
+			case time.Now().Before(d.formerUntil):
+				return seatSecret
+			case d.formerMoved:
+				return replacedLogin
+			}
 			return spentLogin
 		}
 		if at := slices.IndexFunc(d.spent, func(old spentSecret) bool { return old.hash == hash }); at >= 0 {
@@ -149,9 +161,9 @@ func (s *server) issueLocked(key sessionKey, user User) secret {
 	return d.current
 }
 
-// renewLocked returns the secret a browser goes on with when the one it gave is old, or none. One
-// whose last answer was lost comes with its former secret and is told the current one again.
-func (s *server) renewLocked(key sessionKey, given string) (next secret, due bool) {
+// renewLocked returns the secret a browser at from goes on with when the one it gave is old, or none.
+// One whose last answer was lost comes with its former secret and is told the current one again.
+func (s *server) renewLocked(key sessionKey, given string, from netip.Addr) (next secret, due bool) {
 	d, now := s.deviceLocked(key), time.Now()
 	if d == nil {
 		return secret{}, false
@@ -160,19 +172,30 @@ func (s *server) renewLocked(key sessionKey, given string) (next secret, due boo
 		if now.Sub(d.current.issued) < renewAfter {
 			return secret{}, false
 		}
-		s.spendLocked(d, d.former, false)
-		d.former, d.formerUntil = d.current, now.Add(lingerFor)
-		d.current = newSecret(now)
-		s.knocks[d.current.knock] = key
+		s.replaceCurrentLocked(key, d, from, false)
 	}
 	return d.current, true
 }
 
+// replaceCurrentLocked gives the browser a new secret; the one it had passes for lingerFor more, only
+// from where it is now. Where it moved from, the old one reads as another browser's.
+func (s *server) replaceCurrentLocked(key sessionKey, d *device, from netip.Addr, moved bool) {
+	now := time.Now()
+	s.spendLocked(d, d.former, d.formerMoved)
+	d.former, d.formerUntil, d.formerMoved = d.current, now.Add(lingerFor), moved
+	d.formerAt = netip.Addr{}
+	if !sharedByMany(from) {
+		d.formerAt = from
+	}
+	d.current = newSecret(now)
+	s.knocks[d.current.knock] = key
+}
+
 // voidLocked ends a browser's secrets at once, those of the past for the same reason.
 func (s *server) voidLocked(d *device, replaced bool) {
-	s.spendLocked(d, d.former, replaced)
+	s.spendLocked(d, d.former, replaced || d.formerMoved)
 	s.spendLocked(d, d.current, replaced)
-	d.former, d.current = secret{}, secret{}
+	d.former, d.current, d.formerMoved = secret{}, secret{}, false
 	for i := range d.spent {
 		d.spent[i].replaced = d.spent[i].replaced || replaced
 	}
@@ -194,8 +217,8 @@ func (s *server) ageDevicesLocked(now time.Time) {
 	for account, of := range s.devices {
 		for tag, d := range of {
 			if d.former.value != "" && !now.Before(d.formerUntil) {
-				s.spendLocked(d, d.former, false)
-				d.former = secret{}
+				s.spendLocked(d, d.former, d.formerMoved)
+				d.former, d.formerMoved = secret{}, false
 			}
 			if key := (sessionKey{account, tag}); s.sessions[key] == nil && now.Sub(d.usedAt) >= browserKept {
 				s.forgetDeviceLocked(key)

@@ -42,6 +42,15 @@ func parseIpLimitAllowlist(raw string) ipLimitAllowlist {
 	return list
 }
 
+// asPrefixes is the list as networks alone, a single address as one of its own size.
+func (l ipLimitAllowlist) asPrefixes() []netip.Prefix {
+	out := slices.Clone(l.prefixes)
+	for _, addr := range l.addrs {
+		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return out
+}
+
 func (l ipLimitAllowlist) empty() bool {
 	return len(l.prefixes) == 0 && len(l.addrs) == 0
 }

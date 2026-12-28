@@ -53,6 +53,11 @@ func elsewhere(a, b netip.Addr) bool {
 	return err == nil && !near.Contains(b)
 }
 
+// near reports whether from may be the network at, or hides who is behind it.
+func near(at, from netip.Addr) bool {
+	return sharedByMany(from) || at.Is4() == from.Is4() && !elsewhere(at, from)
+}
+
 // strangers counts the connections that have not signed in, by where they come from.
 type strangers struct {
 	mu   sync.Mutex
