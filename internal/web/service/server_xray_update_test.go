@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -79,6 +80,15 @@ func xrayReleaseServer(t *testing.T, version string, asset []byte) {
 	releases, download := xrayReleasesURL, xrayDownloadURL
 	xrayReleasesURL, xrayDownloadURL = srv.URL+"/releases", srv.URL+"/download"
 	t.Cleanup(func() { xrayReleasesURL, xrayDownloadURL = releases, download })
+	reachLoopbackGitHub(t)
+}
+
+// reachLoopbackGitHub lets the stand-in for GitHub on loopback answer the panel's requests.
+func reachLoopbackGitHub(t *testing.T) {
+	t.Helper()
+	orig := githubClient
+	githubClient = func(_ *ServerService, timeout time.Duration) *http.Client { return &http.Client{Timeout: timeout} }
+	t.Cleanup(func() { githubClient = orig })
 }
 
 // startFakeCore runs the installed core on the panel's own config, as RestartXray
