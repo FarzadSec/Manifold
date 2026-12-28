@@ -176,11 +176,11 @@ PY
     wait_until 40 "the browsers to go out directly again" passes alice "$alice"
 fi
 
-log "disabling alice shuts her out, and tells her browser why"
+log "disabling alice shuts her out at once, and tells her browser why"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
-wait_until 40 "alice to be refused" is_refused_with 403 alice "$alice"
 why="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "alice:$alice" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
 [ "$(field "$why" 'r["error"]')" = disabled ] || fail "alice is told: $why"
+is_refused_with 403 alice "$alice" || fail "alice's traffic: $(refusal alice "$alice")"
 
 log "bob runs out of quota and is cut off"
 browse bob "$bob" "$SITE/large" --proxytunnel -o /dev/null || true

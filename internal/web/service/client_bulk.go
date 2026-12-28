@@ -1932,6 +1932,9 @@ func (s *ClientService) bulkSetEnableInboundClients(inboundSvc *InboundService, 
 	if oldInbound.NodeID == nil {
 		if !push {
 			res.needRestart = true
+		} else if isNativeProtocol(oldInbound.Protocol) {
+			// As for an edit of one client: the engine takes its accounts from the stored inbound.
+			inboundSvc.applyLocalNative(inboundId)
 		} else {
 			for _, ch := range changed {
 				if enable {
