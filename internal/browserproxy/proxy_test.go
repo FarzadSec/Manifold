@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -616,7 +617,8 @@ func TestRenewedCertificateIsServedWithoutARestart(t *testing.T) {
 func TestSettings(t *testing.T) {
 	certFile, keyFile := writePair(t, t.TempDir(), domain)
 	good := `{"server":{"domain":" DE.example.com. ","certificateFile":"` + certFile + `","keyFile":"` + keyFile + `"},"clients":[
-		{"email":"dana","password":"secret","enable":true,"userLimit":2,"speedLimit":20},{"email":"off","password":"x","enable":false}]}`
+		{"email":"dana","password":"secret","enable":true,"userLimit":2,"limitIp":3,"speedLimit":20},{"email":"off","password":"x","enable":false},
+		{"email":"omid","password":"other","enable":true,"limitIp":2}]}`
 	out, server, err := NormalizeSettings(good)
 	if err != nil {
 		t.Fatal(err)
@@ -625,7 +627,9 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("read %+v, %v", server, server.CheckCertificate())
 	}
 	inst, ok := InstanceFromInbound(&model.Inbound{Id: 3, Tag: "t", Port: 443, Protocol: model.Browser, Settings: out})
-	if !ok || len(inst.Users) != 1 || inst.Users[0] != (User{Name: "dana", Password: "secret", MaxSessions: 2, Mbps: 20}) {
+	// Without a user limit, the IP limit is what holds an account's browsers.
+	want := []User{{Name: "dana", Password: "secret", MaxSessions: 2, Mbps: 20}, {Name: "omid", Password: "other", MaxAddresses: 2}}
+	if !ok || !slices.Equal(inst.Users, want) {
 		t.Fatalf("instance %+v", inst)
 	}
 	server.Domain = "fi.example.com"

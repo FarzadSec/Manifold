@@ -281,6 +281,7 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 // renewed; from another network the seat moves there with a new one, and the browser left is replaced.
 func (s *server) keep(in entry, l login, user User, conn *rawConn, remote string) entry {
 	from := addressOf(conn, remote)
+	crowded := s.crowded(user, in.sess.seat, l.device, remote, false)
 	s.mu.Lock()
 	if s.standingLocked(in.key, l, user.Password, from) != seatSecret {
 		s.mu.Unlock()
@@ -293,6 +294,10 @@ func (s *server) keep(in entry, l login, user User, conn *rawConn, remote string
 		}
 		s.mu.Unlock()
 		return in
+	}
+	if crowded {
+		s.mu.Unlock()
+		return s.refuseAddress(user, remote)
 	}
 	in.sess.place = [2]netip.Addr{}
 	in.sess.isAt(from, true)
@@ -351,6 +356,11 @@ func (s *server) begin(key sessionKey, user User, l login, worth standing, remot
 		s.seats.Claim(hold, user.MaxSessions)
 		sess.end()
 		return refused(seats.ReasonUserLimit)
+	}
+	if s.crowded(user, sess.seat, l.device, remote, true) {
+		sess.end()
+		s.seats.Release(sess.seat)
+		return s.refuseAddress(user, remote)
 	}
 	s.mu.Lock()
 	if now, ok := s.userLocked(user.Name); s.closed || !ok || now.Password != user.Password {
@@ -549,12 +559,22 @@ func (s *server) sweep(now time.Time) {
 		}
 	}
 	s.ageDevicesLocked(now)
+	held := map[string]User{}
+	for _, sess := range live {
+		if user, ok := s.userLocked(sess.user); ok && user.MaxAddresses > 0 {
+			held[user.Name] = user
+		}
+	}
 	s.mu.Unlock()
 	for _, sess := range live {
 		s.hear(sess)
 	}
 	for _, sess := range left {
 		s.seats.Release(sess.seat)
+	}
+	// A lower IP limit, and two browsers that moved at once to an address each, are held to here.
+	for _, user := range held {
+		s.holdToAddresses(user)
 	}
 }
 

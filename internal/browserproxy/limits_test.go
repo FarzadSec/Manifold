@@ -2,6 +2,7 @@ package browserproxy
 
 import (
 	"net/http"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -146,5 +147,106 @@ func TestAClosedBrowserGivesItsSeatToTheNext(t *testing.T) {
 	s.sweep(now.Add(quietFor))
 	if status, got := phone.take(t); status != http.StatusOK {
 		t.Fatalf("after it: %d %+v", status, got)
+	}
+}
+
+func TestTheIPLimitHoldsTheAddressesOfAnAccountWithoutAUserLimit(t *testing.T) {
+	SetInfrastructure([]netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")})
+	t.Cleanup(func() { infrastructure.Store(nil) })
+	p := newPlaces(t)
+	r := newRig(t, User{Name: "dana", Password: "secret", MaxAddresses: 1})
+	site := echo(t)
+	laptop := r.at(t, p, "203.0.113.7", r.signedIn(t, "dana", "secret", "laptop"))
+	phone := r.at(t, p, "203.0.113.7", r.signedIn(t, "dana", "secret", "phone"))
+	for _, b := range []*browser{laptop, phone} {
+		if status, got := b.take(t); status != http.StatusOK {
+			t.Fatalf("a browser at the address in use: %d %+v", status, got)
+		}
+	}
+	tunnel := laptop.connect(t, site)
+	tablet := r.at(t, p, "198.51.100.9", r.signedIn(t, "dana", "secret", "tablet"))
+	if status, got := tablet.take(t); status != http.StatusForbidden || got.Error != seats.ReasonUserLimit {
+		t.Fatalf("a browser at a second address: %d %+v", status, got)
+	}
+	if got := r.m.seats.Refusals("dana"); len(got) != 1 || got[0].Reason != seats.ReasonIPLimit || got[0].Remote != "198.51.100.9" {
+		t.Fatalf("refusals %+v", got)
+	}
+	if s := r.at(t, p, "198.51.100.9", r.browser(t, "dana", "secret")).connect(t, site); s.status != http.StatusForbidden {
+		t.Fatalf("the account's login at a second address: %d", s.status)
+	}
+	moving := r.at(t, p, "198.51.100.9", laptop)
+	moving.login = laptop.auth
+	if status, body := moving.ask(t, http.MethodPost, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"userLimit"}` {
+		t.Fatalf("a browser that moves to a second address: %d %s", status, body)
+	}
+	if !carries(tunnel) {
+		t.Fatal("a refused move cut the browser where it was")
+	}
+	if status, _ := r.at(t, p, "192.0.2.10", r.signedIn(t, "dana", "secret", "relayed")).take(t); status != http.StatusOK {
+		t.Fatalf("a browser behind a relay of the panel, where nobody is told apart: %d", status)
+	}
+	if status, _ := phone.ask(t, http.MethodDelete, SelfPath); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	if status, got := moving.take(t); status != http.StatusOK || got.Secret == "" {
+		t.Fatalf("the move once the address is its own: %d %+v", status, got)
+	}
+}
+
+func TestLoweringTheIPLimitCutsTheNewestAddress(t *testing.T) {
+	p := newPlaces(t)
+	r := newRig(t, User{Name: "dana", Password: "secret", MaxAddresses: 2})
+	site := echo(t)
+	home := r.at(t, p, "203.0.113.7", r.signedIn(t, "dana", "secret", "laptop"))
+	office := r.at(t, p, "198.51.100.9", r.signedIn(t, "dana", "secret", "desktop"))
+	var tunnels []*stream
+	for _, b := range []*browser{home, office} {
+		if status, _ := b.take(t); status != http.StatusOK {
+			t.Fatal(status)
+		}
+		tunnels = append(tunnels, b.connect(t, site))
+	}
+	r.inst.Users = []User{{Name: "dana", Password: "secret", MaxAddresses: 1}}
+	if err := r.m.Ensure(r.inst); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, tunnels[1])
+	if !carries(tunnels[0]) {
+		t.Fatal("the older address was cut")
+	}
+	back := r.at(t, p, "198.51.100.9", office)
+	back.login = office.auth
+	if status, body := back.ask(t, http.MethodPost, SelfPath); status != http.StatusForbidden || body != `{"ok":false,"error":"userLimit"}` {
+		t.Fatalf("the cut browser is told %d %s", status, body)
+	}
+}
+
+func TestTheIPLimitLeavesOutTheAddressesTheOperatorAllows(t *testing.T) {
+	SetIPLimitAllowlist([]netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")})
+	t.Cleanup(func() { uncounted.Store(nil) })
+	p := newPlaces(t)
+	r := newRig(t, User{Name: "dana", Password: "secret", MaxAddresses: 1})
+	for i, place := range []string{"203.0.113.7", "198.51.100.9", "198.51.100.10"} {
+		b := r.at(t, p, place, r.signedIn(t, "dana", "secret", place))
+		if status, got := b.take(t); status != http.StatusOK {
+			t.Fatalf("browser %d, at %s: %d %+v", i, place, status, got)
+		}
+	}
+}
+
+func TestOfTwoBrowsersAtOnceTheLaterIsOneAddressTooMany(t *testing.T) {
+	r := newRig(t)
+	s := r.m.servers[r.inst.Id].server
+	for _, h := range []seats.Hold{
+		{ID: "browser/7#1/1", Account: "dana", Protocol: Protocol, Inbound: 7, Device: "a", Remote: "203.0.113.7", Speaks: true},
+		{ID: "browser/7#1/2", Account: "dana", Protocol: Protocol, Inbound: 7, Device: "b", Remote: "198.51.100.9", Speaks: true},
+	} {
+		if !r.m.seats.Take(h, 0, 0) {
+			t.Fatal("no seat")
+		}
+	}
+	user := User{Name: "dana", MaxAddresses: 1}
+	if s.crowded(user, "browser/7#1/1", "a", "203.0.113.7", true) || !s.crowded(user, "browser/7#1/2", "b", "198.51.100.9", true) {
+		t.Fatal("the earlier browser lost, or the later won")
 	}
 }

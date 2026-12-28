@@ -1,6 +1,8 @@
 package job
 
 import (
+	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -70,5 +72,14 @@ func TestIpLimitAllowlistEmptyListChangesNothing(t *testing.T) {
 	limited, allowed := parseIpLimitAllowlist("").split(live)
 	if allowed != nil || len(limited) != 2 {
 		t.Fatalf("empty allowlist changed the input: limited=%v allowed=%v", limited, allowed)
+	}
+}
+
+// The browser proxy takes the list as networks: a single address must cover itself and nothing more.
+func TestIpLimitAllowlistAsNetworksCoversExactlyItsAddresses(t *testing.T) {
+	got := parseIpLimitAllowlist("198.51.100.0/24, 203.0.113.10, 2001:db8::1").asPrefixes()
+	want := []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.10/32"), netip.MustParsePrefix("2001:db8::1/128")}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

@@ -11,6 +11,7 @@ import (
 type BrowserJob struct {
 	inboundService service.InboundService
 	appService     service.AppService
+	settingService service.SettingService
 }
 
 func NewBrowserJob() *BrowserJob {
@@ -29,6 +30,9 @@ func (j *BrowserJob) Run() {
 	}
 	if own, err := service.TrustedInfrastructure(); err == nil {
 		browserproxy.SetInfrastructure(own)
+	}
+	if allowed, err := j.settingService.GetIpLimitAllowlist(); err == nil {
+		browserproxy.SetIPLimitAllowlist(parseIpLimitAllowlist(allowed).asPrefixes())
 	}
 	browserproxy.GetManager().Reconcile(desired)
 	j.endSignedOut()
