@@ -106,6 +106,14 @@ func getOptionalUserString(user map[string]any, key string) (string, error) {
 // apiSockets holds, by API port, the unix socket a running core serves that API on in place of TCP.
 var apiSockets sync.Map
 
+// APITarget is the gRPC target of the API a core serves under port: its socket, or loopback TCP.
+func APITarget(port int) string {
+	if socket, onSocket := apiSockets.Load(port); onSocket {
+		return "unix://" + socket.(string)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
 func setAPISocket(port int, socket string) {
 	if socket == "" {
 		apiSockets.Delete(port)
@@ -116,7 +124,14 @@ func setAPISocket(port int, socket string) {
 
 // APISocketPath is where the panel's own core serves its API, for root alone: on loopback TCP any user
 // of the server, and every forwarder that dials 127.0.0.1, could add inbounds and read every account.
-func APISocketPath() string { return filepath.Join(config.GetBinFolderPath(), "xray-api.sock") }
+func APISocketPath() string {
+	path := filepath.Join(config.GetBinFolderPath(), "xray-api.sock")
+	// The core takes only an absolute path for a socket, and the bin folder is relative by default.
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
 
 // PinAPIToSocket has the config's API inbound listen on APISocketPath; its port stays the API's name.
 // Windows keeps loopback TCP: a path there does not start with '/', which is how the panel finds the socket.
@@ -148,11 +163,7 @@ func (x *XrayAPI) Init(apiPort int) error {
 		return fmt.Errorf("invalid Xray API port: %d", apiPort)
 	}
 
-	addr := fmt.Sprintf("127.0.0.1:%d", apiPort)
-	if socket, onSocket := apiSockets.Load(apiPort); onSocket {
-		addr = "unix://" + socket.(string)
-	}
-	conn, err := grpc.NewClient(addr,
+	conn, err := grpc.NewClient(APITarget(apiPort),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxStatsReplyBytes)),
 	)
