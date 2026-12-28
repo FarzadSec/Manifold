@@ -1409,6 +1409,32 @@ type AppNotice struct {
 
 func (AppNotice) TableName() string { return "app_notices" }
 
+// SubGuideSection is an admin's own connection guide for one tab, platform and language of the
+// subscription page, its blocks as JSON; without a row the page shows the shipped default.
+type SubGuideSection struct {
+	Id        int    `gorm:"primaryKey;autoIncrement"`
+	Tab       string `gorm:"not null;uniqueIndex:idx_sub_guide_section_key"`
+	Platform  string `gorm:"not null;uniqueIndex:idx_sub_guide_section_key"`
+	Lang      string `gorm:"not null;uniqueIndex:idx_sub_guide_section_key"`
+	Blocks    string `gorm:"type:text;not null"`
+	UpdatedAt int64  `gorm:"column:updated_at;not null;autoUpdateTime:milli"`
+}
+
+func (SubGuideSection) TableName() string { return "sub_guide_sections" }
+
+// SubGuideMedia is a video or picture an admin uploaded for the guide, stored under Name in the
+// panel's sub-guide folder; Title is the name it was uploaded with.
+type SubGuideMedia struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement" example:"3"`
+	Name      string `json:"name" gorm:"not null;uniqueIndex" example:"0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4"`
+	Title     string `json:"title" gorm:"not null" example:"wireguard-android.mp4"`
+	Kind      string `json:"kind" gorm:"not null" example:"video"`
+	Size      int64  `json:"size" gorm:"not null" example:"7340032"`
+	CreatedAt int64  `json:"createdAt" gorm:"column:created_at;not null;autoCreateTime:milli" example:"1767225600000"`
+}
+
+func (SubGuideMedia) TableName() string { return "sub_guide_media" }
+
 // AppReport is a support report a signed-in app sent: the user's words and its log, filed under
 // the session's account and that account's Telegram id as they were at the time.
 type AppReport struct {

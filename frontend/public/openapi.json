@@ -854,6 +854,11 @@
           "subExpiredTemplate": {
             "type": "string"
           },
+          "subGuideMaxUploadMB": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
           "subHappAlwaysHwid": {
             "type": "boolean"
           },
@@ -1303,6 +1308,7 @@
           "subEnableRouting",
           "subEncrypt",
           "subExpiredTemplate",
+          "subGuideMaxUploadMB",
           "subHappAlwaysHwid",
           "subHappAutoConnect",
           "subHappAutoConnectType",
@@ -1714,6 +1720,11 @@
           },
           "subExpiredTemplate": {
             "type": "string"
+          },
+          "subGuideMaxUploadMB": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
           },
           "subHappAlwaysHwid": {
             "type": "boolean"
@@ -2172,6 +2183,7 @@
           "subEnableRouting",
           "subEncrypt",
           "subExpiredTemplate",
+          "subGuideMaxUploadMB",
           "subHappAlwaysHwid",
           "subHappAutoConnect",
           "subHappAutoConnectType",
@@ -6142,6 +6154,141 @@
         ],
         "type": "object"
       },
+      "GuideBlock": {
+        "description": "GuideBlock is one piece of a guide. Text is the body of a heading, paragraph or callout and the\ncaption of a video or image; Media names an upload, URL a link outside the panel.",
+        "properties": {
+          "items": {
+            "example": [
+              "برنامه را نصب کنید",
+              "روی اتصال بزنید"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "example": "دانلود WireGuard",
+            "type": "string"
+          },
+          "media": {
+            "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "type": "string"
+          },
+          "text": {
+            "example": "برنامه را باز کنید",
+            "type": "string"
+          },
+          "tone": {
+            "example": "info",
+            "type": "string"
+          },
+          "type": {
+            "example": "steps",
+            "type": "string"
+          },
+          "url": {
+            "example": "https://www.wireguard.com/install/",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "GuideSection": {
+        "description": "GuideSection is one tab, platform and language of the connection guide; Custom is set when the\nadmin saved it, otherwise Blocks are the shipped default.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/GuideBlock"
+            },
+            "type": "array"
+          },
+          "custom": {
+            "example": false,
+            "type": "boolean"
+          },
+          "lang": {
+            "example": "fa",
+            "type": "string"
+          },
+          "platform": {
+            "example": "android",
+            "type": "string"
+          },
+          "tab": {
+            "example": "wireguard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocks",
+          "custom",
+          "lang",
+          "platform",
+          "tab"
+        ],
+        "type": "object"
+      },
+      "GuideSectionSave": {
+        "description": "GuideSectionSave is one section to store; Blocks are ignored by reset.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/GuideBlock"
+            },
+            "type": "array"
+          },
+          "lang": {
+            "example": "fa",
+            "type": "string"
+          },
+          "platform": {
+            "example": "android",
+            "type": "string"
+          },
+          "tab": {
+            "example": "wireguard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocks",
+          "lang",
+          "platform",
+          "tab"
+        ],
+        "type": "object"
+      },
+      "GuideView": {
+        "description": "GuideView is the whole guide for the editor: every section, the uploads and the upload size limit.",
+        "properties": {
+          "maxUploadMB": {
+            "example": 100,
+            "type": "integer"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/SubGuideMedia"
+            },
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/GuideSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "maxUploadMB",
+          "media",
+          "sections"
+        ],
+        "type": "object"
+      },
       "HappLinkResult": {
         "properties": {
           "encryptedLink": {
@@ -10040,6 +10187,46 @@
         ],
         "type": "object"
       },
+      "SubGuideMedia": {
+        "description": "SubGuideMedia is a video or picture an admin uploaded for the guide, stored under Name in the\npanel's sub-guide folder; Title is the name it was uploaded with.",
+        "properties": {
+          "createdAt": {
+            "example": 1767225600000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "kind": {
+            "example": "video",
+            "type": "string"
+          },
+          "name": {
+            "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "type": "string"
+          },
+          "size": {
+            "example": 7340032,
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "example": "wireguard-android.mp4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "id",
+          "kind",
+          "name",
+          "size",
+          "title"
+        ],
+        "type": "object"
+      },
       "TgBotCapabilities": {
         "description": "TgBotCapabilities is the browser-safe shape of the bot's own capabilities.",
         "properties": {
@@ -12941,6 +13128,10 @@
     {
       "name": "App",
       "description": "The locations the app offers, the notices it shows and the support reports it sends. A location (Germany, say) gathers the inbounds that serve it, on any protocol and any server; an inbound serves one location at most, and one in none is still used by the app's quick connect. The app itself signs in on the subscription server (see Subscription Server → app/v1); app access is switched on with the appEnable setting."
+    },
+    {
+      "name": "Connection Guide",
+      "description": "The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off."
     },
     {
       "name": "Subscription Server",
@@ -33149,6 +33340,322 @@
                       "topError": "no_traffic"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide": {
+      "get": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Return every section of the guide as the page shows it (custom is true for one the admin saved), the uploads, newest first, and the upload size limit in MB (setting subGuideMaxUploadMB).",
+        "operationId": "get_panel_api_subGuide",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/GuideView"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "maxUploadMB": 100,
+                    "media": [
+                      {
+                        "createdAt": 1767225600000,
+                        "id": 3,
+                        "kind": "video",
+                        "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                        "size": 7340032,
+                        "title": "wireguard-android.mp4"
+                      }
+                    ],
+                    "sections": [
+                      {
+                        "blocks": [
+                          {
+                            "items": [
+                              "برنامه را نصب کنید",
+                              "روی اتصال بزنید"
+                            ],
+                            "label": "دانلود WireGuard",
+                            "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                            "text": "برنامه را باز کنید",
+                            "tone": "info",
+                            "type": "steps",
+                            "url": "https://www.wireguard.com/install/"
+                          }
+                        ],
+                        "custom": false,
+                        "lang": "fa",
+                        "platform": "android",
+                        "tab": "wireguard"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/save": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Replace one section with the given blocks. Block types: heading, paragraph, callout (tone info, warning or success), steps (items), button (label, url), video and image (an upload by media, or a url). Refused for an unknown section or block type, empty or over-long text, control characters, a link that is not http(s) or carries a login, or an upload that does not exist.",
+        "operationId": "post_panel_api_subGuide_save",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tab": "wireguard",
+                "platform": "android",
+                "lang": "fa",
+                "blocks": [
+                  {
+                    "type": "heading",
+                    "text": "نصب برنامه"
+                  },
+                  {
+                    "type": "button",
+                    "label": "WireGuard",
+                    "url": "https://www.wireguard.com/install/"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/reset": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Put the shipped default back for one section and return its blocks.",
+        "operationId": "post_panel_api_subGuide_reset",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tab": "wireguard",
+                "platform": "android",
+                "lang": "fa"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/upload": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Upload a video (MP4, WebM) or picture (PNG, JPEG, WebP) for the guide. The type is read from the file itself, not its name; it is stored under a random name. Refused past the subGuideMaxUploadMB setting.",
+        "operationId": "post_panel_api_subGuide_media_upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The video or picture."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/SubGuideMedia"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "createdAt": 1767225600000,
+                    "id": 3,
+                    "kind": "video",
+                    "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                    "size": 7340032,
+                    "title": "wireguard-android.mp4"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/del/{name}": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Delete an upload. Guide blocks that show it are left out of the page from then on.",
+        "operationId": "post_panel_api_subGuide_media_del_name",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Stored name of the upload.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/{name}": {
+      "get": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Return an upload for the editor's preview, with range requests.",
+        "operationId": "get_panel_api_subGuide_media_name",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Stored name of the upload.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
                 }
               }
             }

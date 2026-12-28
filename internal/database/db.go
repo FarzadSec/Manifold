@@ -78,6 +78,8 @@ func allModels() []any {
 		&model.AppSession{},
 		&model.AppLocation{},
 		&model.AppNotice{},
+		&model.SubGuideSection{},
+		&model.SubGuideMedia{},
 		&model.AppReport{},
 		&model.AppConnEvent{},
 		&model.AppLocationInbound{},
@@ -1847,9 +1849,22 @@ func runSeeders(isUsersEmpty bool) error {
 		}
 	}
 
+	if err := dropLegacySubVpnOnlyTemplate(); err != nil {
+		return err
+	}
+
 	// Idempotent, not seeder-gated: bad values can re-enter via a restored
 	// backup, so re-check on every start.
 	return normalizeSettingPaths()
+}
+
+// legacySubVpnOnlyTemplate is the notice proxy apps showed before 0.30.0.
+const legacySubVpnOnlyTemplate = "🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser"
+
+// dropLegacySubVpnOnlyTemplate removes the stored old default, which a settings save writes back
+// untouched, so the new default applies; a restored backup can bring it back, so it runs every start.
+func dropLegacySubVpnOnlyTemplate() error {
+	return db.Where("key = ? AND value = ?", "subVpnOnlyTemplate", legacySubVpnOnlyTemplate).Delete(&model.Setting{}).Error
 }
 
 // ensurePanelOwner makes the oldest account the owner when none is (a database from before the

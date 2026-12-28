@@ -13,7 +13,6 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/l2tp"
 	"github.com/mhsanaei/3x-ui/v3/internal/openvpn"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
 // seedNativeAccount stores an OpenVPN and an L2TP inbound with one client on
@@ -115,16 +114,22 @@ func TestSubscriptionAddressOfAnAccountWithoutProxyInbounds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("body does not decode: %v", err)
 	}
-	if lines := strings.Fields(string(decoded)); len(lines) != 1 || !strings.HasPrefix(lines[0], "socks://127.0.0.1:1#") {
+	lines := strings.Fields(string(decoded))
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "socks://127.0.0.1:1#") {
 		t.Fatalf("a proxy app got %q, want the notice and nothing it cannot import", decoded)
+	}
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "socks://127.0.0.1:") {
+			t.Fatalf("a proxy app got %q besides the notice", line)
+		}
 	}
 
 	// Xray has no outbound for either protocol: a JSON config for them would be
 	// a "server" whose only outbounds are direct and block.
 	asJSON := httptest.NewRecorder()
 	router.ServeHTTP(asJSON, httptest.NewRequest(http.MethodGet, "http://vpn.example.com/json/native-sub", nil))
-	docs := parseSubJsonDocs(t, "["+asJSON.Body.String()+"]")
-	if asJSON.Code != http.StatusOK || len(docs) != 1 || docs[0]["remarks"] != service.DefaultSubVpnOnlyTemplate {
+	docs := parseSubJsonDocs(t, asJSON.Body.String())
+	if asJSON.Code != http.StatusOK || len(docs) != len(lines) || docs[0]["remarks"] != rtl("⚠️ اشتراک نامحدود شما: OpenVPN و L2TP") {
 		t.Fatalf("JSON subscription = %d, want the notice alone:\n%s", asJSON.Code, asJSON.Body.String())
 	}
 }

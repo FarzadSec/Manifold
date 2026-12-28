@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSubApps,
   daysUntil,
-  detectPlatform,
+  defaultTab,
+  detectGuidePlatform,
+  lineDirection,
   resolveSubStatus,
+  subFileUrl,
   usagePercent,
 } from '@/pages/sub/subPageModel';
 
@@ -63,27 +66,78 @@ describe('usagePercent', () => {
   });
 });
 
-describe('detectPlatform', () => {
+describe('detectGuidePlatform', () => {
   it.each([
     [
       'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36',
+      0,
       'android',
     ],
     [
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+      5,
+      'ios',
+    ],
+    // iPadOS asks for the desktop site with a Mac agent; only its touch screen tells it apart.
+    [
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15',
+      5,
       'ios',
     ],
     [
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15',
-      'ios',
+      0,
+      'macos',
     ],
     [
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36',
-      'android',
+      0,
+      'windows',
     ],
-    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36', 'android'],
-  ])('%s -> %s', (ua, want) => {
-    expect(detectPlatform(ua)).toBe(want);
+    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36', 0, 'linux'],
+    [
+      'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/128.0 Safari/537.36',
+      0,
+      'linux',
+    ],
+  ] as const)('%s (%d touch points) -> %s', (ua, touch, want) => {
+    expect(detectGuidePlatform(ua, touch)).toBe(want);
+  });
+});
+
+describe('defaultTab', () => {
+  it('opens the tab the link asks for when the account has it', () => {
+    expect(defaultTab(['v2ray', 'wireguard', 'app'], 'android', 'wireguard')).toBe('wireguard');
+    expect(defaultTab(['v2ray', 'app'], 'android', 'openvpn')).toBe('app');
+  });
+
+  it('opens DT Connect first, the easiest way, except on iPhone where it does not exist', () => {
+    expect(defaultTab(['wireguard', 'openvpn', 'app'], 'windows')).toBe('app');
+    expect(defaultTab(['wireguard', 'openvpn', 'app'], 'ios')).toBe('wireguard');
+  });
+
+  it('is undefined for an account without configs', () => {
+    expect(defaultTab([], 'android')).toBeUndefined();
+  });
+});
+
+describe('subFileUrl', () => {
+  it('puts a file route under the subscription link, without its query or a double slash', () => {
+    expect(subFileUrl('https://s.example.com:2096/sub/abc', 'wireguard/1')).toBe(
+      'https://s.example.com:2096/sub/abc/wireguard/1',
+    );
+    expect(subFileUrl('https://s.example.com/sub/abc/?lang=fa#x', 'openvpn/all.zip')).toBe(
+      'https://s.example.com/sub/abc/openvpn/all.zip',
+    );
+  });
+});
+
+describe('lineDirection', () => {
+  it('lays out an English or command line left to right inside a Persian guide', () => {
+    expect(lineDirection('sudo apt install wireguard', 'rtl')).toBe('ltr');
+    expect(lineDirection('«Import from file» را بزنید', 'rtl')).toBeUndefined();
+    expect(lineDirection('WireGuard را باز کنید', 'rtl')).toBeUndefined();
+    expect(lineDirection('sudo apt install wireguard', 'ltr')).toBeUndefined();
   });
 });
 
@@ -92,17 +146,18 @@ describe('buildSubApps', () => {
   const encSub = encodeURIComponent(subUrl);
   const sub = { subUrl, sId: 'abc', subTitle: 'Nova Net' };
 
-  it('offers Android and iOS app lists only', () => {
-    expect(Object.keys(buildSubApps(sub))).toEqual(['android', 'ios']);
+  it('offers apps for every platform the guide has', () => {
+    expect(Object.keys(buildSubApps(sub))).toEqual(['android', 'ios', 'windows', 'macos', 'linux']);
   });
 
-  it('gives every Android app a one-tap import link', () => {
+  it('puts the app the guide names first, then the other one-tap imports', () => {
     expect(buildSubApps(sub).android).toEqual([
-      { name: 'V2Box', url: `v2box://install-sub?url=${encSub}&name=abc` },
       { name: 'V2RayNG', url: `v2rayng://install-config?url=${encSub}` },
+      { name: 'Hiddify', url: `hiddify://import/${subUrl}#Nova%20Net` },
+      { name: 'Happ', url: `happ://add/${subUrl}` },
+      { name: 'V2Box', url: `v2box://install-sub?url=${encSub}&name=abc` },
       { name: 'Sing-box', url: `sing-box://import-remote-profile?url=${encSub}#Nova%20Net` },
       { name: 'V2RayTun', url: `v2raytun://import/${subUrl}` },
-      { name: 'Happ', url: `happ://add/${subUrl}` },
       { name: 'Incy', url: `incy://add/${subUrl}` },
     ]);
   });
@@ -110,17 +165,25 @@ describe('buildSubApps', () => {
   it('gives every iOS app a one-tap import link', () => {
     const rocket = Buffer.from(`${subUrl}?flag=shadowrocket`).toString('base64');
     expect(buildSubApps(sub).ios).toEqual([
-      { name: 'Shadowrocket', url: `shadowrocket://add/sub://${rocket}?remark=Nova%20Net` },
-      { name: 'V2Box', url: `v2box://install-sub?url=${encSub}&name=abc` },
       { name: 'Streisand', url: `streisand://import/${encSub}` },
-      { name: 'V2RayTun', url: `v2raytun://import/${subUrl}` },
       { name: 'Happ', url: `happ://add/${subUrl}` },
+      { name: 'V2Box', url: `v2box://install-sub?url=${encSub}&name=abc` },
+      { name: 'Shadowrocket', url: `shadowrocket://add/sub://${rocket}?remark=Nova%20Net` },
+      { name: 'V2RayTun', url: `v2raytun://import/${subUrl}` },
       { name: 'Incy', url: `incy://add/${subUrl}` },
     ]);
   });
 
-  it('names the sing-box profile after the subscription id when there is no title', () => {
-    expect(buildSubApps({ ...sub, subTitle: '' }).android[2].url).toBe(
+  it('offers Hiddify on computers', () => {
+    for (const platform of ['windows', 'macos', 'linux'] as const) {
+      expect(buildSubApps(sub)[platform]).toEqual([
+        { name: 'Hiddify', url: `hiddify://import/${subUrl}#Nova%20Net` },
+      ]);
+    }
+  });
+
+  it('names the profiles after the subscription id when there is no title', () => {
+    expect(buildSubApps({ ...sub, subTitle: '' }).android[4].url).toBe(
       `sing-box://import-remote-profile?url=${encSub}#abc`,
     );
   });
@@ -128,7 +191,7 @@ describe('buildSubApps', () => {
   it('appends flag=shadowrocket with & when the subscription URL already has a query', () => {
     const withQuery = { ...sub, subUrl: `${subUrl}?token=1` };
     const rocket = Buffer.from(`${subUrl}?token=1&flag=shadowrocket`).toString('base64');
-    expect(buildSubApps(withQuery).ios[0].url).toBe(
+    expect(buildSubApps(withQuery).ios[3].url).toBe(
       `shadowrocket://add/sub://${rocket}?remark=Nova%20Net`,
     );
   });

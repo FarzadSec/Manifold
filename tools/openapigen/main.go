@@ -52,6 +52,7 @@ func run(root, outDir string) error {
 				"SubBalancer",
 				"AppLocation",
 				"AppNotice",
+				"SubGuideMedia",
 				"AppReport",
 				"Role",
 				"Plan",
@@ -135,6 +136,7 @@ func run(root, outDir string) error {
 				"InboundOption",
 				"InboundDeployResult",
 				"AppConnStat",
+				"GuideSection",
 				"HappLinkResult",
 				"SubEntry",
 				"ClientSlim",
@@ -238,7 +240,7 @@ func run(root, outDir string) error {
 		},
 		{
 			Path:        resolveRel(root, "internal/web/controller"),
-			StructAllow: setOf("TgBotCapabilities", "MeView", "TwoFactorSetupView", "OwnerView"),
+			StructAllow: setOf("TgBotCapabilities", "MeView", "TwoFactorSetupView", "OwnerView", "GuideView", "GuideSectionSave"),
 		},
 		{
 			Path:        resolveRel(root, "internal/amneziawg"),
@@ -265,6 +267,10 @@ func run(root, outDir string) error {
 		{
 			Path:        resolveRel(root, "internal/sub"),
 			StructAllow: setOf("AppProfile", "AppAccount", "AppConfig", "AppPlace", "AppBrowserProxy"),
+		},
+		{
+			Path:        resolveRel(root, "internal/subguide"),
+			StructAllow: setOf("GuideBlock"),
 		},
 		{
 			Path:        resolveRel(root, "internal/subtheme"),

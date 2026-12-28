@@ -1,0 +1,2087 @@
+{
+ "v2ray": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با «لینک اشتراک» همه‌ی سرورها یک‌جا به برنامه اضافه می‌شوند و خودکار به‌روز می‌مانند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود v2rayNG",
+     "url": "https://github.com/2dust/v2rayNG/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "دانلود Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "از صفحه‌ی دانلود، فایلی را بگیرید که اسمش با universal.apk تمام می‌شود و نصبش کنید."
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن اشتراک"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه، بالاتر، دکمه‌ی «افزودن به v2rayNG» (یا برنامه‌ای که نصب کردید) را بزنید.",
+      "اگر برنامه باز نشد: دکمه‌ی «کپی لینک اشتراک» را بزنید، v2rayNG را باز کنید، روی ➕ بالای صفحه بزنید و «Import config from Clipboard» را انتخاب کنید.",
+      "در v2rayNG از منوی ⋮ گزینه‌ی «Update subscription» را بزنید تا سرورها بیایند."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "یکی از سرورها را انتخاب کنید.",
+      "دکمه‌ی گرد پایین صفحه را بزنید و درخواست VPN را تأیید کنید.",
+      "وقتی بالای گوشی علامت کلید 🔑 آمد، وصل هستید."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "اگر سروری وصل نشد، از منوی ⋮ «Test all configurations» را بزنید و سروری را که کمترین عدد را دارد انتخاب کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The subscription link adds every server to the app at once and keeps them up to date."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download v2rayNG",
+     "url": "https://github.com/2dust/v2rayNG/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "Download Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "On the download page, take the file whose name ends in universal.apk and install it."
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the subscription"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Higher up on this page, tap “Add to v2rayNG” (or the app you installed).",
+      "If the app does not open: tap “Copy subscription link”, open v2rayNG, tap ➕ at the top and choose “Import config from Clipboard”.",
+      "In v2rayNG, open the ⋮ menu and tap “Update subscription” to load the servers."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Pick a server.",
+      "Tap the round button at the bottom and allow the VPN request.",
+      "A key icon 🔑 at the top of the phone means you are connected."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "If a server does not connect, tap ⋮ → “Test all configurations” and pick the server with the lowest number."
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با «لینک اشتراک» همه‌ی سرورها یک‌جا به برنامه اضافه می‌شوند و خودکار به‌روز می‌مانند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "Streisand از App Store",
+     "url": "https://apps.apple.com/app/streisand/id6450534064"
+    },
+    {
+     "type": "button",
+     "label": "Happ از App Store",
+     "url": "https://apps.apple.com/app/happ-proxy-utility/id6504287215"
+    },
+    {
+     "type": "button",
+     "label": "V2Box از App Store",
+     "url": "https://apps.apple.com/app/v2box-v2ray-client/id6446814690"
+    },
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "این برنامه‌ها در App Store ایران نیستند؛ با Apple ID یک کشور دیگر وارد App Store شوید."
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن اشتراک"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه، بالاتر، دکمه‌ی «افزودن به Streisand» (یا برنامه‌ای که نصب کردید) را بزنید.",
+      "اگر برنامه باز نشد: دکمه‌ی «کپی لینک اشتراک» را بزنید، برنامه را باز کنید، روی ➕ بزنید و «Add from Clipboard» را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "یکی از سرورها را انتخاب کنید و دکمه‌ی اتصال را بزنید.",
+      "بار اول آیفون می‌پرسد «Add VPN Configurations»؛ «Allow» را بزنید و رمز گوشی را وارد کنید.",
+      "وقتی بالای صفحه علامت VPN آمد، وصل هستید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The subscription link adds every server to the app at once and keeps them up to date."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Streisand on the App Store",
+     "url": "https://apps.apple.com/app/streisand/id6450534064"
+    },
+    {
+     "type": "button",
+     "label": "Happ on the App Store",
+     "url": "https://apps.apple.com/app/happ-proxy-utility/id6504287215"
+    },
+    {
+     "type": "button",
+     "label": "V2Box on the App Store",
+     "url": "https://apps.apple.com/app/v2box-v2ray-client/id6446814690"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the subscription"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Higher up on this page, tap “Add to Streisand” (or the app you installed).",
+      "If the app does not open: tap “Copy subscription link”, open the app, tap ➕ and choose “Add from Clipboard”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Pick a server and tap connect.",
+      "The first time, iOS asks to “Add VPN Configurations”: tap “Allow” and enter your passcode.",
+      "The VPN icon at the top of the screen means you are connected."
+     ]
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با «لینک اشتراک» همه‌ی سرورها یک‌جا به برنامه اضافه می‌شوند و خودکار به‌روز می‌مانند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "دانلود v2rayN",
+     "url": "https://github.com/2dust/v2rayN/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "از صفحه‌ی دانلود Hiddify فایلی را بگیرید که اسمش با Windows-Setup-x64.exe تمام می‌شود."
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن اشتراک"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «کپی لینک اشتراک» را بزنید.",
+      "Hiddify را باز کنید و روی «New Profile» (یا ➕) بزنید.",
+      "«Add From Clipboard» را بزنید؛ اشتراک با همه‌ی سرورها اضافه می‌شود."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "دکمه‌ی بزرگ وسط صفحه را بزنید.",
+      "وقتی نوشته شد «Connected»، وصل هستید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The subscription link adds every server to the app at once and keeps them up to date."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "Download v2rayN",
+     "url": "https://github.com/2dust/v2rayN/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "From the Hiddify download page, take the file ending in Windows-Setup-x64.exe."
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the subscription"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Tap “Copy subscription link” on this page.",
+      "Open Hiddify and click “New Profile” (or ➕).",
+      "Click “Add From Clipboard”: the subscription and all its servers are added."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click the big button in the middle.",
+      "When it says “Connected”, you are connected."
+     ]
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با «لینک اشتراک» همه‌ی سرورها یک‌جا به برنامه اضافه می‌شوند و خودکار به‌روز می‌مانند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "از صفحه‌ی دانلود Hiddify فایلی را بگیرید که اسمش با MacOS.dmg تمام می‌شود."
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن اشتراک"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «کپی لینک اشتراک» را بزنید.",
+      "Hiddify را باز کنید و روی «New Profile» (یا ➕) بزنید.",
+      "«Add From Clipboard» را بزنید؛ اشتراک با همه‌ی سرورها اضافه می‌شود."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "دکمه‌ی بزرگ وسط صفحه را بزنید.",
+      "وقتی نوشته شد «Connected»، وصل هستید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The subscription link adds every server to the app at once and keeps them up to date."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "From the Hiddify download page, take the file ending in MacOS.dmg."
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the subscription"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Tap “Copy subscription link” on this page.",
+      "Open Hiddify and click “New Profile” (or ➕).",
+      "Click “Add From Clipboard”: the subscription and all its servers are added."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click the big button in the middle.",
+      "When it says “Connected”, you are connected."
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با «لینک اشتراک» همه‌ی سرورها یک‌جا به برنامه اضافه می‌شوند و خودکار به‌روز می‌مانند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "دانلود v2rayN",
+     "url": "https://github.com/2dust/v2rayN/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "از صفحه‌ی دانلود Hiddify فایل AppImage یا deb را بگیرید."
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن اشتراک"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «کپی لینک اشتراک» را بزنید.",
+      "Hiddify را باز کنید و روی «New Profile» (یا ➕) بزنید.",
+      "«Add From Clipboard» را بزنید؛ اشتراک با همه‌ی سرورها اضافه می‌شود."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "دکمه‌ی بزرگ وسط صفحه را بزنید.",
+      "وقتی نوشته شد «Connected»، وصل هستید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The subscription link adds every server to the app at once and keeps them up to date."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download Hiddify",
+     "url": "https://github.com/hiddify/hiddify-app/releases/latest"
+    },
+    {
+     "type": "button",
+     "label": "Download v2rayN",
+     "url": "https://github.com/2dust/v2rayN/releases/latest"
+    },
+    {
+     "type": "paragraph",
+     "text": "From the Hiddify download page, take the AppImage or the .deb file."
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the subscription"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Tap “Copy subscription link” on this page.",
+      "Open Hiddify and click “New Profile” (or ➕).",
+      "Click “Add From Clipboard”: the subscription and all its servers are added."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click the big button in the middle.",
+      "When it says “Connected”, you are connected."
+     ]
+    }
+   ]
+  }
+ },
+ "wireguard": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. فایل لوکیشنی را که می‌خواهید بگیرید، یا «دانلود همه» را بزنید تا همه یک‌جا بیایند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard از Google Play",
+     "url": "https://play.google.com/store/apps/details?id=com.wireguard.android"
+    },
+    {
+     "type": "button",
+     "label": "سایت رسمی WireGuard",
+     "url": "https://www.wireguard.com/install/"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه، کنار لوکیشن دلخواه «دانلود» را بزنید (یا «دانلود همه»).",
+      "WireGuard را باز کنید و روی ➕ پایین صفحه بزنید.",
+      "«Import from file or archive» را بزنید و فایل دانلودشده را از پوشه‌ی Download انتخاب کنید.",
+      "راه دیگر: «Scan from QR code» را بزنید و QR همان لوکیشن را از صفحه‌ی یک دستگاه دیگر اسکن کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "کلید کنار اسم لوکیشن را روشن کنید و درخواست VPN را تأیید کنید.",
+      "هر بار فقط یک لوکیشن را روشن نگه دارید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. Download the one you want, or “Download all” to get them in one go."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard on Google Play",
+     "url": "https://play.google.com/store/apps/details?id=com.wireguard.android"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard's own site",
+     "url": "https://www.wireguard.com/install/"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, tap “Download” next to the location you want (or “Download all”).",
+      "Open WireGuard and tap ➕ at the bottom.",
+      "Tap “Import from file or archive” and pick the downloaded file in the Download folder.",
+      "Or tap “Scan from QR code” and scan that location's QR code on another device's screen."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Turn on the switch next to the location and allow the VPN request.",
+      "Keep only one location on at a time."
+     ]
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. فایل لوکیشنی را که می‌خواهید بگیرید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard از App Store",
+     "url": "https://apps.apple.com/app/wireguard/id1441195209"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه، کنار لوکیشن دلخواه «دانلود» را بزنید؛ فایل در برنامه‌ی Files ذخیره می‌شود.",
+      "WireGuard را باز کنید، روی ➕ بزنید و «Create from file or archive» را انتخاب کنید.",
+      "از پوشه‌ی Downloads فایل را انتخاب کنید.",
+      "راه دیگر: «Create from QR code» را بزنید و QR همان لوکیشن را از صفحه‌ی یک دستگاه دیگر اسکن کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "بار اول «Allow» را بزنید و رمز گوشی را وارد کنید.",
+      "کلید کنار اسم لوکیشن را روشن کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. Download the one you want."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard on the App Store",
+     "url": "https://apps.apple.com/app/wireguard/id1441195209"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, tap “Download” next to the location you want; the file is saved in the Files app.",
+      "Open WireGuard, tap ➕ and choose “Create from file or archive”.",
+      "Pick the file in the Downloads folder.",
+      "Or choose “Create from QR code” and scan that location's QR code on another device's screen."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "The first time, tap “Allow” and enter your passcode.",
+      "Turn on the switch next to the location."
+     ]
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. «دانلود همه» همه را در یک فایل ZIP می‌دهد که WireGuard یک‌جا وارد می‌کند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود WireGuard برای ویندوز",
+     "url": "https://download.wireguard.com/windows-client/wireguard-installer.exe"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه یا «دانلود همه» را بزنید.",
+      "WireGuard را باز کنید و «Import tunnel(s) from file» را بزنید.",
+      "فایل دانلودشده را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "لوکیشن را انتخاب کنید و «Activate» را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. “Download all” gives them in one ZIP file that WireGuard imports at once."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download WireGuard for Windows",
+     "url": "https://download.wireguard.com/windows-client/wireguard-installer.exe"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want, or “Download all”.",
+      "Open WireGuard and click “Import tunnel(s) from file”.",
+      "Pick the downloaded file."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Select the location and click “Activate”."
+     ]
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. «دانلود همه» همه را در یک فایل ZIP می‌دهد که WireGuard یک‌جا وارد می‌کند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard از App Store",
+     "url": "https://apps.apple.com/app/wireguard/id1451685025"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه یا «دانلود همه» را بزنید.",
+      "WireGuard را باز کنید و «Import tunnel(s) from file» را بزنید.",
+      "فایل دانلودشده را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "لوکیشن را انتخاب کنید و «Activate» را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. “Download all” gives them in one ZIP file that WireGuard imports at once."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard on the App Store",
+     "url": "https://apps.apple.com/app/wireguard/id1451685025"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want, or “Download all”.",
+      "Open WireGuard and click “Import tunnel(s) from file”.",
+      "Pick the downloaded file."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Select the location and click “Activate”."
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. فایل لوکیشن دلخواه را دانلود کنید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "button",
+     "label": "راهنمای نصب WireGuard",
+     "url": "https://www.wireguard.com/install/"
+    },
+    {
+     "type": "paragraph",
+     "text": "در اوبونتو و دبیان: sudo apt install wireguard"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید.",
+      "در ترمینال بزنید: nmcli connection import type wireguard file ~/Downloads/<نام فایل>.conf",
+      "از این به بعد لوکیشن در تنظیمات شبکه، بخش VPN، هست و با یک کلیک وصل می‌شود."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. Download the one you want."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "button",
+     "label": "WireGuard install guide",
+     "url": "https://www.wireguard.com/install/"
+    },
+    {
+     "type": "paragraph",
+     "text": "On Ubuntu and Debian: sudo apt install wireguard"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want.",
+      "In a terminal run: nmcli connection import type wireguard file ~/Downloads/<file name>.conf",
+      "From then on the location is under VPN in the network settings and connects with one click."
+     ]
+    }
+   ]
+  }
+ },
+ "openvpn": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. نام کاربری و رمز عبور بالای فایل‌ها نوشته شده؛ برنامه موقع اتصال آن‌ها را می‌پرسد."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "OpenVPN Connect از Google Play",
+     "url": "https://play.google.com/store/apps/details?id=net.openvpn.openvpn"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید.",
+      "OpenVPN Connect را باز کنید و به بخش «Upload File» بروید.",
+      "«Browse» را بزنید و فایل .ovpn را از پوشه‌ی Download انتخاب کنید و «OK» را بزنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "نام کاربری و رمز عبور این صفحه را وارد کنید (با دکمه‌ی کپی).",
+      "«Connect» را بزنید و درخواست VPN را تأیید کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. The username and password are shown above the files; the app asks for them when you connect."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "OpenVPN Connect on Google Play",
+     "url": "https://play.google.com/store/apps/details?id=net.openvpn.openvpn"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, tap “Download” for the location you want.",
+      "Open OpenVPN Connect and go to “Upload File”.",
+      "Tap “Browse”, pick the .ovpn file in the Download folder and tap “OK”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Enter the username and password from this page (use the copy buttons).",
+      "Tap “Connect” and allow the VPN request."
+     ]
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. نام کاربری و رمز عبور بالای فایل‌ها نوشته شده؛ برنامه موقع اتصال آن‌ها را می‌پرسد."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "OpenVPN Connect از App Store",
+     "url": "https://apps.apple.com/app/openvpn-connect/id590379981"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید؛ فایل در برنامه‌ی Files ذخیره می‌شود.",
+      "OpenVPN Connect را باز کنید، به بخش «Upload File» بروید و «Browse» را بزنید.",
+      "فایل .ovpn را از پوشه‌ی Downloads انتخاب کنید و «ADD» را بزنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "نام کاربری و رمز عبور این صفحه را وارد کنید (با دکمه‌ی کپی).",
+      "«Connect» را بزنید و درخواست VPN را تأیید کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. The username and password are shown above the files; the app asks for them when you connect."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "OpenVPN Connect on the App Store",
+     "url": "https://apps.apple.com/app/openvpn-connect/id590379981"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, tap “Download” for the location you want; the file is saved in the Files app.",
+      "Open OpenVPN Connect, go to “Upload File” and tap “Browse”.",
+      "Pick the .ovpn file in the Downloads folder and tap “ADD”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Enter the username and password from this page (use the copy buttons).",
+      "Tap “Connect” and allow the VPN request."
+     ]
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. نام کاربری و رمز عبور بالای فایل‌ها نوشته شده؛ برنامه موقع اتصال آن‌ها را می‌پرسد."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود OpenVPN Connect",
+     "url": "https://openvpn.net/client/"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید.",
+      "OpenVPN Connect را باز کنید و «Upload File» را بزنید.",
+      "فایل .ovpn را داخل پنجره بکشید یا با «Browse» انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "نام کاربری و رمز عبور این صفحه را وارد کنید (با دکمه‌ی کپی).",
+      "«Connect» را بزنید و درخواست VPN را تأیید کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. The username and password are shown above the files; the app asks for them when you connect."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download OpenVPN Connect",
+     "url": "https://openvpn.net/client/"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want.",
+      "Open OpenVPN Connect and click “Upload File”.",
+      "Drag the .ovpn file into the window, or pick it with “Browse”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Enter the username and password from this page (use the copy buttons).",
+      "Tap “Connect” and allow the VPN request."
+     ]
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. نام کاربری و رمز عبور بالای فایل‌ها نوشته شده؛ برنامه موقع اتصال آن‌ها را می‌پرسد."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب برنامه"
+    },
+    {
+     "type": "button",
+     "label": "دانلود OpenVPN Connect",
+     "url": "https://openvpn.net/client/"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید.",
+      "OpenVPN Connect را باز کنید و «Upload File» را بزنید.",
+      "فایل .ovpn را داخل پنجره بکشید یا با «Browse» انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "نام کاربری و رمز عبور این صفحه را وارد کنید (با دکمه‌ی کپی).",
+      "«Connect» را بزنید و درخواست VPN را تأیید کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. The username and password are shown above the files; the app asks for them when you connect."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the app"
+    },
+    {
+     "type": "button",
+     "label": "Download OpenVPN Connect",
+     "url": "https://openvpn.net/client/"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want.",
+      "Open OpenVPN Connect and click “Upload File”.",
+      "Drag the .ovpn file into the window, or pick it with “Browse”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Enter the username and password from this page (use the copy buttons).",
+      "Tap “Connect” and allow the VPN request."
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "هر لوکیشن یک فایل جداست. نام کاربری و رمز عبور بالای فایل‌ها نوشته شده است."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "paragraph",
+     "text": "در اوبونتو و دبیان: sudo apt install network-manager-openvpn-gnome"
+    },
+    {
+     "type": "heading",
+     "text": "۲. افزودن فایل"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «دانلود» لوکیشن دلخواه را بزنید.",
+      "تنظیمات شبکه را باز کنید و کنار VPN روی ➕ بزنید.",
+      "«Import from file…» را بزنید و فایل .ovpn را انتخاب کنید.",
+      "نام کاربری و رمز عبور این صفحه را وارد کنید و «Add» را بزنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "کلید VPN را در تنظیمات شبکه روشن کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Each location is a file of its own. The username and password are shown above the files."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "paragraph",
+     "text": "On Ubuntu and Debian: sudo apt install network-manager-openvpn-gnome"
+    },
+    {
+     "type": "heading",
+     "text": "2. Add the file"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Download” for the location you want.",
+      "Open the network settings and click ➕ next to VPN.",
+      "Choose “Import from file…” and pick the .ovpn file.",
+      "Enter the username and password from this page and click “Add”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Turn on the VPN switch in the network settings."
+     ]
+    }
+   ]
+  }
+ },
+ "l2tp": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "اندروید ۱۲ و جدیدتر دیگر L2TP ندارد. اگر گوشی شما جدید است، از تب WireGuard یا OpenVPN استفاده کنید."
+    },
+    {
+     "type": "heading",
+     "text": "اندروید ۱۱ و قدیمی‌تر"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "به «تنظیمات» ← «شبکه و اینترنت» ← «VPN» بروید و ➕ را بزنید.",
+      "نوع را «L2TP/IPSec PSK» بگذارید.",
+      "«آدرس سرور» و «کلید IPSec» (PSK) را از همین صفحه کپی کنید.",
+      "«نام کاربری» و «رمز عبور» این صفحه را وارد کنید و ذخیره کنید.",
+      "روی VPN ساخته‌شده بزنید و «اتصال» را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "Android 12 and newer no longer have L2TP. On a recent phone, use the WireGuard or OpenVPN tab instead."
+    },
+    {
+     "type": "heading",
+     "text": "Android 11 and older"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Go to Settings → Network & internet → VPN and tap ➕.",
+      "Set the type to “L2TP/IPSec PSK”.",
+      "Copy the server address and the IPSec pre-shared key (PSK) from this page.",
+      "Enter the username and password from this page and save.",
+      "Tap the new VPN and tap “Connect”."
+     ]
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "heading",
+     "text": "ساخت VPN در آیفون"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "به Settings ← General ← VPN & Device Management ← VPN بروید.",
+      "«Add VPN Configuration» را بزنید و Type را «L2TP» بگذارید.",
+      "در Server آدرس سرور، در Account نام کاربری، در Password رمز عبور و در Secret کلید IPSec (PSK) این صفحه را وارد کنید.",
+      "«Done» را بزنید و کلید VPN را روشن کنید."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "همه‌ی مقدارها را با دکمه‌ی کپی همین صفحه بردارید تا اشتباه تایپی پیش نیاید."
+    }
+   ],
+   "en": [
+    {
+     "type": "heading",
+     "text": "Set up the VPN on iPhone"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Go to Settings → General → VPN & Device Management → VPN.",
+      "Tap “Add VPN Configuration” and set Type to “L2TP”.",
+      "Enter the server address in Server, the username in Account, the password in Password and the IPSec key (PSK) in Secret, all from this page.",
+      "Tap “Done” and turn on the VPN switch."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "Copy every value with this page's copy buttons to avoid typing mistakes."
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "heading",
+     "text": "ساخت VPN در ویندوز"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "به Settings ← Network & Internet ← VPN بروید و «Add VPN» را بزنید.",
+      "VPN provider را «Windows (built-in)» بگذارید و یک نام دلخواه بنویسید.",
+      "در Server name آدرس سرور را وارد کنید و VPN type را «L2TP/IPsec with pre-shared key» بگذارید.",
+      "کلید IPSec (PSK)، نام کاربری و رمز عبور این صفحه را وارد کنید و «Save» را بزنید.",
+      "روی VPN ساخته‌شده «Connect» را بزنید."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "اگر ویندوز خطای 809 داد، از تب OpenVPN یا WireGuard یا برنامه‌ی DT Connect استفاده کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "heading",
+     "text": "Set up the VPN on Windows"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Go to Settings → Network & Internet → VPN and click “Add VPN”.",
+      "Set VPN provider to “Windows (built-in)” and give it any name.",
+      "Enter the server address in Server name and set VPN type to “L2TP/IPsec with pre-shared key”.",
+      "Enter the IPSec key (PSK), username and password from this page and click “Save”.",
+      "Click “Connect” on the new VPN."
+     ]
+    },
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "If Windows shows error 809, use the OpenVPN or WireGuard tab, or the DT Connect app."
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "نسخه‌های جدید macOS دیگر ساخت L2TP را در تنظیمات ندارند. روی مک از تب WireGuard یا OpenVPN استفاده کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "Recent macOS versions no longer let you set up L2TP in Settings. On a Mac, use the WireGuard or OpenVPN tab instead."
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "paragraph",
+     "text": "در اوبونتو و دبیان: sudo apt install network-manager-l2tp-gnome"
+    },
+    {
+     "type": "heading",
+     "text": "۲. ساخت VPN"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "تنظیمات شبکه را باز کنید و کنار VPN روی ➕ بزنید و «L2TP» را انتخاب کنید.",
+      "در Gateway آدرس سرور و نام کاربری و رمز عبور این صفحه را وارد کنید.",
+      "«IPsec Settings» را باز کنید، IPsec را روشن کنید و کلید IPSec (PSK) را وارد کنید.",
+      "ذخیره کنید و کلید VPN را روشن کنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "paragraph",
+     "text": "On Ubuntu and Debian: sudo apt install network-manager-l2tp-gnome"
+    },
+    {
+     "type": "heading",
+     "text": "2. Set up the VPN"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Open the network settings, click ➕ next to VPN and choose “L2TP”.",
+      "Enter the server address in Gateway, and the username and password from this page.",
+      "Open “IPsec Settings”, turn IPsec on and enter the IPSec key (PSK).",
+      "Save, then turn on the VPN switch."
+     ]
+    }
+   ]
+  }
+ },
+ "app": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect ساده‌ترین راه است: با یک لینک وارد می‌شوید و همه‌ی سرورها و پروتکل‌ها را دارید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در صفحه‌ی دانلود، فایلی را بگیرید که اسمش با universal.apk تمام می‌شود.",
+      "فایل را باز کنید؛ اگر گوشی پرسید، نصب از این منبع را یک بار اجازه دهید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «ورود خودکار به DT Connect» را بزنید.",
+      "اگر برنامه باز نشد: «کپی لینک اشتراک» را بزنید و لینک را در صفحه‌ی ورود برنامه بچسبانید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "لوکیشن را انتخاب کنید و دکمه‌ی اتصال را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect is the easiest way: one link signs you in, with every server and protocol."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On the download page, take the file whose name ends in universal.apk.",
+      "Open the file; if the phone asks, allow installing from this source once."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, tap “Sign in to DT Connect”.",
+      "If the app does not open: tap “Copy subscription link” and paste it on the app's sign-in page."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Pick a location and tap the connect button."
+     ]
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "DT Connect برای آیفون و آیپد نیست. روی آیفون از تب V2Ray، WireGuard یا OpenVPN استفاده کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "warning",
+     "text": "DT Connect is not available on iPhone and iPad. On an iPhone, use the V2Ray, WireGuard or OpenVPN tab."
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect ساده‌ترین راه است: با یک لینک وارد می‌شوید و همه‌ی سرورها و پروتکل‌ها را دارید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در صفحه‌ی دانلود، فایل DT-Connect-Setup را بگیرید و اجرا کنید.",
+      "اگر ویندوز هشدار آبی داد، «More info» و بعد «Run anyway» را بزنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «ورود خودکار به DT Connect» را بزنید.",
+      "اگر برنامه باز نشد: «کپی لینک اشتراک» را بزنید و لینک را در صفحه‌ی ورود برنامه بچسبانید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۳. اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "لوکیشن را انتخاب کنید و دکمه‌ی اتصال را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect is the easiest way: one link signs you in, with every server and protocol."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On the download page, take the DT-Connect-Setup file and run it.",
+      "If Windows shows a blue warning, click “More info”, then “Run anyway”."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Sign in to DT Connect”.",
+      "If the app does not open: click “Copy subscription link” and paste it on the app's sign-in page."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "3. Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Pick a location and click the connect button."
+     ]
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect ساده‌ترین راه است: با یک لینک وارد می‌شوید و همه‌ی سرورها و پروتکل‌ها را دارید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در صفحه‌ی دانلود، برای مک‌های M1 و جدیدتر فایل mac-arm64.pkg و برای مک‌های Intel فایل mac-x64.pkg را بگیرید.",
+      "فایل را باز کنید. اگر مک اجازه نداد، به System Settings ← Privacy & Security بروید و «Open Anyway» را بزنید.",
+      "رمز مک را وارد کنید تا نصب تمام شود."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «ورود خودکار به DT Connect» را بزنید.",
+      "اگر برنامه باز نشد: «کپی لینک اشتراک» را بزنید و لینک را در صفحه‌ی ورود برنامه بچسبانید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect is the easiest way: one link signs you in, with every server and protocol."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On the download page, take mac-arm64.pkg for M1 and newer Macs, or mac-x64.pkg for Intel Macs.",
+      "Open the file. If the Mac refuses, go to System Settings → Privacy & Security and click “Open Anyway”.",
+      "Enter your Mac's password to finish."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Sign in to DT Connect”.",
+      "If the app does not open: click “Copy subscription link” and paste it on the app's sign-in page."
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect ساده‌ترین راه است: با یک لینک وارد می‌شوید و همه‌ی سرورها و پروتکل‌ها را دارید."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب"
+    },
+    {
+     "type": "paragraph",
+     "text": "در ترمینال این دستور را بزنید؛ نسخه‌ی مناسب سیستم شما را خودش پیدا و نصب می‌کند:\ncurl -fsSL https://github.com/DataCraft-Team/DT-Connect/releases/latest/download/install.sh | bash"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه دکمه‌ی «ورود خودکار به DT Connect» را بزنید.",
+      "اگر برنامه باز نشد: «کپی لینک اشتراک» را بزنید و لینک را در صفحه‌ی ورود برنامه بچسبانید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "success",
+     "text": "DT Connect is the easiest way: one link signs you in, with every server and protocol."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install"
+    },
+    {
+     "type": "paragraph",
+     "text": "Run this in a terminal; it finds and installs the right package for your system:\ncurl -fsSL https://github.com/DataCraft-Team/DT-Connect/releases/latest/download/install.sh | bash"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "On this page, click “Sign in to DT Connect”.",
+      "If the app does not open: click “Copy subscription link” and paste it on the app's sign-in page."
+     ]
+    }
+   ]
+  }
+ },
+ "browser": {
+  "android": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "افزونه‌ی مرورگر برای کامپیوتر است. روی گوشی از برنامه‌ی DT Connect یا تب‌های دیگر استفاده کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The browser extension is for computers. On a phone, use the DT Connect app or the other tabs."
+    }
+   ]
+  },
+  "ios": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "افزونه‌ی مرورگر برای کامپیوتر است. روی گوشی از برنامه‌ی DT Connect یا تب‌های دیگر استفاده کنید."
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "The browser extension is for computers. On a phone, use the DT Connect app or the other tabs."
+    }
+   ]
+  },
+  "windows": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با افزونه فقط همین مرورگر از VPN رد می‌شود و بقیه‌ی برنامه‌ها مثل قبل کار می‌کنند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب افزونه"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "فایل DT-Connect-Extension-chromium را دانلود و از حالت فشرده خارج کنید.",
+      "در Chrome یا Edge آدرس chrome://extensions را باز کنید و «Developer mode» را روشن کنید.",
+      "«Load unpacked» را بزنید و پوشه‌ی بازشده را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود و اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «کپی لینک اشتراک» را بزنید.",
+      "روی آیکن DT Connect کنار نوار آدرس بزنید و لینک را بچسبانید.",
+      "دکمه‌ی اتصال را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "With the extension only this browser goes through the VPN; other apps work as before."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the extension"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Download the DT-Connect-Extension-chromium file and unzip it.",
+      "In Chrome or Edge open chrome://extensions and turn on “Developer mode”.",
+      "Click “Load unpacked” and choose the unzipped folder."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in and connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click “Copy subscription link” on this page.",
+      "Click the DT Connect icon next to the address bar and paste the link.",
+      "Click the connect button."
+     ]
+    }
+   ]
+  },
+  "macos": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با افزونه فقط همین مرورگر از VPN رد می‌شود و بقیه‌ی برنامه‌ها مثل قبل کار می‌کنند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب افزونه"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "فایل DT-Connect-Extension-chromium را دانلود و از حالت فشرده خارج کنید.",
+      "در Chrome یا Edge آدرس chrome://extensions را باز کنید و «Developer mode» را روشن کنید.",
+      "«Load unpacked» را بزنید و پوشه‌ی بازشده را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود و اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «کپی لینک اشتراک» را بزنید.",
+      "روی آیکن DT Connect کنار نوار آدرس بزنید و لینک را بچسبانید.",
+      "دکمه‌ی اتصال را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "With the extension only this browser goes through the VPN; other apps work as before."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the extension"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Download the DT-Connect-Extension-chromium file and unzip it.",
+      "In Chrome or Edge open chrome://extensions and turn on “Developer mode”.",
+      "Click “Load unpacked” and choose the unzipped folder."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in and connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click “Copy subscription link” on this page.",
+      "Click the DT Connect icon next to the address bar and paste the link.",
+      "Click the connect button."
+     ]
+    }
+   ]
+  },
+  "linux": {
+   "fa": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "با افزونه فقط همین مرورگر از VPN رد می‌شود و بقیه‌ی برنامه‌ها مثل قبل کار می‌کنند."
+    },
+    {
+     "type": "heading",
+     "text": "۱. نصب افزونه"
+    },
+    {
+     "type": "button",
+     "label": "صفحه‌ی دانلود DT Connect",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "فایل DT-Connect-Extension-chromium را دانلود و از حالت فشرده خارج کنید.",
+      "در Chrome یا Edge آدرس chrome://extensions را باز کنید و «Developer mode» را روشن کنید.",
+      "«Load unpacked» را بزنید و پوشه‌ی بازشده را انتخاب کنید."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "۲. ورود و اتصال"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "در همین صفحه «کپی لینک اشتراک» را بزنید.",
+      "روی آیکن DT Connect کنار نوار آدرس بزنید و لینک را بچسبانید.",
+      "دکمه‌ی اتصال را بزنید."
+     ]
+    }
+   ],
+   "en": [
+    {
+     "type": "callout",
+     "tone": "info",
+     "text": "With the extension only this browser goes through the VPN; other apps work as before."
+    },
+    {
+     "type": "heading",
+     "text": "1. Install the extension"
+    },
+    {
+     "type": "button",
+     "label": "DT Connect download page",
+     "url": "https://github.com/DataCraft-Team/DT-Connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Download the DT-Connect-Extension-chromium file and unzip it.",
+      "In Chrome or Edge open chrome://extensions and turn on “Developer mode”.",
+      "Click “Load unpacked” and choose the unzipped folder."
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "2. Sign in and connect"
+    },
+    {
+     "type": "steps",
+     "items": [
+      "Click “Copy subscription link” on this page.",
+      "Click the DT Connect icon next to the address bar and paste the link.",
+      "Click the connect button."
+     ]
+    }
+   ]
+  }
+ }
+}

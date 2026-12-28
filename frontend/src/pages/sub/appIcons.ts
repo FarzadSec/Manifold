@@ -1,4 +1,5 @@
 import happ from './app-icons/happ.svg';
+import hiddify from './app-icons/hiddify.svg';
 import incy from './app-icons/incy.webp';
 import shadowrocket from './app-icons/shadowrocket.webp';
 import singBox from './app-icons/sing-box.svg';
@@ -14,6 +15,7 @@ export const APP_ICONS: Record<string, { src: string; tinted: boolean }> = {
   'Sing-box': { src: singBox, tinted: true },
   V2RayTun: { src: v2raytun, tinted: true },
   Happ: { src: happ, tinted: true },
+  Hiddify: { src: hiddify, tinted: true },
   Incy: { src: incy, tinted: false },
   Shadowrocket: { src: shadowrocket, tinted: false },
   Streisand: { src: streisand, tinted: false },

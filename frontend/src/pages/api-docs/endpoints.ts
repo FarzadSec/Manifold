@@ -4296,6 +4296,63 @@ export const sections: readonly Section[] = [
   },
 
   {
+    id: 'sub-guide',
+    title: 'Connection Guide',
+    description:
+      'The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/subGuide',
+        summary:
+          'Return every section of the guide as the page shows it (custom is true for one the admin saved), the uploads, newest first, and the upload size limit in MB (setting subGuideMaxUploadMB).',
+        responseSchema: 'GuideView',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/save',
+        summary:
+          'Replace one section with the given blocks. Block types: heading, paragraph, callout (tone info, warning or success), steps (items), button (label, url), video and image (an upload by media, or a url). Refused for an unknown section or block type, empty or over-long text, control characters, a link that is not http(s) or carries a login, or an upload that does not exist.',
+        body: '{\n  "tab": "wireguard",\n  "platform": "android",\n  "lang": "fa",\n  "blocks": [\n    { "type": "heading", "text": "نصب برنامه" },\n    { "type": "button", "label": "WireGuard", "url": "https://www.wireguard.com/install/" }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/reset',
+        summary: 'Put the shipped default back for one section and return its blocks.',
+        body: '{\n  "tab": "wireguard",\n  "platform": "android",\n  "lang": "fa"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/media/upload',
+        summary:
+          'Upload a video (MP4, WebM) or picture (PNG, JPEG, WebP) for the guide. The type is read from the file itself, not its name; it is stored under a random name. Refused past the subGuideMaxUploadMB setting.',
+        params: [
+          {
+            name: 'file',
+            in: 'body (multipart)',
+            type: 'file',
+            desc: 'The video or picture.',
+          },
+        ],
+        responseSchema: 'SubGuideMedia',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/media/del/:name',
+        summary:
+          'Delete an upload. Guide blocks that show it are left out of the page from then on.',
+        params: [{ name: 'name', in: 'path', type: 'string', desc: 'Stored name of the upload.' }],
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/subGuide/media/:name',
+        summary: "Return an upload for the editor's preview, with range requests.",
+        params: [{ name: 'name', in: 'path', type: 'string', desc: 'Stored name of the upload.' }],
+      },
+    ],
+  },
+
+  {
     id: 'subscription',
     title: 'Subscription Server',
     description:

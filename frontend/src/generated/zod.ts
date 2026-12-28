@@ -9,6 +9,9 @@ export type BlockerCode = z.infer<typeof BlockerCodeSchema>;
 export const GeoKindSchema = z.string();
 export type GeoKind = z.infer<typeof GeoKindSchema>;
 
+export const GuidePageSchema = z.record(z.string(), z.record(z.string(), z.record(z.string(), z.array(z.lazy(() => GuideBlockSchema)))));
+export type GuidePage = z.infer<typeof GuidePageSchema>;
+
 export const OnlineAPISupportSchema = z.number().int();
 export type OnlineAPISupport = z.infer<typeof OnlineAPISupportSchema>;
 
@@ -273,6 +276,7 @@ export const AllSettingSchema = z.object({
   subEnableRouting: z.boolean(),
   subEncrypt: z.boolean(),
   subExpiredTemplate: z.string(),
+  subGuideMaxUploadMB: z.number().int().min(1).max(4096),
   subHappAlwaysHwid: z.boolean(),
   subHappAutoConnect: z.boolean(),
   subHappAutoConnectType: z.string(),
@@ -482,6 +486,7 @@ export const AllSettingViewSchema = z.object({
   subEnableRouting: z.boolean(),
   subEncrypt: z.boolean(),
   subExpiredTemplate: z.string(),
+  subGuideMaxUploadMB: z.number().int().min(1).max(4096),
   subHappAlwaysHwid: z.boolean(),
   subHappAutoConnect: z.boolean(),
   subHappAutoConnectType: z.string(),
@@ -1504,6 +1509,41 @@ export const GroupSwitchSchema = z.object({
 });
 export type GroupSwitch = z.infer<typeof GroupSwitchSchema>;
 
+export const GuideBlockSchema = z.object({
+  items: z.array(z.string()).optional(),
+  label: z.string().optional(),
+  media: z.string().optional(),
+  text: z.string().optional(),
+  tone: z.string().optional(),
+  type: z.string(),
+  url: z.string().optional(),
+});
+export type GuideBlock = z.infer<typeof GuideBlockSchema>;
+
+export const GuideSectionSchema = z.object({
+  blocks: z.array(z.lazy(() => GuideBlockSchema)),
+  custom: z.boolean(),
+  lang: z.string(),
+  platform: z.string(),
+  tab: z.string(),
+});
+export type GuideSection = z.infer<typeof GuideSectionSchema>;
+
+export const GuideSectionSaveSchema = z.object({
+  blocks: z.array(z.lazy(() => GuideBlockSchema)),
+  lang: z.string(),
+  platform: z.string(),
+  tab: z.string(),
+});
+export type GuideSectionSave = z.infer<typeof GuideSectionSaveSchema>;
+
+export const GuideViewSchema = z.object({
+  maxUploadMB: z.number().int(),
+  media: z.array(z.lazy(() => SubGuideMediaSchema)),
+  sections: z.array(z.lazy(() => GuideSectionSchema)),
+});
+export type GuideView = z.infer<typeof GuideViewSchema>;
+
 export const HappLinkResultSchema = z.object({
   encryptedLink: z.string(),
 });
@@ -2405,6 +2445,16 @@ export const SubEntrySchema = z.object({
   sortOrder: z.number().int(),
 });
 export type SubEntry = z.infer<typeof SubEntrySchema>;
+
+export const SubGuideMediaSchema = z.object({
+  createdAt: z.number().int(),
+  id: z.number().int(),
+  kind: z.string(),
+  name: z.string(),
+  size: z.number().int(),
+  title: z.string(),
+});
+export type SubGuideMedia = z.infer<typeof SubGuideMediaSchema>;
 
 export const TgBotCapabilitiesSchema = z.object({
   groupPrivacy: z.boolean(),

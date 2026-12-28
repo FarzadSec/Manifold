@@ -3,16 +3,20 @@ package sub
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
-// noticePort is closed on every device; 1080, which the usage entry uses, can be an app's own proxy.
+// noticePort is where the notice entries start, one port each in case an app merges equal
+// servers; ports this low are closed on every device, while 1080 can be an app's own proxy.
 const noticePort = 1
 
 // bodyOption adjusts the request a subscription body is rendered for.
@@ -59,26 +63,94 @@ var tunnelLinkProtocols = map[string]model.Protocol{
 	"openvpn": model.OpenVPN, "l2tp": model.L2TP,
 }
 
-// leavesOutLink is leavesOut for an external link, which only its scheme describes.
-func (s *SubService) leavesOutLink(link string) bool {
+// linkProtocol is the protocol of an external link, which only its scheme describes.
+func linkProtocol(link string) model.Protocol {
 	scheme, _, _ := strings.Cut(strings.TrimSpace(link), "://")
-	return s.leavesOut(tunnelLinkProtocols[strings.ToLower(scheme)])
+	return tunnelLinkProtocols[strings.ToLower(scheme)]
 }
 
-// leftOutTunnel records that the account has an entry this body does not carry.
-func (s *SubService) leftOutTunnel() { s.tunnelsLeftOut = !s.forPanel }
+// leavesOutLink is leavesOut for an external link.
+func (s *SubService) leavesOutLink(link string) bool {
+	return s.leavesOut(linkProtocol(link))
+}
 
-// noticeRemark names the one entry of a body whose account has configs, but none for a proxy app:
-// apps report an empty list as a failed update and go on showing the entries they had.
-func (s *SubService) noticeRemark(subId string, emails []string) string {
+// leftOutTunnel records that the account has an entry of this protocol the body does not carry.
+func (s *SubService) leftOutTunnel(protocol model.Protocol) {
+	s.tunnelsLeftOut = !s.forPanel
+	if s.tunnelsLeftOut && !slices.Contains(s.leftOutProtocols, protocol) {
+		s.leftOutProtocols = append(s.leftOutProtocols, protocol)
+	}
+}
+
+// noticeProtocolNames are the left-out protocols a customer can be told about, in this order.
+var noticeProtocolNames = []struct {
+	protocol model.Protocol
+	name     string
+}{
+	{model.WireGuard, "WireGuard"}, {model.AmneziaWG, "AmneziaWG"}, {model.OpenVPN, "OpenVPN"}, {model.L2TP, "L2TP"},
+}
+
+// noticeProtocols joins the left-out protocols the Persian way: "A، B و C".
+func (s *SubService) noticeProtocols() string {
+	var names []string
+	for _, p := range noticeProtocolNames {
+		if slices.Contains(s.leftOutProtocols, p.protocol) {
+			names = append(names, p.name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return "VPN"
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], "، ") + " و " + names[len(names)-1]
+}
+
+var repeatedSpaces = regexp.MustCompile(`[ \t]{2,}`)
+
+// noticeLines name the entries of a body whose account has configs, but none for a proxy app:
+// apps report an empty list as a failed update and go on showing the entries they had. Apps cut
+// a long name, so each line of the template is an entry of its own.
+func (s *SubService) noticeLines(subId string, emails []string, traffic xray.ClientTraffic) []string {
+	if lines := s.expandNotice(s.subVpnOnlyTemplate, subId, emails, traffic); len(lines) > 0 {
+		return lines
+	}
+	return s.expandNotice(service.DefaultSubVpnOnlyTemplate, subId, emails, traffic)
+}
+
+func (s *SubService) expandNotice(template, subId string, emails []string, traffic xray.ClientTraffic) []string {
 	ctx := remarkContext{client: model.Client{SubID: subId}}
 	if len(emails) > 0 {
 		ctx.client.Email = emails[0]
 	}
-	if remark := strings.TrimSpace(expandRemarkVars(s.subVpnOnlyTemplate, ctx)); remark != "" {
-		return remark
+	unlimited := ""
+	if traffic.Total <= 0 {
+		unlimited = "نامحدود"
 	}
-	return service.DefaultSubVpnOnlyTemplate
+	template = strings.NewReplacer("{{PROTOCOLS}}", s.noticeProtocols(), "{{UNLIMITED}}", unlimited).Replace(template)
+	var lines []string
+	for _, line := range strings.Split(template, "\n") {
+		line = rtlEmbedded(strings.TrimSpace(repeatedSpaces.ReplaceAllString(expandRemarkVars(line, ctx), " ")))
+		if line != "" && !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// rtlEmbedded wraps a line that starts in Persian in an RTL embedding: Flutter apps such as
+// Hiddify lay a name out in the UI's direction, which in English moves the English words first.
+func rtlEmbedded(line string) string {
+	for _, r := range line {
+		switch {
+		case unicode.In(r, unicode.Arabic, unicode.Hebrew):
+			return "\u202b" + line + "\u202c"
+		case unicode.IsLetter(r):
+			return line
+		}
+	}
+	return line
 }
 
 // placeholderLink is an entry that leads nowhere and is only there for its name.
