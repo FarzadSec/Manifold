@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"regexp"
 	"strings"
 
 	"golang.org/x/crypto/curve25519"
@@ -96,4 +97,26 @@ func decodeWireguardKey(key string) ([32]byte, error) {
 	}
 	copy(out[:], raw)
 	return out, nil
+}
+
+var configKeyPattern = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
+
+// DecodeConfigKey reads a key as wg(8) writes one into a config: 44 characters of standard base64.
+// The decoder alone skips line breaks, which would carry one key over several lines of a config.
+func DecodeConfigKey(key string) ([]byte, bool) {
+	if !configKeyPattern.MatchString(key) {
+		return nil, false
+	}
+	raw, err := base64.StdEncoding.DecodeString(key)
+	return raw, err == nil && len(raw) == 32
+}
+
+// CanonicalKey rewrites any key this package reads (hex, URL-safe or broken over lines) the way
+// DecodeConfigKey takes it.
+func CanonicalKey(key string) (string, error) {
+	raw, err := decodeWireguardKey(key)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(raw[:]), nil
 }

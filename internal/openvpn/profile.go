@@ -3,6 +3,8 @@ package openvpn
 import (
 	"encoding/base64"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -38,8 +40,13 @@ func clientProto(proto string) string {
 	return "udp"
 }
 
+var tagLine = regexp.MustCompile(`^\s*</?[A-Za-z0-9-]+>\s*$`)
+
+// inlineBlock writes content between <tag> and </tag>; a line of it that is a tag would end the block
+// early and turn the rest into directives, so none is written.
 func inlineBlock(b *strings.Builder, tag, content string) {
-	fmt.Fprintf(b, "<%s>\n%s\n</%s>\n", tag, strings.TrimSpace(content), tag)
+	lines := slices.DeleteFunc(strings.Split(strings.TrimSpace(content), "\n"), tagLine.MatchString)
+	fmt.Fprintf(b, "<%s>\n%s\n</%s>\n", tag, strings.Join(lines, "\n"), tag)
 }
 
 // Render returns the .ovpn file an OpenVPN app imports.
@@ -90,8 +97,8 @@ func (p Profile) Render() string {
 	// Logins carry no client certificate; without saying so OpenVPN Connect asks for one.
 	line("setenv CLIENT_CERT 0")
 	line("verb 3")
-	if p.Server.ClientDirectives != "" {
-		b.WriteString(p.Server.ClientDirectives + "\n")
+	if extra := profileDirectives(p.Server.ClientDirectives); extra != "" {
+		b.WriteString(extra + "\n")
 	}
 	if p.Server.PromptCredentials || p.Username == "" {
 		line("auth-user-pass")

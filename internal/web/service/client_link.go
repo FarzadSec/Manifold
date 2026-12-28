@@ -3,9 +3,11 @@ package service
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	xuuid "github.com/xtls/xray-core/common/uuid"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -192,6 +194,9 @@ func (s *ClientService) syncInboundClients(tx *gorm.DB, inboundId int, clients [
 		incoming.ClientHostRuleIds = model.NormalizeClientHostRuleIds(incoming.ClientHostRuleIds)
 		row, ok := existing[email]
 		if !ok {
+			if err := validateClientEmail(email); err != nil {
+				return err
+			}
 			if _, dup := pending[email]; !dup {
 				incoming.OwnerId = owner
 				pending[email] = incoming
@@ -608,6 +613,26 @@ func (s *ClientService) validateProtocolClients(tx *gorm.DB, protocol model.Prot
 		return s.validateTuicIdentities(tx, inboundID, changed, detached, prune)
 	case model.MASQUE:
 		return validateMasqueEmails(changed)
+	case model.VLESS, model.VMESS:
+		return validateXrayAccounts(protocol, changed)
+	}
+	return nil
+}
+
+// vmessSecurities are what the core reads; "none" and "zero" are rows from before it took them as "auto".
+var vmessSecurities = []string{"", "auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"}
+
+// validateXrayAccounts refuses an id the core cannot read, which fails the config of every inbound.
+func validateXrayAccounts(protocol model.Protocol, clients []model.Client) error {
+	for _, client := range clients {
+		if client.ID != "" {
+			if _, err := xuuid.ParseString(client.ID); err != nil {
+				return fmt.Errorf("%s: client %q has an id that is neither a UUID nor up to 30 characters", protocol, client.Email)
+			}
+		}
+		if protocol == model.VMESS && !slices.Contains(vmessSecurities, strings.ToLower(client.Security)) {
+			return fmt.Errorf("vmess: client %q has the security %q; use auto, aes-128-gcm or chacha20-poly1305", client.Email, client.Security)
+		}
 	}
 	return nil
 }

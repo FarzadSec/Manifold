@@ -71,3 +71,34 @@ func TestLiveReaderReadsUsersAndInbounds(t *testing.T) {
 		t.Fatalf("after the core moved to another port: %+v", after)
 	}
 }
+
+// A name holding the separator stays whole, and is not read as another account's counter.
+func TestLiveReaderReadsANameHoldingTheSeparatorWhole(t *testing.T) {
+	port := fakeStatsPort(t, [][]*statsService.Stat{{
+		stat("user>>>bob>>>traffic>>>x>>>traffic>>>uplink", 40),
+		stat("user>>>bob>>>traffic>>>uplink", 3),
+	}})
+	var reader LiveReader
+	defer reader.Close()
+	counters, err := reader.Counters(context.Background(), port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]livespeed.Counter{}
+	for _, c := range counters {
+		c.At = livespeed.Counter{}.At
+		got[c.Key] = c
+	}
+	want := map[string]livespeed.Counter{
+		"user>>>bob":               {Key: "user>>>bob", Email: "bob", Up: 3},
+		"user>>>bob>>>traffic>>>x": {Key: "user>>>bob>>>traffic>>>x", Email: "bob>>>traffic>>>x", Up: 40},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("counters = %+v, want %+v", got, want)
+	}
+	for key, w := range want {
+		if got[key] != w {
+			t.Fatalf("counter %s = %+v, want %+v", key, got[key], w)
+		}
+	}
+}

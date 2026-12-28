@@ -2,7 +2,9 @@ package xray
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -264,5 +266,58 @@ func TestAProcessIsBilledFromItsFirstByteAndOnlyOnce(t *testing.T) {
 		if len(clients) != 1 || clients[0].Up != want || len(tags) != 1 || tags[0].Up != want {
 			t.Fatalf("reading %d: clients %+v, inbounds %+v, want %d bytes each", i+1, clients, tags, want)
 		}
+	}
+}
+
+// An account named "x>>>user>>>bob" makes the core count "user>>>x>>>user>>>bob>>>traffic>>>…": read
+// from the middle, that is bob's traffic, billed to bob and his reseller (P5-02).
+func TestGetTrafficReadsAnEmailHoldingTheSeparatorWhole(t *testing.T) {
+	const crafted = "x>>>user>>>bob"
+	api := startFakeStats(t, [][]*statsService.Stat{
+		{stat("user>>>"+crafted+">>>traffic>>>uplink", 0)},
+		{stat("user>>>"+crafted+">>>traffic>>>uplink", 7000)},
+	})
+	if _, _, err := api.GetTraffic(); err != nil {
+		t.Fatalf("GetTraffic (baseline): %v", err)
+	}
+	_, clients, err := api.GetTraffic()
+	if err != nil {
+		t.Fatalf("GetTraffic: %v", err)
+	}
+	byEmail := clientTrafficByEmail(t, clients)
+	if bob := byEmail["bob"]; bob != nil && bob.Up != 0 {
+		t.Fatalf("bob was billed %d bytes of another account's traffic", bob.Up)
+	}
+	if got := byEmail[crafted]; got == nil || got.Up != 7000 {
+		t.Fatalf("the account %q was counted %+v, want its own 7000 bytes", crafted, got)
+	}
+}
+
+// The panel's core serves its API on a socket for root alone (INFRA-06); a client asking for the
+// API by its port reaches that socket, not 127.0.0.1, where nothing listens any more.
+func TestTheAPIOfACoreOnASocketIsReachedThere(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "api.sock")
+	lis, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer()
+	statsService.RegisterStatsServiceServer(srv, &fakeStatsServer{rounds: [][]*statsService.Stat{{stat("user>>>alice>>>traffic>>>uplink", 1)}}, calls: map[string]int{}})
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	listen, _ := json.Marshal(socket + ",0600")
+	p := newTestProcess(&Config{InboundConfigs: []InboundConfig{{Tag: "api", Port: 62789, Protocol: "tunnel", Listen: listen}}}, filepath.Join(t.TempDir(), "c.json"))
+	t.Cleanup(func() { setAPISocket(62789, "") })
+	if p.apiPort != 62789 {
+		t.Fatalf("api port = %d", p.apiPort)
+	}
+	api := &XrayAPI{}
+	if err := api.Init(62789); err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	if _, _, err := api.GetTraffic(); err != nil {
+		t.Fatalf("the API on the socket was not reached: %v", err)
 	}
 }

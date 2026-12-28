@@ -3206,6 +3206,7 @@
         "allow": "Cho phép máy chủ kia tạo đường hầm tại đây sau khi kiểm tra",
         "allowHint": "Trong một giờ sau khi kiểm tra, máy chủ chạy liên kết này có thể thiết lập đầu phía này của một đường hầm mà nó đã đo: chỉ trỏ tới máy chủ đó, trên một cổng trống và chuyển tiếp các cổng được chọn ở bên đó. Nếu để tắt, bạn tự thiết lập đầu này bằng mã ghép nối.",
         "allowTrust": "Chỉ bật khi máy chủ kia cũng là của bạn: mức tin cậy ngang với việc trao mã ghép nối. Qua đường hầm ngược BackPack, relay tới được mọi dịch vụ mà máy chủ của bảng điều khiển tới được, kể cả dịch vụ chỉ mở cho chính máy chủ đó, bất kể cổng nào được chọn.",
+        "testTrust": "Chỉ kiểm tra với máy chủ của bạn hoặc máy chủ bạn tin cậy: trong khi kiểm tra, máy chủ đó gửi lưu lượng vào máy chủ này qua các đường hầm kiểm tra. Bảng điều khiển giới hạn nó vào cổng riêng của bài kiểm tra và bỏ qua các đường hầm không thể giới hạn như vậy.",
         "runHint": "Dán liên kết đã tạo trên máy chủ kia. Máy chủ này sẽ dựng các đường hầm với nó, đo và xếp từ tốt đến kém. Hai bảng điều khiển phải cùng phiên bản.",
         "code": "Liên kết kiểm tra",
         "profile": "Bài kiểm tra",

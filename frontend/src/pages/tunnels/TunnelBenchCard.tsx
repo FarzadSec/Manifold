@@ -463,6 +463,19 @@ export function BenchReportView({
   );
 }
 
+// Shown whichever side makes the link: both sides send traffic into each other while a test runs.
+function TestTrustNotice() {
+  const { t } = useTranslation();
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ marginBottom: 12 }}
+      title={t('pages.tunnels.bench.testTrust')}
+    />
+  );
+}
+
 function MakeLinkModal({
   open,
   made,
@@ -526,6 +539,7 @@ function MakeLinkModal({
         </Space>
       ) : (
         <FormProvider {...methods}>
+          <TestTrustNotice />
           <Form layout="vertical">
             <FormField name="role" label={t('pages.tunnels.bench.side')}>
               <Radio.Group
@@ -687,6 +701,7 @@ function RunLinkModal({
       <Typography.Paragraph type="secondary">
         {t('pages.tunnels.bench.runHint')}
       </Typography.Paragraph>
+      <TestTrustNotice />
       <FormProvider {...methods}>
         <Form layout="vertical">
           <FormField name="code" label={t('pages.tunnels.bench.code')} rules={{ required: true }}>

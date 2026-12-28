@@ -278,3 +278,53 @@ func TestNewWireGuardClientsNeverGetTheServerAddress(t *testing.T) {
 		t.Fatalf("allocated %v, want 10.7.0.3/32: 10.7.0.2 is the server", got)
 	}
 }
+
+// A taken-over interface keeps its PreUp/PostUp commands, which wg-quick runs as root: only an account
+// that manages the admins may import one, and anyone else is refused before the interface goes down.
+func TestImportWireGuardWithCommandsNeedsAFullAdmin(t *testing.T) {
+	setupConflictDB(t)
+	host, _ := importableHost(t)
+	host.config.Hooks = wgquick.Hooks{PostUp: []string{"iptables -A FORWARD -i %i -j ACCEPT"}}
+
+	_, err := (&InboundService{}).importWireGuard(host, 1, "wg0", nil)
+	if !errors.Is(err, wgquick.ErrHooksNeedFullAdmin) {
+		t.Fatalf("error = %v, want the refusal of the commands", err)
+	}
+	var count int64
+	database.GetDB().Model(&model.Inbound{}).Count(&count)
+	if len(host.released) != 0 || count != 0 {
+		t.Fatalf("an operator's import released %v and stored %d inbounds", host.released, count)
+	}
+
+	result, err := (&InboundService{MaySetHostCommands: true}).importWireGuard(host, 1, "wg0", nil)
+	if err != nil {
+		t.Fatalf("a full admin's import: %v", err)
+	}
+	stored, err := (&InboundService{}).GetInbound(result.InboundId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, ok := wgquick.InstanceFromInbound(stored)
+	if !ok || !slices.Equal(inst.Hooks.PostUp, host.config.Hooks.PostUp) {
+		t.Fatalf("the imported interface runs %+v, want the server's own PostUp", inst.Hooks)
+	}
+}
+
+// Peers are named freely in other tools ("Ali's iPhone (old)", "x>y"); an imported client's
+// name follows the panel's rule, so one odd name does not fail the whole import (P5-02).
+func TestWireGuardImportNamesFollowTheClientNameRule(t *testing.T) {
+	for name, want := range map[string]string{
+		"Ali's iPhone (old)": "Ali-s-iPhone-old",
+		"x>>>user>>>bob":     "x-user-bob",
+		"گوشی\u200c مریم":    "گوشی\u200c-مریم",
+		"⭐⭐":                 "wg0-10.0.0.2",
+	} {
+		got := importedEmail(name, "wg0-10.0.0.2")
+		if got != want {
+			t.Errorf("importedEmail(%q) = %q, want %q", name, got, want)
+		}
+		if err := validateNewClientEmail(got); err != nil {
+			t.Errorf("importedEmail(%q) = %q, which the panel refuses: %v", name, got, err)
+		}
+	}
+}

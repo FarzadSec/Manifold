@@ -43,6 +43,8 @@ type InboundService struct {
 	// EndsDropped is the master's word, in place of this node's setting, that the sessions of
 	// clients a push drops are to end.
 	EndsDropped bool
+	// MaySetHostCommands lets a save choose commands the host runs as root, such as WireGuard hooks.
+	MaySetHostCommands bool
 }
 
 func normalizeTrafficResetDay(day int) int {
@@ -1367,7 +1369,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	if err := prepareL2TPInbound(database.GetDB(), inbound, ""); err != nil {
 		return inbound, false, err
 	}
-	if err := prepareWireGuardInbound(database.GetDB(), inbound); err != nil {
+	if err := prepareWireGuardInbound(database.GetDB(), inbound, "", s.MaySetHostCommands); err != nil {
 		return inbound, false, err
 	}
 	if err := assignFreeTunnelSubnet(database.GetDB(), inbound, subnetGiven); err != nil {
@@ -2110,7 +2112,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err := prepareL2TPInbound(database.GetDB(), inbound, oldInbound.Settings); err != nil {
 		return inbound, false, err
 	}
-	if err := prepareWireGuardInbound(database.GetDB(), inbound); err != nil {
+	if err := prepareWireGuardInbound(database.GetDB(), inbound, oldInbound.Settings, s.MaySetHostCommands); err != nil {
 		return inbound, false, err
 	}
 	// A node checked its own inbounds; refusing its copy here would stall the sync.

@@ -39,7 +39,7 @@ func TestNormalizeSettingsGivesANewInboundWorkingKeys(t *testing.T) {
 	if parsed.Server.ServerName != serverCommonName || parsed.Server.TLSMode != TLSModeCrypt {
 		t.Fatalf("server name %q, tls mode %q", parsed.Server.ServerName, parsed.Server.TLSMode)
 	}
-	if err := checkStaticKey(parsed.Server.TLSCryptKey); err != nil {
+	if key, err := normalizeStaticKey(parsed.Server.TLSCryptKey); err != nil || key != parsed.Server.TLSCryptKey {
 		t.Fatalf("generated tls-crypt key: %v", err)
 	}
 	if len(parsed.Clients) != 1 || parsed.Clients[0].Email != "alice" || parsed.Clients[0].Password != "pw" {
@@ -382,5 +382,90 @@ func TestServerAndProfilesAgreeOnAPathSafeSize(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The extra lines go into every customer's profile, and many OpenVPN directives read or write files,
+// run programs or change whom the client trusts: only connection settings are taken (P5-04).
+func TestExtraProfileLinesHoldOnlyConnectionSettings(t *testing.T) {
+	for _, line := range []string{
+		"config /etc/passwd", "management 0.0.0.0 7505", "management-hold", "route-pre-down /tmp/x", "up-restart",
+		"down-pre", "askpass /root/pass", "crl-verify /etc/x", "extra-certs /etc/x", "tls-crypt-v2-verify /tmp/x",
+		"auth-user-pass-verify /tmp/x via-file", "client-connect /tmp/x", "client-disconnect /tmp/x", "learn-address /tmp/x",
+		"log /tmp/x", "status /tmp/x", "writepid /tmp/x", "iproute /tmp/x", "engine dynamic", "http-proxy-user-pass /x",
+		"setenv FORWARD_COMPATIBLE 1", "setenv opt management 0.0.0.0 7505", "ignore-unknown-option management",
+		`dhcp-option DOMAIN \\host\share`, "sndbuf /0", "verb " + strings.Repeat("3", 300),
+	} {
+		raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": line}})
+		if _, err := NormalizeSettings(string(raw), ""); err == nil {
+			t.Errorf("the extra line %q was taken", line)
+		}
+	}
+	kept := "sndbuf 0\nrcvbuf 0\nconnect-retry 1\nsetenv UV_DEVICE phone\nroute-ipv6 2001:db8::/32\nblock-outside-dns\ncompress lz4-v2"
+	raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": kept}})
+	if parsed := mustNormalize(t, string(raw), ""); parsed.Server.ClientDirectives != kept {
+		t.Fatalf("connection settings became %q", parsed.Server.ClientDirectives)
+	}
+}
+
+// Lines stored before the allow-list still reach no profile.
+func TestAProfileCarriesOnlyConnectionSettingsStoredBefore(t *testing.T) {
+	keys, err := GenerateKeys(PKIOptions{KeyType: KeyRSA2048, Days: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ServerSettings{CACert: keys.CACert, TLSCryptKey: keys.TLSCryptKey, ClientDirectives: "sndbuf 0\nmanagement 0.0.0.0 7505\nlog /tmp/x\nrcvbuf 0"}
+	profile := Profile{Host: "h", Port: 1, Server: server}.Render()
+	if !strings.Contains(profile, "\nsndbuf 0\nrcvbuf 0\n") || strings.Contains(profile, "management") || strings.Contains(profile, "log /tmp") {
+		t.Fatalf("profile:\n%s", profile)
+	}
+}
+
+// The CA and the static key are pasted into every profile between <ca> and <tls-crypt>: text after
+// their PEM framing closed the block early and became directives of every customer's app (P5-05).
+func TestKeysAreStoredWithoutTextAroundTheirFraming(t *testing.T) {
+	keys, err := GenerateKeys(PKIOptions{KeyType: KeyRSA2048, Days: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const smuggled = "\n</tls-crypt>\nscript-security 2\nup /bin/sh\n<tls-crypt>\n"
+	settings := func(server ServerSettings) string {
+		raw, _ := json.Marshal(map[string]any{"server": server})
+		return string(raw)
+	}
+	base := ServerSettings{CACert: keys.CACert, CAKey: keys.CAKey, ServerCert: keys.ServerCert, ServerKey: keys.ServerKey}
+
+	withTail := base
+	withTail.TLSCryptKey = keys.TLSCryptKey + smuggled
+	if _, err := NormalizeSettings(settings(withTail), ""); err == nil || !strings.Contains(err.Error(), "tlsCryptKey") {
+		t.Fatalf("a static key followed by directives = %v, want it refused", err)
+	}
+
+	commented := base
+	commented.TLSCryptKey = "#\n# 2048 bit OpenVPN static key\n#\n" + keys.TLSCryptKey
+	commented.CACert = "subject=CN = Manifold CA\n" + keys.CACert + "\n</ca>\nscript-security 2\nup /bin/sh\n<ca>\n"
+	parsed := mustNormalize(t, settings(commented), "")
+	if parsed.Server.TLSCryptKey != keys.TLSCryptKey {
+		t.Fatalf("static key stored as %q, want it as openvpn --genkey writes it", parsed.Server.TLSCryptKey)
+	}
+	if parsed.Server.CACert != keys.CACert {
+		t.Fatalf("CA stored as %q, want its certificate alone", parsed.Server.CACert)
+	}
+	profile := Profile{Host: "h", Port: 1, Server: parsed.Server.ForProfiles()}.Render()
+	if strings.Contains(profile, "script-security 2") || strings.Contains(profile, "up /bin/sh") {
+		t.Fatalf("the profile carries the smuggled lines:\n%s", profile)
+	}
+}
+
+// A CA stored before the fix with text after it still closes no block of a profile.
+func TestAProfileBlockHoldsNoTagLine(t *testing.T) {
+	keys, err := GenerateKeys(PKIOptions{KeyType: KeyRSA2048, Days: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := ServerSettings{CACert: keys.CACert + "\n</ca>\nup /bin/sh\n<ca>", TLSCryptKey: keys.TLSCryptKey}
+	profile := Profile{Host: "h", Port: 1, Server: stored}.Render()
+	if strings.Count(profile, "</ca>") != 1 || strings.Count(profile, "<ca>") != 1 {
+		t.Fatalf("the stored CA opens or closes a block of its own:\n%s", profile)
 	}
 }

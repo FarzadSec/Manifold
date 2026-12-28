@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,8 @@ const tuicRoutingProbe = "tuic-route-probe"
 
 func TestTuicUserRoutingDoesNotDoubleCountTraffic(t *testing.T) {
 	setupBulkDB(t)
+	// The core it starts serves its API on a socket in the bin folder, which an install has.
+	t.Setenv("XUI_BIN_FOLDER", t.TempDir())
 	cert, key := writeTestCertificate(t)
 	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
@@ -137,6 +140,8 @@ func TestTuicUserRoutingDoesNotDoubleCountTraffic(t *testing.T) {
 	if err := x.Start(); err != nil {
 		t.Fatal(err)
 	}
+	// As for a core the panel starts, the API's port is answered on the socket the config names.
+	_ = xray.NewTestProcess(cfg, filepath.Join(t.TempDir(), "config.json"))
 	if err := publishTuicRelayReadiness(cfg); err != nil {
 		t.Fatal(err)
 	}

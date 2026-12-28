@@ -327,6 +327,10 @@ func generateStaticKey() (string, error) {
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
+	return encodeStaticKey(raw), nil
+}
+
+func encodeStaticKey(raw []byte) string {
 	var b strings.Builder
 	b.WriteString(staticKeyHeader + "\n")
 	encoded := hex.EncodeToString(raw)
@@ -334,19 +338,45 @@ func generateStaticKey() (string, error) {
 		b.WriteString(encoded[i:i+32] + "\n")
 	}
 	b.WriteString(staticKeyFooter + "\n")
-	return b.String(), nil
+	return b.String()
 }
 
-func checkStaticKey(key string) error {
+// normalizeStaticKey returns the key as openvpn --genkey writes it. Only '#' comments may come before
+// its header and nothing after its footer: profiles paste it between <tls-crypt> and </tls-crypt>.
+func normalizeStaticKey(key string) (string, error) {
 	start := strings.Index(key, staticKeyHeader)
 	end := strings.Index(key, staticKeyFooter)
 	if start < 0 || end < start {
-		return errors.New("openvpn: tlsCryptKey is not an OpenVPN static key")
+		return "", errors.New("openvpn: tlsCryptKey is not an OpenVPN static key")
+	}
+	for _, line := range strings.Split(key[:start], "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			return "", errors.New("openvpn: tlsCryptKey holds text before its header")
+		}
+	}
+	if strings.TrimSpace(key[end+len(staticKeyFooter):]) != "" {
+		return "", errors.New("openvpn: tlsCryptKey holds text after its footer")
 	}
 	body := key[start+len(staticKeyHeader) : end]
 	raw, err := hex.DecodeString(string(bytes.Join(bytes.Fields([]byte(body)), nil)))
 	if err != nil || len(raw) != staticKeyBytes {
-		return errors.New("openvpn: tlsCryptKey must hold 256 bytes of hex")
+		return "", errors.New("openvpn: tlsCryptKey must hold 256 bytes of hex")
 	}
-	return nil
+	return encodeStaticKey(raw), nil
+}
+
+// certificatesOnly re-encodes the PEM certificates of text and drops whatever else it holds.
+func certificatesOnly(text string) string {
+	var out []byte
+	rest := []byte(text)
+	for {
+		block, next := pem.Decode(rest)
+		if block == nil {
+			return string(out)
+		}
+		if block.Type == "CERTIFICATE" {
+			out = append(out, pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: block.Bytes})...)
+		}
+		rest = next
+	}
 }
