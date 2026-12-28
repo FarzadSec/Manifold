@@ -571,7 +571,7 @@ systemctl start manifold
 
 **When a backup or the database gets into other hands,** it opens more than this server: it holds the API token of every node and relay, the key the panel shows its nodes, every customer's login and the panel's own secrets. Give each node a new API token (on the node: Settings → Security, then delete the old one) and each relay a new relay token (`manifold relay-token` there), enter them here, and change the panel's login and API tokens. A passphrase on the backup targets keeps a copied backup shut.
 
-For a move to another server, use the full backup described above. Everything the panel knows is in `/etc/manifold/`. For a consistent copy, either stop the panel first or write a dump:
+For a move to another server, use the full backup described above. It leaves out what was uploaded to the connection guide (`/etc/manifold/sub-guide/`): videos can be far larger than a backup a bot or a bucket takes. Copy that folder to the same place on the new server, or upload the files again; until then the guide's videos and pictures do not load. Everything the panel knows is in `/etc/manifold/`. For a consistent copy, either stop the panel first or write a dump:
 
 ```bash
 manifold migrate-db --dump /etc/manifold/backup.dump
