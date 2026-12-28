@@ -122,7 +122,8 @@ network() {
     ip netns add "$INET_NS"
     ip link add mfe2ei0 type veth peer name mfe2ei1
     ip link set mfe2ei1 netns "$INET_NS"
-    ip addr add 198.18.0.1/24 dev mfe2ei0
+    # The host's side of the link is .1 of the internet's network, which a script may move.
+    ip addr add "${INET_ADDR%.*}.1/24" dev mfe2ei0
     ip link set mfe2ei0 up
     ip netns exec "$INET_NS" ip addr add "${INET_ADDR}/24" dev mfe2ei1
     ip netns exec "$INET_NS" ip link set mfe2ei1 up

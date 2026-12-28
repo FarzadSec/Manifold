@@ -48,7 +48,6 @@ passes() { [ "$(browse "$1" "$2" "$SITE/small" --proxytunnel)" = "hello" ]; }
 
 log "network"
 network
-ip addr add 203.0.113.1/24 dev mfe2ei0
 ip netns exec "$CLIENT_NS" ip addr add "$SECOND_ADDR/24" dev mfe2ec1
 log "a site on the internet"
 mkdir -p "$WORK/site"
