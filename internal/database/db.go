@@ -26,6 +26,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
+	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/mattn/go-sqlite3"
@@ -1577,7 +1578,7 @@ func runSeeders(isUsersEmpty bool) error {
 	}
 
 	if empty && isUsersEmpty {
-		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "FreedomFinalRuleDelayFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "TwoFactorPerAccount", "ClientWeeklyResetOnSunday", "ClientUserLimitSplit", "AppLocationsByInbound", "AccountUsersOffFromSuspension"}
+		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "FreedomFinalRuleDelayFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "TwoFactorPerAccount", "ClientWeeklyResetOnSunday", "ClientUserLimitSplit", "AppLocationsByInbound", "AccountUsersOffFromSuspension", "WireguardKeysOnOneLine"}
 		for _, name := range seeders {
 			if err := db.Create(&model.HistoryOfSeeders{SeederName: name}).Error; err != nil {
 				return err
@@ -1848,6 +1849,11 @@ func runSeeders(isUsersEmpty bool) error {
 			return err
 		}
 	}
+	if !slices.Contains(seedersHistory, "WireguardKeysOnOneLine") {
+		if err := wireguardKeysOnOneLine(); err != nil {
+			return err
+		}
+	}
 
 	if err := dropLegacySubVpnOnlyTemplate(); err != nil {
 		return err
@@ -1856,6 +1862,72 @@ func runSeeders(isUsersEmpty bool) error {
 	// Idempotent, not seeder-gated: bad values can re-enter via a restored
 	// backup, so re-check on every start.
 	return normalizeSettingPaths()
+}
+
+// wireguardKeysOnOneLine rewrites the stored client keys an older version took in another form, such
+// as broken over lines: wg-quick and the kernel read one line of base64, so their peers were left out.
+func wireguardKeysOnOneLine() error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var records []model.ClientRecord
+		if err := tx.Where("wg_private_key <> '' OR wg_public_key <> '' OR wg_pre_shared_key <> ''").Find(&records).Error; err != nil {
+			return err
+		}
+		for _, rec := range records {
+			updates := map[string]any{}
+			for column, key := range map[string]string{"wg_private_key": rec.PrivateKey, "wg_public_key": rec.PublicKey, "wg_pre_shared_key": rec.PreSharedKey} {
+				if fixed, ok := oneLineKey(key); ok {
+					updates[column] = fixed
+				}
+			}
+			if len(updates) > 0 {
+				if err := tx.Model(&model.ClientRecord{}).Where("id = ?", rec.Id).Updates(updates).Error; err != nil {
+					return err
+				}
+			}
+		}
+		var inbounds []model.Inbound
+		if err := tx.Where("protocol = ?", string(model.WireGuard)).Find(&inbounds).Error; err != nil {
+			return err
+		}
+		for _, inbound := range inbounds {
+			var settings map[string]any
+			if json.Unmarshal([]byte(inbound.Settings), &settings) != nil {
+				continue
+			}
+			clients, _ := settings["clients"].([]any)
+			changed := false
+			for _, entry := range clients {
+				client, _ := entry.(map[string]any)
+				for _, field := range []string{"privateKey", "publicKey", "preSharedKey"} {
+					if key, _ := client[field].(string); key != "" {
+						if fixed, ok := oneLineKey(key); ok {
+							client[field], changed = fixed, true
+						}
+					}
+				}
+			}
+			if !changed {
+				continue
+			}
+			raw, err := json.MarshalIndent(settings, "", "  ")
+			if err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Inbound{}).Where("id = ?", inbound.Id).Update("settings", string(raw)).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&model.HistoryOfSeeders{SeederName: "WireguardKeysOnOneLine"}).Error
+	})
+}
+
+// oneLineKey is key as one line of base64 when it is a key in another form; ok is false otherwise.
+func oneLineKey(key string) (string, bool) {
+	if _, read := wgutil.DecodeConfigKey(key); read || key == "" {
+		return "", false
+	}
+	fixed, err := wgutil.CanonicalKey(key)
+	return fixed, err == nil
 }
 
 // legacySubVpnOnlyTemplate is the notice proxy apps showed before 0.30.0.
