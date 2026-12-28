@@ -272,6 +272,10 @@ func (s *InboundService) importWireGuard(host wireGuardHost, userID int, name st
 	if err != nil {
 		return WireGuardImportResult{Interface: name}, err
 	}
+	// Refused before Release, which would take the interface down for nothing.
+	if !cfg.Hooks.Empty() && !s.MaySetHostCommands {
+		return WireGuardImportResult{Interface: name}, wgquick.ErrHooksNeedFullAdmin
+	}
 	emailTaken, err := takenClientEmails()
 	if err != nil {
 		return WireGuardImportResult{Interface: name}, err

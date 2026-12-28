@@ -66,10 +66,17 @@ func (a *InboundController) broadcastInboundsUpdate(userId int) {
 	websocket.BroadcastInbounds(inbounds)
 }
 
+// actingService is the inbound service acting for the request's account.
+func (a *InboundController) actingService(c *gin.Context) *service.InboundService {
+	svc := a.inboundService
+	svc.MaySetHostCommands = access.ActorFrom(c).FullAdmin()
+	return &svc
+}
+
 // inboundServiceFor tells the service whether this request is a master's
 // node-sync push, so the node stores the row instead of re-judging it.
 func (a *InboundController) inboundServiceFor(c *gin.Context) *service.InboundService {
-	svc := a.inboundService
+	svc := *a.actingService(c)
 	scopeValue, _ := c.Get("api_token_scope")
 	scope, _ := scopeValue.(string)
 	// A master enrolled with an admin token (the -getApiToken default) has no
@@ -546,7 +553,7 @@ func (a *InboundController) importInbound(c *gin.Context) {
 		inbound.ClientStats[index].Enable = true
 	}
 
-	inbound, needRestart, err := a.inboundService.AddInbound(inbound)
+	inbound, needRestart, err := a.actingService(c).AddInbound(inbound)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -582,7 +589,7 @@ func (a *InboundController) importWireGuard(c *gin.Context) {
 		return
 	}
 	user := inboundPool()
-	result, err := a.inboundService.ImportWireGuard(user.Id, strings.TrimSpace(req.Interface), strings.TrimSpace(req.DashboardDB))
+	result, err := a.actingService(c).ImportWireGuard(user.Id, strings.TrimSpace(req.Interface), strings.TrimSpace(req.DashboardDB))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -677,7 +684,7 @@ func (a *InboundController) deployInbound(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	result, needRestart, err := a.inboundService.DeployToNodes(id, body.NodeIds)
+	result, needRestart, err := a.actingService(c).DeployToNodes(id, body.NodeIds)
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
 	}

@@ -146,6 +146,71 @@ func hookLines(text string) []string {
 	return out
 }
 
+// ErrHooksNeedFullAdmin refuses settings that would change the commands wg-quick runs as root.
+var ErrHooksNeedFullAdmin = errors.New("wireguard: only an account that manages the admins sets the commands the server runs (PreUp, PostUp, PreDown, PostDown)")
+
+// Empty reports whether no command runs around the interface.
+func (h Hooks) Empty() bool {
+	return len(h.PreUp)+len(h.PostUp)+len(h.PreDown)+len(h.PostDown) == 0
+}
+
+func (s inboundSettings) hookTexts() map[string]string {
+	return map[string]string{"preUp": s.PreUp, "postUp": s.PostUp, "preDown": s.PreDown, "postDown": s.PostDown}
+}
+
+// hookKeyOf names the hook a settings key sets, the way encoding/json matches it: without regard to case.
+func hookKeyOf(key string) (string, bool) {
+	for _, hook := range []string{"preUp", "postUp", "preDown", "postDown"} {
+		if strings.EqualFold(key, hook) {
+			return hook, true
+		}
+	}
+	return "", false
+}
+
+// KeepStoredHooks returns settings carrying the hook commands of stored in place of their own, for an
+// account that may not choose what root runs; a hook naming other commands is refused.
+func KeepStoredHooks(settings, stored string) (string, error) {
+	root := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(settings), &root); err != nil {
+		return "", fmt.Errorf("wireguard: invalid settings: %w", err)
+	}
+	var kept inboundSettings
+	if strings.TrimSpace(stored) != "" {
+		if err := json.Unmarshal([]byte(stored), &kept); err != nil {
+			return "", fmt.Errorf("wireguard: the stored settings cannot be read: %w", err)
+		}
+	}
+	keep := kept.hookTexts()
+	touched := false
+	for key, raw := range root {
+		hook, isHook := hookKeyOf(key)
+		if !isHook {
+			continue
+		}
+		var text string
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return "", ErrHooksNeedFullAdmin
+		}
+		if lines := hookLines(text); len(lines) > 0 && !slices.Equal(lines, hookLines(keep[hook])) {
+			return "", ErrHooksNeedFullAdmin
+		}
+		delete(root, key)
+		touched = true
+	}
+	for hook, text := range keep {
+		if len(hookLines(text)) > 0 {
+			root[hook], _ = json.Marshal(text)
+			touched = true
+		}
+	}
+	if !touched {
+		return settings, nil
+	}
+	out, err := json.MarshalIndent(root, "", "  ")
+	return string(out), err
+}
+
 // serverAddress is the first host of the subnet the inbound names, else of
 // the /24 its first client lives in, else of the default.
 func serverAddress(s inboundSettings) netip.Prefix {

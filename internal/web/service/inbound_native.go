@@ -293,14 +293,21 @@ func wireguardInterfaceOf(settings string) string {
 	return strings.TrimSpace(parsed.Interface)
 }
 
-// prepareWireGuardInbound refuses settings that could not become the interface
-// they describe, and an interface another inbound on the same server already runs.
-func prepareWireGuardInbound(db *gorm.DB, inbound *model.Inbound) error {
+// prepareWireGuardInbound refuses settings that could not become the interface they describe, and an
+// interface another inbound on the same server runs; without maySetCommands the stored hooks stay.
+func prepareWireGuardInbound(db *gorm.DB, inbound *model.Inbound, oldSettings string, maySetCommands bool) error {
 	if inbound.Protocol != model.WireGuard {
 		return nil
 	}
 	if err := wgquick.ValidateSettings(inbound.Settings); err != nil {
 		return common.NewError(err.Error())
+	}
+	if !maySetCommands {
+		kept, err := wgquick.KeepStoredHooks(inbound.Settings, oldSettings)
+		if err != nil {
+			return common.NewError(err.Error())
+		}
+		inbound.Settings = kept
 	}
 	name := wireguardInterfaceOf(inbound.Settings)
 	if name == "" {
