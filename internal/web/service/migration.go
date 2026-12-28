@@ -156,26 +156,19 @@ func collectPaths(raw string, into map[string]bool) {
 // referencedFiles lists the certificates and keys this panel's settings and inbounds name.
 func referencedFiles() ([]string, error) {
 	db := database.GetDB()
-	paths := map[string]bool{}
-	var settings []model.Setting
-	if err := db.Where("key IN ?", []string{"webCertFile", "webKeyFile", "subCertFile", "subKeyFile", "xrayTemplateConfig"}).Find(&settings).Error; err != nil {
+	var rows []model.Setting
+	if err := db.Where("key IN ?", []string{"webCertFile", "webKeyFile", "subCertFile", "subKeyFile", "xrayTemplateConfig"}).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	for _, row := range settings {
-		if row.Key == "xrayTemplateConfig" {
-			collectPaths(row.Value, paths)
-		} else if v := strings.TrimSpace(row.Value); filepath.IsAbs(v) {
-			paths[filepath.Clean(v)] = true
-		}
+	settings := make(map[string]string, len(rows))
+	for _, row := range rows {
+		settings[row.Key] = row.Value
 	}
 	var inbounds []model.Inbound
 	if err := db.Select("stream_settings", "settings").Find(&inbounds).Error; err != nil {
 		return nil, err
 	}
-	for _, ib := range inbounds {
-		collectPaths(ib.StreamSettings, paths)
-		collectPaths(ib.Settings, paths)
-	}
+	paths := certificatePaths(settings, inbounds)
 	out := make([]string, 0, len(paths))
 	for p := range paths {
 		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Size() <= maxBackupFileBytes {
@@ -440,15 +433,17 @@ func unpackBackup(r io.Reader) (*unpackedBackup, error) {
 		u.close()
 		return nil, common.NewError("the backup has no database")
 	}
-	for i, f := range u.manifest.Files {
+	for _, f := range u.manifest.Files {
+		if !filepath.IsAbs(f.Path) || filepath.Clean(f.Path) != f.Path {
+			u.close()
+			return nil, common.NewErrorf("the backup names %q, a path a Manifold backup never writes", f.Path)
+		}
 		data, err := os.ReadFile(u.filePath(f.Path))
 		sum := sha256.Sum256(data)
-		if err != nil || hex.EncodeToString(sum[:]) != f.SHA256 || !filepath.IsAbs(f.Path) {
+		if err != nil || hex.EncodeToString(sum[:]) != f.SHA256 {
 			u.close()
 			return nil, common.NewErrorf("the backup's copy of %s is damaged", f.Path)
 		}
-		_, statErr := os.Stat(f.Path)
-		u.manifest.Files[i].Exists = statErr == nil
 	}
 	return u, nil
 }
@@ -664,8 +659,15 @@ func (s *ServerService) inspect(u *unpackedBackup) (*MigrationReport, *backupCon
 	r := &MigrationReport{
 		SourceVersion: m.ProductVersion, SourceAddress: m.SourceIPv4, ThisAddress: thisIPv4,
 		AddressChanged: m.SourceIPv4 != "" && thisIPv4 != "" && m.SourceIPv4 != thisIPv4,
-		CreatedAt:      m.CreatedAt, Inbounds: len(c.inbounds), Clients: int(c.clients), Files: m.Files,
+		CreatedAt:      m.CreatedAt, Inbounds: len(c.inbounds), Clients: int(c.clients), Files: []BackupFile{},
 		Addresses: []MigrationAddress{}, Tunnels: []MigrationTunnel{}, Issues: []MigrationIssue{},
+	}
+	take, refused := planRestore(u, c)
+	for _, item := range take {
+		r.Files = append(r.Files, item.file)
+	}
+	for _, p := range refused {
+		r.Issues = append(r.Issues, issue("warn", "fileRefused", "path", p))
 	}
 	if newerVersion(m.ProductVersion, config.GetProductVersion()) {
 		r.Issues = append(r.Issues, issue("error", "newerVersion", "version", m.ProductVersion, "current", config.GetProductVersion()))
@@ -806,7 +808,7 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 		return nil, err
 	}
 	defer u.close()
-	report, _, err := s.inspect(u)
+	report, contents, err := s.inspect(u)
 	if err != nil {
 		return nil, err
 	}
@@ -815,7 +817,8 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 			return report, common.NewErrorf("this backup was made by Manifold %s, newer than this panel; update first", report.SourceVersion)
 		}
 	}
-	undo, err := restoreFiles(u)
+	take, _ := planRestore(u, contents)
+	undo, err := restoreFiles(take)
 	if err != nil {
 		undo()
 		return report, err
@@ -867,22 +870,18 @@ func (s *ServerService) RestoreBackup(r io.Reader, opts RestoreOptions) (*Migrat
 // restoreFollowUps lets whoever swaps the database next wait for the tunnels a restore sends on.
 var restoreFollowUps sync.WaitGroup
 
-// restoreFiles writes the backup's files; undo puts back what each replaced.
-func restoreFiles(u *unpackedBackup) (undo func(), err error) {
+// restoreFiles writes the files planRestore took; undo puts back what each replaced.
+func restoreFiles(take []restoreItem) (undo func(), err error) {
 	var undos []func()
 	undo = func() {
 		for i := len(undos) - 1; i >= 0; i-- {
 			undos[i]()
 		}
 	}
-	for _, f := range u.manifest.Files {
-		from := u.filePath(f.Path)
-		if f.Path == u.manifest.NodeTokenKeyFile {
-			f.Path = config.GetNodeTokenKeyFile()
-		}
-		fileUndo, err := restoreFile(from, f)
+	for _, item := range take {
+		fileUndo, err := restoreFile(item.from, item.file)
 		if err != nil {
-			return undo, common.NewErrorf("restoring %s: %v", f.Path, err)
+			return undo, common.NewErrorf("restoring %s: %v", item.file.Path, err)
 		}
 		undos = append(undos, fileUndo)
 	}
@@ -929,10 +928,11 @@ func restoreFile(from string, f BackupFile) (undo func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
 		return undo, err
 	}
-	if err := os.WriteFile(f.Path, data, os.FileMode(f.Mode&0o777)|0o400); err != nil {
+	mode := os.FileMode(f.Mode & 0o666)
+	if err := os.WriteFile(f.Path, data, mode); err != nil {
 		return undo, err
 	}
-	return undo, nil
+	return undo, os.Chmod(f.Path, mode)
 }
 
 // serviceEnvFile is the environment file the panel's service reads at start, or "" where there is none.

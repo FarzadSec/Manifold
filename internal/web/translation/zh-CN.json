@@ -360,7 +360,8 @@
           "tunnelLocalAddr": "隧道 {tunnel} 原绑定的 {address} 本服务器没有；将改用路由选择的地址。",
           "listenMissing": "入站 {inbound} 原监听的 {address} 本服务器没有；将改为监听所有地址。",
           "portBusy": "入站 {inbound} 的端口 {port} 被本服务器上其他程序占用；请先释放。",
-          "engineMissing": "{command} 未安装，入站 {inbounds} 需要它：请重新运行安装程序或安装它。"
+          "engineMissing": "{command} 未安装，入站 {inbounds} 需要它：请重新运行安装程序或安装它。",
+          "fileRefused": "{path} 不会被恢复：恢复只写入备份自身数据库指明的证书或密钥，且只写在面板目录、/root/cert 或 /etc/letsencrypt 中，从不覆盖其他类型的文件。如有入站需要，请自行复制。"
         }
       },
       "biz": {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/tunnel"
@@ -32,8 +33,11 @@ func stubDNS(t *testing.T, answers map[string][]string) {
 func seedServer(t *testing.T) (cert string) {
 	t.Helper()
 	initTunnelDB(t)
-	cert = filepath.Join(t.TempDir(), "fullchain.pem")
-	if err := os.WriteFile(cert, []byte("CERT"), 0o600); err != nil {
+	cert = filepath.Join(config.GetDBFolderPath(), "certs", "fullchain.pem")
+	if err := os.MkdirAll(filepath.Dir(cert), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cert, []byte(pemOf("CERTIFICATE", "cert")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	db := database.GetDB()
