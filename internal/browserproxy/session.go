@@ -118,6 +118,8 @@ type session struct {
 	quietSince           time.Time
 	// place is the network the browser passes traffic from, one of each family as a dual-stack one has.
 	place [2]netip.Addr
+	// takenFrom is where the seat was taken, which is all there is to tell of a relay's or tunnel's address.
+	takenFrom netip.Addr
 }
 
 func family(addr netip.Addr) int {
@@ -256,6 +258,10 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 	if why != toAsk && (worth == deviceLogin || worth == seatSecret) {
 		s.touchLocked(key, user)
 	}
+	if d := s.deviceLocked(key); d != nil && worth == seatSecret {
+		d.usedSecret = true
+	}
+	old := worth == deviceLogin && s.oldExtensionLocked(key)
 	switch {
 	case worth == replacedLogin && why != toPass:
 		s.mu.Unlock()
@@ -265,14 +271,25 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 		// the panel, which knows no secret any more: nobody mistyped a password.
 		s.mu.Unlock()
 		return refused(seats.ReasonLogin)
-	case worth == noLogin || worth == deviceLogin && why == toPass || s.signedOut[key]:
+	case worth == noLogin || worth == deviceLogin && why == toPass && !old || s.signedOut[key]:
 		s.mu.Unlock()
 		s.refuse(user.Name, remote, seats.ReasonLogin)
 		return refused(seats.ReasonLogin)
 	}
 	anew := worth == deviceLogin && why == toTake
 	sess := s.sessions[key]
-	if sess != nil && worth != deviceLogin {
+	var next *secret
+	switch {
+	case old && why == toPass && sess == nil:
+		// Its device login takes no seat: the extension takes it, and asks again twice a minute.
+		s.mu.Unlock()
+		return refused(seats.ReasonLogin)
+	case old && anew && sess != nil && sess.isAt(from, true):
+		anew = false
+		given := s.issueLocked(key, user)
+		next = &given
+	}
+	if sess != nil && (worth != deviceLogin || old && why != toAsk && !anew) {
 		s.attachLocked(conn, sess)
 	}
 	now := time.Now()
@@ -282,7 +299,7 @@ func (s *server) enter(name, given, remote string, conn *rawConn, why purpose) e
 	}
 	hasLeft := now.Before(s.left[key])
 	s.mu.Unlock()
-	in := entry{key: key, sess: sess}
+	in := entry{key: key, sess: sess, next: next}
 	switch {
 	case sess != nil && !anew:
 	case ended:
@@ -332,7 +349,7 @@ func (s *server) keep(in entry, l login, user User, conn *rawConn, remote string
 		s.mu.Unlock()
 		return s.refuseAddress(user, remote)
 	}
-	in.sess.place = [2]netip.Addr{}
+	in.sess.place, in.sess.takenFrom = [2]netip.Addr{}, from
 	in.sess.isAt(from, true)
 	var left []*rawConn
 	for other := range in.sess.conns {
@@ -373,7 +390,7 @@ func (s *server) begin(key sessionKey, user User, l login, worth standing, remot
 	// The connection that asks goes on; the others end with the session they belong to.
 	s.detachLocked(conn)
 	s.count++
-	sess := &session{key: key, user: user.Name, seat: s.owner + strconv.Itoa(s.count), limits: s.limitsLocked(user), conns: map[*rawConn]struct{}{}}
+	sess := &session{key: key, user: user.Name, seat: s.owner + strconv.Itoa(s.count), limits: s.limitsLocked(user), conns: map[*rawConn]struct{}{}, takenFrom: from}
 	sess.isAt(from, true)
 	sess.ctx, sess.end = context.WithCancel(context.Background())
 	s.mu.Unlock()

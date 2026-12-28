@@ -388,6 +388,9 @@ func TestAKnownAccountIsAskedForItsLogin(t *testing.T) {
 	r := newRig(t, User{Name: "dana", Password: "secret"})
 	b := r.seated(t, "dana", "secret", "laptop")
 	good := b.auth
+	if s := b.connect(t, echo(t)); s.status != http.StatusOK {
+		t.Fatalf("the seat's secret: %d", s.status)
+	}
 	_, others := DeviceLogin("dana", "secret", "phone")
 	for name, auth := range map[string]string{
 		"the device login": b.login, "another device's": basic(b.name, others), "a wrong password": basic("dana", "guess"),

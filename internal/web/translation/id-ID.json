@@ -982,6 +982,7 @@
         "clientProfile": "Profil klien",
         "clientDirectives": "Baris profil tambahan",
         "clientDirectivesHint": "Ditambahkan ke setiap profil inbound ini, satu direktif OpenVPN per baris, misalnya sndbuf 0. Baris yang ditulis panel sendiri ditolak.",
+        "clientDirectivesLeftOut": "Profil tidak menyertakan baris ini: versi ini tidak lagi mengirimnya ke pelanggan. Baris tetap di sini sampai Anda menghapusnya.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "Aplikasi mengirim hasil percobaan koneksinya (protokol, lokasi, jaringan, waktu, kode galat) tanpa akun atau perangkat, agar terlihat di mana koneksi gagal.",
         "browser": "Ekstensi peramban untuk semua pengguna",
         "browserDesc": "Setiap pengguna, baru maupun lama, otomatis ditambahkan ke inbound Browser apa pun paketnya. Trafik, masa berlaku, dan batas pengguna juga dihitung di sana.",
+        "browserOldExtensions": "Izinkan ekstensi browser yang lebih lama dari 2.3",
+        "browserOldExtensionsDesc": "Ekstensi DT Connect sebelum 2.3 meneruskan lalu lintas dengan login perangkat itu sendiri, yang juga bisa dipakai oleh salinannya. Selama ini aktif, browser tersebut hanya lolos selama memegang kursinya dan hanya dari jaringan tempat ia mengambil kursi itu, dan pengunjung dari jaringan itu diminta login. Matikan setelah pelanggan Anda memakai ekstensi 2.3.",
         "fragment": "Fragmen TLS",
         "fragmentDesc": "Aplikasi memecah TLS hello konfigurasi V2Ray lokasi ini menjadi potongan kecil, yang menembus penyaringan berbasis SNI di beberapa jaringan.",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Unggahan panduan koneksi (video dan gambar) tidak ada di cadangan: simpan salinannya dan unggah lagi setelah pindah server.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

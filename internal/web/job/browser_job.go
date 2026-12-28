@@ -34,6 +34,9 @@ func (j *BrowserJob) Run() {
 	if allowed, err := j.settingService.GetIpLimitAllowlist(); err == nil {
 		browserproxy.SetIPLimitAllowlist(parseIpLimitAllowlist(allowed).asPrefixes())
 	}
+	if allowed, err := j.settingService.GetAppBrowserOldExtensions(); err == nil {
+		browserproxy.AllowOldExtensions(allowed)
+	}
 	browserproxy.GetManager().Reconcile(desired)
 	j.endSignedOut()
 	online := j.storeTraffic()

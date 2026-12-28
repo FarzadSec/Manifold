@@ -97,10 +97,13 @@ type AllSetting struct {
 	SubJsonEnable  bool `json:"subJsonEnable" form:"subJsonEnable"`
 	AppEnable      bool `json:"appEnable" form:"appEnable"`
 	// Other addresses of the subscription server the app falls back to when its own is blocked.
-	AppMirrors             string `json:"appMirrors" form:"appMirrors"`
-	AppRenewUrl            string `json:"appRenewUrl" form:"appRenewUrl"`
-	AppStats               bool   `json:"appStats" form:"appStats"`
-	AppBrowser             bool   `json:"appBrowser" form:"appBrowser"`
+	AppMirrors  string `json:"appMirrors" form:"appMirrors"`
+	AppRenewUrl string `json:"appRenewUrl" form:"appRenewUrl"`
+	AppStats    bool   `json:"appStats" form:"appStats"`
+	AppBrowser  bool   `json:"appBrowser" form:"appBrowser"`
+	// Until 0.31, extensions before 2.3 pass with the device login from their seat's network.
+	AppBrowserOldExtensions bool `json:"appBrowserOldExtensions" form:"appBrowserOldExtensions"`
+
 	SubJsonAutoDetect      bool   `json:"subJsonAutoDetect" form:"subJsonAutoDetect"`
 	SubJsonAlwaysArray     bool   `json:"subJsonAlwaysArray" form:"subJsonAlwaysArray"`
 	SubJsonUserAgentRegex  string `json:"subJsonUserAgentRegex" form:"subJsonUserAgentRegex"`

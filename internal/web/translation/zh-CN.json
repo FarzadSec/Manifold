@@ -982,6 +982,7 @@
         "clientProfile": "客户端配置文件",
         "clientDirectives": "配置文件附加行",
         "clientDirectivesHint": "添加到此入站的每个配置文件，每行一条 OpenVPN 指令，例如 sndbuf 0。面板自身写入的行会被拒绝。",
+        "clientDirectivesLeftOut": "配置文件不包含这些行：此版本不再将它们发送给客户。在你删除之前它们会保留在这里。",
         "tlsVersionMin": "最低 TLS 版本",
         "tlsVersionMinHint": "TLS 1.3 会拒绝早于 OpenVPN 2.5 / OpenSSL 1.1.1 的应用和路由器。",
         "reneg": "重新协商间隔",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "应用在不附带账户和设备的情况下发送连接尝试的结果(协议、位置、网络、耗时、错误码),以便查看连接在哪里失败。",
         "browser": "所有用户可用浏览器扩展",
         "browserDesc": "无论套餐如何，新老用户都会自动加入 Browser 入站。流量、到期时间和用户数限制同样计算在内。",
+        "browserOldExtensions": "允许 2.3 之前的浏览器扩展",
+        "browserOldExtensionsDesc": "2.3 之前的 DT Connect 扩展用设备自身的登录信息传输流量，其副本也能这样做。开启期间，这类浏览器只有在占着席位时、且只能从占用席位的网络传输流量，来自该网络的访问者会被要求登录。客户都用上 2.3 扩展后请关闭。",
         "fragment": "TLS 分片",
         "fragmentDesc": "应用将此位置 V2Ray 配置的 TLS hello 拆成小片发送,可在部分网络中绕过基于 SNI 的过滤。",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "删除共享端口失败"
     },
     "backups": {
-      "intro": "按计划完整备份到本服务器、S3 兼容存储桶(AWS、Cloudflare R2、ArvanCloud、MinIO)或通过 SSH 到另一台服务器。设置口令后每份备份都会加密(AES-256-GCM),恢复时需输入。只保留最新的若干份,其他文件不会被动。恢复在“概览 → 备份”。",
+      "intro": "按计划完整备份到本服务器、S3 兼容存储桶(AWS、Cloudflare R2、ArvanCloud、MinIO)或通过 SSH 到另一台服务器。设置口令后每份备份都会加密(AES-256-GCM),恢复时需输入。只保留最新的若干份,其他文件不会被动。恢复在“概览 → 备份”。连接指南上传的文件（视频和图片）不在备份中：请自行保留副本，迁移后重新上传。",
       "empty": "暂无备份目标",
       "add": "添加目标",
       "edit": "编辑目标",

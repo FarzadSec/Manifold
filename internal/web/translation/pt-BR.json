@@ -982,6 +982,7 @@
         "clientProfile": "Perfil do cliente",
         "clientDirectives": "Linhas extras do perfil",
         "clientDirectivesHint": "Adicionadas a cada perfil desta entrada, uma diretiva do OpenVPN por linha, por exemplo sndbuf 0. Linhas que o painel escreve são recusadas.",
+        "clientDirectivesLeftOut": "Os perfis deixam de fora estas linhas: esta versão não as envia mais aos clientes. Elas ficam aqui até você removê-las.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "O app envia como foram suas tentativas de conexão (protocolo, local, rede, tempo, código de erro), sem conta nem dispositivo, para mostrar onde a conexão falha.",
         "browser": "Extensão do navegador para todos",
         "browserDesc": "Todos os usuários, novos ou antigos, são adicionados às entradas Browser automaticamente, qualquer que seja o plano. Tráfego, validade e limite de usuários também contam ali.",
+        "browserOldExtensions": "Permitir extensões de navegador anteriores à 2.3",
+        "browserOldExtensionsDesc": "As extensões do DT Connect anteriores à 2.3 passam tráfego com o login do próprio dispositivo, que uma cópia também poderia usar. Enquanto isto estiver ligado, esse navegador só passa enquanto ocupa sua vaga e só a partir da rede em que a tomou, e um visitante dessa rede é solicitado a fazer login. Desligue quando seus clientes tiverem a extensão 2.3.",
         "fragment": "Fragmentação TLS",
         "fragmentDesc": "O app divide o TLS hello das configurações V2Ray deste local em pedaços pequenos, o que passa pela filtragem por SNI em algumas redes.",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Os envios do guia de conexão (vídeos e imagens) não estão no backup: guarde cópias e envie-os de novo após uma mudança.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

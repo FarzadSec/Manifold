@@ -53,6 +53,7 @@ export class AllSetting {
   appRenewUrl = '';
   appStats = false;
   appBrowser = true;
+  appBrowserOldExtensions = true;
   subJsonAutoDetect = false;
   subJsonAlwaysArray = false;
   subJsonUserAgentRegex = '';

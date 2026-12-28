@@ -982,6 +982,7 @@
         "clientProfile": "Профіль клієнта",
         "clientDirectives": "Додаткові рядки профілю",
         "clientDirectivesHint": "Додаються до кожного профілю підключення, одна директива OpenVPN у рядку, наприклад sndbuf 0. Рядки, які пише сама панель, не приймаються.",
+        "clientDirectivesLeftOut": "Профілі не містять цих рядків: ця версія більше не надсилає їх клієнтам. Вони залишаються тут, доки ви їх не видалите.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "Застосунок надсилає результати спроб підключення (протокол, локація, мережа, час, код помилки) без облікового запису та пристрою, щоб було видно, де підключення не вдається.",
         "browser": "Розширення браузера для всіх",
         "browserDesc": "Усі користувачі, нові й давні, автоматично додаються до вхідних Browser, хоч би який був план. Трафік, термін і ліміт користувачів рахуються і там.",
+        "browserOldExtensions": "Дозволити розширення браузера старші за 2.3",
+        "browserOldExtensionsDesc": "Розширення DT Connect до версії 2.3 пропускають трафік за власним логіном пристрою, яким може скористатися і його копія. Поки це ввімкнено, такий браузер проходить лише поки тримає своє місце і лише з тієї мережі, де його зайняв, а відвідувача з цієї мережі просять увійти. Вимкніть, коли у ваших клієнтів буде розширення 2.3.",
         "fragment": "Фрагментація TLS",
         "fragmentDesc": "Застосунок розбиває TLS hello конфігурацій V2Ray цієї локації на дрібні частини, що обходить фільтрацію за SNI в деяких мережах.",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Завантаження інструкції з підключення (відео й зображення) не входять до резервної копії: зберігайте їхні копії й завантажте знову після переїзду.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

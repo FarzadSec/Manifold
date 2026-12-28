@@ -198,6 +198,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSetting": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -398,6 +399,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSettingView": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -2522,6 +2524,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "serverCert": "-----BEGIN CERTIFICATE-----",
     "serverKey": "-----BEGIN PRIVATE KEY-----",
     "tlsCryptKey": "-----BEGIN OpenVPN Static key V1-----"
+  },
+  "OpenVPNRefusedLine": {
+    "line": "management 0.0.0.0 7505",
+    "reason": "\"management 0.0.0.0 7505\" is not a connection setting"
   },
   "OutboundTraffics": {
     "down": 0,

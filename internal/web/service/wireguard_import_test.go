@@ -314,17 +314,18 @@ func TestImportWireGuardWithCommandsNeedsAFullAdmin(t *testing.T) {
 // name follows the panel's rule, so one odd name does not fail the whole import (P5-02).
 func TestWireGuardImportNamesFollowTheClientNameRule(t *testing.T) {
 	for name, want := range map[string]string{
-		"Ali's iPhone (old)": "Ali-s-iPhone-old",
+		"Ali's iPhone (old)": "Ali-s-iPhone-(old)",
 		"x>>>user>>>bob":     "x-user-bob",
 		"گوشی\u200c مریم":    "گوشی\u200c-مریم",
-		"⭐⭐":                 "wg0-10.0.0.2",
+		"⭐⭐":                 "⭐⭐",
+		" \t\"'":             "wg0-10.0.0.2",
 	} {
-		got := importedEmail(name, "wg0-10.0.0.2")
+		got := cleanClientName(name, "wg0-10.0.0.2")
 		if got != want {
-			t.Errorf("importedEmail(%q) = %q, want %q", name, got, want)
+			t.Errorf("cleanClientName(%q) = %q, want %q", name, got, want)
 		}
 		if err := validateNewClientEmail(got); err != nil {
-			t.Errorf("importedEmail(%q) = %q, which the panel refuses: %v", name, got, err)
+			t.Errorf("cleanClientName(%q) = %q, which the panel refuses: %v", name, got, err)
 		}
 	}
 }

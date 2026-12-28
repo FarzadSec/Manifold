@@ -188,7 +188,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := refused(seats.ReasonLogin)
 	if ok {
 		in = s.enter(name, given, remoteOf(r, conn), conn, toPass)
-	} else if !plain || !s.knocked(r, nil) {
+	} else if (!plain || !s.knocked(r, nil)) && !s.oldExtensionAt(conn) {
 		in = refused(reasonStranger)
 	}
 	switch {

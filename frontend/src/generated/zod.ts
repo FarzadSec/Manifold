@@ -197,6 +197,7 @@ export type AdminView = z.infer<typeof AdminViewSchema>;
 
 export const AllSettingSchema = z.object({
   appBrowser: z.boolean(),
+  appBrowserOldExtensions: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -399,6 +400,7 @@ export type AllSetting = z.infer<typeof AllSettingSchema>;
 
 export const AllSettingViewSchema = z.object({
   appBrowser: z.boolean(),
+  appBrowserOldExtensions: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -2170,6 +2172,12 @@ export const OpenVPNKeySetSchema = z.object({
   tlsCryptKey: z.string(),
 });
 export type OpenVPNKeySet = z.infer<typeof OpenVPNKeySetSchema>;
+
+export const OpenVPNRefusedLineSchema = z.object({
+  line: z.string(),
+  reason: z.string(),
+});
+export type OpenVPNRefusedLine = z.infer<typeof OpenVPNRefusedLineSchema>;
 
 export const OutboundTrafficsSchema = z.object({
   down: z.number().int(),

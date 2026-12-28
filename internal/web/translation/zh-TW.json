@@ -982,6 +982,7 @@
         "clientProfile": "用戶端設定檔",
         "clientDirectives": "設定檔附加行",
         "clientDirectivesHint": "加入此入站的每個設定檔，每行一條 OpenVPN 指令，例如 sndbuf 0。面板自行寫入的行會被拒絕。",
+        "clientDirectivesLeftOut": "設定檔不包含這些行：此版本不再將它們傳送給客戶。在你刪除之前它們會保留在這裡。",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "應用程式在不附帶帳號與裝置的情況下傳送連線嘗試的結果(協定、位置、網路、耗時、錯誤碼),以便查看連線在哪裡失敗。",
         "browser": "所有使用者可用瀏覽器擴充功能",
         "browserDesc": "無論方案為何，新舊使用者都會自動加入 Browser 入站。流量、到期時間與使用者數限制同樣計算在內。",
+        "browserOldExtensions": "允許 2.3 之前的瀏覽器擴充功能",
+        "browserOldExtensionsDesc": "2.3 之前的 DT Connect 擴充功能以裝置自身的登入資訊傳輸流量，其副本也能這麼做。開啟期間，這類瀏覽器只有在佔著席位時、且只能從佔用席位的網路傳輸流量，來自該網路的訪客會被要求登入。客戶都用上 2.3 擴充功能後請關閉。",
         "fragment": "TLS 分片",
         "fragmentDesc": "應用程式將此位置 V2Ray 設定的 TLS hello 拆成小片傳送,可在部分網路中繞過基於 SNI 的過濾。",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.連線指南上傳的檔案（影片和圖片）不在備份中：請自行保留副本，遷移後重新上傳。",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

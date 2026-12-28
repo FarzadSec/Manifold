@@ -67,6 +67,8 @@ func KeyToHex(key string) (string, error) {
 // URL-safe alphabet, with or without padding) and returns the raw 32 bytes.
 func decodeWireguardKey(key string) ([32]byte, error) {
 	var out [32]byte
+	// A pasted key may end in a line break after its padding, which base64 alone does not skip.
+	key = strings.Join(strings.Fields(key), "")
 	if key == "" {
 		return out, errors.New("wireguard: empty key")
 	}

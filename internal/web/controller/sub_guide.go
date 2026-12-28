@@ -2,7 +2,9 @@ package controller
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -13,6 +15,10 @@ import (
 
 // multipartOverhead is what a form adds around one uploaded file.
 const multipartOverhead = 1 << 20
+
+// uploadStallTimeout ends an upload that sent nothing for this long; one that keeps sending may take
+// longer than the panel's timeouts for a whole request.
+const uploadStallTimeout = 30 * time.Second
 
 // SubGuideController edits the connection guide of the subscription page and its uploads.
 type SubGuideController struct {
@@ -102,27 +108,53 @@ func (a *SubGuideController) upload(c *gin.Context) {
 	}
 	maxBytes := int64(maxMB) << 20
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes+multipartOverhead)
-	header, err := c.FormFile("file")
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			err = service.ErrGuideMediaTooLarge
-		}
-		jsonMsg(c, I18nWeb(c, "pages.settings.guide.toasts.upload"), err)
-		return
+	c.Request.Body = &whileArriving{ReadCloser: c.Request.Body, conn: http.NewResponseController(c.Writer)}
+	media, err := a.saveUploadedFile(c.Request, maxBytes)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		err = service.ErrGuideMediaTooLarge
 	}
-	file, err := header.Open()
-	if err != nil {
-		jsonMsg(c, I18nWeb(c, "pages.settings.guide.toasts.upload"), err)
-		return
-	}
-	defer file.Close()
-	media, err := a.guideService.SaveMedia(file, header.Filename, maxBytes)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.guide.toasts.upload"), err)
 		return
 	}
 	jsonMsgObj(c, I18nWeb(c, "pages.settings.guide.toasts.uploaded"), media, nil)
+}
+
+// whileArriving moves the connection's deadlines on with every read, so the answer can still be sent.
+type whileArriving struct {
+	io.ReadCloser
+	conn *http.ResponseController
+}
+
+func (w *whileArriving) Read(p []byte) (int, error) {
+	until := time.Now().Add(uploadStallTimeout)
+	_ = w.conn.SetReadDeadline(until)
+	_ = w.conn.SetWriteDeadline(until)
+	return w.ReadCloser.Read(p)
+}
+
+// saveUploadedFile stores the form's "file" part as it arrives: a video may be far larger than the
+// memory a parsed form would hold it in.
+func (a *SubGuideController) saveUploadedFile(r *http.Request, maxBytes int64) (model.SubGuideMedia, error) {
+	parts, err := r.MultipartReader()
+	if err != nil {
+		return model.SubGuideMedia{}, err
+	}
+	for {
+		part, err := parts.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				err = http.ErrMissingFile
+			}
+			return model.SubGuideMedia{}, err
+		}
+		if part.FormName() == "file" && part.FileName() != "" {
+			defer part.Close()
+			return a.guideService.SaveMedia(part, part.FileName(), maxBytes)
+		}
+		_ = part.Close()
+	}
 }
 
 func (a *SubGuideController) deleteMedia(c *gin.Context) {

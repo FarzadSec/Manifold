@@ -180,6 +180,26 @@ func TestAccountsFollowTheCountBothWays(t *testing.T) {
 	}
 }
 
+// L2: a downgrade whose removal fails keeps the plan's limits as they were and says which
+// accounts were already removed; it changed the limits first and named none of them.
+func TestADowngradeThatCannotRemoveAnAccountLeavesTheLimitsAsTheyWere(t *testing.T) {
+	f := newAccountsFixture(t, 0)
+	if _, _, err := f.svc.SetAccounts(mainAdmin, f.inboundSvc, "svc", ClientAccountsRequest{Count: 3}); err != nil {
+		t.Fatalf("to three: %v", err)
+	}
+	stuck := "CREATE TRIGGER keep_svc_3 BEFORE DELETE ON clients WHEN OLD.email = 'svc_3' BEGIN SELECT RAISE(ABORT, 'held'); END"
+	if err := database.GetDB().Exec(stuck).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := f.svc.SetAccounts(mainAdmin, f.inboundSvc, "svc", ClientAccountsRequest{Count: 1, Accounts: []string{"svc_2", "svc_3"}, UserLimit: intPtr(5)})
+	if err == nil || !strings.Contains(err.Error(), "removing svc_3") || !strings.Contains(err.Error(), "svc_2") {
+		t.Fatalf("the failed downgrade said %v, want svc_3 named and svc_2 reported as removed", err)
+	}
+	if limit := f.record(t, "svc").UserLimit; limit != 1 {
+		t.Fatalf("the user limit became %d on a downgrade that failed", limit)
+	}
+}
+
 // Someone else's user already holds the name the second account would get.
 func TestTheSecondAccountTakesAFreeName(t *testing.T) {
 	f := newAccountsFixture(t, 0)

@@ -982,6 +982,7 @@
         "clientProfile": "İstemci profili",
         "clientDirectives": "Ek profil satırları",
         "clientDirectivesHint": "Bu gelen bağlantının her profiline eklenir, satır başına bir OpenVPN yönergesi, örneğin sndbuf 0. Panelin kendisinin yazdığı satırlar reddedilir.",
+        "clientDirectivesLeftOut": "Profiller bu satırları içermez: bu sürüm artık bunları müşterilere göndermiyor. Siz silene kadar burada kalırlar.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -2123,6 +2124,8 @@
         "statsEnableDesc": "Uygulama bağlantı denemelerinin sonuçlarını (protokol, konum, ağ, süre, hata kodu) hesap ya da cihaz olmadan gönderir; böylece bağlantının nerede başarısız olduğu görülür.",
         "browser": "Herkes için tarayıcı eklentisi",
         "browserDesc": "Yeni veya eski her kullanıcı, planı ne olursa olsun Browser girişlerine otomatik eklenir. Trafik, süre ve kullanıcı sınırı orada da sayılır.",
+        "browserOldExtensions": "2.3'ten eski tarayıcı eklentilerine izin ver",
+        "browserOldExtensionsDesc": "2.3 öncesi DT Connect eklentileri trafiği cihazın kendi girişiyle geçirir; bunun bir kopyası da aynısını yapabilir. Bu açıkken böyle bir tarayıcı yalnızca yerini tuttuğu sürece ve yalnızca yeri aldığı ağdan geçer, o ağdan gelen bir ziyaretçiden giriş istenir. Müşterileriniz 2.3 eklentisine geçince kapatın.",
         "fragment": "TLS parçalama",
         "fragmentDesc": "Uygulama bu konumun V2Ray yapılandırmalarının TLS hello mesajını küçük parçalara böler; bu, bazı ağlarda SNI tabanlı filtrelemeyi aşar.",
         "stats": {
@@ -4157,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Bağlantı kılavuzuna yüklenenler (videolar ve resimler) yedekte yoktur: kopyalarını saklayın ve taşımadan sonra yeniden yükleyin.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

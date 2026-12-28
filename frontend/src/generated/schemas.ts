@@ -565,6 +565,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "appBrowser": {
         "type": "boolean"
       },
+      "appBrowserOldExtensions": {
+        "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
+        "type": "boolean"
+      },
       "appEnable": {
         "type": "boolean"
       },
@@ -1203,6 +1207,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appBrowser",
+      "appBrowserOldExtensions",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -1406,6 +1411,10 @@ export const SCHEMAS: Record<string, unknown> = {
   "AllSettingView": {
     "properties": {
       "appBrowser": {
+        "type": "boolean"
+      },
+      "appBrowserOldExtensions": {
+        "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
         "type": "boolean"
       },
       "appEnable": {
@@ -2070,6 +2079,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appBrowser",
+      "appBrowserOldExtensions",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -9026,6 +9036,24 @@ export const SCHEMAS: Record<string, unknown> = {
       "serverCert",
       "serverKey",
       "tlsCryptKey"
+    ],
+    "type": "object"
+  },
+  "OpenVPNRefusedLine": {
+    "description": "OpenVPNRefusedLine is an extra profile line of an OpenVPN inbound that profiles leave out, and why.",
+    "properties": {
+      "line": {
+        "example": "management 0.0.0.0 7505",
+        "type": "string"
+      },
+      "reason": {
+        "example": "\"management 0.0.0.0 7505\" is not a connection setting",
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "reason"
     ],
     "type": "object"
   },

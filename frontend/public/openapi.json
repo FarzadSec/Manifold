@@ -591,6 +591,10 @@
           "appBrowser": {
             "type": "boolean"
           },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
+            "type": "boolean"
+          },
           "appEnable": {
             "type": "boolean"
           },
@@ -1229,6 +1233,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",
@@ -1432,6 +1437,10 @@
       "AllSettingView": {
         "properties": {
           "appBrowser": {
+            "type": "boolean"
+          },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
             "type": "boolean"
           },
           "appEnable": {
@@ -2096,6 +2105,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",
@@ -9052,6 +9062,24 @@
           "serverCert",
           "serverKey",
           "tlsCryptKey"
+        ],
+        "type": "object"
+      },
+      "OpenVPNRefusedLine": {
+        "description": "OpenVPNRefusedLine is an extra profile line of an OpenVPN inbound that profiles leave out, and why.",
+        "properties": {
+          "line": {
+            "example": "management 0.0.0.0 7505",
+            "type": "string"
+          },
+          "reason": {
+            "example": "\"management 0.0.0.0 7505\" is not a connection setting",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "reason"
         ],
         "type": "object"
       },
@@ -16847,6 +16875,69 @@
                     "sha256": "5f:0a:3c",
                     "subject": "manifold-openvpn-server"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/openvpnProfileLines": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List the extra profile lines of an OpenVPN inbound that its profiles leave out, each with the reason. Lines saved by an older version stay in the inbound's settings but reach no profile.",
+        "operationId": "post_panel_api_server_openvpnProfileLines",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "type": "string",
+                    "description": "The extra profile lines, one directive per line."
+                  }
+                },
+                "required": [
+                  "lines"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OpenVPNRefusedLine"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "line": "management 0.0.0.0 7505",
+                      "reason": "\"management 0.0.0.0 7505\" is not a connection setting"
+                    }
+                  ]
                 }
               }
             }

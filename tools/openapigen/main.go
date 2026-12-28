@@ -167,6 +167,7 @@ func run(root, outDir string) error {
 				"WireGuardImportResult",
 				"OpenVPNKeySet",
 				"OpenVPNCertInfo",
+				"OpenVPNRefusedLine",
 				"TunnelView",
 				"TunnelRequest",
 				"TunnelGroupView",

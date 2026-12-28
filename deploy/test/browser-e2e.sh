@@ -151,6 +151,37 @@ passes "$device_name" "$second_secret" || fail "the newer browser does not pass"
 [ "$(field "$(self DELETE "$second_secret")" 'r["ok"]')" = True ] || fail "leaving"
 [ "$(refusal "$device_name" "$second_secret")" = 407 ] || fail "the login of a browser that left still passes"
 
+log "an extension before 2.3 passes with its login where its seat is, until the setting says no more"
+read -r old_name old_login <<<"$(python3 - "$bob" <<'PY'
+import base64, hashlib, hmac, sys
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+tag = hashlib.sha256(b"browser-device|old").hexdigest()[:16]
+print(b64(b"bob") + "." + tag, b64(hmac.new(sys.argv[1].encode(), b"browser-proxy|" + tag.encode(), hashlib.sha256).digest()))
+PY
+)"
+old_self() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --cacert "$WORK/cert.pem" -X "$1" -u "$old_name:$old_login" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy"
+}
+# without_login: Chrome's first request, which offers the login only once a 407 asks for it.
+without_login() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" \
+        --proxytunnel -o /dev/null -w '%{http_connect}' "$SITE/small" 2>/dev/null || true
+}
+old_extensions() {
+    local settings
+    settings="$(python3 -c 'import json, sys; s = json.loads(sys.argv[1])["obj"]; s["appBrowserOldExtensions"] = sys.argv[2] == "true"; print(json.dumps(s))' \
+        "$(api POST /panel/api/setting/all)" "$1")"
+    must_succeed "$(api POST /panel/api/setting/update "$settings")" "setting appBrowserOldExtensions to $1"
+}
+[ "$(field "$(old_self POST)" 'r["ok"]')" = True ] || fail "an old extension taking its seat"
+[ "$(without_login)" = 407 ] || fail "a request without a login from the old extension's place: $(without_login)"
+passes "$old_name" "$old_login" || fail "the old extension's login where its seat is: $(refusal "$old_name" "$old_login")"
+old_extensions false
+wait_until 40 "the old extension's login to pass no more" is_refused_with 407 "$old_name" "$old_login"
+[ "$(without_login)" = 405 ] || fail "with old extensions refused, a request without a login: $(without_login)"
+old_extensions true
+[ "$(field "$(old_self DELETE)" 'r["ok"]')" = True ] || fail "the old extension leaving"
+
 if [ -n "$XRAY_DIR" ] || [ -n "${PANEL_URL:-}" ]; then
     log "a routing rule on the inbound sends browsers through Xray"
     tag="$(field "$(api GET "/panel/api/inbounds/get/$inbound_id")" 'r["obj"]["tag"]')"

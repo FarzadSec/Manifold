@@ -157,7 +157,7 @@ func TestWireGuardClientKeysAreStoredAsOneLine(t *testing.T) {
 
 	if _, err := svc.Create(inboundSvc, &ClientCreatePayload{
 		Client: model.Client{
-			Email: "pasted", Enable: true, PublicKey: public[:20] + "\r\n" + public[20:], PreSharedKey: psk[:8] + "\n" + psk[8:],
+			Email: "pasted", Enable: true, PublicKey: public[:20] + "\r\n" + public[20:], PreSharedKey: psk[:8] + "\n" + psk[8:] + "\n",
 		},
 		InboundIds: []int{ib.Id},
 	}); err != nil {
