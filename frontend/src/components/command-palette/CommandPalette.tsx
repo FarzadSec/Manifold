@@ -11,6 +11,7 @@ import {
   ClockCircleOutlined,
   CloseCircleFilled,
   CloudServerOutlined,
+  ReadOutlined,
   ClusterOutlined,
   CodeOutlined,
   CopyOutlined,
@@ -473,6 +474,13 @@ export default function CommandPalette() {
         subtitle: t('pages.settings.subBalancers.menu'),
         keywords: ['balancers', 'sub balancers', 'balancer nodes'],
         icon: <ApartmentOutlined aria-hidden />,
+      },
+      {
+        path: '/settings#subscription-guide',
+        title: `${t('menu.settings')} · ${t('pages.settings.guide.menu')}`,
+        subtitle: t('pages.settings.guide.menu'),
+        keywords: ['guide', 'connection guide', 'help', 'video', 'subscription page', 'tutorial'],
+        icon: <ReadOutlined aria-hidden />,
       },
       {
         path: '/settings#subscription-app',

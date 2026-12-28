@@ -6,6 +6,7 @@ import { DownloadOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import type { GuideBlock } from '@/generated/types';
 import { lineDirection } from './subPageModel';
 import { useSubActions } from './subActions';
+import './SubGuideBlocks.css';
 
 interface SubGuideBlocksProps {
   blocks: GuideBlock[];

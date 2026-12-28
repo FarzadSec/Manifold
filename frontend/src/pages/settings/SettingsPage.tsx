@@ -31,6 +31,7 @@ import DiscordTab from './DiscordTab';
 import SubscriptionGeneralTab from './SubscriptionGeneralTab';
 import SubscriptionFormatsTab from './SubscriptionFormatsTab';
 import SubscriptionBalancersTab from './SubscriptionBalancersTab';
+import SubscriptionGuideTab from './SubscriptionGuideTab';
 import SubscriptionAppTab from './SubscriptionAppTab';
 import AppNoticesTab from './AppNoticesTab';
 import AppReportsTab from './AppReportsTab';
@@ -50,6 +51,7 @@ const tabSlugs = [
   'subscription',
   'subscription-formats',
   'subscription-balancers',
+  'subscription-guide',
   'subscription-app',
   'app-notices',
   'app-reports',
@@ -219,6 +221,8 @@ export default function SettingsPage() {
         return <SubscriptionGeneralTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'subscription-formats':
         return <SubscriptionFormatsTab allSetting={allSetting} updateSetting={updateSetting} />;
+      case 'subscription-guide':
+        return <SubscriptionGuideTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'subscription-balancers':
         return <SubscriptionBalancersTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'subscription-app':

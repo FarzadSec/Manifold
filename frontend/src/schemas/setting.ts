@@ -34,6 +34,7 @@ export const AllSettingSchema = z
     subExpiredTemplate: z.string().optional(),
     subTrafficDepletedTemplate: z.string().optional(),
     subVpnOnlyTemplate: z.string().optional(),
+    subGuideMaxUploadMB: z.number().int().min(1).max(4096).optional(),
     datepicker: z.enum(['gregorian', 'jalalian']).optional(),
     tgBotEnable: z.boolean().optional(),
     tgBotToken: z.string().optional(),

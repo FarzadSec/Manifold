@@ -2284,7 +2284,7 @@
       "subTrafficDepletedTemplate": "Traffic Depleted Template",
       "subTrafficDepletedTemplateDesc": "Template for the dummy config when subscriber traffic quota is exhausted.",
       "subVpnOnlyTemplate": "Entry for Plans Without Proxies",
-      "subVpnOnlyTemplateDesc": "What a proxy app shows when the plan has only WireGuard, OpenVPN or L2TP: one entry with this name that connects to nothing. An empty list would look like a failed update there. Leave empty for the default text.",
+      "subVpnOnlyTemplateDesc": "What a proxy app (v2rayNG, Hiddify, Happ…) shows when the plan has only WireGuard, OpenVPN or L2TP: entries that connect to nothing, one per line, since apps cut long names. {{PROTOCOLS}} names the account's protocols, {{UNLIMITED}} says نامحدود only for an account without a quota. Leave empty for the default text.",
       "subWireguardUserAgentRegex": "Apps That Also Get WireGuard",
       "subWireguardUserAgentRegexDesc": "An app that opens the subscription link gets proxies only; the page in a browser shows everything. Apps whose User-Agent matches this Go RE2 pattern get the WireGuard entries too, for example (?i)nekobox|^SFA/. Empty: no app. Restart the panel after changes.",
       "subHappAutoDetect": "Happ Header Auto-Detection",
@@ -2526,6 +2526,67 @@
           "upload": "Upload failed",
           "uploaded": "Uploaded",
           "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
         }
       }
     },
