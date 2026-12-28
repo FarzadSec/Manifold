@@ -75,7 +75,7 @@ func guardNet(t *testing.T) {
 		port := []string{"alice", "bob"}[i]
 		join(ns, "eth0", guardSwitch, port)
 		sh(t, "ip", "-n", guardSwitch, "link", "set", port, "master", "br0")
-		addr(ns, "eth0", []string{"10.9.0.2/32", "10.9.0.3/32"}[i], []string{"2001:db8:9::2/64", "2001:db8:9::3/64"}[i])
+		addr(ns, "eth0", []string{"10.9.0.2/32", "10.9.0.3/32"}[i], []string{"2001:db8:9::2/128", "2001:db8:9::3/128"}[i])
 		sh(t, "ip", "-n", ns, "route", "add", "default", "via", "10.9.0.1", "dev", "eth0", "onlink")
 	}
 	join(guardServer, guardDevice, guardSwitch, "server")
@@ -120,27 +120,35 @@ func guardNet(t *testing.T) {
 	}()
 }
 
-// answerTCP has ns say name to whoever connects to one of the addresses.
+// answerTCP has ns say name to whoever connects to one of the addresses, over IPv4 and IPv6.
 func answerTCP(t *testing.T, ns, name string, addrs ...string) {
 	t.Helper()
+	// Not "tcp": Go makes that dual-stack or IPv4-only once per process, as the namespace of its
+	// first listener allows, and another test's namespace without a loopback made it IPv4-only.
+	networks := []string{"tcp4"}
+	if kernelHasIPv6() {
+		networks = append(networks, "tcp6")
+	}
 	inNamespace(t, ns, func() {
 		for _, a := range addrs {
-			ln, err := net.Listen("tcp", a)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			t.Cleanup(func() { _ = ln.Close() })
-			go func() {
-				for {
-					c, err := ln.Accept()
-					if err != nil {
-						return
-					}
-					_, _ = io.WriteString(c, name)
-					_ = c.Close()
+			for _, network := range networks {
+				ln, err := net.Listen(network, a)
+				if err != nil {
+					t.Error(err)
+					return
 				}
-			}()
+				t.Cleanup(func() { _ = ln.Close() })
+				go func() {
+					for {
+						c, err := ln.Accept()
+						if err != nil {
+							return
+						}
+						_, _ = io.WriteString(c, name)
+						_ = c.Close()
+					}
+				}()
+			}
 		}
 	})
 }
@@ -266,7 +274,7 @@ func TestRealCustomersStayOffPrivateIPv6(t *testing.T) {
 	}
 	guardNet(t)
 	for _, ns := range []string{guardAlice, guardBob} {
-		sh(t, "ip", "-n", ns, "-6", "route", "add", "default", "via", "2001:db8:9::1")
+		sh(t, "ip", "-n", ns, "-6", "route", "add", "default", "via", "2001:db8:9::1", "dev", "eth0", "onlink")
 	}
 	for _, private := range []string{"fd00:ec2::254", "fd77::7"} {
 		sh(t, "ip", "-n", guardServer, "-6", "route", "add", private, "via", "2001:db8:1::7")
