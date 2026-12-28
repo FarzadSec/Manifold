@@ -388,6 +388,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.GET(":subid/wireguard", a.wireguardPage)
 	gLink.GET(":subid/wireguard/:n", a.wireguardFile)
 	gLink.GET(":subid/v2ray/all.txt", a.proxyLinksFile)
+	gLink.GET(":subid/guide/:file", a.guideMedia)
 	gLink.GET(":subid/:key", a.legacyTwoPart)
 	a.registerAppRoutes(gLink)
 	if a.jsonEnabled {
@@ -490,6 +491,8 @@ func (a *SUBController) maybeServeSubInfo(c *gin.Context) bool {
 	delete(info, "links")
 	delete(info, "configs")
 	delete(info, "accounts")
+	delete(info, "files")
+	delete(info, "guide")
 	info["emails"] = dedupeEmails(page.Emails)
 	c.JSON(http.StatusOK, info)
 	return true
@@ -527,6 +530,7 @@ func (a *SUBController) buildSubPageData(c *gin.Context) (PageData, bool) {
 	page.SubAnnounce = metadata.Announce
 	page.SubSingboxUrl = subSingboxURL
 	page.Accounts = pageAccounts(page.Emails, page.Result)
+	a.addPageTabs(c, subReq, &page)
 	return page, true
 }
 
@@ -788,6 +792,10 @@ func (a *SUBController) subPageContext(page PageData) map[string]any {
 		"usedPercent":   usedPercent,
 		"configs":       pageConfigs(page.Result),
 		"accounts":      page.Accounts,
+		"tabs":          page.Tabs,
+		"files":         page.Files,
+		"guide":         page.Guide,
+		"appSignIn":     page.AppSignIn,
 	}
 }
 

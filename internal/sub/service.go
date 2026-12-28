@@ -3485,6 +3485,11 @@ type PageData struct {
 	Emails        []string
 	// Accounts holds, by email, what the page shows under each of that user's services.
 	Accounts map[string]PageAccount
+	Tabs     []string
+	Files    PageFiles
+	Guide    service.GuidePage
+	// AppSignIn is the DT Connect sign-in link, set while app access is on.
+	AppSignIn string
 }
 
 // PageAccount is what a user needs to know about its own account beside its configs.
