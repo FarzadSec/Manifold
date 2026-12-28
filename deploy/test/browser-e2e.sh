@@ -176,6 +176,26 @@ PY
     wait_until 40 "the browsers to go out directly again" passes alice "$alice"
 fi
 
+log "an account without a user limit is held to its IP limit on browsers"
+# Addresses the proxy counts, as it counts none of a private network.
+ip addr add 198.51.100.1/24 dev mfe2ec0
+for address in 198.51.100.2 198.51.100.3; do ip netns exec "$CLIENT_NS" ip addr add "$address/24" dev mfe2ec1; done
+ACCOUNTS+=(carol)
+must_succeed "$(api POST /panel/api/clients/add "$(python3 -c 'import json, sys; print(json.dumps({"client": {"email": "carol", "enable": True, "limitIp": 1, "speedLimit": 8}, "inboundIds": [int(sys.argv[1])]}))' "$inbound_id")")" "adding carol"
+carol="$(password_of carol)"
+carol_passes_at() { [ "$(browse carol "$carol" "$SITE/small" --proxytunnel --interface "$1")" = "hello" ]; }
+wait_until 30 "the proxy to let carol in" carol_passes_at 198.51.100.2
+browse carol "$carol" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 60 --interface 198.51.100.2 2>/dev/null &
+first=$!
+carol_connected() { [ "$(field "$(api GET /panel/api/clients/limits/carol)" 'len(r["obj"]["connections"])')" -ge 1 ]; }
+wait_until 15 "carol's browser to be connected" carol_connected
+carol_passes_at 198.51.100.2 || fail "carol's second browser at the same address"
+[ "$(refusal carol "$carol" --interface 198.51.100.3)" = 403 ] || fail "carol at a second address: $(refusal carol "$carol" --interface 198.51.100.3)"
+[ "$(field "$(api GET /panel/api/clients/limits/carol)" 'r["obj"]["refusals"][0]["reason"]')" = ipLimit ] || fail "carol's refusal: $(api GET /panel/api/clients/limits/carol)"
+pkill -P "$first" || true
+wait "$first" 2>/dev/null || true
+wait_until 40 "carol's second address to be let in once the first is gone" carol_passes_at 198.51.100.3
+
 log "disabling alice shuts her out at once, and tells her browser why"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
 why="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "alice:$alice" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
