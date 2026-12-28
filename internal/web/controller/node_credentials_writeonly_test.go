@@ -18,6 +18,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 )
 
@@ -31,6 +32,8 @@ func newNodeCredentialTestEngine(t *testing.T) *gin.Engine {
 	engine := gin.New()
 	engine.Use(func(c *gin.Context) {
 		c.Set("I18n", func(_ locale.I18nType, key string, _ ...string) string { return key })
+		// The owner, signed in: a node on a private address is the full admin's to add.
+		access.SetActor(c, &access.Actor{Tier: access.TierAdmin, Owner: true})
 		c.Next()
 	})
 	NewNodeController(engine.Group("/panel/api/nodes"))

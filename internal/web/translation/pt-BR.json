@@ -360,7 +360,8 @@
           "tunnelLocalAddr": "O túnel {tunnel} estava ligado a {address}, que este servidor não tem; usará o endereço escolhido pela rota.",
           "listenMissing": "A entrada {inbound} escutava em {address}, que este servidor não tem; escutará em todos os endereços.",
           "portBusy": "A porta {port} da entrada {inbound} está com outro programa aqui; libere-a primeiro.",
-          "engineMissing": "{command} não está instalado e as entradas {inbounds} precisam dele: rode o instalador de novo ou instale-o."
+          "engineMissing": "{command} não está instalado e as entradas {inbounds} precisam dele: rode o instalador de novo ou instale-o.",
+          "fileRefused": "{path} não é restaurado: a restauração só grava um certificado ou chave que o próprio banco de dados do backup cita, na pasta do painel, em /root/cert ou em /etc/letsencrypt, e nunca sobre outro tipo de arquivo. Copie-o você mesmo se uma entrada precisar dele."
         }
       },
       "biz": {

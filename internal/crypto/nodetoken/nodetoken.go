@@ -38,6 +38,18 @@ const (
 	aadKeyFormat = "nodes/api_token/%d"
 )
 
+// String is the NODE_TOKEN_ENCRYPTION value ParseMode reads back as m.
+func (m Mode) String() string {
+	switch m {
+	case ModeMigration:
+		return "migration"
+	case ModeRequired:
+		return "required"
+	default:
+		return "off"
+	}
+}
+
 // ParseMode maps the NODE_TOKEN_ENCRYPTION env value to a Mode.
 func ParseMode(s string) (Mode, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {

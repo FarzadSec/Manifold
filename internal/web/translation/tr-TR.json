@@ -360,7 +360,8 @@
           "tunnelLocalAddr": "{tunnel} tüneli bu sunucuda olmayan {address} adresine bağlıydı; rotanın seçtiği adresi kullanacak.",
           "listenMissing": "{inbound} gelen bağlantısı bu sunucuda olmayan {address} adresini dinliyordu; tüm adresleri dinleyecek.",
           "portBusy": "{inbound} gelen bağlantısının {port} portu bu sunucuda başka bir programda; önce boşaltın.",
-          "engineMissing": "{command} kurulu değil ve {inbounds} gelen bağlantılarının ona ihtiyacı var: yükleyiciyi yeniden çalıştırın veya kurun."
+          "engineMissing": "{command} kurulu değil ve {inbounds} gelen bağlantılarının ona ihtiyacı var: yükleyiciyi yeniden çalıştırın veya kurun.",
+          "fileRefused": "{path} geri yüklenmez: geri yükleme yalnızca yedeğin kendi veritabanının adını verdiği bir sertifika veya anahtarı panelin klasörüne, /root/cert ya da /etc/letsencrypt içine yazar ve başka türde bir dosyanın üzerine asla yazmaz. Bir gelen bağlantı ihtiyaç duyuyorsa kendiniz kopyalayın."
         }
       },
       "biz": {

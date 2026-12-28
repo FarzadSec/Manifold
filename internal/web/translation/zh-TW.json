@@ -360,7 +360,8 @@
           "tunnelLocalAddr": "通道 {tunnel} 原綁定的 {address} 本伺服器沒有；將改用路由選擇的位址。",
           "listenMissing": "入站 {inbound} 原監聽的 {address} 本伺服器沒有；將改為監聽所有位址。",
           "portBusy": "入站 {inbound} 的連接埠 {port} 被本伺服器上其他程式佔用；請先釋放。",
-          "engineMissing": "{command} 未安裝，入站 {inbounds} 需要它：請重新執行安裝程式或安裝它。"
+          "engineMissing": "{command} 未安裝，入站 {inbounds} 需要它：請重新執行安裝程式或安裝它。",
+          "fileRefused": "{path} 不會被還原：還原只寫入備份自身資料庫指明的憑證或金鑰，且只寫在面板目錄、/root/cert 或 /etc/letsencrypt 中，從不覆蓋其他類型的檔案。如有入站需要，請自行複製。"
         }
       },
       "biz": {

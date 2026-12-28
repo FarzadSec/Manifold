@@ -360,7 +360,8 @@
           "tunnelLocalAddr": "Đường hầm {tunnel} từng gắn với {address} mà máy chủ này không có; nó sẽ dùng địa chỉ do tuyến chọn.",
           "listenMissing": "Inbound {inbound} từng lắng nghe ở {address} mà máy chủ này không có; nó sẽ lắng nghe mọi địa chỉ.",
           "portBusy": "Cổng {port} của inbound {inbound} đang bị chương trình khác giữ; hãy giải phóng trước.",
-          "engineMissing": "{command} chưa cài và các inbound {inbounds} cần nó: chạy lại trình cài hoặc cài nó."
+          "engineMissing": "{command} chưa cài và các inbound {inbounds} cần nó: chạy lại trình cài hoặc cài nó.",
+          "fileRefused": "{path} không được khôi phục: việc khôi phục chỉ ghi chứng chỉ hoặc khóa mà chính cơ sở dữ liệu của bản sao lưu nêu tên, trong thư mục của panel, /root/cert hoặc /etc/letsencrypt, và không bao giờ ghi đè lên tệp loại khác. Hãy tự sao chép nếu một inbound cần nó."
         }
       },
       "biz": {

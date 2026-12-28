@@ -256,9 +256,9 @@ func TestResellerWebhookCannotReachThisServer(t *testing.T) {
 	}
 	s := &WebhookService{}
 	staff, _ := s.Save(WebhookInput{Name: "staff", Enable: true, Kind: "http", URL: srv.URL}, nil)
-	res, err := s.Save(WebhookInput{Name: "res", Enable: true, Kind: "http", URL: srv.URL},
-		&access.Actor{UserId: reseller.Id, Tier: access.TierReseller})
-	if err != nil {
+	// Saving refuses the address now; the dial guard still holds a row whose name came to point here.
+	res := model.Webhook{UserId: reseller.Id, Name: "res", Enable: true, Kind: "http", URL: srv.URL, Secret: "s"}
+	if err := database.GetDB().Create(&res).Error; err != nil {
 		t.Fatal(err)
 	}
 	_ = s.Enqueue(eventbus.Event{Type: eventbus.EventUserLimited, Data: eventbus.UserEventData{Email: "u", OwnerId: reseller.Id}})
@@ -275,5 +275,77 @@ func TestResellerWebhookCannotReachThisServer(t *testing.T) {
 	}
 	if len(recv.got) != 1 {
 		t.Fatalf("this server was reached %d times, want once (by staff)", len(recv.got))
+	}
+}
+
+// P6-03: webhooks were held to public addresses for resellers alone, so an operator's webhook read
+// up to 1 KiB of any service on this server's network back through its delivery log.
+func TestOnlyTheAccountThatRunsThePanelHasWebhooksReachThisServer(t *testing.T) {
+	setupBulkDB(t)
+	db := database.GetDB()
+	owner := model.User{Username: "boss", Tier: access.TierAdmin, IsOwner: true}
+	op := model.User{Username: "op", Tier: access.TierOperator}
+	for _, u := range []*model.User{&owner, &op} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ownerActor, err := access.Resolve(&owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opActor, err := access.Resolve(&op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("internal-answer"))
+	}))
+	defer srv.Close()
+	s := &WebhookService{}
+
+	for kind, in := range map[string]WebhookInput{
+		"http": {Name: "op", Enable: true, Kind: "http", URL: srv.URL},
+		"ntfy": {Name: "op", Enable: true, Kind: "ntfy", URL: srv.URL + "/topic"},
+		"bale": {Name: "op", Enable: true, Kind: "bale", URL: srv.URL, ChatId: "1", Secret: strPtr("tok")},
+	} {
+		if _, err := s.Save(in, opActor); err == nil || !strings.Contains(err.Error(), "blocked private/internal address") {
+			t.Fatalf("an operator saved a %s webhook to this server: %v", kind, err)
+		}
+	}
+	if _, err := s.Save(WebhookInput{Name: "x", Kind: "bale", URL: "file:///etc/passwd", ChatId: "1", Secret: strPtr("tok")}, ownerActor); err == nil {
+		t.Fatal("a Bale server that is no http(s) address was taken")
+	}
+	// A row stored before this check, or whose name has since come to point here.
+	stale := model.Webhook{UserId: op.Id, Name: "stale", Enable: true, Kind: "http", URL: srv.URL, Secret: "s"}
+	if err := db.Create(&stale).Error; err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.Save(WebhookInput{Name: "bot", Enable: true, Kind: "http", URL: srv.URL}, ownerActor)
+	if err != nil {
+		t.Fatalf("the owner could not point a webhook at a bot on this server: %v", err)
+	}
+	if err := s.Test(stale.Id, opActor); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Test(mine.Id, ownerActor); err != nil {
+		t.Fatal(err)
+	}
+	s.Dispatch(time.Now())
+	byHook := map[int]model.WebhookDelivery{}
+	for _, d := range deliveryRows(t) {
+		byHook[d.WebhookId] = d
+	}
+	if got := byHook[stale.Id]; got.LastCode != 0 || !strings.Contains(got.LastError, errNotPublic.Error()) {
+		t.Fatalf("the operator's webhook to this server went %+v", got)
+	}
+	if got := byHook[mine.Id]; got.LastCode != http.StatusInternalServerError || strings.Contains(got.LastError, "internal-answer") {
+		t.Fatalf("the owner's webhook went %+v", got)
+	}
+	if hits != 1 {
+		t.Fatalf("this server was reached %d times, want once (by the owner's webhook)", hits)
 	}
 }

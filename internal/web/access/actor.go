@@ -81,6 +81,12 @@ func (a *Actor) FullAdmin() bool {
 	return a != nil && (a.Perms.Has(AdminsWrite) || a.OwnerLogin())
 }
 
+// ReachesPrivateAddresses reports whether the panel may connect to this server's own or private
+// network for the actor: only for the one who runs the panel, never by a request's own say-so.
+func (a *Actor) ReachesPrivateAddresses() bool {
+	return a.FullAdmin()
+}
+
 // Covers reports whether everything b may do is within a's own reach.
 func (a *Actor) Covers(b *Actor) bool {
 	if a == nil || b == nil || b.Owner && !a.Owner {

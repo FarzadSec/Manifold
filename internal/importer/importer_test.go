@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 )
 
 // Tokens made by Marzban's own create_subscription_token and its older JWT, in Python.
@@ -194,7 +197,8 @@ func TestReadMarzbanAPIPagesAndKeepsTheCurrentLink(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	res, err := Remote{URL: srv.URL, Username: "admin", Password: "pw"}.ReadMarzbanAPI(context.Background(), "")
+	ctx := netsafe.ContextWithAllowPrivate(context.Background(), true)
+	res, err := Remote{URL: srv.URL, Username: "admin", Password: "pw"}.ReadMarzbanAPI(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +209,7 @@ func TestReadMarzbanAPIPagesAndKeepsTheCurrentLink(t *testing.T) {
 	if last.Enabled || last.Expire != 1800000000000 || strings.Join(last.Aliases, ",") != "bGFzdCwxNzAwMDAwMDAwabcdefghij" {
 		t.Fatalf("last = %+v", last)
 	}
-	if _, err := (Remote{URL: srv.URL, Username: "admin", Password: "no"}).ReadMarzbanAPI(context.Background(), ""); err == nil {
+	if _, err := (Remote{URL: srv.URL, Username: "admin", Password: "no"}).ReadMarzbanAPI(ctx, ""); err == nil {
 		t.Fatal("a refused login was taken")
 	}
 }
@@ -222,5 +226,55 @@ func TestReadHiddifyCountsDaysFromTheStart(t *testing.T) {
 	}
 	if _, err := ReadHiddify([]byte(`{"nope":1}`)); err == nil {
 		t.Fatal("a file without users was taken")
+	}
+}
+
+// P6-02: whoever names the panel must not read the answers of services on this server or its network.
+func TestRemoteReachesAPrivateAddressOnlyWhenTheContextAllowsIt(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"response":{"users":[],"total":0}}`))
+	}))
+	defer srv.Close()
+	_, err := Remote{URL: srv.URL, Token: "t"}.ReadRemnawave(context.Background())
+	if !errors.Is(err, netsafe.ErrPrivateAddressBlocked) || hits != 0 {
+		t.Fatalf("a loopback panel was read without the opt-in: err %v, %d requests", err, hits)
+	}
+	if _, err := (Remote{URL: srv.URL, Token: "t"}).ReadRemnawave(netsafe.ContextWithAllowPrivate(context.Background(), true)); err != nil || hits != 1 {
+		t.Fatalf("the opt-in did not reach the panel: err %v, %d requests", err, hits)
+	}
+}
+
+// P6-02: a public address that redirects inward is refused at the hop, before any dial.
+func TestRemoteChecksEveryRedirectHop(t *testing.T) {
+	check := remoteClient.CheckRedirect
+	if check == nil {
+		t.Fatal("redirects are followed without a check")
+	}
+	hop := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9/api/users", nil)
+	via := []*http.Request{httptest.NewRequest(http.MethodGet, "http://panel.example/api/users", nil)}
+	if err := check(hop, via); !errors.Is(err, netsafe.ErrPrivateAddressBlocked) {
+		t.Fatalf("a redirect to loopback gave %v", err)
+	}
+	if err := check(hop.WithContext(netsafe.ContextWithAllowPrivate(hop.Context(), true)), via); err != nil {
+		t.Fatalf("a redirect the opt-in allows was refused: %v", err)
+	}
+	if err := check(hop, make([]*http.Request, 10)); err == nil || errors.Is(err, netsafe.ErrPrivateAddressBlocked) {
+		t.Fatalf("the eleventh hop gave %v", err)
+	}
+}
+
+// P6-02: an answer that is not a success is reported by its code; its body could be anything.
+func TestRemoteErrorCarriesNoBodyText(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("aws-secret-key-from-metadata"))
+	}))
+	defer srv.Close()
+	ctx := netsafe.ContextWithAllowPrivate(context.Background(), true)
+	_, err := Remote{URL: srv.URL, Token: "t"}.ReadRemnawave(ctx)
+	if err == nil || strings.Contains(err.Error(), "aws-secret") || !strings.Contains(err.Error(), "502") {
+		t.Fatalf("error = %v", err)
 	}
 }

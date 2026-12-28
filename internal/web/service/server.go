@@ -908,10 +908,14 @@ const (
 	maxXrayReleasesBytes = 32 << 20
 )
 
-// Tests point these at a local server that stands in for GitHub.
+// Tests point these at a local server that stands in for GitHub, and githubClient at a client
+// that reaches it: the panel's own dials public addresses only.
 var (
 	xrayReleasesURL = "https://api.github.com/repos/XTLS/Xray-core/releases"
 	xrayDownloadURL = "https://github.com/XTLS/Xray-core/releases/download"
+	githubClient    = func(s *ServerService, timeout time.Duration) *http.Client {
+		return s.settingService.NewProxiedHTTPClient(timeout)
+	}
 )
 
 func (s *ServerService) GetXrayVersions() ([]string, error) {
@@ -921,7 +925,7 @@ func (s *ServerService) GetXrayVersions() ([]string, error) {
 	if reqErr != nil {
 		return nil, reqErr
 	}
-	resp, err := s.settingService.NewProxiedHTTPClient(10 * time.Second).Do(req)
+	resp, err := githubClient(s, 10*time.Second).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -1020,7 +1024,7 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 
 	fileName := fmt.Sprintf("Xray-%s-%s.zip", osName, arch)
 	url := fmt.Sprintf("%s/%s/%s", xrayDownloadURL, version, fileName)
-	client := s.settingService.NewProxiedHTTPClient(60 * time.Second)
+	client := githubClient(s, 60*time.Second)
 	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if reqErr != nil {
 		return "", reqErr
@@ -2475,7 +2479,7 @@ func (s *ServerService) UpdateGeofile(fileName string) error {
 	}
 	defer os.RemoveAll(stageDir)
 
-	client := s.settingService.NewProxiedHTTPClient(0)
+	client := githubClient(s, 0)
 
 	var errorMessages []string
 	installed := 0

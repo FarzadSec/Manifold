@@ -24,6 +24,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netproxy"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/reflect_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/totp"
@@ -638,8 +639,25 @@ func (s *SettingService) NodeEgressProxyURL(nodeID int) string {
 // NewProxiedHTTPClient returns an HTTP client that routes the panel's own
 // outbound requests through the configured panel outbound (via the loopback
 // SOCKS bridge in the running Xray). When the feature is off or the bridge
-// is unavailable it falls back to a direct client.
+// is unavailable it falls back to a direct client, which dials public addresses
+// only; every redirect hop is judged by the same rule.
 func (s *SettingService) NewProxiedHTTPClient(timeout time.Duration) *http.Client {
+	client := s.newEgressClient(timeout)
+	if client.Transport == nil {
+		client.Transport = &http.Transport{DialContext: netsafe.SSRFGuardedDialContext, TLSHandshakeTimeout: 15 * time.Second}
+	}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return netsafe.CheckHost(req.Context(), req.URL.Hostname())
+	}
+	return client
+}
+
+// newEgressClient is NewProxiedHTTPClient without the address guard, for a server the backup admin
+// chose: an S3 store is often on the panel's own network.
+func (s *SettingService) newEgressClient(timeout time.Duration) *http.Client {
 	proxyUrl := s.PanelEgressProxyURL()
 	client, err := netproxy.NewHTTPClient(proxyUrl, timeout)
 	if err != nil {
@@ -1920,13 +1938,13 @@ func ValidateRegex(pattern string) error {
 	return nil
 }
 
-// fullAdminSettings decide who may sign in as an admin and where the panel's data and secrets go;
-// every LDAP setting is one as well.
+// fullAdminSettings decide who may sign in as an admin, where the panel's data and secrets go and whose
+// page every customer is served (the theme catalogue, P6-07); every LDAP setting is one as well.
 var fullAdminSettings = map[string]bool{
 	"tgBotToken": true, "tgBotChatId": true, "tgBotAPIServer": true, "tgBotProxy": true, "tgBotBackup": true,
 	"discordBotToken": true, "discordChannelId": true, "discordAdminIds": true, "discordBotBackup": true,
 	"smtpHost": true, "smtpPort": true, "smtpUsername": true, "smtpPassword": true, "smtpEncryptionType": true, "smtpTo": true,
-	"externalTrafficInformEnable": true, "externalTrafficInformURI": true,
+	"externalTrafficInformEnable": true, "externalTrafficInformURI": true, "subThemeCatalogURL": true,
 }
 
 // FullAdminChanges names the settings in next that only a full administrator may change and that
@@ -1978,13 +1996,19 @@ func (s *SettingService) keepStoredSecrets(next *entity.AllSetting, clears Secre
 		next, stored *string
 		clear, moved bool
 	}{
-		{"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
-			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer)},
-		{"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
+		{
+			"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
+			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer),
+		},
+		{
+			"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
 			next.LdapHost != stored.LdapHost || next.LdapPort != stored.LdapPort || stored.LdapUseTLS && !next.LdapUseTLS ||
-				next.LdapUseTLS && next.LdapInsecureSkipVerify && !(stored.LdapUseTLS && stored.LdapInsecureSkipVerify)},
-		{"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
-			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort},
+				next.LdapUseTLS && next.LdapInsecureSkipVerify && (!stored.LdapUseTLS || !stored.LdapInsecureSkipVerify),
+		},
+		{
+			"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
+			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort,
+		},
 		{"the Discord bot token", &next.DiscordBotToken, &stored.DiscordBotToken, clears.DiscordBotToken, false},
 	} {
 		if k.clear || strings.TrimSpace(*k.next) != "" {

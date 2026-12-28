@@ -390,10 +390,13 @@ func (s *WarpService) loadWarpCreds() (map[string]string, error) {
 	return data, nil
 }
 
+// warpClient is a seam: tests answer for Cloudflare from loopback, which the panel's own client refuses.
+var warpClient = func(s *WarpService) *http.Client { return s.NewProxiedHTTPClient(15 * time.Second) }
+
 // doWarpRequest sends the request and returns the response body on 2xx.
 // Non-2xx responses are returned as errors including the status code and body.
 func (s *WarpService) doWarpRequest(req *http.Request) ([]byte, error) {
-	client := s.NewProxiedHTTPClient(15 * time.Second)
+	client := warpClient(s)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

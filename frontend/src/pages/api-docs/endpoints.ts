@@ -118,7 +118,7 @@ const outboundSubscriptionBodyParams: EndpointParam[] = [
     name: 'allowPrivate',
     in: 'body (form)',
     type: 'boolean',
-    desc: 'Allow the URL to point at a private/internal/loopback address. Default false.',
+    desc: 'Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused.',
     optional: true,
     defaultValue: false,
   },
@@ -1087,7 +1087,7 @@ export const sections: readonly Section[] = [
             in: 'body (form)',
             type: 'boolean',
             optional: true,
-            desc: 'Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true).',
+            desc: 'Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused.',
           },
         ],
         body: 'server=cloudflare-dns.com',
@@ -1124,7 +1124,7 @@ export const sections: readonly Section[] = [
             in: 'body (form)',
             type: 'boolean',
             optional: true,
-            desc: 'Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true).',
+            desc: 'Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused.',
           },
         ],
         body: 'target=www.cloudflare.com:443',
@@ -2079,7 +2079,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/add',
         summary:
-          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.',
+          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag (only an account that runs the panel may set it, or keep it while moving a node to another address). http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.',
         body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
         responseSchema: 'NodeView',
       },
@@ -2321,7 +2321,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/import/remote',
         summary:
-          "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token).",
+          "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token). A panel on this server or a private network is read only for an account that runs the panel; a failed answer is reported by its status code alone.",
         body: '{\n  "kind": "marzban",\n  "url": "https://old.example.com:8000",\n  "username": "admin",\n  "password": "…",\n  "secret": ""\n}',
         responseSchema: 'ImportPreview',
       },
@@ -2414,7 +2414,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/webhooks/save',
         summary:
-          'Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token.',
+          "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token. Only an account that runs the panel may point a webhook at this server or a private network; everyone else's are delivered to public addresses alone.",
         body: '{\n  "id": 0,\n  "name": "mirza",\n  "enable": true,\n  "kind": "http",\n  "url": "https://bot.example.com/manifold",\n  "events": ["user.limited", "user.expired"]\n}',
         responseSchema: 'WebhookView',
       },
@@ -2434,7 +2434,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/webhooks/deliveries/:id',
         summary:
-          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer.",
+          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer (its status code only when the webhook may reach this server's network).",
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Webhook ID.' }],
         responseSchema: 'WebhookDelivery',
         responseSchemaArray: true,
@@ -3359,7 +3359,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/update',
         summary:
-          "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server and the traffic address take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
+          "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server, the traffic address and the theme catalogue (subThemeCatalogURL) take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
         body: '{\n  "webPort": 2053,\n  "webBasePath": "/",\n  "subPort": 10882,\n  "subPath": "/sub/",\n  "subClashAutoDetect": false,\n  "subClashUserAgentRegex": "",\n  "subJsonEnable": false,\n  "subJsonAutoDetect": false,\n  "subJsonAlwaysArray": false,\n  "subJsonUserAgentRegex": "",\n  "subJsonPath": "/json/",\n  "subJsonURI": "https://sub.example.com/json/",\n  "subClashEnable": true,\n  "subClashPath": "/clash/",\n  "subClashURI": "https://sub.example.com/clash/",\n  "tgBotEnable": false,\n  ...\n}',
       },
       {
@@ -4077,7 +4077,7 @@ export const sections: readonly Section[] = [
             name: 'allowPrivate',
             in: 'body (form)',
             type: 'boolean',
-            desc: 'Allow a private/internal/loopback URL. Default false.',
+            desc: 'Allow a private/internal/loopback URL. Default false. Honoured only for an account that runs the panel; anyone else asking for it is refused.',
             optional: true,
           },
           {

@@ -133,6 +133,16 @@ func (a *NodeController) webCert(c *gin.Context) {
 	jsonObj(c, files, nil)
 }
 
+// privateNodeRefused refuses a request that would open private addresses beyond node id's stored allowance.
+func (a *NodeController) privateNodeRefused(c *gin.Context, msg string, id int, n *service.NodeMutationRequest) bool {
+	lifts, err := a.nodeService.LiftsPrivateGuard(id, n)
+	if err != nil {
+		jsonMsg(c, msg, err)
+		return true
+	}
+	return privateReachRefused(c, msg, lifts)
+}
+
 func (a *NodeController) ensureReachable(c *gin.Context, n *service.NodeMutationRequest, id int) error {
 	runtimeNode, err := a.nodeService.RuntimeNodeFromRequest(id, n)
 	if err != nil {
@@ -148,7 +158,7 @@ func (a *NodeController) ensureReachable(c *gin.Context, n *service.NodeMutation
 
 func (a *NodeController) add(c *gin.Context) {
 	n, ok := middleware.BindAndValidate[service.NodeMutationRequest](c)
-	if !ok {
+	if !ok || a.privateNodeRefused(c, I18nWeb(c, "pages.nodes.toasts.add"), 0, n) {
 		return
 	}
 	if n.OutboundTag == "" {
@@ -187,6 +197,9 @@ func (a *NodeController) update(c *gin.Context) {
 	old, err := a.nodeService.GetById(id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.obtain"), err)
+		return
+	}
+	if a.privateNodeRefused(c, I18nWeb(c, "pages.nodes.toasts.update"), id, n) {
 		return
 	}
 	if n.OutboundTag == "" && old.OutboundTag == "" && (!n.ClearApiToken || n.Enable) {
@@ -256,7 +269,7 @@ func (a *NodeController) setEnable(c *gin.Context) {
 
 func (a *NodeController) inbounds(c *gin.Context) {
 	n, ok := middleware.BindAndValidate[service.NodeMutationRequest](c)
-	if !ok {
+	if !ok || a.privateNodeRefused(c, I18nWeb(c, "pages.nodes.toasts.obtain"), n.Id, n) {
 		return
 	}
 	runtimeNode, err := a.nodeService.RuntimeNodeFromRequest(n.Id, n)
@@ -273,6 +286,9 @@ func (a *NodeController) inbounds(c *gin.Context) {
 func (a *NodeController) test(c *gin.Context) {
 	n, ok := middleware.BindAndValidate[service.NodeMutationRequest](c)
 	if !ok {
+		return
+	}
+	if a.privateNodeRefused(c, I18nWeb(c, "pages.nodes.toasts.test"), n.Id, n) {
 		return
 	}
 	runtimeNode, err := a.nodeService.RuntimeNodeFromRequest(n.Id, n)
@@ -294,7 +310,7 @@ func (a *NodeController) test(c *gin.Context) {
 
 func (a *NodeController) certFingerprint(c *gin.Context) {
 	n, ok := middleware.BindAndValidate[service.NodeMutationRequest](c)
-	if !ok {
+	if !ok || a.privateNodeRefused(c, I18nWeb(c, "pages.nodes.toasts.test"), n.Id, n) {
 		return
 	}
 	runtimeNode, err := a.nodeService.NodeFromRequestForCertificate(n)
