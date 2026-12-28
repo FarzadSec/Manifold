@@ -11,6 +11,8 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/importer"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
@@ -111,7 +113,8 @@ func (a *PanelImportController) remote(c *gin.Context) {
 		jsonMsg(c, fail, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
+	ctx := netsafe.ContextWithAllowPrivate(c.Request.Context(), access.ActorFrom(c).ReachesPrivateAddresses())
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	r := importer.Remote{URL: in.URL, Username: in.Username, Password: in.Password, Token: in.Token}
 	var res *importer.Result

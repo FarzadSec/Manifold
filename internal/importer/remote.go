@@ -11,11 +11,26 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 )
 
 const pageSize = 500
 
-var remoteClient = &http.Client{Timeout: 60 * time.Second}
+// remoteClient dials public addresses only, unless the request's context allows private ones
+// (netsafe.ContextWithAllowPrivate); no environment proxy, which would dial in its place.
+var remoteClient = &http.Client{
+	Timeout:       60 * time.Second,
+	Transport:     &http.Transport{DialContext: netsafe.SSRFGuardedDialContext, TLSHandshakeTimeout: 15 * time.Second},
+	CheckRedirect: checkRedirect,
+}
+
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return netsafe.CheckHost(req.Context(), req.URL.Hostname())
+}
 
 func getJSON(ctx context.Context, client *http.Client, target, bearer string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -31,10 +46,10 @@ func getJSON(ctx context.Context, client *http.Client, target, bearer string, ou
 		return err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s answered %s: %s", target, resp.Status, strings.TrimSpace(string(raw[:min(len(raw), 300)])))
+		return fmt.Errorf("%s answered HTTP %d", target, resp.StatusCode)
 	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	return json.Unmarshal(raw, out)
 }
 
@@ -89,7 +104,7 @@ func (r Remote) ReadMarzbanAPI(ctx context.Context, secret string) (*Result, err
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&ans)
 		resp.Body.Close()
 		if ans.AccessToken == "" {
-			return nil, fmt.Errorf("the panel refused the login (%s)", resp.Status)
+			return nil, fmt.Errorf("the panel refused the login (HTTP %d)", resp.StatusCode)
 		}
 		token = ans.AccessToken
 	}
