@@ -392,6 +392,14 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	lifts, err := a.clientService.ExternalLinksLiftPrivateGuard(email, body.ExternalLinks)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if privateReachRefused(c, I18nWeb(c, "somethingWentWrong"), lifts) {
+		return
+	}
 	if err := a.clientService.SetExternalLinksByEmail(email, body.ExternalLinks); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return

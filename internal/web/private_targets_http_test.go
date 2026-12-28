@@ -184,3 +184,48 @@ func TestOnlyAFullAdminLetsANodeReachPrivateAddresses(t *testing.T) {
 		t.Fatalf("an operator moved the node's allowance to another address: %+v", reply)
 	}
 }
+
+// PA-16 left an operator's external subscription free to name an address on this server's network,
+// which the subscription then fetched, with its outcome shown back as the link's last error.
+func TestOnlyAFullAdminPointsAnExternalSubscriptionInside(t *testing.T) {
+	f := newAccessFixture(t)
+	op := f.account(t, model.User{Username: "op", Tier: access.TierOperator})
+	opTok := f.token(t, "op", panel.TokenAccess{UserId: op.Id})
+	adminTok := f.token(t, "admin", panel.TokenAccess{UserId: f.owner.Id})
+	if reply := f.addClient(t, adminTok, "c1"); !reply.Success {
+		t.Fatalf("add client: %s", reply.Msg)
+	}
+	links := func(values ...string) string {
+		var rows []map[string]string
+		for _, v := range values {
+			rows = append(rows, map[string]string{"kind": "subscription", "value": v})
+		}
+		body, _ := json.Marshal(map[string]any{"externalLinks": rows})
+		return string(body)
+	}
+	stored := func() []string {
+		var values []string
+		database.GetDB().Model(&model.ClientExternalLink{}).Order("sort_index").Pluck("value", &values)
+		return values
+	}
+	const inside, other, public = "http://127.0.0.1:2096/sub/x", "http://10.0.0.5/sub/y", "https://provider.example/sub/z"
+
+	if _, reply := f.call(t, opTok, http.MethodPost, "/clients/c1/externalLinks", links(inside)); reply.Success || !strings.Contains(reply.Msg, refusedPrivateReach) {
+		t.Fatalf("an operator pointed a subscription at this server: %+v", reply)
+	}
+	if got := stored(); len(got) != 0 {
+		t.Fatalf("stored %v after a refusal", got)
+	}
+	if _, reply := f.call(t, adminTok, http.MethodPost, "/clients/c1/externalLinks", links(inside)); !reply.Success {
+		t.Fatalf("a full admin could not: %s", reply.Msg)
+	}
+	if _, reply := f.call(t, opTok, http.MethodPost, "/clients/c1/externalLinks", links(inside, public)); !reply.Success {
+		t.Fatalf("an operator could not add a link beside the full admin's: %s", reply.Msg)
+	}
+	if _, reply := f.call(t, opTok, http.MethodPost, "/clients/c1/externalLinks", links(other)); reply.Success || !strings.Contains(reply.Msg, refusedPrivateReach) {
+		t.Fatalf("an operator swapped in another inside address: %+v", reply)
+	}
+	if got := stored(); strings.Join(got, " ") != inside+" "+public {
+		t.Fatalf("stored %v", got)
+	}
+}
