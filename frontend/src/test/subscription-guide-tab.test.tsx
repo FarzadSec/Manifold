@@ -28,7 +28,16 @@ function guideView(): GuideView {
   return {
     sections,
     maxUploadMB: 100,
-    media: [{ id: 1, name: `${'a'.repeat(32)}.mp4`, title: 'android.mp4', kind: 'video', size: 1024, createdAt: 0 }],
+    media: [
+      {
+        id: 1,
+        name: `${'a'.repeat(32)}.mp4`,
+        title: 'android.mp4',
+        kind: 'video',
+        size: 1024,
+        createdAt: 0,
+      },
+    ],
   };
 }
 
@@ -38,9 +47,12 @@ function mockGuide() {
 }
 
 function renderTab() {
-  renderWithProviders(<SubscriptionGuideTab allSetting={new AllSetting()} updateSetting={vi.fn()} />, {
-    queryClient: makeTestQueryClient(),
-  });
+  renderWithProviders(
+    <SubscriptionGuideTab allSetting={new AllSetting()} updateSetting={vi.fn()} />,
+    {
+      queryClient: makeTestQueryClient(),
+    },
+  );
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -51,7 +63,9 @@ describe('SubscriptionGuideTab', () => {
   it('reorders, edits and adds blocks with the preview following, then saves the section', async () => {
     const post = mockGuide();
     renderTab();
-    expect(await within(preview()).findByRole('heading', { name: 'v2ray-android-fa' })).toBeTruthy();
+    expect(
+      await within(preview()).findByRole('heading', { name: 'v2ray-android-fa' }),
+    ).toBeTruthy();
     expect(preview().getAttribute('dir')).toBe('rtl');
 
     fireEvent.click(screen.getByRole('button', { name: 'Move down 1' }));
@@ -61,7 +75,9 @@ describe('SubscriptionGuideTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a block' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'App / download button' }));
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'دانلود' } });
-    fireEvent.change(screen.getByLabelText('Link (http or https)'), { target: { value: 'javascript://x.com/%0A1' } });
+    fireEvent.change(screen.getByLabelText('Link (http or https)'), {
+      target: { value: 'javascript://x.com/%0A1' },
+    });
     expect(screen.getByRole('alert').textContent).toBe('Give a full http:// or https:// link.');
     const save = screen.getByRole('button', { name: /Save this section/ });
     expect(save.hasAttribute('disabled')).toBe(true);
@@ -69,9 +85,11 @@ describe('SubscriptionGuideTab', () => {
     fireEvent.change(screen.getByLabelText('Link (http or https)'), {
       target: { value: 'https://www.wireguard.com/install/' },
     });
-    expect(within(preview()).getByRole('link', { name: /دانلود/ }).getAttribute('href')).toBe(
-      'https://www.wireguard.com/install/',
-    );
+    expect(
+      within(preview())
+        .getByRole('link', { name: /دانلود/ })
+        .getAttribute('href'),
+    ).toBe('https://www.wireguard.com/install/');
     fireEvent.click(save);
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(

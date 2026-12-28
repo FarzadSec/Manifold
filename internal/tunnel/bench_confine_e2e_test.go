@@ -49,7 +49,8 @@ func TestConfineRelayHelper(t *testing.T) {
 		}
 	}
 	for name, addr := range spec.Reach {
-		if name != "served" && (greeted(addr) || greeted(addr)) {
+		// A second try, so one lost handshake is not read as a held address.
+		if name != "served" && (greeted(addr) || greetedAgain(addr)) {
 			answered = append(answered, name)
 		}
 	}
@@ -251,3 +252,5 @@ func serveIn(t *testing.T, ns, addr string) {
 	}
 	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Wait() })
 }
+
+func greetedAgain(addr string) bool { return greeted(addr) }
