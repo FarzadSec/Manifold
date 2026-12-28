@@ -110,6 +110,7 @@ func (s *BackupService) Save(in BackupTargetInput) (BackupTargetView, error) {
 		}
 		t = stored
 	}
+	was := t
 	t.Name, t.Enable, t.Kind = strings.TrimSpace(in.Name), in.Enable, in.Kind
 	t.EveryHours, t.Keep = in.EveryHours, in.Keep
 	t.Dir, t.Endpoint, t.Region = strings.TrimSpace(in.Dir), strings.TrimSpace(in.Endpoint), strings.TrimSpace(in.Region)
@@ -119,6 +120,14 @@ func (s *BackupService) Save(in BackupTargetInput) (BackupTargetView, error) {
 	t.SecretKey = keepSecret(t.SecretKey, in.SecretKey)
 	t.Password = keepSecret(t.Password, in.Password)
 	t.PrivateKey = keepSecret(t.PrivateKey, in.PrivateKey)
+	// Of the stored secrets only the SSH password is itself sent to the server.
+	if t.Kind == "ssh" && in.Password == nil && was.Password != "" && (t.Host != was.Host || t.Port != was.Port) {
+		return BackupTargetView{}, common.NewError("the password would now be sent to another server: enter it again")
+	}
+	// The S3 key is never sent, but what it signs is good at the store it was entered for.
+	if t.Kind == "s3" && in.SecretKey == nil && was.SecretKey != "" && (was.Kind != "s3" || !sameServer(t.Endpoint, was.Endpoint)) {
+		return BackupTargetView{}, common.NewError("the secret key would now sign requests to another server: enter it again")
+	}
 	if err := validateBackupTarget(&t); err != nil {
 		return BackupTargetView{}, err
 	}
@@ -173,7 +182,7 @@ func backupStoreFor(t model.BackupTarget) backupstore.Store {
 		return &backupstore.S3{
 			Endpoint: t.Endpoint, Region: t.Region, Bucket: t.Bucket, Prefix: t.Prefix,
 			AccessKey: t.AccessKey, SecretKey: t.SecretKey,
-			Client: (&SettingService{}).NewProxiedHTTPClient(backupRunTimeout),
+			Client: (&SettingService{}).newEgressClient(backupRunTimeout),
 		}
 	case "ssh":
 		return backupstore.SSH{Dir: t.Dir, Target: nodessh.Target{

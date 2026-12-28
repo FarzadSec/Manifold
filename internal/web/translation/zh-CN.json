@@ -99,16 +99,60 @@
     "expired": "已过期",
     "depleted": "流量已用完",
     "ofTotal": "共 {total}",
-    "tabLinks": "订阅",
-    "tabApps": "应用",
-    "tabConfigs": "配置",
-    "scanTitle": "用手机扫码",
-    "scanHint": "在 VPN 应用中扫描此二维码，无需复制链接即可添加订阅。",
     "updateInterval": "每 {hours} 小时自动更新",
     "support": "支持",
     "qrTitle": "扫码。导入。连接。",
     "qrHint": "使用客户端应用扫描。请勿泄露此二维码。",
-    "saveQr": "保存二维码"
+    "saveQr": "保存二维码",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "主题",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "隧道 {tunnel} 原绑定的 {address} 本服务器没有；将改用路由选择的地址。",
           "listenMissing": "入站 {inbound} 原监听的 {address} 本服务器没有；将改为监听所有地址。",
           "portBusy": "入站 {inbound} 的端口 {port} 被本服务器上其他程序占用；请先释放。",
-          "engineMissing": "{command} 未安装，入站 {inbounds} 需要它：请重新运行安装程序或安装它。"
+          "engineMissing": "{command} 未安装，入站 {inbounds} 需要它：请重新运行安装程序或安装它。",
+          "fileRefused": "{path} 不会被恢复：恢复只写入备份自身数据库指明的证书或密钥，且只写在面板目录、/root/cert 或 /etc/letsencrypt 中，从不覆盖其他类型的文件。如有入站需要，请自行复制。"
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "客户端配置文件",
         "clientDirectives": "配置文件附加行",
         "clientDirectivesHint": "添加到此入站的每个配置文件，每行一条 OpenVPN 指令，例如 sndbuf 0。面板自身写入的行会被拒绝。",
+        "clientDirectivesLeftOut": "配置文件不包含这些行：此版本不再将它们发送给客户。在你删除之前它们会保留在这里。",
         "tlsVersionMin": "最低 TLS 版本",
         "tlsVersionMinHint": "TLS 1.3 会拒绝早于 OpenVPN 2.5 / OpenSSL 1.1.1 的应用和路由器。",
         "reneg": "重新协商间隔",
@@ -1073,9 +1119,9 @@
       "expiryTime": "过期时间",
       "addClients": "添加客户端",
       "limitIp": "IP 限制",
-      "limitIpDesc": "Xray 入站上的最大同时 IP 数。0 表示不限。",
+      "limitIpDesc": "Xray 入站上的最大同时 IP 数；没有用户限制的账户在 Browser 入站上也受此限制。0 表示不限。",
       "userLimit": "用户数限制",
-      "userLimitDesc": "一个账户可同时通过 OpenVPN、L2TP 和 WireGuard 连接的设备数，在所有地点合并计算。0 表示不限。",
+      "userLimitDesc": "一个账户可同时通过 OpenVPN、L2TP、WireGuard 和浏览器连接的设备数，在所有地点合并计算。0 表示不限。",
       "connections": {
         "title": "连接",
         "none": "没有打开的 OpenVPN、L2TP 或 WireGuard 连接。",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "远程面板设置页中的令牌",
       "apiTokenHint": "远程面板在 安全设定 → API 令牌 中显示其 API 令牌。",
       "apiTokenKeepHint": "留空以保留当前令牌",
+      "apiTokenAgain": "请重新输入 API 令牌：已保存的令牌只会发送到当初为其输入的服务器，而此连接已更改。",
       "allowPrivateAddress": "允许私有地址",
       "allowPrivateAddressHint": "仅对私有网络或 VPN 上的节点启用。",
       "outboundTag": "连接出站",
@@ -1498,6 +1545,10 @@
         "saved": "受信任的 CA 已保存 — 重启面板后生效"
       },
       "tlsSkipWarning": "跳过校验会失去对中间人攻击的防护，API 令牌可能被截获。建议改用固定证书。",
+      "plainHttpWarning": "http:// 未加密：两台服务器之间路径上的任何人都能读取 API 令牌以及面板之间交换的所有内容。请尽可能使用 https://。",
+      "plainHttpAccept": "我接受此连接未加密",
+      "plainHttpNeeded": "请使用 https://，或勾选此框以在未加密的情况下继续",
+      "notEncrypted": "未加密",
       "pinnedCert": "固定证书的 SHA-256",
       "pinnedCertHint": "节点证书的 SHA-256（base64 或 hex）。点击“获取”可立即从节点读取。",
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "流量更新将发送到此 URI",
       "restartXrayOnClientDisable": "断开已禁用客户端的连接",
       "restartXrayOnClientDisableDesc": "当客户端不再被服务时——因到期或流量超限被自动禁用，或被手动禁用、删除——立即断开其活动连接。其他客户端保持连接；仅当这些连接无法单独断开时才重启 Xray。",
+      "vpnAllowPrivate": "允许 VPN 用户访问内网",
+      "vpnAllowPrivateDesc": "关闭时，WireGuard、OpenVPN、L2TP 和内核模式 AmneziaWG 的用户可以通过本服务器访问互联网，但不能访问服务器的内网（10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10）、容器以及其他用户；其配置中的 DNS 服务器仍可使用。如果有人通过此 VPN 访问自己家里或公司的网络，请开启。云平台的元数据地址和发往互联网 25 端口的邮件始终被阻止。仅对本服务器生效：每个节点在自己的面板中设置。",
       "fragment": "分片",
       "fragmentDesc": "启用 TLS hello 数据包分片",
       "fragmentSett": "设置",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "应用在不附带账户和设备的情况下发送连接尝试的结果(协议、位置、网络、耗时、错误码),以便查看连接在哪里失败。",
         "browser": "所有用户可用浏览器扩展",
         "browserDesc": "无论套餐如何，新老用户都会自动加入 Browser 入站。流量、到期时间和用户数限制同样计算在内。",
+        "browserOldExtensions": "允许 2.3 之前的浏览器扩展",
+        "browserOldExtensionsDesc": "2.3 之前的 DT Connect 扩展用设备自身的登录信息传输流量，其副本也能这样做。开启期间，这类浏览器只有在占着席位时、且只能从占用席位的网络传输流量，来自该网络的访问者会被要求登录。客户都用上 2.3 扩展后请关闭。",
         "fragment": "TLS 分片",
         "fragmentDesc": "应用将此位置 V2Ray 配置的 TLS hello 拆成小片发送,可在部分网络中绕过基于 SNI 的过滤。",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "删除",
       "subThemeInstalled": "{name} 已安装。在“页面主题”中选择并保存。",
       "subThemeInstalledTag": "已安装",
-      "subThemeMissing": "未找到,显示面板页面"
+      "subThemeMissing": "未找到,显示面板页面",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "importRules": "导入规则",
@@ -3199,6 +3326,7 @@
         "allow": "允许另一台服务器在测试后于此创建隧道",
         "allowHint": "测试结束后的一小时内，运行此链接的服务器可以为它测量过的隧道配置本服务器这一端：只指向那台服务器，使用空闲端口，并转发在那边选定的端口。保持关闭时，您用配对码自行配置这一端。",
         "allowTrust": "仅当另一台服务器也属于您时才开启：这与交出配对码需要同等的信任。通过 BackPack 反向隧道，无论选择了哪些端口，中继都能访问面板服务器能访问的所有服务，包括只对该服务器自身开放的服务。",
+        "testTrust": "只与属于您或您信任的服务器进行测试：测试期间，对方服务器会通过测试隧道向本服务器发送流量。面板将其限制在测试自身的端口上，无法如此限制的隧道将不参与测试。",
         "runHint": "粘贴在另一台服务器上创建的链接。本服务器会与它建立各种隧道、逐一测量并从好到差列出。两个面板的版本必须相同。",
         "code": "测试链接",
         "profile": "测试方式",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "发送备份到聊天",
         "audit_read": "查看审计日志"
       },
+      "permHint": {
+        "nodes_write": "选择此面板信任的主控面板还需要“管理管理员和角色”权限。",
+        "settings_write": "不包括 LDAP 登录、机器人的令牌和管理员、发送备份到聊天、邮件服务器和流量上报地址：这些需要“管理管理员和角色”权限。",
+        "admins_write": "完全管理：决定由谁管理面板的一切，所有者自己的账户除外。",
+        "tokens_write": "只能为自己的账户创建令牌，且权限不会超过该账户。",
+        "audit_read": "清空或关闭日志需要“管理管理员和角色”权限。"
+      },
       "permGroup": {
         "users": "用户",
         "fleet": "节点群",
@@ -3848,6 +3983,7 @@
       "entity": "对象",
       "expiresOn": "{date} 到期",
       "fromFirstUse": "首次使用起",
+      "fullAdminOnly": "此处决定由谁管理面板、数据发往何处，因此只有拥有“管理管理员和角色”权限的账户才能更改。",
       "group": "分组",
       "handover": "移交所有权",
       "handoverConfirm": "让 {name} 成为面板所有者？此后只有新所有者能再移交面板。",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "开启：其创建的用户只会被分配到允许的入站，因此只能访问对应服务器。",
       "keepDays": "保留记录（天）",
       "lastLogin": "最后登录",
+      "ldapLogin": "允许所有者通过 LDAP 登录",
+      "ldapLoginHint": "关闭：所有者只能用此账户自己的密码登录。开启：管理 LDAP 服务器的人也能打开所有者的账户。",
       "length": "时长",
       "lengthDays": "时长（天）",
       "limits": "限制",
@@ -3889,6 +4027,7 @@
       "order": "排序",
       "owner": "所有者",
       "panel": "面板",
+      "ownPasswordHint": "请在“我的账户”中更改自己的密码。",
       "passwordKeep": "留空则保留当前密码。",
       "passwordMin": "至少 8 个字符。",
       "permCount": "{n} 项权限",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "此代理商用户的链接使用该域名;*.domain 为每个用户生成专属主机名。需要指向本服务器的 DNS 记录。",
       "usersScope": "可访问的用户",
       "usersScopeHint": "此角色的账户是读取并修改所有用户，还是只读取修改自己创建的用户。分销商始终只能访问自己的用户。",
+      "ownScopeNote": "无论有哪些权限，这类账户都看不到原始配置、日志、应用报告和备份，因为其中包含所有用户。",
       "scope": {
         "all": "所有用户",
         "readAll": "可查看所有用户，只能修改自己的",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "删除共享端口失败"
     },
     "backups": {
-      "intro": "按计划完整备份到本服务器、S3 兼容存储桶(AWS、Cloudflare R2、ArvanCloud、MinIO)或通过 SSH 到另一台服务器。设置口令后每份备份都会加密(AES-256-GCM),恢复时需输入。只保留最新的若干份,其他文件不会被动。恢复在“概览 → 备份”。",
+      "intro": "按计划完整备份到本服务器、S3 兼容存储桶(AWS、Cloudflare R2、ArvanCloud、MinIO)或通过 SSH 到另一台服务器。设置口令后每份备份都会加密(AES-256-GCM),恢复时需输入。只保留最新的若干份,其他文件不会被动。恢复在“概览 → 备份”。连接指南上传的文件（视频和图片）不在备份中：请自行保留副本，迁移后重新上传。",
       "empty": "暂无备份目标",
       "add": "添加目标",
       "edit": "编辑目标",

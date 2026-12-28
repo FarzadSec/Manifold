@@ -64,7 +64,7 @@ type Manager struct {
 	// swept records that servers left behind by a previous panel run were cleaned up.
 	swept bool
 
-	applyEgress  func(owner string, subnet netip.Prefix) error
+	applyEgress  func(owner string, subnet netip.Prefix, dns []string) error
 	removeEgress func(owner string)
 }
 
@@ -191,7 +191,7 @@ func (m *Manager) start(inst Instance) (*managed, error) {
 	if err := f.write(inst); err != nil {
 		return nil, err
 	}
-	if err := m.applyEgress(egressOwner(inst.Id), inst.Subnet); err != nil {
+	if err := m.applyEgress(egressOwner(inst.Id), inst.Subnet, inst.DNS); err != nil {
 		f.remove()
 		return nil, err
 	}

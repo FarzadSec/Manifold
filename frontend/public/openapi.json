@@ -309,6 +309,11 @@
             "example": false,
             "type": "boolean"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; only the owner sets it, on its own account.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "example": 100,
             "type": "integer"
@@ -373,6 +378,7 @@
           "expiresAt",
           "grantedPermissions",
           "inboundsLimited",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "password",
@@ -468,6 +474,11 @@
           "lastLoginIp": {
             "type": "string"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "type": "integer"
           },
@@ -552,6 +563,7 @@
           "isOwner",
           "lastLoginAt",
           "lastLoginIp",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "ownedUsers",
@@ -577,6 +589,10 @@
       "AllSetting": {
         "properties": {
           "appBrowser": {
+            "type": "boolean"
+          },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
             "type": "boolean"
           },
           "appEnable": {
@@ -841,6 +857,11 @@
           },
           "subExpiredTemplate": {
             "type": "string"
+          },
+          "subGuideMaxUploadMB": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
           },
           "subHappAlwaysHwid": {
             "type": "boolean"
@@ -1182,6 +1203,9 @@
           "twoFactorToken": {
             "type": "string"
           },
+          "vpnAllowPrivate": {
+            "type": "boolean"
+          },
           "warpUpdateInterval": {
             "minimum": 0,
             "type": "integer"
@@ -1209,6 +1233,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",
@@ -1288,6 +1313,7 @@
           "subEnableRouting",
           "subEncrypt",
           "subExpiredTemplate",
+          "subGuideMaxUploadMB",
           "subHappAlwaysHwid",
           "subHappAutoConnect",
           "subHappAutoConnectType",
@@ -1397,6 +1423,7 @@
           "trustedProxyCIDRs",
           "twoFactorEnable",
           "twoFactorToken",
+          "vpnAllowPrivate",
           "warpUpdateInterval",
           "webBasePath",
           "webCertFile",
@@ -1410,6 +1437,10 @@
       "AllSettingView": {
         "properties": {
           "appBrowser": {
+            "type": "boolean"
+          },
+          "appBrowserOldExtensions": {
+            "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
             "type": "boolean"
           },
           "appEnable": {
@@ -1699,6 +1730,11 @@
           "subExpiredTemplate": {
             "type": "string"
           },
+          "subGuideMaxUploadMB": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
           "subHappAlwaysHwid": {
             "type": "boolean"
           },
@@ -2039,6 +2075,9 @@
           "twoFactorToken": {
             "type": "string"
           },
+          "vpnAllowPrivate": {
+            "type": "boolean"
+          },
           "warpUpdateInterval": {
             "minimum": 0,
             "type": "integer"
@@ -2066,6 +2105,7 @@
         },
         "required": [
           "appBrowser",
+          "appBrowserOldExtensions",
           "appEnable",
           "appMirrors",
           "appRenewUrl",
@@ -2153,6 +2193,7 @@
           "subEnableRouting",
           "subEncrypt",
           "subExpiredTemplate",
+          "subGuideMaxUploadMB",
           "subHappAlwaysHwid",
           "subHappAutoConnect",
           "subHappAutoConnectType",
@@ -2262,6 +2303,7 @@
           "trustedProxyCIDRs",
           "twoFactorEnable",
           "twoFactorToken",
+          "vpnAllowPrivate",
           "warpUpdateInterval",
           "webBasePath",
           "webCertFile",
@@ -2839,7 +2881,7 @@
             "type": "array"
           },
           "renewUrl": {
-            "example": "https://t.me/datacraft_bot?start=renew",
+            "example": "https://t.me/example_bot?start=renew",
             "type": "string"
           },
           "stats": {
@@ -2852,7 +2894,7 @@
             "type": "string"
           },
           "title": {
-            "example": "DataCraft",
+            "example": "Example VPN",
             "type": "string"
           }
         },
@@ -4629,6 +4671,94 @@
         ],
         "type": "object"
       },
+      "ClientAccount": {
+        "description": "ClientAccount is one account of a service after the change.",
+        "properties": {
+          "created": {
+            "example": true,
+            "type": "boolean"
+          },
+          "email": {
+            "example": "ali_2",
+            "type": "string"
+          },
+          "subId": {
+            "example": "3f6c2a9e8b7d4c1f",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "email",
+          "subId"
+        ],
+        "type": "object"
+      },
+      "ClientAccountsRequest": {
+        "description": "ClientAccountsRequest sets how many accounts one sold service has: one per person, each with\nits own WireGuard key and logins. Accounts names the service's accounts after the first, in order.",
+        "properties": {
+          "accounts": {
+            "example": [
+              "ali_2"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "count": {
+            "example": 2,
+            "type": "integer"
+          },
+          "limitHwid": {
+            "example": 2,
+            "nullable": true,
+            "type": "integer"
+          },
+          "limitIp": {
+            "example": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "speedLimit": {
+            "example": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "userLimit": {
+            "example": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
+      "ClientAccountsResult": {
+        "description": "ClientAccountsResult lists the service's accounts in order and those taken away.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ClientAccount"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "example": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts",
+          "removed"
+        ],
+        "type": "object"
+      },
       "ClientConnection": {
         "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
         "properties": {
@@ -6031,6 +6161,141 @@
           "to",
           "tunnel",
           "why"
+        ],
+        "type": "object"
+      },
+      "GuideBlock": {
+        "description": "GuideBlock is one piece of a guide. Text is the body of a heading, paragraph or callout and the\ncaption of a video or image; Media names an upload, URL a link outside the panel.",
+        "properties": {
+          "items": {
+            "example": [
+              "برنامه را نصب کنید",
+              "روی اتصال بزنید"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "example": "دانلود WireGuard",
+            "type": "string"
+          },
+          "media": {
+            "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "type": "string"
+          },
+          "text": {
+            "example": "برنامه را باز کنید",
+            "type": "string"
+          },
+          "tone": {
+            "example": "info",
+            "type": "string"
+          },
+          "type": {
+            "example": "steps",
+            "type": "string"
+          },
+          "url": {
+            "example": "https://www.wireguard.com/install/",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "GuideSection": {
+        "description": "GuideSection is one tab, platform and language of the connection guide; Custom is set when the\nadmin saved it, otherwise Blocks are the shipped default.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/GuideBlock"
+            },
+            "type": "array"
+          },
+          "custom": {
+            "example": false,
+            "type": "boolean"
+          },
+          "lang": {
+            "example": "fa",
+            "type": "string"
+          },
+          "platform": {
+            "example": "android",
+            "type": "string"
+          },
+          "tab": {
+            "example": "wireguard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocks",
+          "custom",
+          "lang",
+          "platform",
+          "tab"
+        ],
+        "type": "object"
+      },
+      "GuideSectionSave": {
+        "description": "GuideSectionSave is one section to store; Blocks are ignored by reset.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/GuideBlock"
+            },
+            "type": "array"
+          },
+          "lang": {
+            "example": "fa",
+            "type": "string"
+          },
+          "platform": {
+            "example": "android",
+            "type": "string"
+          },
+          "tab": {
+            "example": "wireguard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocks",
+          "lang",
+          "platform",
+          "tab"
+        ],
+        "type": "object"
+      },
+      "GuideView": {
+        "description": "GuideView is the whole guide for the editor: every section, the uploads and the upload size limit.",
+        "properties": {
+          "maxUploadMB": {
+            "example": 100,
+            "type": "integer"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/SubGuideMedia"
+            },
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/GuideSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "maxUploadMB",
+          "media",
+          "sections"
         ],
         "type": "object"
       },
@@ -7545,6 +7810,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "fullAdmin": {
+            "description": "FullAdmin may change what decides who runs the panel; OwnUsersOnly sees just its own users.",
+            "example": true,
+            "type": "boolean"
+          },
           "id": {
             "example": 1,
             "type": "integer"
@@ -7559,6 +7829,10 @@
           },
           "mayEditUsers": {
             "example": true,
+            "type": "boolean"
+          },
+          "ownUsersOnly": {
+            "example": false,
             "type": "boolean"
           },
           "ownedUsers": {
@@ -7622,10 +7896,12 @@
           "cycleStart",
           "cycleUsed",
           "expiresAt",
+          "fullAdmin",
           "id",
           "isOwner",
           "maxUsers",
           "mayEditUsers",
+          "ownUsersOnly",
           "ownedUsers",
           "permissions",
           "plansOnly",
@@ -8237,6 +8513,10 @@
           "address": {
             "type": "string"
           },
+          "allowPlainHttp": {
+            "description": "a new http:// node on a public address",
+            "type": "boolean"
+          },
           "allowPrivateAddress": {
             "type": "boolean"
           },
@@ -8782,6 +9062,24 @@
           "serverCert",
           "serverKey",
           "tlsCryptKey"
+        ],
+        "type": "object"
+      },
+      "OpenVPNRefusedLine": {
+        "description": "OpenVPNRefusedLine is an extra profile line of an OpenVPN inbound that profiles leave out, and why.",
+        "properties": {
+          "line": {
+            "example": "management 0.0.0.0 7505",
+            "type": "string"
+          },
+          "reason": {
+            "example": "\"management 0.0.0.0 7505\" is not a connection setting",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "reason"
         ],
         "type": "object"
       },
@@ -9914,6 +10212,46 @@
           "locationId",
           "protocol",
           "sortOrder"
+        ],
+        "type": "object"
+      },
+      "SubGuideMedia": {
+        "description": "SubGuideMedia is a video or picture an admin uploaded for the guide, stored under Name in the\npanel's sub-guide folder; Title is the name it was uploaded with.",
+        "properties": {
+          "createdAt": {
+            "example": 1767225600000,
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "example": 3,
+            "type": "integer"
+          },
+          "kind": {
+            "example": "video",
+            "type": "string"
+          },
+          "name": {
+            "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "type": "string"
+          },
+          "size": {
+            "example": 7340032,
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "example": "wireguard-android.mp4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "id",
+          "kind",
+          "name",
+          "size",
+          "title"
         ],
         "type": "object"
       },
@@ -12087,6 +12425,11 @@
           "lastLoginIp": {
             "type": "string"
           },
+          "ldapLogin": {
+            "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+            "example": false,
+            "type": "boolean"
+          },
           "maxUsers": {
             "type": "integer"
           },
@@ -12162,6 +12505,7 @@
           "isOwner",
           "lastLoginAt",
           "lastLoginIp",
+          "ldapLogin",
           "maxUsers",
           "mayEditUsers",
           "password",
@@ -12812,6 +13156,10 @@
     {
       "name": "App",
       "description": "The locations the app offers, the notices it shows and the support reports it sends. A location (Germany, say) gathers the inbounds that serve it, on any protocol and any server; an inbound serves one location at most, and one in none is still used by the app's quick connect. The app itself signs in on the subscription server (see Subscription Server → app/v1); app access is switched on with the appEnable setting."
+    },
+    {
+      "name": "Connection Guide",
+      "description": "The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off."
     },
     {
       "name": "Subscription Server",
@@ -16534,6 +16882,69 @@
         }
       }
     },
+    "/panel/api/server/openvpnProfileLines": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List the extra profile lines of an OpenVPN inbound that its profiles leave out, each with the reason. Lines saved by an older version stay in the inbound's settings but reach no profile.",
+        "operationId": "post_panel_api_server_openvpnProfileLines",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "type": "string",
+                    "description": "The extra profile lines, one directive per line."
+                  }
+                },
+                "required": [
+                  "lines"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OpenVPNRefusedLine"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "line": "management 0.0.0.0 7505",
+                      "reason": "\"management 0.0.0.0 7505\" is not a connection setting"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/server/getRemoteCertHash": {
       "post": {
         "tags": [
@@ -16554,7 +16965,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true)."
+                    "description": "Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   }
                 },
                 "required": [
@@ -16621,7 +17032,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true)."
+                    "description": "Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   }
                 },
                 "required": [
@@ -18029,6 +18440,111 @@
                 },
                 "example": {
                   "success": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/{email}/accounts": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Give a sold service the number of accounts its plan now has: one account per person, each with its own WireGuard key and address, OpenVPN/L2TP login and subscription, as a fresh purchase of that many would make.",
+        "operationId": "post_panel_api_clients_email_accounts",
+        "description": "Used when a customer renews into a plan for more or fewer people. `:email` is the first account; `accounts` lists the service's other accounts in order (omit or send [] when it has none), so the panel never guesses which users belong together. New accounts copy the first account's inbounds, volume, expiry, group, Telegram id, comment and limits, are named `<email>_<n>` (with a short random tail when another user has that name) and belong to the first account's owner, counted against a reseller's user cap. A smaller `count` removes the last listed accounts. `userLimit`, `limitIp`, `limitHwid` and `speedLimit`, when sent, are set on every account; omitted ones keep their values. The first account and the accounts it keeps are never re-keyed, so their configs keep working. The request is checked whole before anything changes; if making an account fails, the accounts made and the limits changed by this call are put back.",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "The service's first account.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "description": "Accounts the service should have, the first included: 1 to 20."
+                  },
+                  "accounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The service's accounts after the first, in order."
+                  },
+                  "userLimit": {
+                    "type": "integer",
+                    "description": "Simultaneous OpenVPN, L2TP and WireGuard users per account."
+                  },
+                  "limitIp": {
+                    "type": "integer",
+                    "description": "Simultaneous IPs on Xray inbounds per account."
+                  },
+                  "limitHwid": {
+                    "type": "integer",
+                    "description": "Devices per account."
+                  },
+                  "speedLimit": {
+                    "type": "integer",
+                    "description": "Mbps in each direction per account."
+                  }
+                },
+                "required": [
+                  "count"
+                ]
+              },
+              "example": {
+                "count": 2,
+                "accounts": [],
+                "userLimit": 1,
+                "limitHwid": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/ClientAccountsResult"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "accounts": [
+                      {
+                        "created": true,
+                        "email": "ali_2",
+                        "subId": "3f6c2a9e8b7d4c1f"
+                      }
+                    ],
+                    "removed": []
+                  }
                 }
               }
             }
@@ -20490,7 +21006,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart.",
+        "summary": "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart. Takes admins:write besides nodes:write, since the holder of that CA becomes this panel's master.",
         "operationId": "post_panel_api_nodes_mtls_trustCA",
         "requestBody": {
           "required": true,
@@ -20714,7 +21230,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.",
+        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag (only an account that runs the panel may set it, or keep it while moving a node to another address). http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.",
         "operationId": "post_panel_api_nodes_add",
         "requestBody": {
           "required": true,
@@ -20828,7 +21344,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Replace a node’s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.",
+        "summary": "Replace a node’s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. The stored token is sent only to the server it was entered for: a new scheme, address, port or proxy, or a certificate no longer checked, needs apiToken again. So do /test and /inbounds with the id of a node.",
         "operationId": "post_panel_api_nodes_update_id",
         "parameters": [
           {
@@ -22200,7 +22716,7 @@
         "tags": [
           "Import from another panel"
         ],
-        "summary": "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token).",
+        "summary": "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token). A panel on this server or a private network is read only for an account that runs the panel; a failed answer is reported by its status code alone.",
         "operationId": "post_panel_api_import_remote",
         "requestBody": {
           "required": true,
@@ -22791,7 +23307,7 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token.",
+        "summary": "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token. Only an account that runs the panel may point a webhook at this server or a private network; everyone else's are delivered to public addresses alone.",
         "operationId": "post_panel_api_webhooks_save",
         "requestBody": {
           "required": true,
@@ -22944,7 +23460,7 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "A webhook's last 200 deliveries, newest first, with the payload sent and the answer.",
+        "summary": "A webhook's last 200 deliveries, newest first, with the payload sent and the answer (its status code only when the webhook may reach this server's network).",
         "operationId": "get_panel_api_webhooks_deliveries_id",
         "parameters": [
           {
@@ -25175,6 +25691,10 @@
                   "token": {
                     "type": "string",
                     "description": "API token of the tunnel scope."
+                  },
+                  "allowPlainHttp": {
+                    "type": "boolean",
+                    "description": "Accept http:// to a public address, where the token travels unencrypted."
                   }
                 },
                 "required": [
@@ -25226,7 +25746,7 @@
         "tags": [
           "Tunnels"
         ],
-        "summary": "Change a relay; an empty token keeps the stored one.",
+        "summary": "Change a relay; an empty token keeps the stored one, which a new scheme, host or port needs again.",
         "operationId": "post_panel_api_tunnels_relays_update_id",
         "parameters": [
           {
@@ -25257,6 +25777,10 @@
                   "token": {
                     "type": "string",
                     "description": "API token of the tunnel scope."
+                  },
+                  "allowPlainHttp": {
+                    "type": "boolean",
+                    "description": "Accept a new http:// address on a public network."
                   }
                 },
                 "required": [
@@ -27111,10 +27635,12 @@
                     "cycleStart": 0,
                     "cycleUsed": 0,
                     "expiresAt": 0,
+                    "fullAdmin": true,
                     "id": 1,
                     "isOwner": true,
                     "maxUsers": 0,
                     "mayEditUsers": true,
+                    "ownUsersOnly": false,
                     "ownedUsers": 0,
                     "permissions": [
                       "users:read"
@@ -27178,7 +27704,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code.",
+        "summary": "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code. Takes the current password, and currentCode when moving to another authenticator. Only from the account's own login, not with a token; turning it on signs the account out everywhere else.",
         "operationId": "post_panel_api_access_me_twoFactor",
         "requestBody": {
           "required": true,
@@ -27190,7 +27716,8 @@
               "example": {
                 "enable": true,
                 "secret": "JBSWY3DPEHPK3PXP",
-                "code": "123456"
+                "code": "123456",
+                "password": "current-password"
               }
             }
           }
@@ -27276,6 +27803,7 @@
                       "isOwner": false,
                       "lastLoginAt": 0,
                       "lastLoginIp": "",
+                      "ldapLogin": false,
                       "maxUsers": 0,
                       "mayEditUsers": false,
                       "ownedUsers": 12,
@@ -27378,6 +27906,7 @@
                     "isOwner": false,
                     "lastLoginAt": 0,
                     "lastLoginIp": "",
+                    "ldapLogin": false,
                     "maxUsers": 0,
                     "mayEditUsers": false,
                     "ownedUsers": 12,
@@ -27410,7 +27939,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions.",
+        "summary": "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions. The owner's account changes only from the owner's own login, and nobody sets its own password here.",
         "operationId": "post_panel_api_access_admins_update_id",
         "parameters": [
           {
@@ -28318,7 +28847,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Delete every audit entry. The clearing becomes the first entry of the new log.",
+        "summary": "Delete every audit entry. The clearing becomes the first entry of the new log. Takes admins:write besides audit:read.",
         "operationId": "post_panel_api_access_audit_clear",
         "responses": {
           "200": {
@@ -28385,7 +28914,7 @@
         "tags": [
           "Access"
         ],
-        "summary": "Switch change logging and set the retention; 0 days keeps everything.",
+        "summary": "Switch change logging and set the retention; 0 days keeps everything. Always leaves an entry; takes admins:write besides audit:read.",
         "operationId": "post_panel_api_access_audit_settings",
         "requestBody": {
           "required": true,
@@ -29615,7 +30144,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write.",
+        "summary": "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server, the traffic address and the theme catalogue (subThemeCatalogURL) take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
         "operationId": "post_panel_api_setting_update",
         "requestBody": {
           "required": true,
@@ -29702,7 +30231,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Change the panel admin username and password. Requires the current credentials for verification. The session is refreshed with the new values on success.",
+        "summary": "Change the account's own username and password. Requires the current credentials, and a current code when two-factor is on. Only from the account's own login, not with a token. The session is refreshed with the new values on success.",
         "operationId": "post_panel_api_setting_updateUser",
         "requestBody": {
           "required": true,
@@ -30182,7 +30711,7 @@
         "tags": [
           "API Tokens"
         ],
-        "summary": "List every API token, enabled or not. The token value is never returned — only metadata.",
+        "summary": "List every API token, enabled or not; without admins:write, the account's own. The token value is never returned — only metadata.",
         "operationId": "get_panel_api_setting_apiTokens",
         "responses": {
           "200": {
@@ -30225,7 +30754,7 @@
         "tags": [
           "API Tokens"
         ],
-        "summary": "Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash.",
+        "summary": "Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash. It never holds more than the login that makes it: another account and the node and tunnel scopes take admins:write, and the owner only makes tokens that act as the owner.",
         "operationId": "post_panel_api_setting_apiTokens_create",
         "requestBody": {
           "required": true,
@@ -31547,7 +32076,7 @@
                   "allowPrivate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Allow the URL to point at a private/internal/loopback address. Default false."
+                    "description": "Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
@@ -31645,7 +32174,7 @@
                   "allowPrivate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Allow the URL to point at a private/internal/loopback address. Default false."
+                    "description": "Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
@@ -31890,7 +32419,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Allow a private/internal/loopback URL. Default false."
+                    "description": "Allow a private/internal/loopback URL. Default false. Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
@@ -32909,6 +33438,322 @@
         }
       }
     },
+    "/panel/api/subGuide": {
+      "get": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Return every section of the guide as the page shows it (custom is true for one the admin saved), the uploads, newest first, and the upload size limit in MB (setting subGuideMaxUploadMB).",
+        "operationId": "get_panel_api_subGuide",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/GuideView"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "maxUploadMB": 100,
+                    "media": [
+                      {
+                        "createdAt": 1767225600000,
+                        "id": 3,
+                        "kind": "video",
+                        "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                        "size": 7340032,
+                        "title": "wireguard-android.mp4"
+                      }
+                    ],
+                    "sections": [
+                      {
+                        "blocks": [
+                          {
+                            "items": [
+                              "برنامه را نصب کنید",
+                              "روی اتصال بزنید"
+                            ],
+                            "label": "دانلود WireGuard",
+                            "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                            "text": "برنامه را باز کنید",
+                            "tone": "info",
+                            "type": "steps",
+                            "url": "https://www.wireguard.com/install/"
+                          }
+                        ],
+                        "custom": false,
+                        "lang": "fa",
+                        "platform": "android",
+                        "tab": "wireguard"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/save": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Replace one section with the given blocks. Block types: heading, paragraph, callout (tone info, warning or success), steps (items), button (label, url), video and image (an upload by media, or a url). Refused for an unknown section or block type, empty or over-long text, control characters, a link that is not http(s) or carries a login, or an upload that does not exist.",
+        "operationId": "post_panel_api_subGuide_save",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tab": "wireguard",
+                "platform": "android",
+                "lang": "fa",
+                "blocks": [
+                  {
+                    "type": "heading",
+                    "text": "نصب برنامه"
+                  },
+                  {
+                    "type": "button",
+                    "label": "WireGuard",
+                    "url": "https://www.wireguard.com/install/"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/reset": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Put the shipped default back for one section and return its blocks.",
+        "operationId": "post_panel_api_subGuide_reset",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "tab": "wireguard",
+                "platform": "android",
+                "lang": "fa"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/upload": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Upload a video (MP4, WebM) or picture (PNG, JPEG, WebP) for the guide. The type is read from the file itself, not its name; it is stored under a random name. Refused past the subGuideMaxUploadMB setting.",
+        "operationId": "post_panel_api_subGuide_media_upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The video or picture."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/SubGuideMedia"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "createdAt": 1767225600000,
+                    "id": 3,
+                    "kind": "video",
+                    "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+                    "size": 7340032,
+                    "title": "wireguard-android.mp4"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/del/{name}": {
+      "post": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Delete an upload. Guide blocks that show it are left out of the page from then on.",
+        "operationId": "post_panel_api_subGuide_media_del_name",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Stored name of the upload.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/subGuide/media/{name}": {
+      "get": {
+        "tags": [
+          "Connection Guide"
+        ],
+        "summary": "Return an upload for the editor's preview, with range requests.",
+        "operationId": "get_panel_api_subGuide_media_name",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Stored name of the upload.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/{subPath}{subid}": {
       "get": {
         "tags": [
@@ -33235,10 +34080,10 @@
                       "level": "critical"
                     }
                   ],
-                  "renewUrl": "https://t.me/datacraft_bot?start=renew",
+                  "renewUrl": "https://t.me/example_bot?start=renew",
                   "stats": true,
                   "supportUrl": "https://t.me/support",
-                  "title": "DataCraft"
+                  "title": "Example VPN"
                 },
                 "schema": {
                   "$ref": "#/components/schemas/AppProfile"

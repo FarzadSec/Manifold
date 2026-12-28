@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
+  Checkbox,
   Col,
   Form,
   Input,
@@ -20,7 +21,9 @@ import type { RemoteInboundOption } from '@/api/queries/useNodeMutations';
 import type { Msg } from '@/utils';
 import { NodeFormSchema, type NodeFormValues, type ProbeResult } from '@/schemas/node';
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
+import { useAccess } from '@/api/queries/useAccess';
 import { useOutboundTagGroups } from '@/api/queries/useOutboundTags';
+import { isPrivateHost } from '@/lib/net/plainHttp';
 import './NodeFormModal.css';
 
 type Mode = 'add' | 'edit';
@@ -49,6 +52,7 @@ function defaultValues(): NodeFormValues {
     hasStoredToken: false,
     enable: true,
     allowPrivateAddress: false,
+    allowPlainHttp: false,
     tlsVerifyMode: 'verify',
     pinnedCertSha256: '',
     inboundSyncMode: 'all',
@@ -78,6 +82,7 @@ export default function NodeFormModal({
   onOpenChange,
 }: NodeFormModalProps) {
   const { t } = useTranslation();
+  const { fullAdmin } = useAccess();
   const methods = useForm<NodeFormValues>({ defaultValues: defaultValues() });
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -92,6 +97,8 @@ export default function NodeFormModal({
   const inboundSyncMode = useWatch({ control: methods.control, name: 'inboundSyncMode' }) ?? 'all';
   const usagePeriod = useWatch({ control: methods.control, name: 'usagePeriod' }) ?? '';
   const proxyUrl = useWatch({ control: methods.control, name: 'proxyUrl' }) ?? '';
+  const address = useWatch({ control: methods.control, name: 'address' }) ?? '';
+  const port = useWatch({ control: methods.control, name: 'port' });
   const { data: outboundGroups } = useOutboundTagGroups({ excludeBlackhole: true });
 
   // Outbounds and balancers share one picker (like the panel-outbound selector);
@@ -154,6 +161,17 @@ export default function NodeFormModal({
   );
 
   const editingWithToken = mode === 'edit' && Boolean(node?.hasApiToken);
+  const sameServer =
+    mode === 'edit' &&
+    scheme === (node?.scheme || 'https') &&
+    address.trim().toLowerCase() === (node?.address ?? '').toLowerCase() &&
+    port === node?.port;
+  const newProxy = !!proxyUrl.trim() && proxyUrl.trim() !== (node?.proxyUrl ?? '');
+  const uncheckedNow =
+    scheme === 'https' && tlsVerifyMode === 'skip' && node?.tlsVerifyMode !== 'skip';
+  // The panel sends a stored token only to the server it was entered for, so it is asked for again.
+  const tokenAgain = editingWithToken && (!sameServer || newProxy || uncheckedNow);
+  const plainHttp = scheme === 'http' && !!address.trim() && !isPrivateHost(address);
 
   function buildPayload(values: NodeFormValues): Partial<NodeRecord> {
     const token = values.apiToken.trim();
@@ -167,6 +185,7 @@ export default function NodeFormModal({
       basePath: values.basePath.trim() || '/',
       enable: values.enable,
       allowPrivateAddress: values.allowPrivateAddress,
+      allowPlainHttp: values.allowPlainHttp,
       tlsVerifyMode: values.tlsVerifyMode,
       pinnedCertSha256: values.tlsVerifyMode === 'pin' ? values.pinnedCertSha256.trim() : '',
       inboundSyncMode: values.inboundSyncMode,
@@ -184,8 +203,10 @@ export default function NodeFormModal({
     return payload;
   }
 
+  const connectionFields = ['name', 'address', 'port', 'apiToken', 'allowPlainHttp'] as const;
+
   async function onTest() {
-    if (!(await methods.trigger(['name', 'address', 'port']))) return;
+    if (!(await methods.trigger([...connectionFields]))) return;
     setTesting(true);
     setTestResult(null);
     try {
@@ -219,7 +240,7 @@ export default function NodeFormModal({
   }
 
   async function onFetchInbounds() {
-    if (!(await methods.trigger(['name', 'address', 'port', 'apiToken']))) return;
+    if (!(await methods.trigger([...connectionFields]))) return;
     setFetchingInbounds(true);
     try {
       const msg = await fetchInbounds(buildPayload(methods.getValues()));
@@ -354,7 +375,7 @@ export default function NodeFormModal({
               valueProp="checked"
               tooltip={t('pages.nodes.allowPrivateAddressHint')}
             >
-              <Switch />
+              <Switch disabled={!fullAdmin} />
             </FormField>
 
             <FormField
@@ -373,7 +394,28 @@ export default function NodeFormModal({
               />
             </FormField>
 
-            {tlsVerifyMode === 'skip' && (
+            {plainHttp && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+                title={t('pages.nodes.plainHttpWarning')}
+                description={
+                  sameServer ? undefined : (
+                    <FormField
+                      name="allowPlainHttp"
+                      valueProp="checked"
+                      style={{ marginBottom: 0 }}
+                      rules={{ validate: (v) => v === true || 'pages.nodes.plainHttpNeeded' }}
+                    >
+                      <Checkbox>{t('pages.nodes.plainHttpAccept')}</Checkbox>
+                    </FormField>
+                  )
+                }
+              />
+            )}
+
+            {tlsVerifyMode === 'skip' && !plainHttp && (
               <Alert
                 type="warning"
                 showIcon
@@ -409,13 +451,22 @@ export default function NodeFormModal({
             <FormField
               label={t('pages.nodes.apiToken')}
               name="apiToken"
-              rules={{ validate: rhfZodValidate(NodeFormSchema.shape.apiToken) }}
+              rules={{
+                validate: {
+                  value: rhfZodValidate(NodeFormSchema.shape.apiToken),
+                  again: (v) => !tokenAgain || !!String(v).trim() || 'pages.nodes.apiTokenAgain',
+                },
+              }}
               tooltip={t('pages.nodes.apiTokenHint')}
-              extra={editingWithToken ? t('pages.nodes.apiTokenKeepHint') : undefined}
+              extra={
+                editingWithToken
+                  ? t(tokenAgain ? 'pages.nodes.apiTokenAgain' : 'pages.nodes.apiTokenKeepHint')
+                  : undefined
+              }
             >
               <Input.Password
                 placeholder={
-                  editingWithToken
+                  editingWithToken && !tokenAgain
                     ? t('pages.nodes.apiTokenKeepHint')
                     : t('pages.nodes.apiTokenPlaceholder')
                 }

@@ -26,7 +26,12 @@ export class AllSetting {
   subTrafficDepletedTemplate =
     '🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}';
   subVpnOnlyTemplate =
-    '🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser';
+    '⚠️ اشتراک {{UNLIMITED}} شما: {{PROTOCOLS}}\n' +
+    '❌ این برنامه از آن\u200cها پشتیبانی نمی\u200cکند\n' +
+    '📴 اول VPN را خاموش کنید\n' +
+    '🌐 بعد همین لینک را در Chrome باز کنید\n' +
+    '📖 و بخش «راهنمای اتصال» را بخوانید';
+  subGuideMaxUploadMB = 100;
   datepicker: 'gregorian' | 'jalalian' = 'gregorian';
   tgBotEnable = false;
   tgBotToken = '';
@@ -48,6 +53,7 @@ export class AllSetting {
   appRenewUrl = '';
   appStats = false;
   appBrowser = true;
+  appBrowserOldExtensions = true;
   subJsonAutoDetect = false;
   subJsonAlwaysArray = false;
   subJsonUserAgentRegex = '';
@@ -73,6 +79,7 @@ export class AllSetting {
   externalTrafficInformEnable = false;
   externalTrafficInformURI = '';
   restartXrayOnClientDisable = true;
+  vpnAllowPrivate = false;
   subCertFile = '';
   subKeyFile = '';
   externalSubUserAgent = 'v2rayNG/1.8.5';

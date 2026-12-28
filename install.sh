@@ -16,7 +16,7 @@ VERSION=""
 PANEL_PORT=""
 PANEL_PATH=""
 PANEL_USERNAME=""
-PANEL_PASSWORD=""
+PANEL_PASSWORD="${MANIFOLD_PANEL_PASSWORD:-}"
 START_SERVICE=1
 INSTALL_DEPS=1
 TUNE_KERNEL=1
@@ -63,7 +63,10 @@ get a certificate later with: manifold cert issue -domain NAME
   --port N           Panel port for a first install (default: random)
   --path /p/         Panel URL path for a first install (default: random)
   --username NAME    Panel login for a first install (default: random)
-  --password PASS    Panel password for a first install (default: random)
+  --password PASS    Panel password for a first install (default: random).
+                     MANIFOLD_PANEL_PASSWORD gives it out of sight of the
+                     server's other users, who can read a command line
+  --password-file F  The same, read from the first line of a file
   --no-start         Install the files but do not start the service
   --no-deps          Do not install the system packages the VPN engines need
   --no-tune          Leave the kernel's network settings alone. A first install
@@ -217,6 +220,11 @@ parse_args() {
             --path) PANEL_PATH="${2:?--path needs a value}"; shift 2 ;;
             --username) PANEL_USERNAME="${2:?--username needs a value}"; shift 2 ;;
             --password) PANEL_PASSWORD="${2:?--password needs a value}"; shift 2 ;;
+            --password-file)
+                { read -r PANEL_PASSWORD || [ -n "$PANEL_PASSWORD" ]; } <"${2:?--password-file needs a file}" ||
+                    die "no password in $2"
+                shift 2
+                ;;
             --no-start) START_SERVICE=0; shift ;;
             --no-deps) INSTALL_DEPS=0; shift ;;
             --no-tune) TUNE_KERNEL=0; shift ;;
@@ -239,9 +247,10 @@ parse_args() {
     [ -z "$DB_DSN" ] || DB_TYPE=postgres
 }
 
+# github_curl ARGS: the token goes in as a config on the input, not on the command line.
 github_curl() {
     if [ -n "${MANIFOLD_TOKEN:-}" ]; then
-        curl -fsSL -H "Authorization: Bearer ${MANIFOLD_TOKEN}" "$@"
+        curl -fsSL -K - "$@" <<<"header = \"Authorization: Bearer ${MANIFOLD_TOKEN}\""
     else
         curl -fsSL "$@"
     fi
@@ -430,12 +439,18 @@ choose_database() {
     done
 }
 
+# reads FILE VARIABLE: the installed program takes a secret from this variable. One from before does not,
+# which --version can still ask for, and knows it only as an option.
+reads() { grep -q "$2" "$1"; }
+
 # setup_database points a new panel at PostgreSQL before its database is created;
 # the management command installs the server, makes the database and its client tools.
 setup_database() {
     [ "$DB_TYPE" = postgres ] || return 0
     info "Setting up PostgreSQL for the panel"
-    "$COMMAND" db postgres ${DB_DSN:+"$DB_DSN"} --yes --no-start || die "the panel's PostgreSQL database could not be set up"
+    local -a dsn=()
+    [ -z "$DB_DSN" ] || reads "$COMMAND" MANIFOLD_MIGRATE_DSN || dsn=("$DB_DSN")
+    MANIFOLD_MIGRATE_DSN="$DB_DSN" "$COMMAND" db postgres "${dsn[@]}" --yes --no-start || die "the panel's PostgreSQL database could not be set up"
 }
 
 # Chooses the database, login, port and path of a new panel. An existing one is left alone.
@@ -467,8 +482,10 @@ first_setup() {
     [ -n "$PANEL_PASSWORD" ] || PANEL_PASSWORD=$(random_string 16)
     info "Creating the panel database"
     local out
-    out=$("${INSTALL_DIR}/manifold" setting -port "$PANEL_PORT" -webBasePath "$PANEL_PATH" \
-        -username "$PANEL_USERNAME" -password "$PANEL_PASSWORD" "${sub_args[@]}" 2>&1) || die "first setup failed: ${out}"
+    local -a login=(-username "$PANEL_USERNAME")
+    reads "${INSTALL_DIR}/manifold" MANIFOLD_PANEL_PASSWORD || login+=(-password "$PANEL_PASSWORD")
+    out=$(MANIFOLD_PANEL_PASSWORD="$PANEL_PASSWORD" "${INSTALL_DIR}/manifold" setting -port "$PANEL_PORT" \
+        -webBasePath "$PANEL_PATH" "${login[@]}" "${sub_args[@]}" 2>&1) || die "first setup failed: ${out}"
     case "$out" in
         *Failed*) die "first setup failed: ${out}" ;;
     esac

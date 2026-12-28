@@ -40,12 +40,12 @@ engine_cleanup() {
 }
 
 # connect NAME: bring the account's peer up in the client namespace, from the
-# link the panel hands out. Only the internet namespace is routed into the tunnel.
+# link the panel hands out. Only what the internet namespace holds is routed into the tunnel.
 connect() {
     local link
     link="$(client_link "$1" wireguard://)"
     # The file name is the interface name, which holds at most 15 characters.
-    python3 - "$link" >"$(client_conf "$1")" <<'PY'
+    python3 - "$link" "${PRIVATE_ADDR}/32" >"$(client_conf "$1")" <<'PY'
 import sys, urllib.parse
 u = urllib.parse.urlsplit(sys.argv[1])
 q = dict(urllib.parse.parse_qsl(u.query))
@@ -55,7 +55,7 @@ print("Address = " + q["address"])
 print("[Peer]")
 print("PublicKey = " + q["publickey"])
 print("Endpoint = %s:%d" % (u.hostname, u.port))
-print("AllowedIPs = 198.18.0.0/24")
+print("AllowedIPs = 198.18.0.0/24, " + sys.argv[2])
 print("PersistentKeepalive = 1")
 PY
     chmod 600 "$(client_conf "$1")"
@@ -96,6 +96,9 @@ connect alice
 wait_until 20 "alice to reach the internet through the tunnel" reaches_internet
 use_traffic 20 || fail "no answer through the tunnel and NAT"
 wait_until 40 "alice's traffic to be stored" traffic_at_least alice 20000
+
+log "alice reaches the server's private network with the admin's leave only"
+check_private_network alice
 
 log "alice's speed limit holds her tunnel to it"
 check_speed_limit alice

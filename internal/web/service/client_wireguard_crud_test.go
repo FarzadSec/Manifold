@@ -1,10 +1,13 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+	"github.com/mhsanaei/3x-ui/v3/internal/wgquick"
 )
 
 func wgServerSettings() string {
@@ -141,4 +144,49 @@ func TestWireGuardClientAllocatesUniqueIPsAcrossTwoAdds(t *testing.T) {
 	if list[0].AllowedIPs[0] == list[1].AllowedIPs[0] {
 		t.Fatalf("two adds collided on address %q", list[0].AllowedIPs[0])
 	}
+}
+
+// A key pasted with a line break decodes to 32 bytes but is no key to wg-quick: the panel stores
+// it as one line, and refuses what is no key at all, before it reaches the interface (P5-03).
+func TestWireGuardClientKeysAreStoredAsOneLine(t *testing.T) {
+	setupBulkDB(t)
+	svc, inboundSvc := &ClientService{}, &InboundService{}
+	ib := mkInbound(t, 51910, model.WireGuard, wgServerSettings())
+	_, public := wgKeypairForCrud(t)
+	psk := "qraEGD5B2ve022rwYQM+vw1sQgGeGJEDbzystC+MbDw="
+
+	if _, err := svc.Create(inboundSvc, &ClientCreatePayload{
+		Client: model.Client{
+			Email: "pasted", Enable: true, PublicKey: public[:20] + "\r\n" + public[20:], PreSharedKey: psk[:8] + "\n" + psk[8:] + "\n",
+		},
+		InboundIds: []int{ib.Id},
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	rec := lookupClientRecord(t, "pasted")
+	if rec.PublicKey != public || rec.PreSharedKey != psk {
+		t.Fatalf("stored keys %q / %q, want %q / %q", rec.PublicKey, rec.PreSharedKey, public, psk)
+	}
+	stored, err := inboundSvc.GetInbound(ib.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inst, ok := wgquick.InstanceFromInbound(stored); !ok || len(inst.Peers) != 1 || inst.Peers[0].PublicKey != public {
+		t.Fatalf("the interface serves %+v, want the pasted client", inst.Peers)
+	}
+	if _, err := svc.Create(inboundSvc, &ClientCreatePayload{
+		Client:     model.Client{Email: "garbled", Enable: true, PublicKey: "AAAA\nPostUp = touch /tmp/x"},
+		InboundIds: []int{ib.Id},
+	}); err == nil || !strings.Contains(err.Error(), "key") {
+		t.Fatalf("a public key that is no key = %v, want it refused", err)
+	}
+}
+
+func wgKeypairForCrud(t *testing.T) (string, string) {
+	t.Helper()
+	private, public, err := wgutil.GenerateWireguardKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return private, public
 }

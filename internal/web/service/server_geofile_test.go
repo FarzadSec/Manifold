@@ -149,6 +149,7 @@ func geofileTestEnv(t *testing.T, entries map[string]geofileEntry) string {
 	originalAllowlist := geofileAllowlist
 	geofileAllowlist = entries
 	t.Cleanup(func() { geofileAllowlist = originalAllowlist })
+	reachLoopbackGitHub(t)
 
 	return binFolder
 }

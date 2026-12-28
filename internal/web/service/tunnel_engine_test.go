@@ -21,7 +21,7 @@ func relayNamed(t *testing.T, s *TunnelService, relay *fakeRelay) *model.TunnelR
 	t.Helper()
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	row, err := s.SaveRelay(0, "uk", srv.URL+"/secret", "relay-secret")
+	row, err := s.SaveRelay(0, "uk", srv.URL+"/secret", "relay-secret", false)
 	if err != nil {
 		t.Fatal(err)
 	}

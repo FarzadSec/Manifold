@@ -84,16 +84,12 @@ export function useAllSettings(enabled = true) {
 
   const saveAll = useCallback(async () => {
     const saved = new AllSetting(allSetting);
-    return (await saveMut.mutateAsync({ payload: { ...saved }, saved })).msg;
+    const payload: SettingSavePayload = { ...saved };
+    // Two-factor belongs to the account and is switched there, with its password.
+    delete payload.twoFactorEnable;
+    delete payload.twoFactorToken;
+    return (await saveMut.mutateAsync({ payload, saved })).msg;
   }, [allSetting, saveMut]);
-  const savePayload = useCallback(
-    async (payload: SettingSavePayload) => {
-      const saved = new AllSetting(allSetting);
-      Object.assign(saved, payload);
-      return (await saveMut.mutateAsync({ payload, saved })).msg;
-    },
-    [allSetting, saveMut],
-  );
   const saveDisabled = !isDirty;
 
   return {
@@ -104,6 +100,5 @@ export function useAllSettings(enabled = true) {
     setSpinning: setExtraSpinning,
     saveDisabled,
     saveAll,
-    savePayload,
   };
 }

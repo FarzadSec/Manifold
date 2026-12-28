@@ -10,6 +10,8 @@ import (
 // what their accounts used.
 type BrowserJob struct {
 	inboundService service.InboundService
+	appService     service.AppService
+	settingService service.SettingService
 }
 
 func NewBrowserJob() *BrowserJob {
@@ -26,9 +28,30 @@ func (j *BrowserJob) Run() {
 	for _, inst := range desired {
 		activeTags = append(activeTags, inst.Tag)
 	}
+	if own, err := service.TrustedInfrastructure(); err == nil {
+		browserproxy.SetInfrastructure(own)
+	}
+	if allowed, err := j.settingService.GetIpLimitAllowlist(); err == nil {
+		browserproxy.SetIPLimitAllowlist(parseIpLimitAllowlist(allowed).asPrefixes())
+	}
+	if allowed, err := j.settingService.GetAppBrowserOldExtensions(); err == nil {
+		browserproxy.AllowOldExtensions(allowed)
+	}
 	browserproxy.GetManager().Reconcile(desired)
+	j.endSignedOut()
 	online := j.storeTraffic()
 	j.inboundService.RefreshLocalOnlineClients(online, activeTags)
+}
+
+// endSignedOut shuts out the browsers whose device was removed from its account or signed out.
+func (j *BrowserJob) endSignedOut() {
+	manager := browserproxy.GetManager()
+	signedOut, err := j.appService.SignedOutBrowsers(manager.Known())
+	if err != nil {
+		logger.Warning("browser job: reading the signed-in devices failed:", err)
+		return
+	}
+	manager.SetSignedOut(browserproxy.ThisPanel, signedOut)
 }
 
 // StoreStoppedTraffic saves what the proxies' sessions used until now.

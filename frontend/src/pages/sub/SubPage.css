@@ -244,21 +244,6 @@
   margin: 0;
 }
 
-/* tabs */
-.sub-tabs {
-  margin-top: 28px;
-}
-
-.sub-tab-count {
-  margin-inline-start: 6px;
-  padding: 0 7px;
-  border-radius: 10px;
-  font-size: 12px;
-  background: var(--ant-color-fill-quaternary);
-  border: 1px solid var(--ant-color-border-secondary);
-  color: var(--ant-color-primary);
-}
-
 .sub-rows {
   display: flex;
   flex-direction: column;
@@ -401,40 +386,7 @@ a.sub-row-title:hover {
   flex: 1;
 }
 
-.sub-qr-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 8px;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px dashed var(--ant-color-primary-border);
-  background: var(--ant-color-fill-quaternary);
-}
-
-.sub-qr-code {
-  flex-shrink: 0;
-  padding: 6px;
-  border-radius: 8px;
-  background: #fff;
-  line-height: 0;
-}
-
-.sub-qr-title {
-  margin-bottom: 4px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ant-color-text);
-}
-
 /* apps */
-.sub-apps {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
-}
-
 .sub-app-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -477,6 +429,38 @@ a.sub-row-title:hover {
   box-shadow: 0 0 0 1px var(--ant-color-border-secondary);
 }
 
+.sub-app-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
+  color: inherit;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.sub-app-link:hover,
+.sub-app-link:focus-visible {
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
+  color: inherit;
+}
+
+.sub-app-add {
+  flex-shrink: 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--ant-color-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .sub-app-name {
   flex: 1;
   min-width: 0;
@@ -485,13 +469,6 @@ a.sub-row-title:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* configs */
-.sub-configs-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 4px;
 }
 
 /* footer */
@@ -547,12 +524,328 @@ a.sub-row-title:hover {
   .sub-app-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .sub-tabs .ant-tabs-tab-icon {
-    display: none;
+/* connect: protocol tabs, their configs and the guide */
+.sub-connect {
+  margin-top: 28px;
+}
+
+.sub-section-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ant-color-text);
+}
+
+.sub-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--ant-color-border);
+  background: var(--bg-card);
+  color: var(--ant-color-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.sub-pills-small .sub-pill {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.sub-pill:hover {
+  border-color: var(--ant-color-primary);
+  color: var(--ant-color-primary);
+}
+
+.sub-pill:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+
+.sub-pill.is-selected {
+  border-color: var(--ant-color-primary);
+  background: var(--ant-color-primary);
+  /* White on the dark theme's lighter primary reads at 2.8:1. */
+  color: var(--sub-on-primary, #fff);
+}
+
+.sub-pill-icon {
+  display: inline-flex;
+  font-size: 17px;
+}
+
+.sub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.sub-tab-intro {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ant-color-text-secondary);
+}
+
+.sub-card-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+}
+
+.sub-block-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ant-color-text);
+}
+
+.sub-link-value {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--ant-color-border-secondary);
+  font:
+    13px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--ant-color-text);
+}
+
+.sub-actions-row,
+.sub-download-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-actions-row > .ant-btn:first-child {
+  flex: 1;
+}
+
+.sub-big-button.ant-btn {
+  height: 52px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sub-servers.ant-collapse {
+  border-radius: 14px;
+}
+
+.sub-field {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.sub-field-label {
+  font-size: 13px;
+  color: var(--ant-color-text-secondary);
+}
+
+.sub-field-value {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--ant-color-border-secondary);
+  font:
+    14px/1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--ant-color-text);
+}
+
+.sub-field-copy.ant-btn {
+  min-height: 40px;
+}
+
+.sub-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sub-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+}
+
+.sub-file-flag {
+  flex-shrink: 0;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.sub-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sub-file-title,
+.sub-file-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-file-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+}
+
+.sub-file-sub {
+  font-size: 13px;
+  color: var(--ant-color-text-tertiary);
+}
+
+.sub-file-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.sub-file-actions .ant-btn {
+  min-height: 40px;
+}
+
+.sub-app-card {
+  align-items: stretch;
+}
+
+.sub-app-qr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sub-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sub-quick-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+}
+
+.sub-app-qr .ant-qrcode {
+  flex-shrink: 0;
+  padding: 6px;
+  background: #fff;
+  border-radius: 10px;
+}
+
+/* guide */
+.sub-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+.sub-guide-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ant-color-text);
+}
+
+.sub-guide > .sub-muted {
+  margin: -6px 0 0;
+}
+
+/* Phones: placed last so these win over the rules above. */
+@media (max-width: 576px) {
+  .sub-actions-row > .ant-btn,
+  .sub-download-all > .ant-btn {
+    flex: 1 1 100%;
   }
 
-  .sub-qr-card {
-    display: none;
+  .sub-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .sub-field-label {
+    grid-column: 1 / -1;
+  }
+
+  .sub-file {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .sub-app-qr {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .sub-section-title,
+  .sub-guide-title {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 340px) {
+  .sub-file {
+    flex-wrap: wrap;
+  }
+
+  .sub-file-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
   }
 }

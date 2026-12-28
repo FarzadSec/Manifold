@@ -16,6 +16,8 @@ HOST_ADDR=192.168.251.1
 CLIENT_NS=mfe2eclient
 INET_NS=mfe2einet
 INET_ADDR=198.18.0.2
+# A machine of the network the server itself stands in, beyond the same link.
+PRIVATE_ADDR=10.233.0.1
 BASE="http://${HOST_ADDR}:${PANEL_PORT}/e2e"
 
 # A short path: an engine's unix socket address is limited to 107 bytes.
@@ -120,10 +122,13 @@ network() {
     ip netns add "$INET_NS"
     ip link add mfe2ei0 type veth peer name mfe2ei1
     ip link set mfe2ei1 netns "$INET_NS"
-    ip addr add 198.18.0.1/24 dev mfe2ei0
+    # The host's side of the link is .1 of the internet's network, which a script may move.
+    ip addr add "${INET_ADDR%.*}.1/24" dev mfe2ei0
     ip link set mfe2ei0 up
     ip netns exec "$INET_NS" ip addr add "${INET_ADDR}/24" dev mfe2ei1
     ip netns exec "$INET_NS" ip link set mfe2ei1 up
+    ip netns exec "$INET_NS" ip addr add "${PRIVATE_ADDR}/32" dev mfe2ei1
+    ip route add "$PRIVATE_ADDR" via "$INET_ADDR"
 }
 
 start_panel() {
@@ -248,6 +253,32 @@ account_switched_off() {
 
 reaches_internet() {
     ip netns exec "$CLIENT_NS" ping -c 2 -i 0.2 -W 2 "$INET_ADDR"
+}
+
+reaches_private() {
+    ip netns exec "$CLIENT_NS" ping -c 1 -W 2 "$PRIVATE_ADDR"
+}
+
+stays_off_private() { ! reaches_private; }
+
+# allow_private true|false: whether VPN users may reach private networks through the server.
+allow_private() {
+    local settings
+    settings="$(python3 -c 'import json, sys; s = json.loads(sys.argv[1])["obj"]; s["vpnAllowPrivate"] = sys.argv[2] == "true"; print(json.dumps(s))' \
+        "$(api POST /panel/api/setting/all)" "$1")"
+    must_succeed "$(api POST /panel/api/setting/update "$settings")" "setting vpnAllowPrivate to $1"
+}
+
+# check_private_network NAME: a connected account reaches the server's private network with the admin's leave only.
+check_private_network() {
+    if reaches_private >/dev/null 2>&1; then
+        fail "$1 reached ${PRIVATE_ADDR}, a machine of the server's private network"
+    fi
+    allow_private true
+    wait_until 20 "the private network to open to $1" reaches_private
+    allow_private false
+    wait_until 20 "the private network to close to $1 again" stays_off_private
+    use_traffic 2 || fail "$1: no internet with the private network closed"
 }
 
 # use_traffic COUNT: send COUNT kilobyte-sized pings through the tunnel.

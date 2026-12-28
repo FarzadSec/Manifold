@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -90,9 +91,11 @@ type subFileKind struct {
 	contentType string
 }
 
+// Android's MediaStore appends the extension of a type the name's own does not match (.conf.txt),
+// so a .conf goes out untyped; OpenVPN Connect registers its own type.
 var (
 	openvpnFiles   = subFileKind{path: "openvpn", scheme: openvpn.ShareLinkScheme, ext: ".ovpn", contentType: "application/x-openvpn-profile"}
-	wireguardFiles = subFileKind{path: "wireguard", scheme: "wireguard://", ext: ".conf", contentType: "text/plain; charset=utf-8"}
+	wireguardFiles = subFileKind{path: "wireguard", scheme: "wireguard://", ext: ".conf", contentType: "application/octet-stream"}
 )
 
 type subFile struct {
@@ -125,6 +128,11 @@ func (a *SUBController) subFiles(c *gin.Context, kind subFileKind) (subFileSet, 
 		writeSubError(c, err)
 		return subFileSet{}, false
 	}
+	return subReq.filesOf(sources, emails, kind), true
+}
+
+// filesOf picks the files of one kind out of a subscription's entries.
+func (s *SubService) filesOf(sources []subEntrySource, emails []string, kind subFileKind) subFileSet {
 	var picked []subEntrySource
 	for _, source := range sources {
 		if strings.HasPrefix(source.entry.Link, kind.scheme) {
@@ -161,10 +169,10 @@ func (a *SUBController) subFiles(c *gin.Context, kind subFileKind) (subFileSet, 
 		file.N = len(set.Files) + 1
 		set.Files = append(set.Files, file)
 		if kind == openvpnFiles && set.Password == "" {
-			set.Password = openvpnPassword(subReq, source, file.Body, set.Username)
+			set.Password = openvpnPassword(s, source, file.Body, set.Username)
 		}
 	}
-	return set, true
+	return set
 }
 
 func compareLocations(x, y service.SubEntry) int {
@@ -227,6 +235,86 @@ func countryFlag(code string) string {
 func setFilePageHeaders(c *gin.Context) {
 	c.Header("Referrer-Policy", "no-referrer")
 	c.Header("X-Robots-Tag", "noindex, nofollow")
+	c.Header("X-Content-Type-Options", "nosniff")
+}
+
+// notProxyAppSchemes are the entries a proxy app (v2rayNG, Hiddify, …) cannot import.
+var notProxyAppSchemes = map[string]bool{
+	"openvpn": true, "l2tp": true, "wireguard": true, "wg": true, "awg": true, "vpn": true,
+	"browser": true, "tg": true,
+}
+
+func isProxyAppLink(link string) bool {
+	scheme, _, ok := strings.Cut(strings.TrimSpace(link), "://")
+	return ok && !notProxyAppSchemes[strings.ToLower(scheme)]
+}
+
+// proxyLinksFile serves the links a proxy app imports, one per line, as one text file.
+func (a *SUBController) proxyLinksFile(c *gin.Context) {
+	a.serveTextFile(c, "v2ray", func(link string) string {
+		if isProxyAppLink(link) {
+			return link + "\n"
+		}
+		return ""
+	})
+}
+
+// l2tpFile serves what a customer types into a device's VPN settings for each L2TP server.
+func (a *SUBController) l2tpFile(c *gin.Context) {
+	a.serveTextFile(c, "l2tp", l2tpAccountText)
+}
+
+func l2tpAccountText(link string) string {
+	if !strings.HasPrefix(link, "l2tp://") {
+		return ""
+	}
+	u, err := url.Parse(link)
+	if err != nil || u.User == nil {
+		return ""
+	}
+	password, _ := u.User.Password()
+	var b strings.Builder
+	if u.Fragment != "" {
+		b.WriteString(u.Fragment + "\n")
+	}
+	fmt.Fprintf(&b, "Type: L2TP/IPsec PSK\nServer: %s\nUsername: %s\nPassword: %s\n", u.Hostname(), u.User.Username(), password)
+	if psk := u.Query().Get("psk"); psk != "" {
+		fmt.Fprintf(&b, "Pre-shared key (PSK): %s\n", psk)
+	}
+	return b.String()
+}
+
+// serveTextFile joins what each entry gives into <owner>-<kind>.txt; 404 when none gives anything.
+func (a *SUBController) serveTextFile(c *gin.Context, kind string, entryText func(link string) string) {
+	setFilePageHeaders(c)
+	_, host, _, _ := a.subService.ResolveRequest(c)
+	subReq := a.subService.ForRequest(host)
+	subReq.subscriptionBody = false
+	sources, emails, found, err := subReq.subEntrySources(c.Param("subid"))
+	if err != nil || !found {
+		writeSubError(c, err)
+		return
+	}
+	var parts []string
+	for _, source := range sources {
+		if text := entryText(source.entry.Link); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	if len(parts) == 0 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	separator := ""
+	if kind != "v2ray" {
+		separator = "\n"
+	}
+	owner := "subscription"
+	if len(emails) > 0 {
+		owner = emails[0]
+	}
+	c.Header("Content-Disposition", `attachment; filename="`+service.PackName(owner)+"-"+kind+`.txt"`)
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(strings.Join(parts, separator)))
 }
 
 func (a *SUBController) openvpnPage(c *gin.Context)   { a.serveFilePage(c, openvpnFiles) }
@@ -241,13 +329,13 @@ func (a *SUBController) serveSubFile(c *gin.Context, kind subFileKind) {
 		return
 	}
 	which := c.Param("n")
-	if kind == wireguardFiles && which == "all.zip" {
+	if which == "all.zip" {
 		archive, err := zipSubFiles(set.Files)
 		if err != nil || len(set.Files) == 0 {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		c.Header("Content-Disposition", `attachment; filename="wireguard.zip"`)
+		c.Header("Content-Disposition", `attachment; filename="`+kind.path+`.zip"`)
 		c.Data(http.StatusOK, "application/zip", archive)
 		return
 	}
@@ -281,6 +369,9 @@ func zipSubFiles(files []subFile) ([]byte, error) {
 
 func (a *SUBController) serveFilePage(c *gin.Context, kind subFileKind) {
 	setFilePageHeaders(c)
+	if !a.drawsPage(c) {
+		return
+	}
 	set, ok := a.subFiles(c, kind)
 	if !ok {
 		return

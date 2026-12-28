@@ -1,13 +1,16 @@
 package service
 
 import (
+	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 
 	"gorm.io/gorm"
 )
@@ -117,6 +120,34 @@ func (s *ClientService) SetExternalLinksForRecord(id int, inputs []ExternalLinkI
 		}
 		return nil
 	})
+}
+
+// ExternalLinksLiftPrivateGuard reports whether inputs add a subscription that names an address on this
+// server's own network (fetched as the operator's choice) and was not stored on the client before.
+func (s *ClientService) ExternalLinksLiftPrivateGuard(email string, inputs []ExternalLinkInput) (bool, error) {
+	rec, err := s.GetRecordByEmail(nil, email)
+	if err != nil {
+		return false, err
+	}
+	stored, err := s.GetExternalLinksForRecord(rec.Id)
+	if err != nil {
+		return false, err
+	}
+	for _, in := range inputs {
+		value := strings.TrimSpace(in.Value)
+		u, err := url.Parse(value)
+		if strings.TrimSpace(in.Kind) != model.ExternalLinkKindSubscription || err != nil {
+			continue
+		}
+		ip := net.ParseIP(u.Hostname())
+		kept := slices.ContainsFunc(stored, func(l model.ClientExternalLink) bool {
+			return l.Kind == model.ExternalLinkKindSubscription && l.Value == value
+		})
+		if ip != nil && netsafe.IsBlockedIP(ip) && !kept {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *ClientService) SetExternalLinksByEmail(email string, inputs []ExternalLinkInput) error {

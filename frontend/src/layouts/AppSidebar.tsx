@@ -10,6 +10,7 @@ import {
   BugOutlined,
   CloseOutlined,
   CloudServerOutlined,
+  ReadOutlined,
   ClusterOutlined,
   CodeOutlined,
   DatabaseOutlined,
@@ -267,6 +268,11 @@ export default function AppSidebar() {
         label: t('pages.settings.subBalancers.menu'),
       });
     }
+    children.push({
+      key: '/settings#subscription-guide',
+      icon: <ReadOutlined aria-hidden />,
+      label: t('pages.settings.guide.menu'),
+    });
     children.push({
       key: '/settings#subscription-app',
       icon: <MobileOutlined aria-hidden />,

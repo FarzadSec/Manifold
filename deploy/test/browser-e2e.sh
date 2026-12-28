@@ -14,6 +14,8 @@ XRAY_DIR="${2:-}"
 ENGINE_LOG_WORD=browser
 # shellcheck source=deploy/test/vpn-e2e-lib.sh
 source "$(dirname "$0")/vpn-e2e-lib.sh"
+# The other engines' internet is the benchmark range (198.18.0.0/15), where this proxy goes nowhere.
+INET_ADDR=203.0.113.2
 
 PROXY_PORT=21199
 SITE_PORT=8098
@@ -92,8 +94,12 @@ wait_until 30 "the proxy to be back" passes alice "$alice"
 
 log "a stranger, a wrong password, and the server's own services"
 [ "$(refusal alice wrong)" = 407 ] || fail "a wrong password: $(refusal alice wrong)"
+# Neither a visitor without a login nor one who guesses at a name learns that this is a proxy.
+stranger="$(ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" --proxytunnel -o /dev/null -w '%{http_connect}' "$SITE/small" 2>/dev/null || true)"
+[ "$stranger" = 405 ] || fail "a tunnel without a login: $stranger"
+[ "$(refusal nobody wrong)" = 405 ] || fail "a tunnel for an unknown name: $(refusal nobody wrong)"
 [ "$(ip netns exec "$CLIENT_NS" curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/cert.pem" "https://${HOST_ADDR}:${PROXY_PORT}/")" = 404 ] || fail "a visitor does not find an ordinary web server"
-for inside in "http://127.0.0.1:${PANEL_PORT}/" "http://${HOST_ADDR}:${PANEL_PORT}/" "http://localhost:${PANEL_PORT}/" "http://169.254.169.254/"; do
+for inside in "http://127.0.0.1:${PANEL_PORT}/" "http://203.0.113.1:${PANEL_PORT}/" "http://${HOST_ADDR}:${PANEL_PORT}/" "http://localhost:${PANEL_PORT}/" "http://169.254.169.254/"; do
     answer="$(browse alice "$alice" "$inside" --proxytunnel -o /dev/null -w '%{http_connect}' 2>/dev/null || true)"
     [ "$answer" = 403 ] || fail "$inside through the proxy: $answer"
 done
@@ -116,6 +122,65 @@ pkill -P "$first" || true
 wait "$first" 2>/dev/null || true
 second_passes() { [ "$(browse alice "$alice" "$SITE/small" --proxytunnel --interface "$SECOND_ADDR")" = "hello" ]; }
 wait_until 40 "the second device to be let in" second_passes
+
+log "the extension's login takes a seat and passes no traffic; the last browser to take it has it"
+# The names and the password are those of internal/browserproxy/login.go, for a device called e2e.
+read -r device_name device_login <<<"$(python3 - "$bob" <<'PY'
+import base64, hashlib, hmac, sys
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+tag = hashlib.sha256(b"browser-device|e2e").hexdigest()[:16]
+print(b64(b"bob") + "." + tag, b64(hmac.new(sys.argv[1].encode(), b"browser-proxy|" + tag.encode(), hashlib.sha256).digest()))
+PY
+)"
+# self METHOD PASSWORD: ask the proxy itself, as the extension does.
+self() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --cacert "$WORK/cert.pem" -X "$1" -u "$device_name:$2" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy"
+}
+[ "$(refusal "$device_name" "$device_login")" = 407 ] || fail "the device login passed traffic: $(refusal "$device_name" "$device_login")"
+taken="$(self POST "$device_login")"
+first_secret="$(field "$taken" 'r["secret"]')"
+knock="$(field "$taken" 'r["knock"]')"
+passes "$device_name" "$first_secret" || fail "the secret of the seat does not pass"
+[ "$(browse "$device_name" "$first_secret" "http://$knock/" -o /dev/null -w '%{http_code}')" = 204 ] || fail "the knock with its login"
+asked="$(ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" -o /dev/null -w '%{http_code}' "http://$knock/" 2>/dev/null || true)"
+[ "$asked" = 407 ] || fail "the knock without a login: $asked"
+second_secret="$(field "$(self POST "$device_login")" 'r["secret"]')"
+passes "$device_name" "$second_secret" || fail "the newer browser does not pass"
+[ "$(refusal "$device_name" "$first_secret")" = 407 ] || fail "the older browser still passes: $(refusal "$device_name" "$first_secret")"
+[ "$(field "$(self POST "$first_secret")" 'r["error"]')" = replaced ] || fail "the older browser is not told that it was replaced"
+[ "$(field "$(self DELETE "$second_secret")" 'r["ok"]')" = True ] || fail "leaving"
+[ "$(refusal "$device_name" "$second_secret")" = 407 ] || fail "the login of a browser that left still passes"
+
+log "an extension before 2.3 passes with its login where its seat is, until the setting says no more"
+read -r old_name old_login <<<"$(python3 - "$bob" <<'PY'
+import base64, hashlib, hmac, sys
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+tag = hashlib.sha256(b"browser-device|old").hexdigest()[:16]
+print(b64(b"bob") + "." + tag, b64(hmac.new(sys.argv[1].encode(), b"browser-proxy|" + tag.encode(), hashlib.sha256).digest()))
+PY
+)"
+old_self() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --cacert "$WORK/cert.pem" -X "$1" -u "$old_name:$old_login" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy"
+}
+# without_login: Chrome's first request, which offers the login only once a 407 asks for it.
+without_login() {
+    ip netns exec "$CLIENT_NS" curl -s --max-time 20 --noproxy '' --proxy "https://${HOST_ADDR}:${PROXY_PORT}" --proxy-cacert "$WORK/cert.pem" \
+        --proxytunnel -o /dev/null -w '%{http_connect}' "$SITE/small" 2>/dev/null || true
+}
+old_extensions() {
+    local settings
+    settings="$(python3 -c 'import json, sys; s = json.loads(sys.argv[1])["obj"]; s["appBrowserOldExtensions"] = sys.argv[2] == "true"; print(json.dumps(s))' \
+        "$(api POST /panel/api/setting/all)" "$1")"
+    must_succeed "$(api POST /panel/api/setting/update "$settings")" "setting appBrowserOldExtensions to $1"
+}
+[ "$(field "$(old_self POST)" 'r["ok"]')" = True ] || fail "an old extension taking its seat"
+[ "$(without_login)" = 407 ] || fail "a request without a login from the old extension's place: $(without_login)"
+passes "$old_name" "$old_login" || fail "the old extension's login where its seat is: $(refusal "$old_name" "$old_login")"
+old_extensions false
+wait_until 40 "the old extension's login to pass no more" is_refused_with 407 "$old_name" "$old_login"
+[ "$(without_login)" = 405 ] || fail "with old extensions refused, a request without a login: $(without_login)"
+old_extensions true
+[ "$(field "$(old_self DELETE)" 'r["ok"]')" = True ] || fail "the old extension leaving"
 
 if [ -n "$XRAY_DIR" ] || [ -n "${PANEL_URL:-}" ]; then
     log "a routing rule on the inbound sends browsers through Xray"
@@ -142,11 +207,42 @@ PY
     wait_until 40 "the browsers to go out directly again" passes alice "$alice"
 fi
 
-log "disabling alice shuts her out, and tells her browser why"
+log "an account without a user limit is held to its IP limit on browsers"
+# Addresses the proxy counts, as it counts none of a private network.
+ip addr add 198.51.100.1/24 dev mfe2ec0
+for address in 198.51.100.2 198.51.100.3; do ip netns exec "$CLIENT_NS" ip addr add "$address/24" dev mfe2ec1; done
+ACCOUNTS+=(carol)
+must_succeed "$(api POST /panel/api/clients/add "$(python3 -c 'import json, sys; print(json.dumps({"client": {"email": "carol", "enable": True, "limitIp": 1, "speedLimit": 8}, "inboundIds": [int(sys.argv[1])]}))' "$inbound_id")")" "adding carol"
+carol="$(password_of carol)"
+carol_passes_at() { [ "$(browse carol "$carol" "$SITE/small" --proxytunnel --interface "$1")" = "hello" ]; }
+wait_until 30 "the proxy to let carol in" carol_passes_at 198.51.100.2
+browse carol "$carol" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 60 --interface 198.51.100.2 2>/dev/null &
+first=$!
+carol_connected() { [ "$(field "$(api GET /panel/api/clients/limits/carol)" 'len(r["obj"]["connections"])')" -ge 1 ]; }
+wait_until 15 "carol's browser to be connected" carol_connected
+carol_passes_at 198.51.100.2 || fail "carol's second browser at the same address"
+[ "$(refusal carol "$carol" --interface 198.51.100.3)" = 403 ] || fail "carol at a second address: $(refusal carol "$carol" --interface 198.51.100.3)"
+[ "$(field "$(api GET /panel/api/clients/limits/carol)" 'r["obj"]["refusals"][0]["reason"]')" = ipLimit ] || fail "carol's refusal: $(api GET /panel/api/clients/limits/carol)"
+pkill -P "$first" || true
+wait "$first" 2>/dev/null || true
+wait_until 40 "carol's second address to be let in once the first is gone" carol_passes_at 198.51.100.3
+browse carol "$carol" "http://${INET_ADDR}:${SPEED_PORT}/" --proxytunnel -o /dev/null --max-time 60 --interface 198.51.100.3 2>/dev/null &
+first=$!
+wait_until 15 "carol's browser to be connected there" carol_connected
+# Changed and deleted in bulk, an account's browsers follow before the panel answers.
+must_succeed "$(api POST /panel/api/clients/bulkAdjust '{"emails":["carol"],"limitIp":2}')" "raising carol's IP limit"
+carol_passes_at 198.51.100.2 || fail "carol at a second address once her IP limit is 2"
+pkill -P "$first" || true
+wait "$first" 2>/dev/null || true
+must_succeed "$(api POST /panel/api/clients/bulkDel '{"emails":["carol"]}')" "deleting carol"
+gone="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "carol:$carol" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
+[ "$(field "$gone" 'r["error"]')" = login ] || fail "carol, deleted, is told: $gone"
+
+log "disabling alice shuts her out at once, and tells her browser why"
 must_succeed "$(api POST /panel/api/clients/bulkDisable '{"emails":["alice"]}')" "disabling alice"
-wait_until 40 "alice to be refused" is_refused_with 403 alice "$alice"
 why="$(ip netns exec "$CLIENT_NS" curl -s --cacert "$WORK/cert.pem" -u "alice:$alice" "https://${HOST_ADDR}:${PROXY_PORT}/.well-known/browser-proxy")"
 [ "$(field "$why" 'r["error"]')" = disabled ] || fail "alice is told: $why"
+is_refused_with 403 alice "$alice" || fail "alice's traffic: $(refusal alice "$alice")"
 
 log "bob runs out of quota and is cut off"
 browse bob "$bob" "$SITE/large" --proxytunnel -o /dev/null || true

@@ -26,6 +26,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/eventbus"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 )
 
@@ -43,17 +44,17 @@ var webhookBackoff = []time.Duration{
 	time.Hour, 2 * time.Hour, 4 * time.Hour, 8 * time.Hour,
 }
 
-// webhookClient serves staff webhooks, which may point at a bot on this very server.
+// webhookClient serves the webhooks of the account that runs the panel, which may point at a bot on this very server.
 var webhookClient = &http.Client{Timeout: webhookTimeout}
 
-// publicClient serves resellers' webhooks: only the public internet, so the delivery log
+// publicClient serves everyone else's webhooks: only the public internet, so the delivery log
 // cannot read back this server's loopback, its LAN or a cloud metadata address.
 var publicClient = &http.Client{Timeout: webhookTimeout, Transport: &http.Transport{
 	DialContext:         (&net.Dialer{Timeout: webhookTimeout, Control: publicOnly}).DialContext,
 	TLSHandshakeTimeout: webhookTimeout,
 }}
 
-var errNotPublic = errors.New("a reseller's webhook may only reach public addresses")
+var errNotPublic = errors.New("this account's webhook may only reach public addresses")
 
 var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
 
@@ -111,11 +112,16 @@ func webhookView(w model.Webhook) WebhookView {
 	return WebhookView{Webhook: w, HasSecret: w.Secret != ""}
 }
 
-// visibleTo is the webhooks one account may see and change: all for staff, its own otherwise.
-func visibleTo(actor *access.Actor) func(*model.Webhook) bool {
-	return func(w *model.Webhook) bool {
-		return actor == nil || actor.Tier != access.TierReseller || w.UserId == actor.UserId
-	}
+// maySee is the webhooks one account may read: every one, or its own when it reads only its own
+// users, since a delivery names the user it is about.
+func maySee(actor *access.Actor, w *model.Webhook) bool {
+	return !actor.ReadsOwnOnly() && !actor.IsReseller() || w.UserId == actor.UserId
+}
+
+// mayChange is the webhooks one account may change: every one, or its own when it changes only its
+// own users.
+func mayChange(actor *access.Actor, w *model.Webhook) bool {
+	return !actor.WritesOwnOnly() && !actor.IsReseller() || w.UserId == actor.UserId
 }
 
 func (s *WebhookService) List(actor *access.Actor) ([]WebhookView, error) {
@@ -124,18 +130,17 @@ func (s *WebhookService) List(actor *access.Actor) ([]WebhookView, error) {
 		return nil, err
 	}
 	out := []WebhookView{}
-	can := visibleTo(actor)
 	for i := range rows {
-		if can(&rows[i]) {
+		if maySee(actor, &rows[i]) {
 			out = append(out, webhookView(rows[i]))
 		}
 	}
 	return out, nil
 }
 
-func (s *WebhookService) owned(id int, actor *access.Actor) (model.Webhook, error) {
+func (s *WebhookService) find(id int, actor *access.Actor, may func(*access.Actor, *model.Webhook) bool) (model.Webhook, error) {
 	var w model.Webhook
-	if err := database.GetDB().First(&w, id).Error; err != nil || !visibleTo(actor)(&w) {
+	if err := database.GetDB().First(&w, id).Error; err != nil || !may(actor, &w) {
 		return w, common.NewError("no such webhook")
 	}
 	return w, nil
@@ -144,12 +149,19 @@ func (s *WebhookService) owned(id int, actor *access.Actor) (model.Webhook, erro
 // Save validates and stores a webhook; a new HTTP webhook gets a signing secret, shown once.
 func (s *WebhookService) Save(in WebhookInput, actor *access.Actor) (WebhookView, error) {
 	var w model.Webhook
+	storedURL := ""
 	if in.Id > 0 {
-		stored, err := s.owned(in.Id, actor)
+		stored, err := s.find(in.Id, actor, mayChange)
 		if err != nil {
 			return WebhookView{}, err
 		}
-		w = stored
+		if in.Secret == nil && secretMoves(stored, in) {
+			return WebhookView{}, common.NewError("the token would now be sent to another server: enter it again")
+		}
+		w, storedURL = stored, stored.URL
+		if actor != nil && hookAccountOf(w.UserId).gone {
+			w.UserId = actor.UserId
+		}
 	} else if actor != nil {
 		w.UserId = actor.UserId
 	}
@@ -189,8 +201,16 @@ func (s *WebhookService) Save(in WebhookInput, actor *access.Actor) (WebhookView
 		if w.Secret == "" || w.ChatId == "" {
 			return WebhookView{}, common.NewError("a Bale channel needs the bot token and a chat id")
 		}
+		if u, err := url.Parse(w.URL); w.URL != "" && (err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "") {
+			return WebhookView{}, common.NewError("the Bale server must be an http(s) address, or empty for Bale itself")
+		}
 	default:
 		return WebhookView{}, common.NewError("a webhook is http, ntfy or bale")
+	}
+	if w.URL != "" && w.URL != storedURL {
+		if err := checkWebhookHost(w.URL, actor == nil || actor.ReachesPrivateAddresses()); err != nil {
+			return WebhookView{}, err
+		}
 	}
 	if err := database.GetDB().Save(&w).Error; err != nil {
 		return WebhookView{}, err
@@ -200,8 +220,55 @@ func (s *WebhookService) Save(in WebhookInput, actor *access.Actor) (WebhookView
 	return view, nil
 }
 
+// checkWebhookHost refuses an address on this server's own network to an account that may not reach
+// one; the delivery's dial guard is the barrier, this only tells the account at once.
+func checkWebhookHost(raw string, mayReachPrivate bool) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	ctx := netsafe.ContextWithAllowPrivate(context.Background(), mayReachPrivate)
+	if err := netsafe.CheckHost(ctx, u.Hostname()); err != nil {
+		return fmt.Errorf("%w: %w", errNotPublic, err)
+	}
+	return nil
+}
+
+// secretMoves reports whether saving would send the stored token to a server it was not entered
+// for; an http webhook only signs with its secret and never sends it.
+func secretMoves(stored model.Webhook, in WebhookInput) bool {
+	if stored.Secret == "" || in.Kind != "ntfy" && in.Kind != "bale" {
+		return false
+	}
+	server := func(kind, address string) string {
+		if address = strings.TrimSpace(address); address == "" && kind == "bale" {
+			return defaultBaleAPI
+		}
+		return address
+	}
+	return in.Kind != stored.Kind || !sameServer(server(in.Kind, in.URL), server(stored.Kind, stored.URL))
+}
+
+// ReleaseAccount settles a deleted account's webhooks: those that heard only its own users go with
+// it, the others stay as the panel's.
+func (s *WebhookService) ReleaseAccount(userID int) error {
+	db := database.GetDB()
+	hooks := db.Model(&model.Webhook{}).Where("user_id = ?", userID)
+	if !hookAccountOf(userID).ownOnly {
+		return hooks.Update("user_id", 0).Error
+	}
+	var ids []int
+	if err := hooks.Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
+		return err
+	}
+	if err := db.Where("webhook_id IN ?", ids).Delete(&model.WebhookDelivery{}).Error; err != nil {
+		return err
+	}
+	return db.Delete(&model.Webhook{}, ids).Error
+}
+
 func (s *WebhookService) Delete(id int, actor *access.Actor) error {
-	if _, err := s.owned(id, actor); err != nil {
+	if _, err := s.find(id, actor, mayChange); err != nil {
 		return err
 	}
 	db := database.GetDB()
@@ -213,7 +280,7 @@ func (s *WebhookService) Delete(id int, actor *access.Actor) error {
 
 // Deliveries is a webhook's delivery log, newest first.
 func (s *WebhookService) Deliveries(id int, actor *access.Actor) ([]model.WebhookDelivery, error) {
-	if _, err := s.owned(id, actor); err != nil {
+	if _, err := s.find(id, actor, maySee); err != nil {
 		return nil, err
 	}
 	var rows []model.WebhookDelivery
@@ -227,7 +294,7 @@ func (s *WebhookService) Replay(deliveryID int, actor *access.Actor) error {
 	if err := database.GetDB().First(&d, deliveryID).Error; err != nil {
 		return common.NewError("no such delivery")
 	}
-	if _, err := s.owned(d.WebhookId, actor); err != nil {
+	if _, err := s.find(d.WebhookId, actor, mayChange); err != nil {
 		return err
 	}
 	err := database.GetDB().Model(&d).Updates(map[string]any{
@@ -239,7 +306,7 @@ func (s *WebhookService) Replay(deliveryID int, actor *access.Actor) error {
 
 // Test queues a webhook.test event for one webhook.
 func (s *WebhookService) Test(id int, actor *access.Actor) error {
-	w, err := s.owned(id, actor)
+	w, err := s.find(id, actor, mayChange)
 	if err != nil {
 		return err
 	}
@@ -250,13 +317,40 @@ func (s *WebhookService) Test(id int, actor *access.Actor) error {
 	return s.enqueueTo([]model.Webhook{w}, ev)
 }
 
-// hears reports whether a webhook takes an event: its type is chosen, and a reseller's
-// webhook only hears about its own users.
-func hears(w model.Webhook, ev eventbus.Event, resellers map[int]bool) bool {
-	if len(w.Events) > 0 && !slices.Contains(w.Events, string(ev.Type)) {
+// hookAccount is what the account behind a webhook means for its deliveries; publicOnly holds them
+// to public addresses, for every account but the one that runs the panel.
+type hookAccount struct {
+	ownOnly, gone, publicOnly bool
+}
+
+// hookAccountOf looks the account up; 0 is the panel's own webhook.
+func hookAccountOf(userID int) hookAccount {
+	if userID == 0 {
+		return hookAccount{}
+	}
+	var u model.User
+	if err := database.GetDB().First(&u, userID).Error; err != nil {
+		return hookAccount{gone: true, publicOnly: true}
+	}
+	actor, err := access.Resolve(&u)
+	publicOnly := err != nil || !actor.ReachesPrivateAddresses()
+	if u.Tier == access.TierReseller {
+		return hookAccount{ownOnly: true, publicOnly: true}
+	}
+	var role model.Role
+	if u.RoleId == 0 || u.IsOwner || database.GetDB().First(&role, u.RoleId).Error != nil {
+		return hookAccount{publicOnly: publicOnly}
+	}
+	return hookAccount{ownOnly: role.UsersReadScope == access.ScopeOwn, publicOnly: publicOnly}
+}
+
+// hears reports whether a webhook takes an event: its type is chosen, and the webhook of an
+// account that reads only its own users hears about those alone. A deleted account's hears nothing.
+func hears(w model.Webhook, ev eventbus.Event, account hookAccount) bool {
+	if account.gone || len(w.Events) > 0 && !slices.Contains(w.Events, string(ev.Type)) {
 		return false
 	}
-	if !resellers[w.UserId] {
+	if !account.ownOnly {
 		return true
 	}
 	data, ok := ev.Data.(eventbus.UserEventData)
@@ -275,24 +369,13 @@ func (s *WebhookService) Enqueue(ev eventbus.Event) error {
 	if len(hooks) == 0 {
 		return nil
 	}
-	resellers := resellerIDs()
 	var targets []model.Webhook
 	for _, w := range hooks {
-		if hears(w, ev, resellers) {
+		if hears(w, ev, hookAccountOf(w.UserId)) {
 			targets = append(targets, w)
 		}
 	}
 	return s.enqueueTo(targets, ev)
-}
-
-func resellerIDs() map[int]bool {
-	var ids []int
-	database.GetDB().Model(&model.User{}).Where("tier = ?", access.TierReseller).Pluck("id", &ids)
-	out := make(map[int]bool, len(ids))
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out
 }
 
 func (s *WebhookService) enqueueTo(hooks []model.Webhook, ev eventbus.Event) error {
@@ -358,7 +441,6 @@ func (s *WebhookService) Dispatch(now time.Time) {
 		Order("id").Limit(webhookBatch).Find(&due).Error; err != nil || len(due) == 0 {
 		return
 	}
-	resellers := resellerIDs()
 	hooks := map[int]*model.Webhook{}
 	for _, d := range due {
 		w, ok := hooks[d.WebhookId]
@@ -373,7 +455,7 @@ func (s *WebhookService) Dispatch(now time.Time) {
 		if w == nil {
 			err = fmt.Errorf("the webhook was deleted")
 		} else {
-			code, err = deliver(*w, d, now, resellers[w.UserId])
+			code, err = deliver(*w, d, now, hookAccountOf(w.UserId).publicOnly)
 		}
 		updates := map[string]any{"attempts": d.Attempts + 1, "last_code": code, "last_error": ""}
 		switch {
@@ -398,7 +480,7 @@ func Sign(secret, timestamp string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
-func deliver(w model.Webhook, d model.WebhookDelivery, now time.Time, reseller bool) (int, error) {
+func deliver(w model.Webhook, d model.WebhookDelivery, now time.Time, publicOnly bool) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), webhookTimeout)
 	defer cancel()
 	var req *http.Request
@@ -440,7 +522,7 @@ func deliver(w model.Webhook, d model.WebhookDelivery, now time.Time, reseller b
 		return 0, err
 	}
 	client := webhookClient
-	if reseller {
+	if publicOnly {
 		client = publicClient
 	}
 	resp, err := client.Do(req)
@@ -448,11 +530,15 @@ func deliver(w model.Webhook, d model.WebhookDelivery, now time.Time, reseller b
 		return 0, err
 	}
 	defer resp.Body.Close()
-	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-	if resp.StatusCode/100 != 2 {
-		return resp.StatusCode, fmt.Errorf("answered %s: %s", resp.Status, strings.TrimSpace(string(answer)))
+	if resp.StatusCode/100 == 2 {
+		return resp.StatusCode, nil
 	}
-	return resp.StatusCode, nil
+	// The log keeps the answer's text only from a public address: from this server's network, its code alone.
+	if !publicOnly {
+		return resp.StatusCode, fmt.Errorf("answered HTTP %d", resp.StatusCode)
+	}
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	return resp.StatusCode, fmt.Errorf("answered %s: %s", resp.Status, strings.TrimSpace(string(answer)))
 }
 
 // messageText is the one-line summary ntfy and Bale show.

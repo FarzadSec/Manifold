@@ -26,6 +26,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
+	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/mattn/go-sqlite3"
@@ -78,6 +79,8 @@ func allModels() []any {
 		&model.AppSession{},
 		&model.AppLocation{},
 		&model.AppNotice{},
+		&model.SubGuideSection{},
+		&model.SubGuideMedia{},
 		&model.AppReport{},
 		&model.AppConnEvent{},
 		&model.AppLocationInbound{},
@@ -98,6 +101,7 @@ func allModels() []any {
 		&model.Role{},
 		&model.Plan{},
 		&model.AuditEntry{},
+		&model.AdminSession{},
 		&model.ClientUsage{},
 		&model.NodeHealth{},
 		&model.IngressListener{},
@@ -238,6 +242,9 @@ func initModels() error {
 	if err := migrateClientEmailLowerIndex(); err != nil {
 		return err
 	}
+	if err := migrateUsernameLowerIndex(); err != nil {
+		return err
+	}
 	if IsPostgres() {
 		if err := resyncPostgresSequences(db, models); err != nil {
 			log.Printf("Error resyncing postgres sequences: %v", err)
@@ -298,7 +305,7 @@ func sqliteUniquePortIndexes() (autoIndexes, explicitIndexes []string, err error
 		var cols []struct {
 			Name string `gorm:"column:name"`
 		}
-		if err = db.Raw(`PRAGMA index_info("` + idx.Name + `")`).Scan(&cols).Error; err != nil {
+		if err = db.Raw(`PRAGMA index_info(` + quoteSQLiteIdent(idx.Name) + `)`).Scan(&cols).Error; err != nil {
 			return nil, nil, err
 		}
 		if len(cols) != 1 || cols[0].Name != "port" {
@@ -324,7 +331,7 @@ func dropLegacyInboundPortUnique() error {
 		return err
 	}
 	for _, name := range explicitIndexes {
-		if err := db.Exec(`DROP INDEX IF EXISTS "` + name + `"`).Error; err != nil {
+		if err := db.Exec(`DROP INDEX IF EXISTS ` + quoteSQLiteIdent(name)).Error; err != nil {
 			return err
 		}
 	}
@@ -339,7 +346,7 @@ func sqliteTableColumns(tx *gorm.DB, table string) ([]string, error) {
 	var rows []struct {
 		Name string `gorm:"column:name"`
 	}
-	if err := tx.Raw(`PRAGMA table_info("` + table + `")`).Scan(&rows).Error; err != nil {
+	if err := tx.Raw(`PRAGMA table_info(` + quoteSQLiteIdent(table) + `)`).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	cols := make([]string, 0, len(rows))
@@ -359,7 +366,7 @@ func rebuildInboundsWithoutInlineUniquePort() error {
 			if idx.Origin != "c" {
 				continue
 			}
-			if err := tx.Exec(`DROP INDEX IF EXISTS "` + idx.Name + `"`).Error; err != nil {
+			if err := tx.Exec(`DROP INDEX IF EXISTS ` + quoteSQLiteIdent(idx.Name)).Error; err != nil {
 				return err
 			}
 		}
@@ -441,6 +448,24 @@ func migrateClientEmailLowerIndex() error {
 		return nil
 	}
 	return db.Exec("CREATE INDEX IF NOT EXISTS idx_clients_email_lower ON clients (LOWER(email))").Error
+}
+
+// migrateUsernameLowerIndex keeps two accounts from sharing a username in any letter case. Accounts
+// that share one already keep it, and the index waits until one of them is renamed.
+func migrateUsernameLowerIndex() error {
+	if db.Migrator().HasIndex(&model.User{}, "idx_users_username_lower") {
+		return nil
+	}
+	var shared []string
+	if err := db.Raw("SELECT LOWER(username) FROM users GROUP BY LOWER(username) HAVING COUNT(*) > 1").
+		Scan(&shared).Error; err != nil {
+		return err
+	}
+	if len(shared) > 0 {
+		log.Printf("Several admin accounts share a username apart from letter case (%s): rename one of each", strings.Join(shared, ", "))
+		return nil
+	}
+	return db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username))").Error
 }
 
 func migrateHostVerifyPeerCertByNameColumn() error {
@@ -1553,7 +1578,7 @@ func runSeeders(isUsersEmpty bool) error {
 	}
 
 	if empty && isUsersEmpty {
-		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "FreedomFinalRuleDelayFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "TwoFactorPerAccount", "ClientWeeklyResetOnSunday", "ClientUserLimitSplit", "AppLocationsByInbound", "AccountUsersOffFromSuspension"}
+		seeders := []string{"UserPasswordHash", "ClientsTable", "InboundClientsArrayFix", "InboundClientTgIdFix2", "InboundClientSubIdFix", "FreedomFinalRulesReverseFix", "FreedomFinalRulesPrivateEgressBlock", "UppercaseFreedomFinalRulesFix", "FreedomFinalRuleDelayFix", "InboundRealityFinalmaskTcpStrip", "ApiTokensHash", "LegacyProxySettingsCleanup", "SessionSecretRotation", "OutboundRemovedKeysFix", "FreedomDomainStrategyFix", "DNSOutboundLegacyKeysFix", "DNSOutboundQTypeZeroFix", "WireguardDomainStrategyFix", "XdnsFinalmaskNamesAddrsFix", "UDPHopClientMaskFix", "HostVerifyPeerCertByNameBoolFix", "HostMihomoX25519Reset", "WireguardPeersToClients", "MtprotoSecretsToClients", "NodeInboundsAdopted", "NodeDownNotified", "ResetIpLimitNoFail2ban", "ClientGroupNameTrim", "OwnerlessClientHwidPurge", "ClientForwardedPortsBackfill", "TwoFactorPerAccount", "ClientWeeklyResetOnSunday", "ClientUserLimitSplit", "AppLocationsByInbound", "AccountUsersOffFromSuspension", "WireguardKeysOnOneLine"}
 		for _, name := range seeders {
 			if err := db.Create(&model.HistoryOfSeeders{SeederName: name}).Error; err != nil {
 				return err
@@ -1824,10 +1849,94 @@ func runSeeders(isUsersEmpty bool) error {
 			return err
 		}
 	}
+	if !slices.Contains(seedersHistory, "WireguardKeysOnOneLine") {
+		if err := wireguardKeysOnOneLine(); err != nil {
+			return err
+		}
+	}
+
+	if err := dropLegacySubVpnOnlyTemplate(); err != nil {
+		return err
+	}
 
 	// Idempotent, not seeder-gated: bad values can re-enter via a restored
 	// backup, so re-check on every start.
 	return normalizeSettingPaths()
+}
+
+// wireguardKeysOnOneLine rewrites the stored client keys an older version took in another form, such
+// as broken over lines: wg-quick and the kernel read one line of base64, so their peers were left out.
+func wireguardKeysOnOneLine() error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var records []model.ClientRecord
+		if err := tx.Where("wg_private_key <> '' OR wg_public_key <> '' OR wg_pre_shared_key <> ''").Find(&records).Error; err != nil {
+			return err
+		}
+		for _, rec := range records {
+			updates := map[string]any{}
+			for column, key := range map[string]string{"wg_private_key": rec.PrivateKey, "wg_public_key": rec.PublicKey, "wg_pre_shared_key": rec.PreSharedKey} {
+				if fixed, ok := oneLineKey(key); ok {
+					updates[column] = fixed
+				}
+			}
+			if len(updates) > 0 {
+				if err := tx.Model(&model.ClientRecord{}).Where("id = ?", rec.Id).Updates(updates).Error; err != nil {
+					return err
+				}
+			}
+		}
+		var inbounds []model.Inbound
+		if err := tx.Where("protocol = ?", string(model.WireGuard)).Find(&inbounds).Error; err != nil {
+			return err
+		}
+		for _, inbound := range inbounds {
+			var settings map[string]any
+			if json.Unmarshal([]byte(inbound.Settings), &settings) != nil {
+				continue
+			}
+			clients, _ := settings["clients"].([]any)
+			changed := false
+			for _, entry := range clients {
+				client, _ := entry.(map[string]any)
+				for _, field := range []string{"privateKey", "publicKey", "preSharedKey"} {
+					if key, _ := client[field].(string); key != "" {
+						if fixed, ok := oneLineKey(key); ok {
+							client[field], changed = fixed, true
+						}
+					}
+				}
+			}
+			if !changed {
+				continue
+			}
+			raw, err := json.MarshalIndent(settings, "", "  ")
+			if err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Inbound{}).Where("id = ?", inbound.Id).Update("settings", string(raw)).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&model.HistoryOfSeeders{SeederName: "WireguardKeysOnOneLine"}).Error
+	})
+}
+
+// oneLineKey is key as one line of base64 when it is a key in another form; ok is false otherwise.
+func oneLineKey(key string) (string, bool) {
+	if _, read := wgutil.DecodeConfigKey(key); read || key == "" {
+		return "", false
+	}
+	fixed, err := wgutil.CanonicalKey(key)
+	return fixed, err == nil
+}
+
+// legacySubVpnOnlyTemplate is the notice proxy apps showed before 0.30.0.
+const legacySubVpnOnlyTemplate = "🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser"
+
+// dropLegacySubVpnOnlyTemplate removes the stored old default, which a settings save writes back
+// untouched, so the new default applies; a restored backup can bring it back, so it runs every start.
+func dropLegacySubVpnOnlyTemplate() error {
+	return db.Where("key = ? AND value = ?", "subVpnOnlyTemplate", legacySubVpnOnlyTemplate).Delete(&model.Setting{}).Error
 }
 
 // ensurePanelOwner makes the oldest account the owner when none is (a database from before the

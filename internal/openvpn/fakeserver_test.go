@@ -103,7 +103,7 @@ func playedManager(t *testing.T) *Manager {
 		t.Fatal(err)
 	}
 	m := newManager(baseDir)
-	m.applyEgress = func(string, netip.Prefix) error { return nil }
+	m.applyEgress = func(string, netip.Prefix, []string) error { return nil }
 	m.removeEgress = func(string) {}
 	t.Cleanup(func() {
 		m.StopAll()

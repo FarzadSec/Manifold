@@ -48,10 +48,12 @@ type SubService struct {
 	// the name-only template, like Remnawave.
 	subscriptionBody bool
 	// proxiesOnly keeps WireGuard and AmneziaWG out of a subscription body, for apps that
-	// connect with proxies; tunnelsLeftOut records that the account had such an entry.
-	proxiesOnly    bool
-	tunnelsLeftOut bool
-	forPanel       bool
+	// connect with proxies; tunnelsLeftOut records that the account had such an entry,
+	// leftOutProtocols which kinds, for the notice to name them.
+	proxiesOnly      bool
+	tunnelsLeftOut   bool
+	leftOutProtocols []model.Protocol
+	forPanel         bool
 	// signedInApp renders for the app API: the app has no password to prompt for,
 	// so OpenVPN profiles carry the login even when the server asks apps to prompt.
 	signedInApp bool
@@ -177,6 +179,7 @@ func (s *SubService) PrepareForRequest(host string) {
 	s.sharedGroupSni = nil
 	s.rendered = 0
 	s.tunnelsLeftOut = false
+	s.leftOutProtocols = nil
 	mode, _ := s.settingService.GetSubHostSortMode()
 	s.hostsFirst = mode == "hosts-first"
 	s.loadNodes()
@@ -463,7 +466,7 @@ func (s *SubService) skipInbound(inbound *model.Inbound, subId string, seenEmail
 	}
 	clients := s.subIdMembers(inbound, subId)
 	if !inbound.ExcludeFromSub && len(clients) > 0 {
-		s.leftOutTunnel()
+		s.leftOutTunnel(inbound.Protocol)
 	}
 	return true, countHiddenClients(clients, seenEmails)
 }
@@ -488,19 +491,29 @@ func (s *SubService) overlayInboundTunnelIdentity(inbound *model.Inbound, client
 		return nil, err
 	}
 	byEmail := make(map[string]model.Client, len(embedded))
-	for i := range embedded {
-		key := strings.ToLower(embedded[i].Email)
-		if key == "" {
+	byFolded := make(map[string]model.Client, len(embedded))
+	for _, peer := range embedded {
+		if peer.Email == "" {
 			continue
 		}
-		if _, exists := byEmail[key]; exists {
-			continue
+		if _, exists := byEmail[peer.Email]; !exists {
+			byEmail[peer.Email] = peer
 		}
-		byEmail[key] = embedded[i]
+		if _, exists := byFolded[strings.ToLower(peer.Email)]; !exists {
+			byFolded[strings.ToLower(peer.Email)] = peer
+		}
 	}
 	out := make([]model.Client, 0, len(clients))
 	for _, client := range clients {
-		peer, ok := byEmail[strings.ToLower(client.Email)]
+		peer, ok := byEmail[client.Email]
+		if !ok {
+			// A drifted spelling is this client's peer unless another client has that very name.
+			if peer, ok = byFolded[strings.ToLower(client.Email)]; ok {
+				if ok, err = service.SameUser(database.GetDB(), peer.Email, client.Email); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if !ok {
 			continue
 		}
@@ -615,7 +628,9 @@ func (s *SubService) getSubs(subId string) ([]string, []string, int64, xray.Clie
 		result = append(result, l.text)
 	}
 	if len(result) == 0 && s.tunnelsLeftOut {
-		result = append(result, placeholderLink(noticePort, s.noticeRemark(subId, uniqueEmails)))
+		for i, line := range s.noticeLines(subId, uniqueEmails, traffic) {
+			result = append(result, placeholderLink(noticePort+i, line))
+		}
 	}
 	if mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0); mode != infoNodeNone {
 		dummyLink := placeholderLink(infoNodePort, remark)
@@ -742,7 +757,7 @@ func (s *SubService) subLinks(subId string) ([]subLink, []string, []string, int6
 		}
 		for _, el := range expandEntry(ext) {
 			if s.leavesOutLink(el.Link) {
-				s.leftOutTunnel()
+				s.leftOutTunnel(linkProtocol(el.Link))
 				seenEmails[ext.Email] = struct{}{}
 				continue
 			}
@@ -3470,6 +3485,11 @@ type PageData struct {
 	Emails        []string
 	// Accounts holds, by email, what the page shows under each of that user's services.
 	Accounts map[string]PageAccount
+	Tabs     []string
+	Files    PageFiles
+	Guide    service.GuidePage
+	// AppSignIn is the DT Connect sign-in link, set while app access is on.
+	AppSignIn string
 }
 
 // PageAccount is what a user needs to know about its own account beside its configs.

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -112,6 +114,8 @@ func Summary(now time.Time) (PanelSummary, error) {
 // MetricsOptions picks the high-cardinality parts of a scrape.
 type MetricsOptions struct {
 	PerUser bool
+	// OwnedBy keeps the per-user part to one account's users; 0 is every user.
+	OwnedBy int
 }
 
 // Metrics is everything a Prometheus scrape gets: this server (from st, when there is
@@ -236,6 +240,13 @@ func Metrics(st *Status, opt MetricsOptions, now time.Time) ([]*metrics.Family, 
 		var rows []xray.ClientTraffic
 		if err := db.Select("email, up, down, total").Find(&rows).Error; err != nil {
 			return nil, err
+		}
+		if opt.OwnedBy > 0 {
+			owned, err := OwnedEmailSet(opt.OwnedBy)
+			if err != nil {
+				return nil, err
+			}
+			rows = slices.DeleteFunc(rows, func(r xray.ClientTraffic) bool { return !owned[strings.ToLower(r.Email)] })
 		}
 		userTraffic := metrics.Counter("manifold_user_traffic_bytes_total", "A user's traffic in its current cycle.")
 		quota := metrics.Gauge("manifold_user_quota_bytes", "A user's traffic quota; 0 is unlimited.")

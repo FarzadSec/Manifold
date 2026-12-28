@@ -35,6 +35,15 @@ export const PERMISSION_GROUPS: { key: string; perms: string[] }[] = [
   },
 ];
 
+// Permissions whose reach the label alone does not tell; each has a text under permHint.
+export const HINTED_PERMISSIONS = [
+  'nodes:write',
+  'settings:write',
+  'admins:write',
+  'tokens:write',
+  'audit:read',
+];
+
 export function permKey(perm: string): string {
   return `pages.access.perm.${perm.replace(':', '_')}`;
 }

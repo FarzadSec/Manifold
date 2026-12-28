@@ -62,8 +62,10 @@ func TestPeerChangesAreEncodedAsTheKernelReadsThem(t *testing.T) {
 	if got := attr.Serialize(); !bytes.Equal(got, want) {
 		t.Fatalf("encoded\n%x\nwant\n%x", got, want)
 	}
-	if _, err := peersAttribute([]change{{key: "not a key"}}); err == nil {
-		t.Fatal("a broken key was sent to the kernel")
+	for _, bad := range []change{{key: "not a key"}, {key: aliceKey[:9] + "\n" + aliceKey[9:]}, {key: bobKey, presharedKey: sharedKey[:9] + "\n" + sharedKey[9:]}} {
+		if _, err := peersAttribute([]change{bad}); err == nil {
+			t.Fatalf("the key %q / %q was sent to the kernel", bad.key, bad.presharedKey)
+		}
 	}
 }
 

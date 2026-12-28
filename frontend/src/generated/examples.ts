@@ -134,6 +134,7 @@ export const EXAMPLES: Record<string, unknown> = {
       "plans:write"
     ],
     "inboundsLimited": false,
+    "ldapLogin": false,
     "maxUsers": 100,
     "mayEditUsers": true,
     "password": "long-password",
@@ -174,6 +175,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "isOwner": false,
     "lastLoginAt": 0,
     "lastLoginIp": "",
+    "ldapLogin": false,
     "maxUsers": 0,
     "mayEditUsers": false,
     "ownedUsers": 12,
@@ -196,6 +198,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSetting": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -275,6 +278,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subEnableRouting": false,
     "subEncrypt": false,
     "subExpiredTemplate": "",
+    "subGuideMaxUploadMB": 1,
     "subHappAlwaysHwid": false,
     "subHappAutoConnect": false,
     "subHappAutoConnectType": "",
@@ -384,6 +388,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "trustedProxyCIDRs": "",
     "twoFactorEnable": false,
     "twoFactorToken": "",
+    "vpnAllowPrivate": false,
     "warpUpdateInterval": 0,
     "webBasePath": "",
     "webCertFile": "",
@@ -394,6 +399,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "AllSettingView": {
     "appBrowser": false,
+    "appBrowserOldExtensions": false,
     "appEnable": false,
     "appMirrors": "",
     "appRenewUrl": "",
@@ -481,6 +487,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subEnableRouting": false,
     "subEncrypt": false,
     "subExpiredTemplate": "",
+    "subGuideMaxUploadMB": 1,
     "subHappAlwaysHwid": false,
     "subHappAutoConnect": false,
     "subHappAutoConnectType": "",
@@ -590,6 +597,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "trustedProxyCIDRs": "",
     "twoFactorEnable": false,
     "twoFactorToken": "",
+    "vpnAllowPrivate": false,
     "warpUpdateInterval": 0,
     "webBasePath": "",
     "webCertFile": "",
@@ -775,10 +783,10 @@ export const EXAMPLES: Record<string, unknown> = {
         "level": "critical"
       }
     ],
-    "renewUrl": "https://t.me/datacraft_bot?start=renew",
+    "renewUrl": "https://t.me/example_bot?start=renew",
     "stats": true,
     "supportUrl": "https://t.me/support",
-    "title": "DataCraft"
+    "title": "Example VPN"
   },
   "AppReport": {
     "appVersion": "1.1.0",
@@ -1193,6 +1201,31 @@ export const EXAMPLES: Record<string, unknown> = {
     "trafficResetMonth": 0,
     "updated_at": 0,
     "userLimit": 0
+  },
+  "ClientAccount": {
+    "created": true,
+    "email": "ali_2",
+    "subId": "3f6c2a9e8b7d4c1f"
+  },
+  "ClientAccountsRequest": {
+    "accounts": [
+      "ali_2"
+    ],
+    "count": 2,
+    "limitHwid": 2,
+    "limitIp": 0,
+    "speedLimit": 0,
+    "userLimit": 1
+  },
+  "ClientAccountsResult": {
+    "accounts": [
+      {
+        "created": true,
+        "email": "ali_2",
+        "subId": "3f6c2a9e8b7d4c1f"
+      }
+    ],
+    "removed": []
   },
   "ClientConnection": {
     "address": "10.8.0.6",
@@ -1658,6 +1691,92 @@ export const EXAMPLES: Record<string, unknown> = {
     "tunnel": 1,
     "why": "down"
   },
+  "GuideBlock": {
+    "items": [
+      "برنامه را نصب کنید",
+      "روی اتصال بزنید"
+    ],
+    "label": "دانلود WireGuard",
+    "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+    "text": "برنامه را باز کنید",
+    "tone": "info",
+    "type": "steps",
+    "url": "https://www.wireguard.com/install/"
+  },
+  "GuideSection": {
+    "blocks": [
+      {
+        "items": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "label": "دانلود WireGuard",
+        "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "text": "برنامه را باز کنید",
+        "tone": "info",
+        "type": "steps",
+        "url": "https://www.wireguard.com/install/"
+      }
+    ],
+    "custom": false,
+    "lang": "fa",
+    "platform": "android",
+    "tab": "wireguard"
+  },
+  "GuideSectionSave": {
+    "blocks": [
+      {
+        "items": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "label": "دانلود WireGuard",
+        "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "text": "برنامه را باز کنید",
+        "tone": "info",
+        "type": "steps",
+        "url": "https://www.wireguard.com/install/"
+      }
+    ],
+    "lang": "fa",
+    "platform": "android",
+    "tab": "wireguard"
+  },
+  "GuideView": {
+    "maxUploadMB": 100,
+    "media": [
+      {
+        "createdAt": 1767225600000,
+        "id": 3,
+        "kind": "video",
+        "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "size": 7340032,
+        "title": "wireguard-android.mp4"
+      }
+    ],
+    "sections": [
+      {
+        "blocks": [
+          {
+            "items": [
+              "برنامه را نصب کنید",
+              "روی اتصال بزنید"
+            ],
+            "label": "دانلود WireGuard",
+            "media": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+            "text": "برنامه را باز کنید",
+            "tone": "info",
+            "type": "steps",
+            "url": "https://www.wireguard.com/install/"
+          }
+        ],
+        "custom": false,
+        "lang": "fa",
+        "platform": "android",
+        "tab": "wireguard"
+      }
+    ]
+  },
   "HappLinkResult": {
     "encryptedLink": "happ://crypt5/example"
   },
@@ -2097,10 +2216,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "cycleStart": 0,
     "cycleUsed": 0,
     "expiresAt": 0,
+    "fullAdmin": true,
     "id": 1,
     "isOwner": true,
     "maxUsers": 0,
     "mayEditUsers": true,
+    "ownUsersOnly": false,
     "ownedUsers": 0,
     "permissions": [
       "users:read"
@@ -2274,6 +2395,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "NodeMutationRequest": {
     "address": "",
+    "allowPlainHttp": false,
     "allowPrivateAddress": false,
     "apiToken": null,
     "basePath": "",
@@ -2402,6 +2524,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "serverCert": "-----BEGIN CERTIFICATE-----",
     "serverKey": "-----BEGIN PRIVATE KEY-----",
     "tlsCryptKey": "-----BEGIN OpenVPN Static key V1-----"
+  },
+  "OpenVPNRefusedLine": {
+    "line": "management 0.0.0.0 7505",
+    "reason": "\"management 0.0.0.0 7505\" is not a connection setting"
   },
   "OutboundTraffics": {
     "down": 0,
@@ -2675,6 +2801,14 @@ export const EXAMPLES: Record<string, unknown> = {
     "locationId": 1,
     "protocol": "openvpn",
     "sortOrder": 0
+  },
+  "SubGuideMedia": {
+    "createdAt": 1767225600000,
+    "id": 3,
+    "kind": "video",
+    "name": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+    "size": 7340032,
+    "title": "wireguard-android.mp4"
   },
   "TgBotCapabilities": {
     "groupPrivacy": false,
@@ -3736,6 +3870,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "isOwner": false,
     "lastLoginAt": 0,
     "lastLoginIp": "",
+    "ldapLogin": false,
     "maxUsers": 0,
     "mayEditUsers": false,
     "password": "",

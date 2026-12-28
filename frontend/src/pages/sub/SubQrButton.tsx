@@ -7,9 +7,11 @@ interface SubQrButtonProps {
   value: string;
   label: string;
   onCopy: (value: string) => void;
+  /** A large button with its name, beside a primary action. */
+  withText?: boolean;
 }
 
-export default function SubQrButton({ value, label, onCopy }: SubQrButtonProps) {
+export default function SubQrButton({ value, label, onCopy, withText = false }: SubQrButtonProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
@@ -25,12 +27,18 @@ export default function SubQrButton({ value, label, onCopy }: SubQrButtonProps) 
 
   return (
     <>
-      <Button
-        icon={<QrcodeOutlined aria-hidden />}
-        aria-label="QR"
-        title="QR"
-        onClick={() => setOpen(true)}
-      />
+      {withText ? (
+        <Button size="large" icon={<QrcodeOutlined aria-hidden />} onClick={() => setOpen(true)}>
+          {t('subscription.showQr')}
+        </Button>
+      ) : (
+        <Button
+          icon={<QrcodeOutlined aria-hidden />}
+          aria-label={`QR ${label}`}
+          title="QR"
+          onClick={() => setOpen(true)}
+        />
+      )}
       <Modal
         open={open}
         onCancel={() => setOpen(false)}
@@ -54,7 +62,7 @@ export default function SubQrButton({ value, label, onCopy }: SubQrButtonProps) 
           />
         </div>
         <Input.TextArea
-          aria-label={t('subscription.tabLinks')}
+          aria-label={label}
           className="sub-qr-modal-link"
           value={value}
           readOnly

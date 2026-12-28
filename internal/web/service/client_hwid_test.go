@@ -3,6 +3,8 @@ package service
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -435,5 +437,64 @@ func TestNewDeviceTakesTheSlotOfOneNoLongerInUse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDevicesOfASubscriptionWithoutALimitAreBounded(t *testing.T) {
+	svc := initAppTestDB(t, true)
+	rec := seedHwidClient(t, 0)
+	db := database.GetDB()
+	kept, err := svc.Login(rec.SubID, rec.Email, appDevice("in-use"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour).UnixMilli()
+	for i := range devicesWithoutLimit - 1 {
+		id := strconv.Itoa(i)
+		if err := db.Create(&model.ClientHwid{SubID: rec.SubID, HwidHash: "old-" + id, FirstSeen: past, LastSeen: past + int64(i)}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.AppSession{SubID: rec.SubID, Email: rec.Email, HwidHash: "old-" + id, TokenHash: "token-" + id, LastSeen: past + int64(i)}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 3 {
+		if _, err := svc.Login(rec.SubID, rec.Email, appDevice("made-up-"+strconv.Itoa(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for table, row := range map[string]any{"devices": &model.ClientHwid{}, "app sessions": &model.AppSession{}} {
+		var hashes []string
+		if err := db.Model(row).Where("sub_id = ?", rec.SubID).Pluck("hwid_hash", &hashes).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(hashes) != devicesWithoutLimit {
+			t.Errorf("%d %s are kept", len(hashes), table)
+		}
+		for hash, want := range map[string]bool{"old-0": false, "old-2": false, "old-3": true, hashHwid("made-up-2"): true, hashHwid("in-use"): true} {
+			if slices.Contains(hashes, hash) != want {
+				t.Errorf("%s: %s kept is not %v", table, hash, want)
+			}
+		}
+	}
+	if _, err := svc.Session(rec.SubID, kept, "in-use"); err != nil {
+		t.Errorf("the device in use was signed out: %v", err)
+	}
+}
+
+func TestWhatADeviceSaysOfItselfIsCut(t *testing.T) {
+	initClientHwidTestDB(t)
+	rec := seedHwidClient(t, 0)
+	long := strings.Repeat("ی", 4000)
+	if _, err := (&ClientService{}).EnforceHwidForSubID(rec.SubID, HwidRequest{Hwid: "device-one", UserAgent: long, DeviceOS: long, OsVersion: long, DeviceModel: long}); err != nil {
+		t.Fatal(err)
+	}
+	var row model.ClientHwid
+	if err := database.GetDB().Where("sub_id = ?", rec.SubID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Repeat("ی", 128)
+	if row.UserAgent != want || row.DeviceOS != want || row.OsVersion != want || row.DeviceModel != want {
+		t.Fatalf("stored %d, %d, %d and %d bytes", len(row.UserAgent), len(row.DeviceOS), len(row.OsVersion), len(row.DeviceModel))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -149,4 +150,73 @@ func TestARoutingRuleOnABrowserInboundGivesItAProxyOfTheCore(t *testing.T) {
 	if got := nativeRoutePorts(&xray.Config{InboundConfigs: cfg.InboundConfigs}); len(got) != 1 || got["web-germany"] != in.Port {
 		t.Fatalf("ports %v", got)
 	}
+}
+
+func TestSignedOutBrowsers(t *testing.T) {
+	service := initAppTestDB(t, true)
+	db := database.GetDB()
+	for _, record := range []*model.ClientRecord{
+		{Email: "free", SubID: "s1", Enable: true},
+		{Email: "full", SubID: "s2", Enable: true, LimitHwid: 2},
+		{Email: "led", SubID: "s3", Enable: true},
+	} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag := func(id string) string { return browserproxy.DeviceTag(hashHwid(id)) }
+	signIn := func(sub, name, id string) string {
+		t.Helper()
+		token, err := service.Login(sub, name, appDevice(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	leaving := signIn("s1", "free", "leaving")
+	signIn("s1", "free", "staying")
+	signIn("s2", "full", "removed")
+	signIn("s2", "full", "trimmed")
+	signIn("s2", "full", "removed")
+	// The account's other panel signed this one in, and tells its nodes so by the account's usage.
+	if err := db.Create(&model.ClientGlobalTraffic{MasterGuid: "master", Email: "led"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	all := browserproxy.Browsers{
+		"free": {tag("leaving"), tag("staying"), tag("never")}, "full": {tag("removed"), tag("trimmed")}, "led": {tag("elsewhere")}, "unknown": {tag("elsewhere")},
+	}
+	check := func(what string, want browserproxy.Browsers) {
+		t.Helper()
+		got, err := service.SignedOutBrowsers(all)
+		if err != nil || !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("%s: %v, %v; want %v", what, got, err, want)
+		}
+	}
+	check("all signed in", browserproxy.Browsers{"free": {tag("never")}})
+	if err := service.Logout("s1", leaving); err != nil {
+		t.Fatal(err)
+	}
+	check("one signed out", browserproxy.Browsers{"free": {tag("leaving"), tag("never")}})
+	signIn("s1", "free", "leaving")
+
+	devices, err := service.clientService.ListClientHwids("full")
+	if err != nil || len(devices) != 2 {
+		t.Fatalf("devices %+v, %v", devices, err)
+	}
+	if err := db.Model(&model.ClientHwid{}).Where("hwid_hash = ?", hashHwid("trimmed")).Update("last_seen", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := service.clientService.setClientLimitHwidByEmail("full", 1); err != nil {
+		t.Fatal(err)
+	}
+	check("a lower device limit", browserproxy.Browsers{"free": {tag("never")}, "full": {tag("trimmed")}})
+	if err := service.clientService.ClearClientHwids("full"); err != nil {
+		t.Fatal(err)
+	}
+	check("the devices reset", browserproxy.Browsers{"free": {tag("never")}, "full": {tag("removed"), tag("trimmed")}})
+
+	if err := (&SettingService{}).setBool("appEnable", false); err != nil {
+		t.Fatal(err)
+	}
+	check("app access off, as on a node", nil)
 }

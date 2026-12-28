@@ -283,6 +283,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": false,
         "type": "boolean"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; only the owner sets it, on its own account.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "example": 100,
         "type": "integer"
@@ -347,6 +352,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "expiresAt",
       "grantedPermissions",
       "inboundsLimited",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "password",
@@ -442,6 +448,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "lastLoginIp": {
         "type": "string"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "type": "integer"
       },
@@ -526,6 +537,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "isOwner",
       "lastLoginAt",
       "lastLoginIp",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "ownedUsers",
@@ -551,6 +563,10 @@ export const SCHEMAS: Record<string, unknown> = {
   "AllSetting": {
     "properties": {
       "appBrowser": {
+        "type": "boolean"
+      },
+      "appBrowserOldExtensions": {
+        "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
         "type": "boolean"
       },
       "appEnable": {
@@ -815,6 +831,11 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "subExpiredTemplate": {
         "type": "string"
+      },
+      "subGuideMaxUploadMB": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
       },
       "subHappAlwaysHwid": {
         "type": "boolean"
@@ -1156,6 +1177,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "twoFactorToken": {
         "type": "string"
       },
+      "vpnAllowPrivate": {
+        "type": "boolean"
+      },
       "warpUpdateInterval": {
         "minimum": 0,
         "type": "integer"
@@ -1183,6 +1207,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appBrowser",
+      "appBrowserOldExtensions",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -1262,6 +1287,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subEnableRouting",
       "subEncrypt",
       "subExpiredTemplate",
+      "subGuideMaxUploadMB",
       "subHappAlwaysHwid",
       "subHappAutoConnect",
       "subHappAutoConnectType",
@@ -1371,6 +1397,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "trustedProxyCIDRs",
       "twoFactorEnable",
       "twoFactorToken",
+      "vpnAllowPrivate",
       "warpUpdateInterval",
       "webBasePath",
       "webCertFile",
@@ -1384,6 +1411,10 @@ export const SCHEMAS: Record<string, unknown> = {
   "AllSettingView": {
     "properties": {
       "appBrowser": {
+        "type": "boolean"
+      },
+      "appBrowserOldExtensions": {
+        "description": "Until 0.31, extensions before 2.3 pass with the device login from their seat's network.",
         "type": "boolean"
       },
       "appEnable": {
@@ -1673,6 +1704,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "subExpiredTemplate": {
         "type": "string"
       },
+      "subGuideMaxUploadMB": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      },
       "subHappAlwaysHwid": {
         "type": "boolean"
       },
@@ -2013,6 +2049,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "twoFactorToken": {
         "type": "string"
       },
+      "vpnAllowPrivate": {
+        "type": "boolean"
+      },
       "warpUpdateInterval": {
         "minimum": 0,
         "type": "integer"
@@ -2040,6 +2079,7 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "appBrowser",
+      "appBrowserOldExtensions",
       "appEnable",
       "appMirrors",
       "appRenewUrl",
@@ -2127,6 +2167,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subEnableRouting",
       "subEncrypt",
       "subExpiredTemplate",
+      "subGuideMaxUploadMB",
       "subHappAlwaysHwid",
       "subHappAutoConnect",
       "subHappAutoConnectType",
@@ -2236,6 +2277,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "trustedProxyCIDRs",
       "twoFactorEnable",
       "twoFactorToken",
+      "vpnAllowPrivate",
       "warpUpdateInterval",
       "webBasePath",
       "webCertFile",
@@ -2813,7 +2855,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "array"
       },
       "renewUrl": {
-        "example": "https://t.me/datacraft_bot?start=renew",
+        "example": "https://t.me/example_bot?start=renew",
         "type": "string"
       },
       "stats": {
@@ -2826,7 +2868,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "title": {
-        "example": "DataCraft",
+        "example": "Example VPN",
         "type": "string"
       }
     },
@@ -4603,6 +4645,94 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "ClientAccount": {
+    "description": "ClientAccount is one account of a service after the change.",
+    "properties": {
+      "created": {
+        "example": true,
+        "type": "boolean"
+      },
+      "email": {
+        "example": "ali_2",
+        "type": "string"
+      },
+      "subId": {
+        "example": "3f6c2a9e8b7d4c1f",
+        "type": "string"
+      }
+    },
+    "required": [
+      "created",
+      "email",
+      "subId"
+    ],
+    "type": "object"
+  },
+  "ClientAccountsRequest": {
+    "description": "ClientAccountsRequest sets how many accounts one sold service has: one per person, each with\nits own WireGuard key and logins. Accounts names the service's accounts after the first, in order.",
+    "properties": {
+      "accounts": {
+        "example": [
+          "ali_2"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "count": {
+        "example": 2,
+        "type": "integer"
+      },
+      "limitHwid": {
+        "example": 2,
+        "nullable": true,
+        "type": "integer"
+      },
+      "limitIp": {
+        "example": 0,
+        "nullable": true,
+        "type": "integer"
+      },
+      "speedLimit": {
+        "example": 0,
+        "nullable": true,
+        "type": "integer"
+      },
+      "userLimit": {
+        "example": 1,
+        "nullable": true,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "count"
+    ],
+    "type": "object"
+  },
+  "ClientAccountsResult": {
+    "description": "ClientAccountsResult lists the service's accounts in order and those taken away.",
+    "properties": {
+      "accounts": {
+        "items": {
+          "$ref": "#/components/schemas/ClientAccount"
+        },
+        "type": "array"
+      },
+      "removed": {
+        "example": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "accounts",
+      "removed"
+    ],
+    "type": "object"
+  },
   "ClientConnection": {
     "description": "ClientConnection is a seat the way an admin sees it. Node 0 is the server that answers.",
     "properties": {
@@ -6005,6 +6135,141 @@ export const SCHEMAS: Record<string, unknown> = {
       "to",
       "tunnel",
       "why"
+    ],
+    "type": "object"
+  },
+  "GuideBlock": {
+    "description": "GuideBlock is one piece of a guide. Text is the body of a heading, paragraph or callout and the\ncaption of a video or image; Media names an upload, URL a link outside the panel.",
+    "properties": {
+      "items": {
+        "example": [
+          "برنامه را نصب کنید",
+          "روی اتصال بزنید"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "label": {
+        "example": "دانلود WireGuard",
+        "type": "string"
+      },
+      "media": {
+        "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "type": "string"
+      },
+      "text": {
+        "example": "برنامه را باز کنید",
+        "type": "string"
+      },
+      "tone": {
+        "example": "info",
+        "type": "string"
+      },
+      "type": {
+        "example": "steps",
+        "type": "string"
+      },
+      "url": {
+        "example": "https://www.wireguard.com/install/",
+        "type": "string"
+      }
+    },
+    "required": [
+      "type"
+    ],
+    "type": "object"
+  },
+  "GuideSection": {
+    "description": "GuideSection is one tab, platform and language of the connection guide; Custom is set when the\nadmin saved it, otherwise Blocks are the shipped default.",
+    "properties": {
+      "blocks": {
+        "items": {
+          "$ref": "#/components/schemas/GuideBlock"
+        },
+        "type": "array"
+      },
+      "custom": {
+        "example": false,
+        "type": "boolean"
+      },
+      "lang": {
+        "example": "fa",
+        "type": "string"
+      },
+      "platform": {
+        "example": "android",
+        "type": "string"
+      },
+      "tab": {
+        "example": "wireguard",
+        "type": "string"
+      }
+    },
+    "required": [
+      "blocks",
+      "custom",
+      "lang",
+      "platform",
+      "tab"
+    ],
+    "type": "object"
+  },
+  "GuideSectionSave": {
+    "description": "GuideSectionSave is one section to store; Blocks are ignored by reset.",
+    "properties": {
+      "blocks": {
+        "items": {
+          "$ref": "#/components/schemas/GuideBlock"
+        },
+        "type": "array"
+      },
+      "lang": {
+        "example": "fa",
+        "type": "string"
+      },
+      "platform": {
+        "example": "android",
+        "type": "string"
+      },
+      "tab": {
+        "example": "wireguard",
+        "type": "string"
+      }
+    },
+    "required": [
+      "blocks",
+      "lang",
+      "platform",
+      "tab"
+    ],
+    "type": "object"
+  },
+  "GuideView": {
+    "description": "GuideView is the whole guide for the editor: every section, the uploads and the upload size limit.",
+    "properties": {
+      "maxUploadMB": {
+        "example": 100,
+        "type": "integer"
+      },
+      "media": {
+        "items": {
+          "$ref": "#/components/schemas/SubGuideMedia"
+        },
+        "type": "array"
+      },
+      "sections": {
+        "items": {
+          "$ref": "#/components/schemas/GuideSection"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "maxUploadMB",
+      "media",
+      "sections"
     ],
     "type": "object"
   },
@@ -7519,6 +7784,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "fullAdmin": {
+        "description": "FullAdmin may change what decides who runs the panel; OwnUsersOnly sees just its own users.",
+        "example": true,
+        "type": "boolean"
+      },
       "id": {
         "example": 1,
         "type": "integer"
@@ -7533,6 +7803,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "mayEditUsers": {
         "example": true,
+        "type": "boolean"
+      },
+      "ownUsersOnly": {
+        "example": false,
         "type": "boolean"
       },
       "ownedUsers": {
@@ -7596,10 +7870,12 @@ export const SCHEMAS: Record<string, unknown> = {
       "cycleStart",
       "cycleUsed",
       "expiresAt",
+      "fullAdmin",
       "id",
       "isOwner",
       "maxUsers",
       "mayEditUsers",
+      "ownUsersOnly",
       "ownedUsers",
       "permissions",
       "plansOnly",
@@ -8211,6 +8487,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "address": {
         "type": "string"
       },
+      "allowPlainHttp": {
+        "description": "a new http:// node on a public address",
+        "type": "boolean"
+      },
       "allowPrivateAddress": {
         "type": "boolean"
       },
@@ -8756,6 +9036,24 @@ export const SCHEMAS: Record<string, unknown> = {
       "serverCert",
       "serverKey",
       "tlsCryptKey"
+    ],
+    "type": "object"
+  },
+  "OpenVPNRefusedLine": {
+    "description": "OpenVPNRefusedLine is an extra profile line of an OpenVPN inbound that profiles leave out, and why.",
+    "properties": {
+      "line": {
+        "example": "management 0.0.0.0 7505",
+        "type": "string"
+      },
+      "reason": {
+        "example": "\"management 0.0.0.0 7505\" is not a connection setting",
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "reason"
     ],
     "type": "object"
   },
@@ -9888,6 +10186,46 @@ export const SCHEMAS: Record<string, unknown> = {
       "locationId",
       "protocol",
       "sortOrder"
+    ],
+    "type": "object"
+  },
+  "SubGuideMedia": {
+    "description": "SubGuideMedia is a video or picture an admin uploaded for the guide, stored under Name in the\npanel's sub-guide folder; Title is the name it was uploaded with.",
+    "properties": {
+      "createdAt": {
+        "example": 1767225600000,
+        "format": "int64",
+        "type": "integer"
+      },
+      "id": {
+        "example": 3,
+        "type": "integer"
+      },
+      "kind": {
+        "example": "video",
+        "type": "string"
+      },
+      "name": {
+        "example": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.mp4",
+        "type": "string"
+      },
+      "size": {
+        "example": 7340032,
+        "format": "int64",
+        "type": "integer"
+      },
+      "title": {
+        "example": "wireguard-android.mp4",
+        "type": "string"
+      }
+    },
+    "required": [
+      "createdAt",
+      "id",
+      "kind",
+      "name",
+      "size",
+      "title"
     ],
     "type": "object"
   },
@@ -12061,6 +12399,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "lastLoginIp": {
         "type": "string"
       },
+      "ldapLogin": {
+        "description": "LdapLogin lets the directory open the owner's account; the other accounts it opens anyway.",
+        "example": false,
+        "type": "boolean"
+      },
       "maxUsers": {
         "type": "integer"
       },
@@ -12136,6 +12479,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "isOwner",
       "lastLoginAt",
       "lastLoginIp",
+      "ldapLogin",
       "maxUsers",
       "mayEditUsers",
       "password",

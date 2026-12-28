@@ -3,6 +3,7 @@ package panel
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -121,6 +122,83 @@ func (s *ApiTokenService) CreateBound(name string, expiresAt int64, ta TokenAcce
 	view.MaxRequests, view.DeleteOnLimit = ta.MaxRequests, ta.DeleteOnLimit
 	view.Permissions = append([]string{}, ta.Permissions...)
 	return view, nil
+}
+
+// CheckGrant refuses a token that would hold more than the account and the login making it.
+func (s *ApiTokenService) CheckGrant(by *access.Actor, ta TokenAccess, expiresAt int64) error {
+	if by == nil || ta.UserId != by.UserId && !by.FullAdmin() {
+		return common.NewError("only who manages the admins makes a token for another account")
+	}
+	if err := checkOutlives(by, expiresAt); err != nil {
+		return err
+	}
+	if by.Token != nil && len(ta.Permissions) == 0 &&
+		(len(by.Token.Permissions) > 0 || access.ValidTier(by.Token.Tier) && by.Token.Tier != by.Account.Tier) {
+		return common.NewError("a token made with a narrowed token names its permissions")
+	}
+	for _, p := range ta.Permissions {
+		if access.Known(p) && !by.Perms.Has(p) {
+			return common.NewError("the login making this token does not have permission " + p)
+		}
+	}
+	would, err := access.ResolveToken(&model.ApiToken{UserId: ta.UserId, Tier: ta.Tier, Permissions: ta.Permissions})
+	if database.IsNotFound(err) {
+		return common.NewError("the account the token acts as does not exist")
+	}
+	if err != nil {
+		return err
+	}
+	if !by.Covers(would) {
+		return common.NewError("a token cannot hold more than the login that makes it")
+	}
+	return nil
+}
+
+// checkOutlives refuses a token that would go on after the token making it has run out.
+func checkOutlives(by *access.Actor, expiresAt int64) error {
+	switch {
+	case by.Token == nil:
+		return nil
+	case by.Token.MaxRequests > 0:
+		return common.NewError("a token with a cap on its requests cannot make another token")
+	case by.Token.ExpiresAt > 0 && (expiresAt == 0 || expiresAt > by.Token.ExpiresAt):
+		return common.NewError("a token cannot make one that outlives it")
+	}
+	return nil
+}
+
+// CheckMachineGrant is CheckGrant for a token of a machine scope, whose routes the caller has checked.
+func (s *ApiTokenService) CheckMachineGrant(by *access.Actor, mayGrant bool, expiresAt int64) error {
+	if !mayGrant {
+		return common.NewError("a token of this scope acts as the panel's owner and would hold more than this login")
+	}
+	return checkOutlives(by, expiresAt)
+}
+
+// owns reports whether a token acts as the actor's own account; 0 is the owner.
+func owns(by *access.Actor, t *ApiTokenView) bool {
+	return by != nil && t.Scope == model.ApiScopeAdmin && (t.UserId == by.UserId || t.UserId == 0 && by.Owner)
+}
+
+// ListFor is every token for who manages the admins, and the account's own for anybody else.
+func (s *ApiTokenService) ListFor(by *access.Actor) ([]*ApiTokenView, error) {
+	rows, err := s.List()
+	if err != nil || by.FullAdmin() {
+		return rows, err
+	}
+	return slices.DeleteFunc(rows, func(t *ApiTokenView) bool { return !owns(by, t) }), nil
+}
+
+// CheckMine refuses to touch another account's token unless the caller manages the admins.
+func (s *ApiTokenService) CheckMine(by *access.Actor, id int) error {
+	rows, err := s.ListFor(by)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(rows, func(t *ApiTokenView) bool { return t.Id == id }) {
+		return common.NewError("token not found")
+	}
+	return nil
 }
 
 func jsonStrings(v []string) string {

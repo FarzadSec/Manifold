@@ -408,6 +408,11 @@ func (s *ClientService) checkEmailsExistForClients(inboundSvc *InboundService, c
 }
 
 func (s *ClientService) AddInboundClient(inboundSvc *InboundService, data *model.Inbound) (bool, error) {
+	return s.addInboundClient(inboundSvc, data, 0)
+}
+
+// addInboundClient is AddInboundClient whose new client records belong to owner.
+func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model.Inbound, owner int) (bool, error) {
 	defer InvalidateSubData()
 	defer lockInbound(data.Id).Unlock()
 
@@ -664,7 +669,7 @@ func (s *ClientService) AddInboundClient(inboundSvc *InboundService, data *model
 		if e := commitInboundClientSettings(tx, oldInbound, prevSettings); e != nil {
 			return e
 		}
-		if err := s.ApplyInboundClientDelta(tx, oldInbound.Id, addedClients, nil); err != nil {
+		if err := s.syncInboundClients(tx, oldInbound.Id, addedClients, nil, false, owner); err != nil {
 			return err
 		}
 		if oldInbound.NodeID != nil {
@@ -816,15 +821,20 @@ func (s *ClientService) UpdateInboundClient(inboundSvc *InboundService, data *mo
 		newClientId = clients[0].ID
 	}
 
-	// Locate the client to replace by email — the client's stable identity.
-	// Credentials (uuid/password/auth) can drift from the inbound JSON, so they
-	// are never used for matching.
-	clientIndex := -1
-	for index, oldClient := range oldClients {
-		if strings.EqualFold(oldClient.Email, oldEmail) {
-			oldEmail = oldClient.Email
-			clientIndex = index
-			break
+	// Located by email, the client's stable identity: credentials can drift from the inbound JSON.
+	// The stored spelling wins, and another one is never taken from a client of that name.
+	clientIndex := slices.IndexFunc(oldClients, func(c model.Client) bool { return c.Email == oldEmail })
+	if clientIndex == -1 {
+		for index, oldClient := range oldClients {
+			same, sErr := SameUser(database.GetDB(), oldClient.Email, oldEmail)
+			if sErr != nil {
+				return false, sErr
+			}
+			if same {
+				oldEmail = oldClient.Email
+				clientIndex = index
+				break
+			}
 		}
 	}
 

@@ -212,18 +212,43 @@ func (s *ClientService) ExportCSV(emails []string, owner int, now time.Time) (st
 			expiry = fmt.Sprintf("%d days from first use", -r.ExpiryTime/int64(24*time.Hour/time.Millisecond))
 		}
 		row := []string{
-			r.Email, strconv.FormatBool(r.Enable), r.Group, r.OwnerName,
+			safeCell(r.Email), strconv.FormatBool(r.Enable), safeCell(r.Group), safeCell(r.OwnerName),
 			strconv.FormatInt(r.Up+r.Down, 10), strconv.FormatInt(r.TotalGB, 10), expiry,
 			strconv.Itoa(r.SpeedLimit), strconv.Itoa(r.LimitIP), strconv.Itoa(r.UserLimit), strconv.Itoa(r.LimitHwid),
-			exportTime(r.LastOnline, loc), exportTime(r.LastSubFetch, loc), subURL, r.Comment,
+			exportTime(r.LastOnline, loc), exportTime(r.LastSubFetch, loc), subURL, safeCell(r.Comment),
 		}
 		for _, f := range model.ContactFields {
-			row = append(row, r.Contacts[f])
+			row = append(row, safeCell(r.Contacts[f]))
 		}
 		_ = w.Write(row)
 	}
 	w.Flush()
 	return b.String(), w.Error()
+}
+
+// plainCell is a phone number, a handle or a few words: nothing a spreadsheet could run after the sign.
+var plainCell = regexp.MustCompile(`^[+\-@]?[\p{L}\p{M}\p{N}_. ]*$`)
+
+// safeCell puts a ' before text a spreadsheet would run as a formula. Some of them also open a new
+// cell at a semicolon, a tab or a line break inside the text, so each part is looked at.
+func safeCell(s string) string {
+	var b strings.Builder
+	for {
+		end := strings.IndexAny(s, ";\t\r\n")
+		part := s
+		if end >= 0 {
+			part = s[:end]
+		}
+		if t := strings.TrimLeft(part, " "); t != "" && strings.ContainsRune("=+-@", rune(t[0])) && !plainCell.MatchString(t) {
+			b.WriteByte('\'')
+		}
+		b.WriteString(part)
+		if end < 0 {
+			return b.String()
+		}
+		b.WriteByte(s[end])
+		s = s[end+1:]
+	}
 }
 
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._@-]+`)

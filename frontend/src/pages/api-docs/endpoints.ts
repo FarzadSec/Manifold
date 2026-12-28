@@ -118,7 +118,7 @@ const outboundSubscriptionBodyParams: EndpointParam[] = [
     name: 'allowPrivate',
     in: 'body (form)',
     type: 'boolean',
-    desc: 'Allow the URL to point at a private/internal/loopback address. Default false.',
+    desc: 'Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused.',
     optional: true,
     defaultValue: false,
   },
@@ -1072,6 +1072,23 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/server/openvpnProfileLines',
+        summary:
+          "List the extra profile lines of an OpenVPN inbound that its profiles leave out, each with the reason. Lines saved by an older version stay in the inbound's settings but reach no profile.",
+        params: [
+          {
+            name: 'lines',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'The extra profile lines, one directive per line.',
+          },
+        ],
+        body: 'lines=sndbuf 0%0Amanagement 0.0.0.0 7505',
+        responseSchema: 'OpenVPNRefusedLine',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
         path: '/panel/api/server/getRemoteCertHash',
         summary:
           'Run `xray tls ping` against a remote server and return its live leaf-certificate SHA-256 hash(es) for pinning (pinnedPeerCertSha256).',
@@ -1087,7 +1104,7 @@ export const sections: readonly Section[] = [
             in: 'body (form)',
             type: 'boolean',
             optional: true,
-            desc: 'Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true).',
+            desc: 'Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused.',
           },
         ],
         body: 'server=cloudflare-dns.com',
@@ -1124,7 +1141,7 @@ export const sections: readonly Section[] = [
             in: 'body (form)',
             type: 'boolean',
             optional: true,
-            desc: 'Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true).',
+            desc: 'Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused.',
           },
         ],
         body: 'target=www.cloudflare.com:443',
@@ -1597,6 +1614,60 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/clients/:email/accounts',
+        summary:
+          'Give a sold service the number of accounts its plan now has: one account per person, each with its own WireGuard key and address, OpenVPN/L2TP login and subscription, as a fresh purchase of that many would make.',
+        description:
+          "Used when a customer renews into a plan for more or fewer people. `:email` is the first account; `accounts` lists the service's other accounts in order (omit or send [] when it has none), so the panel never guesses which users belong together. New accounts copy the first account's inbounds, volume, expiry, group, Telegram id, comment and limits, are named `<email>_<n>` (with a short random tail when another user has that name) and belong to the first account's owner, counted against a reseller's user cap. A smaller `count` removes the last listed accounts. `userLimit`, `limitIp`, `limitHwid` and `speedLimit`, when sent, are set on every account; omitted ones keep their values. The first account and the accounts it keeps are never re-keyed, so their configs keep working. The request is checked whole before anything changes; if making an account fails, the accounts made and the limits changed by this call are put back.",
+        params: [
+          { name: 'email', in: 'path', type: 'string', desc: "The service's first account." },
+          {
+            name: 'count',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Accounts the service should have, the first included: 1 to 20.',
+          },
+          {
+            name: 'accounts',
+            in: 'body (json)',
+            type: 'string[]',
+            desc: "The service's accounts after the first, in order.",
+            optional: true,
+          },
+          {
+            name: 'userLimit',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Simultaneous OpenVPN, L2TP and WireGuard users per account.',
+            optional: true,
+          },
+          {
+            name: 'limitIp',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Simultaneous IPs on Xray inbounds per account.',
+            optional: true,
+          },
+          {
+            name: 'limitHwid',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Devices per account.',
+            optional: true,
+          },
+          {
+            name: 'speedLimit',
+            in: 'body (json)',
+            type: 'integer',
+            desc: 'Mbps in each direction per account.',
+            optional: true,
+          },
+        ],
+        body: '{\n  "count": 2,\n  "accounts": [],\n  "userLimit": 1,\n  "limitHwid": 2\n}',
+        responseSchema: 'ClientAccountsResult',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/clients/resetAllTraffics',
         summary:
           'Reset the up/down counters for every client globally. Quotas and expiry are not affected. Triggers an Xray restart if any counter actually moved.',
@@ -2050,7 +2121,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/mtls/trustCA',
         summary:
-          "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart.",
+          "Set the CA certificate this panel trusts for incoming node-API client certificates (this panel acting as a node). Paste the managing panel's CA (from nodes/mtls/ca). An empty caCert disables it. A non-empty value must be a PEM certificate. Applied on the next panel restart. Takes admins:write besides nodes:write, since the holder of that CA becomes this panel's master.",
         body: '{\n  "caCert": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n"\n}',
       },
       {
@@ -2079,7 +2150,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/add',
         summary:
-          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. Responses expose hasApiToken only.',
+          'Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag (only an account that runs the panel may set it, or keep it while moving a node to another address). http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.',
         body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "abcdef...",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
         responseSchema: 'NodeView',
       },
@@ -2087,7 +2158,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/nodes/update/:id',
         summary:
-          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it.',
+          'Replace a node\u2019s connection details. apiToken is write-only: omit it or send an empty string to keep the stored token; set clearApiToken=true to clear it. The stored token is sent only to the server it was entered for: a new scheme, address, port or proxy, or a certificate no longer checked, needs apiToken again. So do /test and /inbounds with the id of a node.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Node ID.' }],
         body: '{\n  "name": "de-fra-1",\n  "remark": "",\n  "scheme": "https",\n  "address": "node1.example.com",\n  "port": 2053,\n  "basePath": "/",\n  "apiToken": "",\n  "clearApiToken": false,\n  "enable": true,\n  "allowPrivateAddress": false\n}',
       },
@@ -2321,7 +2392,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/import/remote',
         summary:
-          "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token).",
+          "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token). A panel on this server or a private network is read only for an account that runs the panel; a failed answer is reported by its status code alone.",
         body: '{\n  "kind": "marzban",\n  "url": "https://old.example.com:8000",\n  "username": "admin",\n  "password": "…",\n  "secret": ""\n}',
         responseSchema: 'ImportPreview',
       },
@@ -2414,7 +2485,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/webhooks/save',
         summary:
-          'Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token.',
+          "Create (id 0) or replace a webhook. A new HTTP webhook without a secret gets one, shown in this answer only. For Bale the secret is the bot token. Only an account that runs the panel may point a webhook at this server or a private network; everyone else's are delivered to public addresses alone.",
         body: '{\n  "id": 0,\n  "name": "mirza",\n  "enable": true,\n  "kind": "http",\n  "url": "https://bot.example.com/manifold",\n  "events": ["user.limited", "user.expired"]\n}',
         responseSchema: 'WebhookView',
       },
@@ -2434,7 +2505,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/webhooks/deliveries/:id',
         summary:
-          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer.",
+          "A webhook's last 200 deliveries, newest first, with the payload sent and the answer (its status code only when the webhook may reach this server's network).",
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Webhook ID.' }],
         responseSchema: 'WebhookDelivery',
         responseSchemaArray: true,
@@ -2778,13 +2849,21 @@ export const sections: readonly Section[] = [
             type: 'string',
             desc: 'API token of the tunnel scope.',
           },
+          {
+            name: 'allowPlainHttp',
+            in: 'body (form)',
+            type: 'boolean',
+            optional: true,
+            desc: 'Accept http:// to a public address, where the token travels unencrypted.',
+          },
         ],
         responseSchema: 'TunnelRelay',
       },
       {
         method: 'POST',
         path: '/panel/api/tunnels/relays/update/:id',
-        summary: 'Change a relay; an empty token keeps the stored one.',
+        summary:
+          'Change a relay; an empty token keeps the stored one, which a new scheme, host or port needs again.',
         params: [
           { name: 'id', in: 'path', type: 'integer', desc: 'Relay ID.' },
           { name: 'name', in: 'body (form)', type: 'string', desc: 'A name for the relay.' },
@@ -2800,6 +2879,13 @@ export const sections: readonly Section[] = [
             type: 'string',
             desc: 'API token of the tunnel scope.',
             optional: true,
+          },
+          {
+            name: 'allowPlainHttp',
+            in: 'body (form)',
+            type: 'boolean',
+            optional: true,
+            desc: 'Accept a new http:// address on a public network.',
           },
         ],
         responseSchema: 'TunnelRelay',
@@ -3007,8 +3093,8 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/access/me/twoFactor',
         summary:
-          "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code.",
-        body: '{\n  "enable": true,\n  "secret": "JBSWY3DPEHPK3PXP",\n  "code": "123456"\n}',
+          "Turn the account's own two-factor on with the new secret and a code from it, or off with a current code. Takes the current password, and currentCode when moving to another authenticator. Only from the account's own login, not with a token; turning it on signs the account out everywhere else.",
+        body: '{\n  "enable": true,\n  "secret": "JBSWY3DPEHPK3PXP",\n  "code": "123456",\n  "password": "current-password"\n}',
       },
       {
         method: 'GET',
@@ -3028,7 +3114,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/access/admins/update/:id',
         summary:
-          "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions.",
+          "Change an account. An empty password keeps the current one; a new tier, role or password ends the account's sessions. The owner's account changes only from the owner's own login, and nobody sets its own password here.",
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Account ID.' }],
         body: '{\n  "username": "seller1",\n  "password": "",\n  "tier": "reseller",\n  "volumeBytes": 2199023255552\n}',
       },
@@ -3171,7 +3257,8 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/access/audit/clear',
-        summary: 'Delete every audit entry. The clearing becomes the first entry of the new log.',
+        summary:
+          'Delete every audit entry. The clearing becomes the first entry of the new log. Takes admins:write besides audit:read.',
       },
       {
         method: 'GET',
@@ -3182,7 +3269,8 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/access/audit/settings',
-        summary: 'Switch change logging and set the retention; 0 days keeps everything.',
+        summary:
+          'Switch change logging and set the retention; 0 days keeps everything. Always leaves an entry; takes admins:write besides audit:read.',
         body: '{\n  "enabled": true,\n  "retentionDays": 90\n}',
       },
       {
@@ -3342,7 +3430,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/update',
         summary:
-          'Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write.',
+          "Persist every setting at once. The body mirrors the shape returned by /all. Invalid values (bad ports, missing cert pairs, etc.) are rejected before write. LDAP, the bots' tokens, admins and backups, the mail server, the traffic address and the theme catalogue (subThemeCatalogURL) take admins:write to change. A blank secret keeps the stored one, unless the server it is sent to changes: then it has to be entered again. Two-factor is not changed here.",
         body: '{\n  "webPort": 2053,\n  "webBasePath": "/",\n  "subPort": 10882,\n  "subPath": "/sub/",\n  "subClashAutoDetect": false,\n  "subClashUserAgentRegex": "",\n  "subJsonEnable": false,\n  "subJsonAutoDetect": false,\n  "subJsonAlwaysArray": false,\n  "subJsonUserAgentRegex": "",\n  "subJsonPath": "/json/",\n  "subJsonURI": "https://sub.example.com/json/",\n  "subClashEnable": true,\n  "subClashPath": "/clash/",\n  "subClashURI": "https://sub.example.com/clash/",\n  "tgBotEnable": false,\n  ...\n}',
       },
       {
@@ -3357,7 +3445,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/updateUser',
         summary:
-          'Change the panel admin username and password. Requires the current credentials for verification. The session is refreshed with the new values on success.',
+          "Change the account's own username and password. Requires the current credentials, and a current code when two-factor is on. Only from the account's own login, not with a token. The session is refreshed with the new values on success.",
         params: [
           { name: 'oldUsername', in: 'body', type: 'string', desc: 'Current admin username.' },
           { name: 'oldPassword', in: 'body', type: 'string', desc: 'Current admin password.' },
@@ -3451,7 +3539,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/setting/apiTokens',
         summary:
-          'List every API token, enabled or not. The token value is never returned — only metadata.',
+          "List every API token, enabled or not; without admins:write, the account's own. The token value is never returned — only metadata.",
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "name": "central-panel-a",\n      "enabled": true,\n      "createdAt": 1736000000,\n      "scope": "node-admin",\n      "expiresAt": 0\n    }\n  ]\n}',
       },
@@ -3459,7 +3547,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/apiTokens/create',
         summary:
-          'Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash.',
+          'Mint a scoped API token. The server-generated plaintext is returned only once and stored as a hash. It never holds more than the login that makes it: another account and the node and tunnel scopes take admins:write, and the owner only makes tokens that act as the owner.',
         params: [
           {
             name: 'name',
@@ -4060,7 +4148,7 @@ export const sections: readonly Section[] = [
             name: 'allowPrivate',
             in: 'body (form)',
             type: 'boolean',
-            desc: 'Allow a private/internal/loopback URL. Default false.',
+            desc: 'Allow a private/internal/loopback URL. Default false. Honoured only for an account that runs the panel; anyone else asking for it is refused.',
             optional: true,
           },
           {
@@ -4220,6 +4308,63 @@ export const sections: readonly Section[] = [
         ],
         responseSchema: 'AppConnStat',
         responseSchemaArray: true,
+      },
+    ],
+  },
+
+  {
+    id: 'sub-guide',
+    title: 'Connection Guide',
+    description:
+      'The connection guide on the subscription page: for each tab (v2ray, wireguard, openvpn, l2tp, app, browser), platform (android, ios, windows, macos, linux) and language (fa, en), a list of blocks. A section the admin never saved shows the shipped default. Videos and pictures are uploaded here and served to customers by the subscription server, so they open with the VPN off.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/subGuide',
+        summary:
+          'Return every section of the guide as the page shows it (custom is true for one the admin saved), the uploads, newest first, and the upload size limit in MB (setting subGuideMaxUploadMB).',
+        responseSchema: 'GuideView',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/save',
+        summary:
+          'Replace one section with the given blocks. Block types: heading, paragraph, callout (tone info, warning or success), steps (items), button (label, url), video and image (an upload by media, or a url). Refused for an unknown section or block type, empty or over-long text, control characters, a link that is not http(s) or carries a login, or an upload that does not exist.',
+        body: '{\n  "tab": "wireguard",\n  "platform": "android",\n  "lang": "fa",\n  "blocks": [\n    { "type": "heading", "text": "نصب برنامه" },\n    { "type": "button", "label": "WireGuard", "url": "https://www.wireguard.com/install/" }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/reset',
+        summary: 'Put the shipped default back for one section and return its blocks.',
+        body: '{\n  "tab": "wireguard",\n  "platform": "android",\n  "lang": "fa"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/media/upload',
+        summary:
+          'Upload a video (MP4, WebM) or picture (PNG, JPEG, WebP) for the guide. The type is read from the file itself, not its name; it is stored under a random name. Refused past the subGuideMaxUploadMB setting.',
+        params: [
+          {
+            name: 'file',
+            in: 'body (multipart)',
+            type: 'file',
+            desc: 'The video or picture.',
+          },
+        ],
+        responseSchema: 'SubGuideMedia',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/subGuide/media/del/:name',
+        summary:
+          'Delete an upload. Guide blocks that show it are left out of the page from then on.',
+        params: [{ name: 'name', in: 'path', type: 'string', desc: 'Stored name of the upload.' }],
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/subGuide/media/:name',
+        summary: "Return an upload for the editor's preview, with range requests.",
+        params: [{ name: 'name', in: 'path', type: 'string', desc: 'Stored name of the upload.' }],
       },
     ],
   },

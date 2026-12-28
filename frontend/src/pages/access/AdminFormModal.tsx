@@ -15,6 +15,8 @@ import SellsFromFields from './SellsFromFields';
 interface AdminFormModalProps {
   open: boolean;
   admin: AdminView | null;
+  // The signed-in account, which changes its own password elsewhere.
+  selfId?: number;
   roles: Role[];
   plans: Plan[];
   ceilings: Record<string, string[]>;
@@ -46,6 +48,7 @@ function emptyInput(): AdminInput {
     brandTitle: '',
     brandSupportUrl: '',
     brandAnnounce: '',
+    ldapLogin: false,
   };
 }
 
@@ -69,6 +72,7 @@ const msAsDay = {
 export default function AdminFormModal({
   open,
   admin,
+  selfId,
   roles,
   plans,
   ceilings,
@@ -119,6 +123,7 @@ export default function AdminFormModal({
   }
 
   const reseller = tier === 'reseller';
+  const self = !!admin && admin.id === selfId;
   return (
     <Modal
       open={open}
@@ -142,10 +147,16 @@ export default function AdminFormModal({
               <FormField
                 name="password"
                 label={t('password')}
-                extra={admin ? t('pages.access.passwordKeep') : t('pages.access.passwordMin')}
+                extra={
+                  self
+                    ? t('pages.access.ownPasswordHint')
+                    : admin
+                      ? t('pages.access.passwordKeep')
+                      : t('pages.access.passwordMin')
+                }
                 rules={admin ? undefined : { required: true, minLength: 8 }}
               >
-                <Input.Password autoComplete="new-password" />
+                <Input.Password autoComplete="new-password" disabled={self} />
               </FormField>
             </Col>
             <Col xs={24} md={12}>
@@ -171,6 +182,18 @@ export default function AdminFormModal({
                 <Input maxLength={200} />
               </FormField>
             </Col>
+            {admin?.isOwner && (
+              <Col xs={24}>
+                <FormField
+                  name="ldapLogin"
+                  label={t('pages.access.ldapLogin')}
+                  valueProp="checked"
+                  tooltip={t('pages.access.ldapLoginHint')}
+                >
+                  <Switch />
+                </FormField>
+              </Col>
+            )}
             {!admin?.isOwner && (
               <Col xs={24} md={8}>
                 <FormField

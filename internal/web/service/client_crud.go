@@ -31,13 +31,72 @@ import (
 	"gorm.io/gorm"
 )
 
+// hasForbiddenClientChar holds for any client name: '>' splits the core's "user>>>NAME>>>traffic" counters.
 func hasForbiddenClientChar(s string) bool {
 	for _, r := range s {
-		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
+		if r == '/' || r == '\\' || r == '>' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
 			return true
 		}
 	}
 	return false
+}
+
+// clientNameRune is what a new or renamed name may hold: emoji and symbols of the bot's prefixes, but
+// nothing a line, path, markup or quoted sink reads specially; ZWNJ and ZWJ join Persian and emoji.
+func clientNameRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r), unicode.IsSpace(r):
+		return false
+	case unicode.Is(unicode.Cf, r):
+		return r == '\u200c' || r == '\u200d'
+	}
+	return !strings.ContainsRune(`/\<>"'`+"`", r)
+}
+
+// subIDRune is what a new subId may hold: it is a path of the subscription server.
+func subIDRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || strings.ContainsRune("_.@-+=:", r)
+}
+
+func validateNewClientEmail(email string) error {
+	if err := validateClientEmail(email); err != nil {
+		return err
+	}
+	if strings.IndexFunc(email, func(r rune) bool { return !clientNameRune(r) }) >= 0 {
+		return common.NewErrorf("client email %q may not hold spaces, control characters or / \\ < > \" ' `", email)
+	}
+	return nil
+}
+
+func validateNewClientSubID(subID string) error {
+	if err := validateClientSubID(subID); err != nil {
+		return err
+	}
+	if strings.IndexFunc(subID, func(r rune) bool { return !subIDRune(r) }) >= 0 {
+		return common.NewErrorf("client subId %q may hold only letters, digits and _ . @ - + = :", subID)
+	}
+	return nil
+}
+
+// cleanClientName is name with each run of what a new name may not hold made one '-', or fallback.
+func cleanClientName(name, fallback string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.TrimSpace(name) {
+		if !clientNameRune(r) {
+			gap = true
+			continue
+		}
+		if gap && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		gap = false
+		b.WriteRune(r)
+	}
+	if clean := b.String(); clean != "" && clean != "." && clean != ".." {
+		return clean
+	}
+	return fallback
 }
 
 func validateClientEmail(email string) error {
@@ -240,6 +299,11 @@ func quotaDisabledEmails(tx *gorm.DB, within []string) ([]string, error) {
 // Create applies the client to every requested inbound: one failing inbound no
 // longer aborts the others, so the error can name several and needRestart holds.
 func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreatePayload) (bool, error) {
+	return s.CreateOwned(inboundSvc, payload, 0)
+}
+
+// CreateOwned is Create for an account: the user belongs to owner if this call inserts it.
+func (s *ClientService) CreateOwned(inboundSvc *InboundService, payload *ClientCreatePayload, owner int) (bool, error) {
 	if payload == nil {
 		return false, common.NewError("empty payload")
 	}
@@ -296,6 +360,14 @@ func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreate
 		return false, err
 	}
 	emailTaken := !errors.Is(err, gorm.ErrRecordNotFound)
+	if !emailTaken {
+		if err := validateNewClientEmail(client.Email); err != nil {
+			return false, err
+		}
+		if err := validateNewClientSubID(client.SubID); err != nil {
+			return false, err
+		}
+	}
 	if emailTaken {
 		if existing.SubID == "" || existing.SubID != client.SubID {
 			return false, common.NewError("email already in use:", client.Email)
@@ -366,7 +438,7 @@ func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreate
 		}
 		adds = append(adds, &model.Inbound{Id: ibId, Settings: string(settingsPayload)})
 	}
-	needRestart, fanoutErr := s.fanoutInboundClientAdds(inboundSvc, adds)
+	needRestart, fanoutErr := s.fanoutInboundClientAdds(inboundSvc, adds, owner)
 	if fanoutErr != nil {
 		// Never on a failed create: this retrims the devices of an email that
 		// already existed, and a create the panel reported as failed must not.
@@ -431,12 +503,12 @@ func fanoutInboundApplies(applies []inboundApply) (bool, error) {
 	return needRestart.Load(), errors.Join(errs...)
 }
 
-// fanoutInboundClientAdds applies one payload per inbound.
-func (s *ClientService) fanoutInboundClientAdds(inboundSvc *InboundService, adds []*model.Inbound) (bool, error) {
+// fanoutInboundClientAdds applies one payload per inbound; owner gets the client if it is new.
+func (s *ClientService) fanoutInboundClientAdds(inboundSvc *InboundService, adds []*model.Inbound, owner int) (bool, error) {
 	applies := make([]inboundApply, 0, len(adds))
 	for _, add := range adds {
 		applies = append(applies, inboundApply{id: add.Id, run: func() (bool, error) {
-			return s.AddInboundClient(inboundSvc, add)
+			return s.addInboundClient(inboundSvc, add, owner)
 		}})
 	}
 	return fanoutInboundApplies(applies)
@@ -756,12 +828,12 @@ func applyShadowsocksClientMethod(clients []any, settings map[string]any) {
 }
 
 func (s *ClientService) Update(inboundSvc *InboundService, id int, updated model.Client, limitHwid int, inboundFilter ...int) (bool, error) {
-	return s.update(inboundSvc, id, updated, limitHwid, false, inboundFilter)
+	return s.update(ClientAccess{}, inboundSvc, id, updated, limitHwid, false, inboundFilter)
 }
 
 // keepInboundFlows: the caller sent no flow, so every inbound keeps its own and an
-// unlinked record keeps its stored one.
-func (s *ClientService) update(inboundSvc *InboundService, id int, updated model.Client, limitHwid int, keepInboundFlows bool, inboundFilter []int) (bool, error) {
+// unlinked record keeps its stored one. ca judges the values this is about to write.
+func (s *ClientService) update(ca ClientAccess, inboundSvc *InboundService, id int, updated model.Client, limitHwid int, keepInboundFlows bool, inboundFilter []int) (bool, error) {
 	existing, err := s.GetByID(id)
 	if err != nil {
 		return false, err
@@ -847,6 +919,17 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 	if updated.SubID == "" {
 		updated.SubID = uuid.NewString()
 	}
+	// A name stored before the allow-list keeps working until it is changed.
+	if updated.Email != existing.Email {
+		if err := validateNewClientEmail(updated.Email); err != nil {
+			return false, err
+		}
+	}
+	if updated.SubID != existing.SubID {
+		if err := validateNewClientSubID(updated.SubID); err != nil {
+			return false, err
+		}
+	}
 	updated.UpdatedAt = time.Now().UnixMilli()
 	if updated.CreatedAt == 0 {
 		updated.CreatedAt = existing.CreatedAt
@@ -874,15 +957,16 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 	if !updated.Enable && s.renewalReenables(existing.Email, updated.TotalGB, updated.ExpiryTime) {
 		updated.Enable = true
 	}
+	if err := ca.checkEdit(existing, &updated, limitHwid); err != nil {
+		return false, err
+	}
 
 	if updated.Email != existing.Email {
-		var collisionCount int64
-		if err := database.GetDB().Model(&model.ClientRecord{}).
-			Where("email = ? AND id <> ?", updated.Email, id).
-			Count(&collisionCount).Error; err != nil {
+		taken, err := emailTaken(database.GetDB(), updated.Email, id)
+		if err != nil {
 			return false, err
 		}
-		if collisionCount > 0 {
+		if taken {
 			return false, common.NewError("Duplicate email:", updated.Email)
 		}
 	}
@@ -1343,7 +1427,7 @@ func (s *ClientService) Attach(inboundSvc *InboundService, id int, inboundIds []
 		}
 		adds = append(adds, &model.Inbound{Id: ibId, Settings: string(settingsPayload)})
 	}
-	return s.fanoutInboundClientAdds(inboundSvc, adds)
+	return s.fanoutInboundClientAdds(inboundSvc, adds, 0)
 }
 
 func (s *ClientService) CreateOne(inboundSvc *InboundService, inboundId int, client model.Client) (bool, error) {

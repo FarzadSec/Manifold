@@ -163,7 +163,7 @@ func replayDump(sqlDB *sql.DB, script string) error {
 
 // dumpTableData appends one INSERT statement per row of table to b.
 func dumpTableData(db *sql.DB, table string, b *strings.Builder) error {
-	rows, err := db.QueryContext(context.Background(), `SELECT * FROM "`+table+`"`)
+	rows, err := db.QueryContext(context.Background(), `SELECT * FROM `+quoteSQLiteIdent(table))
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func dumpTableData(db *sql.DB, table string, b *strings.Builder) error {
 		return err
 	}
 	n := len(cols)
-	prefix := `INSERT INTO "` + table + `" VALUES(`
+	prefix := `INSERT INTO ` + quoteSQLiteIdent(table) + ` VALUES(`
 
 	for rows.Next() {
 		vals := make([]any, n)
@@ -231,6 +231,11 @@ func sqliteLiteral(v any) string {
 
 func quoteSQLiteText(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
+// quoteSQLiteIdent quotes a name read out of a database, which may hold " itself (P6-05).
+func quoteSQLiteIdent(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }
 
 func sqliteTableExists(db *sql.DB, name string) bool {

@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   ConfigProvider,
   Input,
   Layout,
@@ -43,6 +44,7 @@ import type { TunnelPairing, TunnelRelay, TunnelRequest, TunnelView } from '@/ge
 import { ClipboardManager, HttpUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { isTunnelEdition } from '@/utils/edition';
+import { plainHttpUrl, sameServer } from '@/lib/net/plainHttp';
 import TunnelFormModal from './TunnelFormModal';
 import RelaysTable from './RelaysTable';
 import TunnelGroupsCard from './TunnelGroupsCard';
@@ -59,9 +61,19 @@ interface RelayDraft {
   name: string;
   url: string;
   token: string;
+  // storedUrl is the address its stored token was entered for.
+  storedUrl: string;
+  allowPlainHttp: boolean;
 }
 
-const NO_RELAY: RelayDraft = { id: 0, name: '', url: '', token: '' };
+const NO_RELAY: RelayDraft = {
+  id: 0,
+  name: '',
+  url: '',
+  token: '',
+  storedUrl: '',
+  allowPlainHttp: false,
+};
 
 export default function TunnelsPage() {
   const { t } = useTranslation();
@@ -154,6 +166,7 @@ export default function TunnelsPage() {
       name: relayDraft.name,
       url: relayDraft.url,
       token: relayDraft.token,
+      allowPlainHttp: relayDraft.allowPlainHttp,
     });
     if (msg.success) {
       setRelayDraft(NO_RELAY);
@@ -171,6 +184,10 @@ export default function TunnelsPage() {
     setDraft(next);
     setFormOpen(true);
   }
+
+  const relayMoved = !sameServer(relayDraft.url, relayDraft.storedUrl);
+  const relayTokenAgain = relayDraft.id > 0 && relayMoved && !relayDraft.token.trim();
+  const relayPlain = plainHttpUrl(relayDraft.url);
 
   const relayName = useMemo(() => {
     const names = new Map((relays.data ?? []).map((r) => [r.id, r.name]));
@@ -518,7 +535,13 @@ export default function TunnelsPage() {
             relays={relays.data ?? []}
             panelVersion={window.X_UI_CUR_VER ?? ''}
             onEdit={(relay) =>
-              setRelayDraft({ id: relay.id, name: relay.name, url: relay.url, token: '' })
+              setRelayDraft({
+                ...NO_RELAY,
+                id: relay.id,
+                name: relay.name,
+                url: relay.url,
+                storedUrl: relay.url,
+              })
             }
             onDelete={(relay) => void deleteRelay(relay)}
             onChecked={() => void relays.refetch()}
@@ -539,13 +562,43 @@ export default function TunnelsPage() {
             <Input.Password
               aria-label={t('pages.tunnels.relayToken')}
               placeholder={
-                relayDraft.id ? t('pages.tunnels.relayTokenKeep') : t('pages.tunnels.relayToken')
+                relayDraft.id && !relayMoved
+                  ? t('pages.tunnels.relayTokenKeep')
+                  : t('pages.tunnels.relayToken')
               }
               value={relayDraft.token}
               onChange={(e) => setRelayDraft((d) => ({ ...d, token: e.target.value }))}
             />
+            {relayTokenAgain && (
+              <Typography.Text type="warning">{t('pages.nodes.apiTokenAgain')}</Typography.Text>
+            )}
+            {relayPlain && (
+              <Alert
+                type="warning"
+                showIcon
+                title={t('pages.nodes.plainHttpWarning')}
+                description={
+                  relayMoved ? (
+                    <Checkbox
+                      checked={relayDraft.allowPlainHttp}
+                      onChange={(e) =>
+                        setRelayDraft((d) => ({ ...d, allowPlainHttp: e.target.checked }))
+                      }
+                    >
+                      {t('pages.nodes.plainHttpAccept')}
+                    </Checkbox>
+                  ) : undefined
+                }
+              />
+            )}
             <Space>
-              <Button type="primary" onClick={() => void saveRelay()}>
+              <Button
+                type="primary"
+                disabled={
+                  relayTokenAgain || (relayPlain && relayMoved && !relayDraft.allowPlainHttp)
+                }
+                onClick={() => void saveRelay()}
+              >
                 {relayDraft.id ? t('save') : t('pages.tunnels.addRelay')}
               </Button>
               {relayDraft.id > 0 && (

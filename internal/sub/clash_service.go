@@ -140,7 +140,7 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool,
 				name = ext.Email
 			}
 			if subReq.leavesOutLink(el.Link) {
-				subReq.leftOutTunnel()
+				subReq.leftOutTunnel(linkProtocol(el.Link))
 				continue
 			}
 			if proxy := s.clashProxyFromExternal(el.Link, name); proxy != nil {
@@ -170,7 +170,10 @@ func (s *SubClashService) collectProxies(subId string, host string, legacy bool,
 	header := subReq.subscriptionUserinfo(traffic)
 
 	if onlyTunnels {
-		proxies = []map[string]any{placeholderProxy(noticePort, subReq.noticeRemark(subId, emails))}
+		proxies = nil
+		for i, line := range subReq.noticeLines(subId, emails, traffic) {
+			proxies = append(proxies, placeholderProxy(noticePort+i, line))
+		}
 	}
 	if mode, remark := subReq.resolveInfoNodeRemark(subId, emails, traffic, len(proxies) > 0); mode != infoNodeNone {
 		dummyProxy := placeholderProxy(infoNodePort, remark)

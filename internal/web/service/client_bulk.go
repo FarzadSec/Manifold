@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -48,11 +49,10 @@ func (s *ClientService) BulkAttach(inboundSvc *InboundService, emails []string, 
 		if email == "" {
 			continue
 		}
-		key := strings.ToLower(email)
-		if _, ok := seenEmail[key]; ok {
+		if _, ok := seenEmail[email]; ok {
 			continue
 		}
-		seenEmail[key] = struct{}{}
+		seenEmail[email] = struct{}{}
 		rec, err := s.GetRecordByEmail(nil, email)
 		if err != nil {
 			recordErr("%s: %v", email, err)
@@ -211,18 +211,16 @@ func (s *ClientService) BulkDetach(inboundSvc *InboundService, emails []string, 
 
 	recsByInbound := make(map[int][]*model.ClientRecord)
 	emailOrder := make([]string, 0, len(emails))
-	emailRepr := make(map[string]string, len(emails))
 	emailFailed := make(map[string]bool, len(emails))
 	seenEmail := make(map[string]struct{}, len(emails))
 	for _, email := range emails {
 		if email == "" {
 			continue
 		}
-		key := strings.ToLower(email)
-		if _, ok := seenEmail[key]; ok {
+		if _, ok := seenEmail[email]; ok {
 			continue
 		}
-		seenEmail[key] = struct{}{}
+		seenEmail[email] = struct{}{}
 
 		rec, err := s.GetRecordByEmail(nil, email)
 		if err != nil {
@@ -245,8 +243,7 @@ func (s *ClientService) BulkDetach(inboundSvc *InboundService, emails []string, 
 			result.Skipped = append(result.Skipped, rec.Email)
 			continue
 		}
-		emailOrder = append(emailOrder, key)
-		emailRepr[key] = rec.Email
+		emailOrder = append(emailOrder, rec.Email)
 	}
 
 	needRestart := false
@@ -277,7 +274,7 @@ func (s *ClientService) BulkDetach(inboundSvc *InboundService, emails []string, 
 		if err != nil {
 			recordErr("inbound %d: %v", detachIds[i], err)
 			for _, rec := range detachRecs[i] {
-				emailFailed[strings.ToLower(rec.Email)] = true
+				emailFailed[rec.Email] = true
 			}
 			continue
 		}
@@ -286,11 +283,10 @@ func (s *ClientService) BulkDetach(inboundSvc *InboundService, emails []string, 
 		}
 	}
 
-	for _, key := range emailOrder {
-		if emailFailed[key] {
-			continue
+	for _, email := range emailOrder {
+		if !emailFailed[email] {
+			result.Detached = append(result.Detached, email)
 		}
-		result.Detached = append(result.Detached, emailRepr[key])
 	}
 
 	return result, needRestart, nil
@@ -363,11 +359,12 @@ var bulkFlowAllowed = map[string]struct{}{
 // settings JSON is parsed and written exactly once regardless of how
 // many target emails it contains.
 func (s *ClientService) BulkAdjust(inboundSvc *InboundService, emails []string, addDays int, addBytes int64, flow string, limitHwid *int, adTag string) (BulkAdjustResult, bool, error) {
-	return s.BulkAdjustWithLimits(inboundSvc, emails, addDays, addBytes, flow, limitHwid, adTag, BulkLimits{})
+	return s.BulkAdjustWithLimits(ClientAccess{}, inboundSvc, emails, addDays, addBytes, flow, limitHwid, adTag, BulkLimits{})
 }
 
-// BulkAdjustWithLimits is BulkAdjust that also sets the speed and address limits.
-func (s *ClientService) BulkAdjustWithLimits(inboundSvc *InboundService, emails []string, addDays int, addBytes int64, flow string, limitHwid *int, adTag string, limits BulkLimits) (BulkAdjustResult, bool, error) {
+// BulkAdjustWithLimits is BulkAdjust that also sets the speed and address limits. It changes
+// nobody when one selected client would end outside what ca may hand out.
+func (s *ClientService) BulkAdjustWithLimits(ca ClientAccess, inboundSvc *InboundService, emails []string, addDays int, addBytes int64, flow string, limitHwid *int, adTag string, limits BulkLimits) (BulkAdjustResult, bool, error) {
 	result := BulkAdjustResult{}
 	if len(emails) == 0 {
 		return result, false, nil
@@ -491,6 +488,14 @@ func (s *ClientService) BulkAdjustWithLimits(inboundSvc *InboundService, emails 
 			result.Skipped = append(result.Skipped, BulkAdjustReport{Email: email, Reason: reason})
 		}
 		return result, false, nil
+	}
+
+	for _, email := range cleanEmails {
+		if entry := plan[email]; entry != nil {
+			if err := ca.checkAdjust(entry, limitHwid); err != nil {
+				return BulkAdjustResult{}, false, common.NewError(email + ": " + err.Error())
+			}
+		}
 	}
 
 	plannedIds := make([]int, 0, len(plan))
@@ -919,6 +924,9 @@ func (s *ClientService) bulkAdjustInboundClients(
 		if adTagChanged && oldInbound.Protocol == model.MTProto && oldInbound.NodeID == nil {
 			inboundSvc.applyLocalMtproto(oldInbound.Id)
 		}
+		if oldInbound.NodeID == nil && isNativeProtocol(oldInbound.Protocol) {
+			inboundSvc.applyLocalNative(oldInbound.Id)
+		}
 		if oldInbound.NodeID != nil && !flowChanged && len(foundEmails) <= nodeBulkPushThreshold {
 			rt, push, _, perr := inboundSvc.nodePushPlan(oldInbound)
 			if perr != nil {
@@ -1291,6 +1299,8 @@ func (s *ClientService) bulkDelInboundClients(
 				res.perEmailSkipped[email] = txErr.Error()
 			}
 		}
+	} else if oldInbound.NodeID == nil && isNativeProtocol(oldInbound.Protocol) {
+		inboundSvc.applyLocalNative(oldInbound.Id)
 	} else if oldInbound.NodeID == nil {
 		rt, rterr := inboundSvc.runtimeFor(oldInbound)
 		if rterr != nil {
@@ -1354,13 +1364,18 @@ type BulkCreateReport struct {
 }
 
 func (s *ClientService) BulkCreate(inboundSvc *InboundService, payloads []ClientCreatePayload) (BulkCreateResult, bool, error) {
-	result, _, needRestart, err := s.bulkCreate(inboundSvc, payloads)
+	return s.BulkCreateOwned(inboundSvc, payloads, 0)
+}
+
+// BulkCreateOwned is BulkCreate for an account: the users this call inserts belong to owner.
+func (s *ClientService) BulkCreateOwned(inboundSvc *InboundService, payloads []ClientCreatePayload, owner int) (BulkCreateResult, bool, error) {
+	result, _, needRestart, err := s.bulkCreate(inboundSvc, payloads, owner)
 	return result, needRestart, err
 }
 
 // bulkCreate also returns the payload indexes that inserted a new client record;
 // a Created payload whose email already existed only reused that client.
-func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []ClientCreatePayload) (BulkCreateResult, []int, bool, error) {
+func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []ClientCreatePayload, owner int) (BulkCreateResult, []int, bool, error) {
 	result := BulkCreateResult{}
 	if len(payloads) == 0 {
 		return result, nil, false, nil
@@ -1530,6 +1545,13 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 			reason[idx] = "subId already in use: " + prep[idx].client.SubID
 			continue
 		}
+		if !prep[idx].reused {
+			if e := errors.Join(validateNewClientEmail(prep[idx].client.Email), validateNewClientSubID(prep[idx].client.SubID)); e != nil {
+				failed[idx] = true
+				reason[idx] = e.Error()
+				continue
+			}
+		}
 
 		ok := true
 		for _, ibId := range prep[idx].inboundIds {
@@ -1570,7 +1592,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 		if e != nil {
 			return inboundApplyOutcome{err: e}
 		}
-		nr, e := s.AddInboundClient(inboundSvc, &model.Inbound{Id: ibId, Settings: string(payload)})
+		nr, e := s.addInboundClient(inboundSvc, &model.Inbound{Id: ibId, Settings: string(payload)}, owner)
 		return inboundApplyOutcome{needRestart: nr, err: e}
 	})
 	for i, out := range createResults {
@@ -1923,6 +1945,9 @@ func (s *ClientService) bulkSetEnableInboundClients(inboundSvc *InboundService, 
 	if oldInbound.NodeID == nil {
 		if !push {
 			res.needRestart = true
+		} else if isNativeProtocol(oldInbound.Protocol) {
+			// As for an edit of one client: the engine takes its accounts from the stored inbound.
+			inboundSvc.applyLocalNative(inboundId)
 		} else {
 			for _, ch := range changed {
 				if enable {

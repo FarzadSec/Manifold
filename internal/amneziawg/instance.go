@@ -58,6 +58,7 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		PublicKey:             server.PublicKey,
 		Address:               addresses,
 		MTU:                   server.MTU,
+		DNS:                   []string{server.PrimaryDNS, server.SecondaryDNS},
 		Obfuscation:           server.Obfuscation(),
 		Peers:                 peers,
 		ExternalInterface:     server.ExternalInterface,

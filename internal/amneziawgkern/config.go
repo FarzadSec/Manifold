@@ -13,6 +13,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/egress"
 )
 
 // interfacePrefix keeps panel interfaces out of the awg0/awg1 names operators
@@ -46,6 +47,8 @@ func natTableName(id int) string {
 	return fmt.Sprintf("xui_awg%d", id)
 }
 
+func guardOwner(id int) string { return fmt.Sprintf("awg%d", id) }
+
 // spec is everything one inbound's kernel interface is built from.
 type spec struct {
 	name string
@@ -55,7 +58,7 @@ type spec struct {
 	mtu       int
 	// structFP covers what syncconf cannot change on a live link.
 	structFP string
-	// nat is the nft transaction that replaces this inbound's NAT table.
+	// nat is the nft transaction that replaces this inbound's NAT table and the guard of its clients.
 	nat     string
 	forward forwardRules
 }
@@ -88,17 +91,21 @@ func buildSpec(d Desired) (spec, error) {
 	}
 	s := spec{name: name, conf: conf, addresses: addresses, mtu: effectiveMTU(inst)}
 	s.structFP = structuralFingerprint(conf, addresses, s.mtu)
-	s.nat = natTransaction(inst.Id, "")
+	guard, err := egress.Guard(guardOwner(inst.Id), name, inst.DNS)
+	if err != nil {
+		return spec{}, fmt.Errorf("amneziawgkern: %w", err)
+	}
+	s.nat = natTransaction(inst.Id, "") + guard
 	if !d.RouteThroughXray {
-		egress := d.EgressInterface
-		if egress == "" {
-			egress = DetectDefaultInterface()
+		nic := d.EgressInterface
+		if nic == "" {
+			nic = DetectDefaultInterface()
 		}
-		if err := amneziawg.ValidateInterfaceName(egress); err != nil {
+		if err := amneziawg.ValidateInterfaceName(nic); err != nil {
 			return spec{}, fmt.Errorf("amneziawgkern: %w", err)
 		}
-		s.nat = natTransaction(inst.Id, natChain(addresses, egress))
-		s.forward = forwardRules{tunnel: name, egress: egress}
+		s.nat = natTransaction(inst.Id, natChain(addresses, nic)) + guard
+		s.forward = forwardRules{tunnel: name, egress: nic}
 	}
 	return s, nil
 }

@@ -9,6 +9,9 @@ export type BlockerCode = z.infer<typeof BlockerCodeSchema>;
 export const GeoKindSchema = z.string();
 export type GeoKind = z.infer<typeof GeoKindSchema>;
 
+export const GuidePageSchema = z.record(z.string(), z.record(z.string(), z.record(z.string(), z.array(z.lazy(() => GuideBlockSchema)))));
+export type GuidePage = z.infer<typeof GuidePageSchema>;
+
 export const OnlineAPISupportSchema = z.number().int();
 export type OnlineAPISupport = z.infer<typeof OnlineAPISupportSchema>;
 
@@ -134,6 +137,7 @@ export const AdminInputSchema = z.object({
   expiresAt: z.number().int(),
   grantedPermissions: z.array(z.string()),
   inboundsLimited: z.boolean(),
+  ldapLogin: z.boolean(),
   maxUsers: z.number().int(),
   mayEditUsers: z.boolean(),
   password: z.string(),
@@ -168,6 +172,7 @@ export const AdminViewSchema = z.object({
   isOwner: z.boolean(),
   lastLoginAt: z.number().int(),
   lastLoginIp: z.string(),
+  ldapLogin: z.boolean(),
   maxUsers: z.number().int(),
   mayEditUsers: z.boolean(),
   ownedUsers: z.number().int(),
@@ -192,6 +197,7 @@ export type AdminView = z.infer<typeof AdminViewSchema>;
 
 export const AllSettingSchema = z.object({
   appBrowser: z.boolean(),
+  appBrowserOldExtensions: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -271,6 +277,7 @@ export const AllSettingSchema = z.object({
   subEnableRouting: z.boolean(),
   subEncrypt: z.boolean(),
   subExpiredTemplate: z.string(),
+  subGuideMaxUploadMB: z.number().int().min(1).max(4096),
   subHappAlwaysHwid: z.boolean(),
   subHappAutoConnect: z.boolean(),
   subHappAutoConnectType: z.string(),
@@ -380,6 +387,7 @@ export const AllSettingSchema = z.object({
   trustedProxyCIDRs: z.string(),
   twoFactorEnable: z.boolean(),
   twoFactorToken: z.string(),
+  vpnAllowPrivate: z.boolean(),
   warpUpdateInterval: z.number().int().min(0),
   webBasePath: z.string(),
   webCertFile: z.string(),
@@ -392,6 +400,7 @@ export type AllSetting = z.infer<typeof AllSettingSchema>;
 
 export const AllSettingViewSchema = z.object({
   appBrowser: z.boolean(),
+  appBrowserOldExtensions: z.boolean(),
   appEnable: z.boolean(),
   appMirrors: z.string(),
   appRenewUrl: z.string(),
@@ -479,6 +488,7 @@ export const AllSettingViewSchema = z.object({
   subEnableRouting: z.boolean(),
   subEncrypt: z.boolean(),
   subExpiredTemplate: z.string(),
+  subGuideMaxUploadMB: z.number().int().min(1).max(4096),
   subHappAlwaysHwid: z.boolean(),
   subHappAutoConnect: z.boolean(),
   subHappAutoConnectType: z.string(),
@@ -588,6 +598,7 @@ export const AllSettingViewSchema = z.object({
   trustedProxyCIDRs: z.string(),
   twoFactorEnable: z.boolean(),
   twoFactorToken: z.string(),
+  vpnAllowPrivate: z.boolean(),
   warpUpdateInterval: z.number().int().min(0),
   webBasePath: z.string(),
   webCertFile: z.string(),
@@ -1144,6 +1155,29 @@ export const ClientSchema = z.object({
 });
 export type Client = z.infer<typeof ClientSchema>;
 
+export const ClientAccountSchema = z.object({
+  created: z.boolean(),
+  email: z.string(),
+  subId: z.string(),
+});
+export type ClientAccount = z.infer<typeof ClientAccountSchema>;
+
+export const ClientAccountsRequestSchema = z.object({
+  accounts: z.array(z.string()).optional(),
+  count: z.number().int(),
+  limitHwid: z.number().int().nullable().optional(),
+  limitIp: z.number().int().nullable().optional(),
+  speedLimit: z.number().int().nullable().optional(),
+  userLimit: z.number().int().nullable().optional(),
+});
+export type ClientAccountsRequest = z.infer<typeof ClientAccountsRequestSchema>;
+
+export const ClientAccountsResultSchema = z.object({
+  accounts: z.array(z.lazy(() => ClientAccountSchema)),
+  removed: z.array(z.string()),
+});
+export type ClientAccountsResult = z.infer<typeof ClientAccountsResultSchema>;
+
 export const ClientConnectionSchema = z.object({
   address: z.string(),
   gone: z.boolean(),
@@ -1476,6 +1510,41 @@ export const GroupSwitchSchema = z.object({
   why: z.string(),
 });
 export type GroupSwitch = z.infer<typeof GroupSwitchSchema>;
+
+export const GuideBlockSchema = z.object({
+  items: z.array(z.string()).optional(),
+  label: z.string().optional(),
+  media: z.string().optional(),
+  text: z.string().optional(),
+  tone: z.string().optional(),
+  type: z.string(),
+  url: z.string().optional(),
+});
+export type GuideBlock = z.infer<typeof GuideBlockSchema>;
+
+export const GuideSectionSchema = z.object({
+  blocks: z.array(z.lazy(() => GuideBlockSchema)),
+  custom: z.boolean(),
+  lang: z.string(),
+  platform: z.string(),
+  tab: z.string(),
+});
+export type GuideSection = z.infer<typeof GuideSectionSchema>;
+
+export const GuideSectionSaveSchema = z.object({
+  blocks: z.array(z.lazy(() => GuideBlockSchema)),
+  lang: z.string(),
+  platform: z.string(),
+  tab: z.string(),
+});
+export type GuideSectionSave = z.infer<typeof GuideSectionSaveSchema>;
+
+export const GuideViewSchema = z.object({
+  maxUploadMB: z.number().int(),
+  media: z.array(z.lazy(() => SubGuideMediaSchema)),
+  sections: z.array(z.lazy(() => GuideSectionSchema)),
+});
+export type GuideView = z.infer<typeof GuideViewSchema>;
 
 export const HappLinkResultSchema = z.object({
   encryptedLink: z.string(),
@@ -1827,10 +1896,12 @@ export const MeViewSchema = z.object({
   cycleStart: z.number().int(),
   cycleUsed: z.number().int(),
   expiresAt: z.number().int(),
+  fullAdmin: z.boolean(),
   id: z.number().int(),
   isOwner: z.boolean(),
   maxUsers: z.number().int(),
   mayEditUsers: z.boolean(),
+  ownUsersOnly: z.boolean(),
   ownedUsers: z.number().int(),
   permissions: z.array(z.string()),
   plansOnly: z.boolean(),
@@ -1983,6 +2054,7 @@ export type NodeInstallRequest = z.infer<typeof NodeInstallRequestSchema>;
 
 export const NodeMutationRequestSchema = z.object({
   address: z.string(),
+  allowPlainHttp: z.boolean().optional(),
   allowPrivateAddress: z.boolean(),
   apiToken: z.string().nullable().optional(),
   basePath: z.string(),
@@ -2100,6 +2172,12 @@ export const OpenVPNKeySetSchema = z.object({
   tlsCryptKey: z.string(),
 });
 export type OpenVPNKeySet = z.infer<typeof OpenVPNKeySetSchema>;
+
+export const OpenVPNRefusedLineSchema = z.object({
+  line: z.string(),
+  reason: z.string(),
+});
+export type OpenVPNRefusedLine = z.infer<typeof OpenVPNRefusedLineSchema>;
 
 export const OutboundTrafficsSchema = z.object({
   down: z.number().int(),
@@ -2375,6 +2453,16 @@ export const SubEntrySchema = z.object({
   sortOrder: z.number().int(),
 });
 export type SubEntry = z.infer<typeof SubEntrySchema>;
+
+export const SubGuideMediaSchema = z.object({
+  createdAt: z.number().int(),
+  id: z.number().int(),
+  kind: z.string(),
+  name: z.string(),
+  size: z.number().int(),
+  title: z.string(),
+});
+export type SubGuideMedia = z.infer<typeof SubGuideMediaSchema>;
 
 export const TgBotCapabilitiesSchema = z.object({
   groupPrivacy: z.boolean(),
@@ -2883,6 +2971,7 @@ export const UserSchema = z.object({
   isOwner: z.boolean(),
   lastLoginAt: z.number().int(),
   lastLoginIp: z.string(),
+  ldapLogin: z.boolean(),
   maxUsers: z.number().int(),
   mayEditUsers: z.boolean(),
   password: z.string(),

@@ -45,6 +45,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/email"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/wgquick"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -190,11 +191,12 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	// Cap request bodies on state-changing requests so a stolen session/API
 	// token or a buggy client can't force large allocations or long DB
 	// transactions via bulk create/attach/import endpoints. GET/HEAD/OPTIONS
-	// carry no body and are left untouched. Database restore legitimately accepts
-	// large backups and streams them to disk, so only its exact route suffix is
-	// exempt. Follow-up: make the limit a setting.
+	// carry no body and are left untouched. Database restore and guide uploads
+	// stream to disk under caps of their own, so only their exact route suffixes
+	// are exempt. Follow-up: make the limit a setting.
 	const maxRequestBodyBytes = 10 << 20 // 10 MiB
-	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes, "/panel/api/server/importDB", "/panel/api/tunnels/helpers/install"))
+	engine.Use(middleware.MaxBodyBytes(maxRequestBodyBytes,
+		"/panel/api/server/importDB", "/panel/api/tunnels/helpers/install", "/panel/api/subGuide/media/upload"))
 
 	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {
@@ -217,21 +219,23 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	assetsBasePath := basePath + "assets/"
 	// The bundles are served below from a gzip copy made once per file: compressing them
 	// per request lets every stalled download pin its own compressor until WriteTimeout.
-	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath})))
+	uncompressed := []string{assetsBasePath}
+	// A guide upload moves its connection's deadlines on, which a compressing writer hides.
+	uncompressed = append(uncompressed, basePath+"panel/api/subGuide/media/upload")
+	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths(uncompressed)))
 
 	store := cookie.NewStore(secret)
 	// Configure default session cookie options, including expiration (MaxAge)
 	sessionOptions := sessions.Options{
 		Path:     basePath,
 		HttpOnly: true,
-		Secure:   directHTTPS,
 		SameSite: http.SameSiteLaxMode,
 	}
 	if sessionMaxAge, err := s.settingService.GetSessionMaxAge(); err == nil && sessionMaxAge > 0 {
 		sessionOptions.MaxAge = sessionMaxAge * 60 // minutes -> seconds
 	}
-	store.Options(sessionOptions)
 	engine.Use(sessions.Sessions("manifold", store))
+	engine.Use(session.UseCookieOptions(sessionOptions))
 	engine.Use(func(c *gin.Context) {
 		c.Set("base_path", basePath)
 	})
@@ -361,6 +365,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 			logger.Warning("start xray failed:", err)
 		}
 	}
+	service.LogOpenVPNLinesLeftOut()
 	// Check whether xray is running every second
 	_, _ = s.cron.AddJob(cadenceXrayRunning, job.NewCheckXrayRunningJob())
 
@@ -388,6 +393,7 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceTuic, tuicJob)
 	go tuicJob.Run()
 
+	service.SyncVpnPrivate()
 	openvpnJob := job.NewOpenVPNJob()
 	_, _ = s.cron.AddJob(cadenceOpenVPN, openvpnJob)
 	go openvpnJob.Run()
@@ -406,6 +412,13 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceL2TP, l2tpJob)
 	go l2tpJob.Run()
 	browserproxy.SetUnserved(service.UnservedAccount)
+	browserproxy.SetSignedOutLookup(func(browsers browserproxy.Browsers) browserproxy.Browsers {
+		signedOut, err := (&service.AppService{}).SignedOutBrowsers(browsers)
+		if err != nil {
+			logger.Warning("browser: reading the signed-in devices failed:", err)
+		}
+		return signedOut
+	})
 	browserJob := job.NewBrowserJob()
 	_, _ = s.cron.AddJob(cadenceBrowser, browserJob)
 	go browserJob.Run()
@@ -620,6 +633,20 @@ func (s *Server) memoryAlarmWanted() bool {
 }
 
 // Start initializes and starts the web server with configured settings, routes, and background jobs.
+// panelRequestTimeout bounds reading and answering one ordinary request; a guide upload extends it
+// while its bytes arrive.
+var panelRequestTimeout = 30 * time.Second
+
+func newPanelHTTPServer(engine http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           engine,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       panelRequestTimeout,
+		WriteTimeout:      panelRequestTimeout,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
 func (s *Server) Start() (err error) {
 	return s.start(true, true)
 }
@@ -745,13 +772,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	}
 	s.listener = listener
 
-	s.httpServer = &http.Server{
-		Handler:           engine,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
+	s.httpServer = newPanelHTTPServer(engine)
 
 	go network.ServeHTTP(s.httpServer, listener, "Web server")
 

@@ -17,7 +17,10 @@ func TestAddonGetsANarrowedTokenAndAWebhookAndLosesBoth(t *testing.T) {
 	if err := db.First(&owner).Error; err != nil {
 		t.Fatal(err)
 	}
-	actor := &access.Actor{UserId: owner.Id, Owner: true, Tier: owner.Tier}
+	actor, err := access.Resolve(&owner)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := &AddonService{}
 	manifest := `{"id":"mirza-bot","name":"Mirza Bot","version":"1.0.0","permissions":["users:read","users:write"],
 		"events":["user.limited","user.expired"],"webhook":"https://bot.example.com/manifold"}`

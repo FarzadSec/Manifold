@@ -290,7 +290,9 @@ export default function SubscriptionGeneralTab({
                 <RemarkTemplateField
                   value={allSetting.subVpnOnlyTemplate}
                   onChange={(v) => updateSetting({ subVpnOnlyTemplate: v })}
-                  maxLength={256}
+                  maxLength={512}
+                  multiline
+                  rows={5}
                 />
               </SettingListItem>
 

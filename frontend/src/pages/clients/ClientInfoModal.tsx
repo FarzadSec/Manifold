@@ -134,7 +134,8 @@ export default function ClientInfoModal({
   const hasSessions = (client?.inboundIds || []).some((id) =>
     countsClientSessions(inboundsById[id]?.protocol || ''),
   );
-  const canReadReports = access.can('settings:read') && !access.isReseller;
+  const canReadReports =
+    access.can('settings:read') && !access.isReseller && !access.me?.ownUsersOnly;
   const expiryLabel = (ts?: number) => {
     if (!ts) return '∞';
     if (ts < 0) {

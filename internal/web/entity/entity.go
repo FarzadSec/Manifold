@@ -30,6 +30,7 @@ type AllSetting struct {
 	WebBasePath           string `json:"webBasePath" form:"webBasePath"`
 	SessionMaxAge         int    `json:"sessionMaxAge" form:"sessionMaxAge" validate:"gte=1,lte=525600"`
 	TrustedProxyCIDRs     string `json:"trustedProxyCIDRs" form:"trustedProxyCIDRs"`
+	VpnAllowPrivate       bool   `json:"vpnAllowPrivate" form:"vpnAllowPrivate"`
 	RealityScanCandidates string `json:"realityScanCandidates" form:"realityScanCandidates"`
 	IpLimitAllowlist      string `json:"ipLimitAllowlist" form:"ipLimitAllowlist"`
 	PanelOutbound         string `json:"panelOutbound" form:"panelOutbound"`
@@ -45,6 +46,7 @@ type AllSetting struct {
 	SubExpiredTemplate         string `json:"subExpiredTemplate" form:"subExpiredTemplate"`
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
 	SubVpnOnlyTemplate         string `json:"subVpnOnlyTemplate" form:"subVpnOnlyTemplate"`
+	SubGuideMaxUploadMB        int    `json:"subGuideMaxUploadMB" form:"subGuideMaxUploadMB" validate:"gte=1,lte=4096"`
 	Datepicker                 string `json:"datepicker" form:"datepicker"`
 
 	TgBotEnable     bool   `json:"tgBotEnable" form:"tgBotEnable"`
@@ -95,10 +97,13 @@ type AllSetting struct {
 	SubJsonEnable  bool `json:"subJsonEnable" form:"subJsonEnable"`
 	AppEnable      bool `json:"appEnable" form:"appEnable"`
 	// Other addresses of the subscription server the app falls back to when its own is blocked.
-	AppMirrors             string `json:"appMirrors" form:"appMirrors"`
-	AppRenewUrl            string `json:"appRenewUrl" form:"appRenewUrl"`
-	AppStats               bool   `json:"appStats" form:"appStats"`
-	AppBrowser             bool   `json:"appBrowser" form:"appBrowser"`
+	AppMirrors  string `json:"appMirrors" form:"appMirrors"`
+	AppRenewUrl string `json:"appRenewUrl" form:"appRenewUrl"`
+	AppStats    bool   `json:"appStats" form:"appStats"`
+	AppBrowser  bool   `json:"appBrowser" form:"appBrowser"`
+	// Until 0.31, extensions before 2.3 pass with the device login from their seat's network.
+	AppBrowserOldExtensions bool `json:"appBrowserOldExtensions" form:"appBrowserOldExtensions"`
+
 	SubJsonAutoDetect      bool   `json:"subJsonAutoDetect" form:"subJsonAutoDetect"`
 	SubJsonAlwaysArray     bool   `json:"subJsonAlwaysArray" form:"subJsonAlwaysArray"`
 	SubJsonUserAgentRegex  string `json:"subJsonUserAgentRegex" form:"subJsonUserAgentRegex"`

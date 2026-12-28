@@ -3,7 +3,6 @@ package xray
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	statsService "github.com/xtls/xray-core/app/stats/command"
@@ -52,14 +51,11 @@ func (r *LiveReader) Counters(ctx context.Context, apiPort int) ([]livespeed.Cou
 
 // addLiveStat reads "<family><name>>>>traffic>>>uplink|downlink"; the uplink is the user's upload.
 func addLiveStat(byName map[string]*livespeed.Counter, family, stat string, value int64, at time.Time) {
-	rest, ok := strings.CutPrefix(stat, family)
-	if !ok {
+	counted, ok := parseTrafficStat(stat)
+	if !ok || counted.family != family {
 		return
 	}
-	name, direction, ok := strings.Cut(rest, ">>>traffic>>>")
-	if !ok || name == "" {
-		return
-	}
+	name := counted.name
 	key := family + name
 	c := byName[key]
 	if c == nil {
@@ -71,11 +67,10 @@ func addLiveStat(byName map[string]*livespeed.Counter, family, stat string, valu
 		}
 		byName[key] = c
 	}
-	switch direction {
-	case "uplink":
-		c.Up = value
-	case "downlink":
+	if counted.down {
 		c.Down = value
+	} else {
+		c.Up = value
 	}
 }
 

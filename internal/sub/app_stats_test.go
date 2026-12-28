@@ -20,7 +20,7 @@ func setAppSetting(t *testing.T, key, value string) {
 func TestAppProfileCarriesTheBackupLinksRenewLinkStatsAndFragment(t *testing.T) {
 	seedAppAccount(t, true)
 	setAppSetting(t, "appMirrors", "https://backup.example.com:2096/sub/\nhttps://cdn.example.net/s/")
-	setAppSetting(t, "appRenewUrl", "t.me/datacraft_bot?start=renew")
+	setAppSetting(t, "appRenewUrl", "t.me/example_bot?start=renew")
 	setAppSetting(t, "appStats", "true")
 	var vless model.Inbound
 	if err := database.GetDB().Where("tag = ?", "vless-de").First(&vless).Error; err != nil {
@@ -36,7 +36,7 @@ func TestAppProfileCarriesTheBackupLinksRenewLinkStatsAndFragment(t *testing.T) 
 	if !slices.Equal(mirrors, want) {
 		t.Fatalf("apiMirrors = %v, want %v", profile["apiMirrors"], want)
 	}
-	if profile["renewUrl"] != "https://t.me/datacraft_bot?start=renew" || profile["stats"] != true {
+	if profile["renewUrl"] != "https://t.me/example_bot?start=renew" || profile["stats"] != true {
 		t.Fatalf("renewUrl = %v, stats = %v", profile["renewUrl"], profile["stats"])
 	}
 	locations, _ := profile["locations"].([]any)

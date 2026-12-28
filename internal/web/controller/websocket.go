@@ -104,9 +104,9 @@ func (w *WebSocketController) HandleWebSocket(c *gin.Context) {
 		return
 	}
 
-	userID, epoch := user.Id, user.LoginEpoch
+	login := session.CurrentLogin(c)
 	w.service.HandleConnection(conn, clientip.Of(c), audience, func() (websocket.Audience, bool) {
-		current := session.StillSignedIn(userID, epoch)
+		current := login.User()
 		if current == nil {
 			return websocket.Audience{}, false
 		}

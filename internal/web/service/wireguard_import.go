@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
-	"unicode"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -58,28 +57,6 @@ type wireGuardHost interface {
 	Release(name string) (restore func(), err error)
 }
 
-// importedEmail turns a peer's name into a client email: the panel allows no
-// spaces, slashes or control characters in one.
-func importedEmail(name, fallback string) string {
-	var b strings.Builder
-	gap := false
-	for _, r := range strings.TrimSpace(name) {
-		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f || unicode.IsSpace(r) {
-			gap = true
-			continue
-		}
-		if gap && b.Len() > 0 {
-			b.WriteByte('-')
-		}
-		gap = false
-		b.WriteRune(r)
-	}
-	if email := b.String(); email != "" && email != "." && email != ".." {
-		return email
-	}
-	return fallback
-}
-
 type wireGuardImportBuilder struct {
 	iface   string
 	taken   func(email string) bool
@@ -117,7 +94,7 @@ func (b *wireGuardImportBuilder) add(name, publicKey, presharedKey string, allow
 	}
 	fallback := b.iface + "-" + wireguardHostAddr(normalized[0]).String()
 	client := model.Client{
-		Email:        b.freeEmail(importedEmail(name, fallback)),
+		Email:        b.freeEmail(cleanClientName(name, fallback)),
 		PublicKey:    publicKey,
 		PreSharedKey: presharedKey,
 		AllowedIPs:   normalized,
@@ -271,6 +248,10 @@ func (s *InboundService) importWireGuard(host wireGuardHost, userID int, name st
 	cfg, err := host.ReadForeign(name)
 	if err != nil {
 		return WireGuardImportResult{Interface: name}, err
+	}
+	// Refused before Release, which would take the interface down for nothing.
+	if !cfg.Hooks.Empty() && !s.MaySetHostCommands {
+		return WireGuardImportResult{Interface: name}, wgquick.ErrHooksNeedFullAdmin
 	}
 	emailTaken, err := takenClientEmails()
 	if err != nil {

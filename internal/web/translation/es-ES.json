@@ -99,16 +99,60 @@
     "expired": "Caducada",
     "depleted": "Datos agotados",
     "ofTotal": "de {total}",
-    "tabLinks": "Suscripción",
-    "tabApps": "Aplicaciones",
-    "tabConfigs": "Configuraciones",
-    "scanTitle": "Escanea con tu teléfono",
-    "scanHint": "Escanea este código en tu aplicación VPN para añadir la suscripción sin copiar el enlace.",
     "updateInterval": "Se actualiza automáticamente cada {hours} horas",
     "support": "Soporte",
     "qrTitle": "Escanea. Importa. Conéctate.",
     "qrHint": "Escanéalo con tu aplicación cliente. Mantén este código en privado.",
-    "saveQr": "Guardar QR"
+    "saveQr": "Guardar QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Tema",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "El túnel {tunnel} estaba atado a {address}, que este servidor no tiene; usará la dirección que elija la ruta.",
           "listenMissing": "La entrada {inbound} escuchaba en {address}, que este servidor no tiene; escuchará en todas las direcciones.",
           "portBusy": "El puerto {port} de la entrada {inbound} lo usa otro programa aquí; libérelo primero.",
-          "engineMissing": "{command} no está instalado y lo necesitan las entradas {inbounds}: ejecute de nuevo el instalador o instálelo."
+          "engineMissing": "{command} no está instalado y lo necesitan las entradas {inbounds}: ejecute de nuevo el instalador o instálelo.",
+          "fileRefused": "{path} no se restaura: la restauración solo escribe un certificado o una clave que nombra la propia base de datos de la copia, en la carpeta del panel, /root/cert o /etc/letsencrypt, y nunca sobre otro tipo de archivo. Cópielo usted mismo si una entrada lo necesita."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Perfil del cliente",
         "clientDirectives": "Líneas extra del perfil",
         "clientDirectivesHint": "Se añaden a cada perfil de esta entrada, una directiva de OpenVPN por línea, por ejemplo sndbuf 0. Se rechazan las líneas que escribe el panel.",
+        "clientDirectivesLeftOut": "Los perfiles omiten estas líneas: esta versión ya no las envía a los clientes. Se quedan aquí hasta que las quites.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Expiración",
       "addClients": "Añadir clientes",
       "limitIp": "Límite de IP",
-      "limitIpDesc": "Máximo de IP simultáneas en las entradas de Xray. 0 = ilimitado.",
+      "limitIpDesc": "Máximo de IP simultáneas en las entradas de Xray, y en las de Browser para una cuenta sin límite de usuarios. 0 = ilimitado.",
       "userLimit": "Límite de usuarios",
-      "userLimitDesc": "Dispositivos que una cuenta puede tener conectados a la vez por OpenVPN, L2TP y WireGuard, contados juntos en todas las ubicaciones. 0 = ilimitado.",
+      "userLimitDesc": "Dispositivos que una cuenta puede tener conectados a la vez por OpenVPN, L2TP, WireGuard y navegadores, contados juntos en todas las ubicaciones. 0 = ilimitado.",
       "connections": {
         "title": "Conexiones",
         "none": "No hay ninguna conexión OpenVPN, L2TP o WireGuard abierta.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "Token desde la página de Configuración del panel remoto",
       "apiTokenHint": "El panel remoto expone su token de API en Configuraciones de Seguridad → Token de API.",
       "apiTokenKeepHint": "Déjalo en blanco para mantener el token actual",
+      "apiTokenAgain": "Introduce de nuevo el token de API: el guardado solo se envía al servidor para el que se introdujo, y esta conexión ha cambiado.",
       "allowPrivateAddress": "Permitir dirección privada",
       "allowPrivateAddressHint": "Habilitar solo para nodos en una red privada o VPN.",
       "outboundTag": "Outbound de conexión",
@@ -1498,6 +1545,10 @@
         "saved": "CA de confianza guardado — reinicia el panel para aplicar"
       },
       "tlsSkipWarning": "Omitir la verificación elimina la protección contra ataques de intermediario; el token de API podría ser interceptado. Es preferible fijar el certificado.",
+      "plainHttpWarning": "http:// no está cifrado: cualquiera en el camino entre los dos servidores puede leer el token de API y todo lo que intercambian los paneles. Usa https:// siempre que puedas.",
+      "plainHttpAccept": "Acepto que esta conexión no está cifrada",
+      "plainHttpNeeded": "Usa https:// o marca esta casilla para continuar sin cifrado",
+      "notEncrypted": "Sin cifrar",
       "pinnedCert": "SHA-256 del certificado fijado",
       "pinnedCertHint": "SHA-256 del certificado del nodo en base64 o hex. Usa Obtener para leerlo del nodo ahora.",
       "pinnedCertPlaceholder": "SHA-256 en base64 o hex",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "Las actualizaciones de tráfico se envían a este URI.",
       "restartXrayOnClientDisable": "Cortar las conexiones de los clientes desactivados",
       "restartXrayOnClientDisableDesc": "Cuando un cliente deja de atenderse — desactivado automáticamente por vencimiento o límite de tráfico, o desactivado o eliminado a mano — se cortan de inmediato sus conexiones activas. Los demás clientes siguen conectados; Xray solo se reinicia si esas conexiones no se pueden cortar por separado.",
+      "vpnAllowPrivate": "Permitir que los usuarios de la VPN accedan a redes privadas",
+      "vpnAllowPrivateDesc": "Si está desactivado, los usuarios de WireGuard, OpenVPN, L2TP y AmneziaWG en modo kernel llegan a internet a través de este servidor, pero no a sus redes privadas (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), a sus contenedores ni entre ellos; el servidor DNS de su perfil sigue funcionando. Actívalo si alguien usa esta VPN para llegar a su propia red de casa u oficina. La dirección de metadatos de la nube y el correo al puerto 25 de internet siguen cerrados en ambos casos. Solo vale para este servidor: cada nodo tiene el interruptor en su propio panel.",
       "fragment": "Fragmentación",
       "fragmentDesc": "Habilitar la fragmentación para el paquete de saludo de TLS",
       "fragmentSett": "Configuración de Fragmentación",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "La app envía cómo fueron sus intentos de conexión (protocolo, ubicación, red, tiempo, código de error), sin la cuenta ni el dispositivo, para ver dónde falla la conexión.",
         "browser": "Extensión del navegador para todos",
         "browserDesc": "Todos los usuarios, nuevos o antiguos, se añaden automáticamente a las entradas Browser, sea cual sea su plan. El tráfico, el vencimiento y el límite de usuarios también cuentan allí.",
+        "browserOldExtensions": "Permitir extensiones de navegador anteriores a la 2.3",
+        "browserOldExtensionsDesc": "Las extensiones de DT Connect anteriores a la 2.3 pasan tráfico con el acceso propio del dispositivo, que una copia también podría usar. Mientras esté activo, ese navegador solo pasa mientras ocupa su plaza y solo desde la red en la que la tomó, y a un visitante de esa red se le pide un acceso. Desactívalo cuando tus clientes tengan la extensión 2.3.",
         "fragment": "Fragmentación TLS",
         "fragmentDesc": "La app divide el saludo TLS de las configuraciones V2Ray de esta ubicación en trozos pequeños, lo que evita el filtrado por SNI en algunas redes.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "Guardar configuración",
@@ -3199,6 +3326,7 @@
         "allow": "Permitir que el otro servidor cree un túnel aquí tras la prueba",
         "allowHint": "Durante una hora después de la prueba, el servidor que ejecuta este enlace puede configurar el extremo de este servidor de un túnel que haya medido: dirigido solo a ese servidor, en un puerto libre y con los puertos que se elijan allí. Si lo dejas desactivado, configuras ese extremo tú mismo con un código de emparejamiento.",
         "allowTrust": "Actívalo solo si el otro servidor también es tuyo: supone tanta confianza como un código de emparejamiento. A través de un túnel inverso de BackPack, el relé alcanza todos los servicios a los que llega el servidor del panel, incluso los abiertos solo para ese servidor, sean cuales sean los puertos elegidos.",
+        "testTrust": "Haz pruebas solo con un servidor tuyo o de confianza: mientras dura la prueba, envía tráfico a este servidor por los túneles de la prueba. El panel lo limita al puerto de la propia prueba y deja fuera los túneles que no puede limitar así.",
         "runHint": "Pega el enlace creado en el otro servidor. Este servidor construye los túneles con él, los mide y los ordena del mejor al peor. Ambos paneles deben tener la misma versión.",
         "code": "Enlace de prueba",
         "profile": "Prueba",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Elegir el panel maestro en el que confía este requiere además «Manage admins and roles».",
+        "settings_write": "Salvo el acceso por LDAP, los tokens y administradores de los bots, las copias enviadas a un chat, el servidor de correo y la dirección de tráfico: eso requiere «Manage admins and roles».",
+        "admins_write": "Administración completa: todo lo que decide quién dirige el panel, salvo la cuenta del propio propietario.",
+        "tokens_write": "Tokens para su propia cuenta, nunca con más permisos que ella.",
+        "audit_read": "Vaciar el registro o desactivarlo requiere «Manage admins and roles»."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Esto decide quién dirige el panel o adónde van sus datos, así que solo puede cambiarlo una cuenta con «Manage admins and roles».",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Permitir que el propietario entre con LDAP",
+      "ldapLoginHint": "Desactivado: el propietario entra solo con la contraseña de esta cuenta. Activado: quien administre el servidor LDAP también podrá abrir la cuenta del propietario.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Cambia tu propia contraseña en «My account».",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Usuarios a los que llega",
       "usersScopeHint": "Si las cuentas con este rol leen y cambian todos los usuarios o solo los que crearon. Un revendedor siempre se queda con los suyos.",
+      "ownScopeNote": "Una cuenta así tampoco recibe la configuración sin procesar, los registros, los informes de la app ni las copias de seguridad, tenga los permisos que tenga: en ellos aparecen todos los usuarios.",
       "scope": {
         "all": "Todos los usuarios",
         "readAll": "Ve a todos, cambia solo los suyos",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Los archivos subidos a la guía de conexión (vídeos e imágenes) no están en la copia: guarda copias y vuelve a subirlos tras una mudanza.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

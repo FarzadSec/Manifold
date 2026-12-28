@@ -99,16 +99,60 @@
     "expired": "Platnosť skončila",
     "depleted": "Dátový limit je vyčerpaný",
     "ofTotal": "z {total}",
-    "tabLinks": "Odber konfigurácií",
-    "tabApps": "Aplikácie",
-    "tabConfigs": "Konfigurácie",
-    "scanTitle": "Naskenujte telefónom",
-    "scanHint": "Naskenujte tento kód vo svojej VPN aplikácii. Odber konfigurácií sa pridá bez kopírovania odkazu.",
     "updateInterval": "Interval automatického obnovenia (hodiny): {hours}",
     "support": "Podpora",
     "qrTitle": "Naskenovať. Importovať. Pripojiť sa.",
     "qrHint": "Naskenujte kód v klientskej aplikácii. Nikomu ho nesprístupňujte.",
-    "saveQr": "Uložiť QR kód"
+    "saveQr": "Uložiť QR kód",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Vzhľad",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "Tunel {tunnel} bol viazaný na {address}, ktorú tento server nemá; použije adresu podľa trasy.",
           "listenMissing": "Inbound {inbound} počúval na {address}, ktorú server nemá; bude počúvať na všetkých adresách.",
           "portBusy": "Port {port} inboundu {inbound} drží iný program; najprv ho uvoľnite.",
-          "engineMissing": "{command} nie je nainštalovaný a potrebujú ho inboundy {inbounds}: spustite inštalátor znova alebo ho nainštalujte."
+          "engineMissing": "{command} nie je nainštalovaný a potrebujú ho inboundy {inbounds}: spustite inštalátor znova alebo ho nainštalujte.",
+          "fileRefused": "{path} sa neobnoví: obnova zapisuje iba certifikát alebo kľúč, ktorý uvádza databáza samotnej zálohy, v priečinku panela, /root/cert alebo /etc/letsencrypt, a nikdy cez súbor iného druhu. Ak ho inbound potrebuje, skopírujte ho sami."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Profil klienta",
         "clientDirectives": "Ďalšie riadky profilu",
         "clientDirectivesHint": "Pridajú sa do každého profilu tohto inboundu, jedna direktíva OpenVPN na riadok, napríklad sndbuf 0. Riadky, ktoré píše panel sám, sa odmietnu.",
+        "clientDirectivesLeftOut": "Profily tieto riadky vynechávajú: táto verzia ich už zákazníkom neposiela. Zostanú tu, kým ich neodstránite.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Platnosť do",
       "addClients": "Pridať klientov",
       "limitIp": "Limit IP adries",
-      "limitIpDesc": "Najvyšší počet súčasne používaných IP adries na vstupoch Xray. Hodnota 0 znamená bez obmedzenia.",
+      "limitIpDesc": "Najvyšší počet súčasne používaných IP adries na vstupoch Xray a pri účte bez limitu používateľov aj na vstupoch Browser. Hodnota 0 znamená bez obmedzenia.",
       "userLimit": "Limit používateľov",
-      "userLimitDesc": "Počet zariadení, ktoré môže mať účet pripojené naraz cez OpenVPN, L2TP a WireGuard, spolu vo všetkých lokalitách. Hodnota 0 znamená bez obmedzenia.",
+      "userLimitDesc": "Počet zariadení, ktoré môže mať účet pripojené naraz cez OpenVPN, L2TP, WireGuard a prehliadače, spolu vo všetkých lokalitách. Hodnota 0 znamená bez obmedzenia.",
       "connections": {
         "title": "Pripojenia",
         "none": "Žiadne otvorené pripojenie OpenVPN, L2TP ani WireGuard.",
@@ -1532,6 +1578,7 @@
       "apiTokenPlaceholder": "Token zo stránky Nastavenia vzdialeného panelu",
       "apiTokenHint": "Token API nájdete vo vzdialenom paneli v časti Overovanie → Token API.",
       "apiTokenKeepHint": "Prázdne pole ponechá aktuálny token",
+      "apiTokenAgain": "Zadajte API token znova: uložený sa posiela iba na server, pre ktorý bol zadaný, a toto pripojenie sa zmenilo.",
       "allowPrivateAddress": "Povoliť súkromnú adresu",
       "allowPrivateAddressHint": "Zapnite iba pri serveroch v súkromnej sieti alebo VPN.",
       "outboundTag": "Výstup na pripojenie",
@@ -1619,6 +1666,10 @@
         "saved": "Dôveryhodná autorita bola uložená. Zmenu použijete reštartom panelu."
       },
       "tlsSkipWarning": "Vynechanie overenia odstráni ochranu pred útokom sprostredkovateľa a token API môže byť zachytený. Uprednostnite pevný odtlačok certifikátu.",
+      "plainHttpWarning": "http:// nie je šifrované: ktokoľvek na ceste medzi oboma servermi si môže prečítať API token aj všetko, čo si panely vymieňajú. Ak je to možné, použite https://.",
+      "plainHttpAccept": "Súhlasím, že toto pripojenie nie je šifrované",
+      "plainHttpNeeded": "Použite https:// alebo začiarknite toto políčko, ak chcete pokračovať bez šifrovania",
+      "notEncrypted": "Nešifrované",
       "pinnedCert": "Pevný odtlačok certifikátu SHA-256",
       "pinnedCertHint": "SHA-256 certifikátu servera vo formáte Base64 alebo hex. Tlačidlo Získať ho načíta zo servera.",
       "pinnedCertPlaceholder": "SHA-256 vo formáte base64 alebo hex",
@@ -1842,6 +1893,8 @@
       "externalTrafficInformURIDesc": "Na túto URI sa posielajú aktualizácie spotreby.",
       "restartXrayOnClientDisable": "Ukončiť spojenia vypnutých klientov",
       "restartXrayOnClientDisableDesc": "Keď klient stratí prístup pre skončenú platnosť alebo vyčerpaný limit, prípadne ho správca vypne či odstráni, jeho aktívne spojenia sa hneď ukončia. Ostatní klienti zostanú pripojení; Xray sa reštartuje len vtedy, keď sa tieto spojenia nedajú ukončiť samostatne.",
+      "vpnAllowPrivate": "Povoliť používateľom VPN prístup do súkromných sietí",
+      "vpnAllowPrivateDesc": "Kým je to vypnuté, používatelia WireGuard, OpenVPN, L2TP a AmneziaWG v režime jadra sa cez tento server dostanú na internet, ale nie do jeho súkromných sietí (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), jeho kontajnerov ani k sebe navzájom; server DNS z ich profilu funguje ďalej. Zapnite to, ak niekto cez túto VPN pristupuje do vlastnej domácej alebo firemnej siete. Adresa metadát cloudu a pošta na port 25 v internete zostávajú zatvorené v oboch prípadoch. Platí len pre tento server: každý uzol má prepínač vo vlastnom paneli.",
       "fragment": "Fragmentácia",
       "fragmentDesc": "Zapnúť delenie paketu TLS hello.",
       "fragmentSett": "Nastavenia fragmentácie",
@@ -2192,6 +2245,8 @@
         "statsEnableDesc": "Aplikácia posiela výsledky pokusov o pripojenie (protokol, lokalita, sieť, čas, kód chyby) bez účtu a zariadenia, aby bolo vidieť, kde pripojenie zlyháva.",
         "browser": "Rozšírenie prehliadača pre všetkých",
         "browserDesc": "Každý používateľ, nový aj starý, sa automaticky pridá do vstupov Browser bez ohľadu na plán. Dáta, platnosť aj limit používateľov sa počítajú aj tam.",
+        "browserOldExtensions": "Povoliť rozšírenia prehliadača staršie ako 2.3",
+        "browserOldExtensionsDesc": "Rozšírenia DT Connect pred verziou 2.3 prepúšťajú prevádzku s vlastným prihlásením zariadenia, ktoré by mohla použiť aj jeho kópia. Kým je to zapnuté, taký prehliadač prejde len kým drží svoje miesto a len zo siete, v ktorej ho obsadil, a návštevníka z tej siete požiada o prihlásenie. Vypnite to, keď budú mať vaši zákazníci rozšírenie 2.3.",
         "fragment": "Fragmentácia TLS",
         "fragmentDesc": "Aplikácia rozdelí TLS hello konfigurácií V2Ray tejto lokality na malé časti, čo v niektorých sieťach obíde filtrovanie podľa SNI.",
         "stats": {
@@ -2465,7 +2520,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "Uložiť",
@@ -3199,6 +3326,7 @@
         "allow": "Povoliť druhému serveru vytvoriť tu po teste tunel",
         "allowHint": "Hodinu po teste môže server, ktorý tento odkaz spustí, nastaviť na tomto serveri druhý koniec tunela, ktorý zmeral: nasmerovaný iba na daný server, na voľnom porte a s portmi, ktoré sa tam zvolia. Ak to necháte vypnuté, tento koniec nastavíte sami párovacím kódom.",
         "allowTrust": "Zapnite to, len ak je aj druhý server váš: vyžaduje to rovnakú dôveru ako párovací kód. Cez reverzný tunel BackPack sa relay dostane ku každej službe, ku ktorej sa dostane server panela, aj k tým otvoreným len preň samotný, nech sú zvolené akékoľvek porty.",
+        "testTrust": "Testujte len so serverom, ktorý je váš alebo ktorému dôverujete: počas testu posiela prevádzku na tento server cez tunely testu. Panel ho obmedzí na vlastný port testu a vynechá tunely, ktoré takto obmedziť nevie.",
         "runHint": "Vložte odkaz vytvorený na druhom serveri. Tento server s ním vytvorí tunely, zmeria ich a zoradí od najlepšieho. Oba panely musia mať rovnakú verziu.",
         "code": "Testovací odkaz",
         "profile": "Test",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Na výber hlavného panela, ktorému tento panel dôveruje, treba aj oprávnenie „Manage admins and roles“.",
+        "settings_write": "Okrem prihlásenia cez LDAP, tokenov a správcov botov, posielania záloh do chatu, poštového servera a adresy na hlásenie prenosov: na to treba oprávnenie „Manage admins and roles“.",
+        "admins_write": "Úplná správa: všetko, čo rozhoduje o tom, kto riadi panel, okrem účtu samotného vlastníka.",
+        "tokens_write": "Tokeny iba pre vlastný účet, nikdy nie so širšími právami, než má účet.",
+        "audit_read": "Na vymazanie alebo vypnutie logu treba oprávnenie „Manage admins and roles“."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Toto rozhoduje o tom, kto riadi panel alebo kam idú jeho údaje, preto to môže zmeniť iba účet s oprávnením „Manage admins and roles“.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Povoliť vlastníkovi prihlásenie cez LDAP",
+      "ldapLoginHint": "Vypnuté: vlastník sa prihlási iba heslom tohto účtu. Zapnuté: účet vlastníka môže otvoriť aj ten, kto spravuje server LDAP.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Svoje vlastné heslo si zmeňte v časti „My account“.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Používatelia, na ktorých dosiahne",
       "usersScopeHint": "Či účty s touto rolou čítajú a menia všetkých používateľov, alebo len tých, ktorých vytvorili. Predajca vždy len svojich.",
+      "ownScopeNote": "Takýto účet bez ohľadu na oprávnenia nedostane surovú konfiguráciu, logy, hlásenia z aplikácie ani zálohy: sú v nich všetci používatelia.",
       "scope": {
         "all": "Všetci používatelia",
         "readAll": "Vidí všetkých, mení len svojich",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Súbory nahraté do návodu na pripojenie (videá a obrázky) nie sú v zálohe: uschovajte si ich kópie a po presune ich nahrajte znova.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

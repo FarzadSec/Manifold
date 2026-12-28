@@ -14,8 +14,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
+	goruntime "runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
@@ -53,10 +54,7 @@ import (
 
 // Compiled once at package load: GetTraffic runs on every traffic-stats tick,
 // so recompiling these per call is wasted work.
-var (
-	trafficRegex       = regexp.MustCompile(`(inbound|outbound)>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
-	clientTrafficRegex = regexp.MustCompile(`user>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
-)
+var ()
 
 // statsFamilies are polled one query each: outbound counters are named after third-party
 // subscription tags, and their reply must not take the clients' counters down with it.
@@ -105,14 +103,67 @@ func getOptionalUserString(user map[string]any, key string) (string, error) {
 	return strValue, nil
 }
 
+// apiSockets holds, by API port, the unix socket a running core serves that API on in place of TCP.
+var apiSockets sync.Map
+
+// APITarget is the gRPC target of the API a core serves under port: its socket, or loopback TCP.
+func APITarget(port int) string {
+	if socket, onSocket := apiSockets.Load(port); onSocket {
+		return "unix://" + socket.(string)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
+func setAPISocket(port int, socket string) {
+	if socket == "" {
+		apiSockets.Delete(port)
+		return
+	}
+	apiSockets.Store(port, socket)
+}
+
+// APISocketPath is where the panel's own core serves its API, for root alone: on loopback TCP any user
+// of the server, and every forwarder that dials 127.0.0.1, could add inbounds and read every account.
+func APISocketPath() string {
+	path := filepath.Join(config.GetBinFolderPath(), "xray-api.sock")
+	// The core takes only an absolute path for a socket, and the bin folder is relative by default.
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
+
+// PinAPIToSocket has the config's API inbound listen on APISocketPath; its port stays the API's name.
+// Windows keeps loopback TCP: a path there does not start with '/', which is how the panel finds the socket.
+func PinAPIToSocket(cfg *Config) {
+	if goruntime.GOOS == "windows" {
+		return
+	}
+	listen, _ := json.Marshal(APISocketPath() + ",0600")
+	for i := range cfg.InboundConfigs {
+		if cfg.InboundConfigs[i].Tag == "api" {
+			cfg.InboundConfigs[i].Listen = listen
+		}
+	}
+}
+
+// unixListenPath is the socket a listen value names ("/path,mode"), or "" for an address.
+func unixListenPath(listen []byte) string {
+	var value string
+	if json.Unmarshal(listen, &value) != nil || !strings.HasPrefix(value, "/") {
+		return ""
+	}
+	path, _, _ := strings.Cut(value, ",")
+	return path
+}
+
 // Init connects to the Xray API server and initializes handler and stats service clients.
 func (x *XrayAPI) Init(apiPort int) error {
 	if apiPort <= 0 || apiPort > math.MaxUint16 {
 		return fmt.Errorf("invalid Xray API port: %d", apiPort)
 	}
 
-	addr := fmt.Sprintf("127.0.0.1:%d", apiPort)
-	conn, err := grpc.NewClient(addr,
+	conn, err := grpc.NewClient(APITarget(apiPort),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxStatsReplyBytes)),
 	)
@@ -1076,10 +1127,10 @@ func (x *XrayAPI) GetTraffic() ([]*Traffic, []*ClientTraffic, error) {
 				lastValue = 0
 			}
 			value := stat.Value - lastValue
-			if matches := trafficRegex.FindStringSubmatch(stat.Name); len(matches) == 4 {
-				processTraffic(matches, value, tagTrafficMap)
-			} else if matches := clientTrafficRegex.FindStringSubmatch(stat.Name); len(matches) == 3 {
-				processClientTraffic(matches, value, emailTrafficMap)
+			if counted, ok := parseTrafficStat(stat.Name); ok && counted.family == "user>>>" {
+				processClientTraffic(counted, value, emailTrafficMap)
+			} else if ok {
+				processTraffic(counted, value, tagTrafficMap)
 			}
 		}
 	}
@@ -1164,11 +1215,37 @@ func IsUnimplementedErr(err error) bool {
 	return status.Code(err) == codes.Unimplemented
 }
 
-// processTraffic aggregates a traffic stat into trafficMap using regex matches and value.
-func processTraffic(matches []string, value int64, trafficMap map[string]*Traffic) {
-	isInbound := matches[1] == "inbound"
-	tag := matches[2]
-	isDown := matches[3] == "downlink"
+// trafficStat is one "<family><name>>>>traffic>>>uplink|downlink" counter of the core.
+type trafficStat struct {
+	family string
+	name   string
+	down   bool
+}
+
+// parseTrafficStat reads a counter from both ends, so a name that holds ">>>" stays whole and is never
+// read as the name of another account or inbound.
+func parseTrafficStat(stat string) (trafficStat, bool) {
+	for _, family := range statsFamilies {
+		rest, ok := strings.CutPrefix(stat, family)
+		if !ok {
+			continue
+		}
+		if name, ok := strings.CutSuffix(rest, ">>>traffic>>>uplink"); ok && name != "" {
+			return trafficStat{family: family, name: name}, true
+		}
+		if name, ok := strings.CutSuffix(rest, ">>>traffic>>>downlink"); ok && name != "" {
+			return trafficStat{family: family, name: name, down: true}, true
+		}
+		return trafficStat{}, false
+	}
+	return trafficStat{}, false
+}
+
+// processTraffic aggregates an inbound or outbound counter into trafficMap.
+func processTraffic(counted trafficStat, value int64, trafficMap map[string]*Traffic) {
+	isInbound := counted.family == "inbound>>>"
+	tag := counted.name
+	isDown := counted.down
 
 	if tag == "api" {
 		return
@@ -1192,9 +1269,9 @@ func processTraffic(matches []string, value int64, trafficMap map[string]*Traffi
 }
 
 // processClientTraffic updates clientTrafficMap with upload/download values for a client email.
-func processClientTraffic(matches []string, value int64, clientTrafficMap map[string]*ClientTraffic) {
-	email := matches[1]
-	isDown := matches[2] == "downlink"
+func processClientTraffic(counted trafficStat, value int64, clientTrafficMap map[string]*ClientTraffic) {
+	email := counted.name
+	isDown := counted.down
 
 	traffic, ok := clientTrafficMap[email]
 	if !ok {

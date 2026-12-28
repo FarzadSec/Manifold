@@ -159,6 +159,8 @@ restart_if_running() {
     fi
 }
 
+# apply_setting OPTIONS: a new login's password comes in MANIFOLD_PANEL_PASSWORD, not on a
+# command line, which every user of the server can read.
 apply_setting() {
     need_root
     local out
@@ -173,7 +175,7 @@ set_login() {
     local name="${1:-}" pass="${2:-}"
     [ -n "$name" ] || name=$(random_string 10)
     [ -n "$pass" ] || pass=$(random_string 16)
-    apply_setting -username "$name" -password "$pass"
+    MANIFOLD_PANEL_PASSWORD="$pass" apply_setting -username "$name"
     echo "Username: ${name}"
     echo "Password: ${pass}"
 }
@@ -272,11 +274,11 @@ reset_login() {
     read -rp "New password [random]: " pass || true
     [ -n "$name" ] || name=$(random_string 10)
     [ -n "$pass" ] || pass=$(random_string 16)
-    args=(-username "$name" -password "$pass")
+    args=(-username "$name")
     if confirm "Also turn off two-factor authentication?"; then
         args+=(-resetTwoFactor)
     fi
-    apply_setting "${args[@]}"
+    MANIFOLD_PANEL_PASSWORD="$pass" apply_setting "${args[@]}"
     echo "Username: ${green}${name}${plain}"
     echo "Password: ${green}${pass}${plain}"
 }
@@ -453,12 +455,18 @@ cert_menu() {
 
 # --- IP limit ---
 
+# private_logs FILE...: the files are there, for root alone: their lines name customers and their addresses.
+private_logs() {
+    (umask 077 && touch "$@")
+    chmod 600 "$@"
+}
+
 # Writes the Fail2ban jail that bans a client address the panel reported as over its IP limit.
 # $1 = log folder, $2 = comma-separated ports that must never be blocked, $3 = ban minutes.
 write_iplimit_jail() {
     local log_folder="$1" exempt_ports="$2" bantime="${3:-30}"
     mkdir -p "$log_folder" /etc/fail2ban/jail.d /etc/fail2ban/filter.d /etc/fail2ban/action.d
-    touch "${log_folder}/ip-limit.log" "${log_folder}/ip-limit-banned.log"
+    private_logs "${log_folder}/ip-limit.log" "${log_folder}/ip-limit-banned.log"
 
     cat >"/etc/fail2ban/jail.d/${JAIL}.conf" <<JAILCONF
 [${JAIL}]
@@ -990,7 +998,7 @@ log_menu() {
 
 # doctor: check what most often keeps the panel from being reached, with the fix for each.
 doctor() {
-    local port cert listen pid problems=0 free state count max
+    local port cert listen pid problems=0 free state count max tunnels
     if ! systemctl is-active --quiet manifold 2>/dev/null; then
         echo "${red}✗${plain} The service is not running. Its last lines:"
         journalctl -u manifold --no-pager -n 15 2>/dev/null || true
@@ -1073,16 +1081,15 @@ doctor() {
         echo "${yellow}!${plain} This kernel cannot carry L2TP itself, so every packet goes through a program"
         echo "  On Ubuntu: apt install linux-modules-extra-$(uname -r)"
     fi
-    if run_tunnel list >"${TMPDIR:-/tmp}/manifold-tunnels.$$" 2>&1; then
-        if grep -qE '[[:space:]](down|error)[[:space:]]' "${TMPDIR:-/tmp}/manifold-tunnels.$$"; then
+    if tunnels=$(run_tunnel list 2>&1); then
+        if grep -qE '[[:space:]](down|error)[[:space:]]' <<<"$tunnels"; then
             echo "${red}✗${plain} A tunnel is down:"
-            sed 's/^/  /' "${TMPDIR:-/tmp}/manifold-tunnels.$$"
+            echo "  ${tunnels//$'\n'/$'\n'  }"
             problems=$((problems + 1))
-        elif grep -q '^ID' "${TMPDIR:-/tmp}/manifold-tunnels.$$"; then
+        elif grep -q '^ID' <<<"$tunnels"; then
             echo "${green}✓${plain} Every tunnel is up or connecting"
         fi
     fi
-    rm -f "${TMPDIR:-/tmp}/manifold-tunnels.$$"
     if [ "$problems" -eq 0 ]; then
         echo "Panel address: $(access_url)"
     fi
@@ -1384,9 +1391,10 @@ pg_service() {
     return 1
 }
 
-# pg_sql SQL: one statement as the server's superuser, answered unaligned.
+# pg_sql SQL: one statement as the server's superuser, answered unaligned. It goes in by the input:
+# the one that makes the panel's role holds its password.
 pg_sql() {
-    (cd / && runuser -u postgres -- psql -XtAq -v ON_ERROR_STOP=1 -c "$1")
+    (cd / && runuser -u postgres -- psql -XtAq -v ON_ERROR_STOP=1 -f - <<<"$1;")
 }
 
 pg_local_ready() {
@@ -1505,11 +1513,11 @@ panel_start_checked() {
     systemctl is-active --quiet manifold
 }
 
-# db_to_postgres [DSN] [--yes] [--no-start]: the panel moves onto PostgreSQL, a
-# server set up here unless DSN names one. A panel without a database just gets the setting.
+# db_to_postgres [DSN] [--yes] [--no-start]: the panel moves onto PostgreSQL, a server set up here
+# unless DSN, or MANIFOLD_MIGRATE_DSN, names one. A panel without a database just gets the setting.
 db_to_postgres() {
     need_root
-    local dsn="" ask=1 start=1 choice="" was_running=0
+    local dsn="${MANIFOLD_MIGRATE_DSN:-}" ask=1 start=1 choice="" was_running=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --yes) ask=0 ;;
@@ -1547,7 +1555,7 @@ db_to_postgres() {
         was_running=1
         systemctl stop manifold
     fi
-    if [ -f "$DB_FILE" ] && ! "$BIN" migrate-db --dsn "$dsn"; then
+    if [ -f "$DB_FILE" ] && ! MANIFOLD_MIGRATE_DSN="$dsn" "$BIN" migrate-db; then
         [ "$was_running" -eq 0 ] || systemctl start manifold
         die "the copy into PostgreSQL failed; the panel still runs on SQLite"
     fi
@@ -1715,7 +1723,7 @@ tunnel_import() {
     need_root
     read -rp "Pairing code (from the tunnel's share button on the other panel): " code || true
     [ -n "$code" ] || die "no code given"
-    run_tunnel import "$code"
+    run_tunnel import - <<<"$code"
 }
 
 # relay_token makes the tunnel-scoped token a Manifold panel manages this relay's tunnels with.

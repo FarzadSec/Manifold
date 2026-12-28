@@ -99,16 +99,60 @@
     "expired": "期限切れ",
     "depleted": "データ上限到達",
     "ofTotal": "/ {total}",
-    "tabLinks": "サブスクリプション",
-    "tabApps": "アプリ",
-    "tabConfigs": "設定",
-    "scanTitle": "スマートフォンでスキャン",
-    "scanHint": "VPN アプリでこのコードをスキャンすると、リンクをコピーせずにサブスクリプションを追加できます。",
     "updateInterval": "{hours} 時間ごとに自動更新",
     "support": "サポート",
     "qrTitle": "スキャン。インポート。接続。",
     "qrHint": "クライアントアプリでスキャンしてください。このコードは他人に見せないでください。",
-    "saveQr": "QR を保存"
+    "saveQr": "QR を保存",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "テーマ",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "トンネル {tunnel} はこのサーバーにない {address} に固定されていました。ルートが選ぶアドレスを使います。",
           "listenMissing": "インバウンド {inbound} はこのサーバーにない {address} で待ち受けていました。すべてのアドレスで待ち受けます。",
           "portBusy": "インバウンド {inbound} のポート {port} はこのサーバーの別のプログラムが使っています。先に解放してください。",
-          "engineMissing": "{command} が未インストールで、インバウンド {inbounds} が必要としています。インストーラーを再実行するかインストールしてください。"
+          "engineMissing": "{command} が未インストールで、インバウンド {inbounds} が必要としています。インストーラーを再実行するかインストールしてください。",
+          "fileRefused": "{path} は復元されません。復元が書き込むのは、バックアップ自身のデータベースが指定する証明書または鍵だけで、パネルのフォルダー、/root/cert、/etc/letsencrypt の中に限られ、別の種類のファイルを上書きすることはありません。インバウンドに必要なら自分でコピーしてください。"
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "クライアントプロファイル",
         "clientDirectives": "プロファイルの追加行",
         "clientDirectivesHint": "このインバウンドの全プロファイルに追加されます。1 行に OpenVPN のディレクティブ 1 つ（例: sndbuf 0）。パネル自身が書く行は受け付けません。",
+        "clientDirectivesLeftOut": "プロファイルにはこれらの行が含まれません。このバージョンは顧客に送らなくなりました。削除するまでここに残ります。",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "有効期限",
       "addClients": "クライアントを追加",
       "limitIp": "IP 制限",
-      "limitIpDesc": "Xray インバウンドでの同時接続 IP の最大数。0 = 無制限。",
+      "limitIpDesc": "Xray インバウンドでの同時接続 IP の最大数。ユーザー制限のないアカウントでは Browser インバウンドにも適用されます。0 = 無制限。",
       "userLimit": "ユーザー上限",
-      "userLimitDesc": "OpenVPN・L2TP・WireGuard で 1 アカウントが同時に接続できる端末数。全ロケーション合計で数えます。0 = 無制限。",
+      "userLimitDesc": "OpenVPN・L2TP・WireGuard・ブラウザで 1 アカウントが同時に接続できる端末数。全ロケーション合計で数えます。0 = 無制限。",
       "connections": {
         "title": "接続",
         "none": "OpenVPN、L2TP、WireGuard の接続はありません。",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "リモートパネルの設定ページから取得したトークン",
       "apiTokenHint": "リモートパネルでは、セキュリティ設定 → APIトークン でAPIトークンを確認できます。",
       "apiTokenKeepHint": "現在のトークンを保持するには空欄のままにします",
+      "apiTokenAgain": "API トークンをもう一度入力してください。保存済みのトークンは入力時のサーバーにのみ送信され、この接続先は変更されています。",
       "allowPrivateAddress": "プライベートアドレスを許可",
       "allowPrivateAddressHint": "プライベートネットワークまたはVPN上のノードにのみ有効にします。",
       "outboundTag": "接続アウトバウンド",
@@ -1498,6 +1545,10 @@
         "saved": "信頼する CA を保存しました — 適用するにはパネルを再起動してください"
       },
       "tlsSkipWarning": "検証をスキップすると中間者攻撃への保護がなくなり、API トークンが傍受される恐れがあります。証明書のピン留めを推奨します。",
+      "plainHttpWarning": "http:// は暗号化されません。2 台のサーバー間の経路上にいる誰でも、API トークンとパネル間のすべての通信を読み取れます。可能な限り https:// を使用してください。",
+      "plainHttpAccept": "この接続が暗号化されないことを了承します",
+      "plainHttpNeeded": "https:// を使用するか、暗号化なしで続行する場合はこのボックスにチェックを入れてください",
+      "notEncrypted": "暗号化なし",
       "pinnedCert": "ピン留め証明書の SHA-256",
       "pinnedCertHint": "ノード証明書の SHA-256（base64 または hex）。「取得」でノードから今すぐ読み取れます。",
       "pinnedCertPlaceholder": "base64 または hex の SHA-256",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "トラフィックの更新ごとに外部 API に通知します。",
       "restartXrayOnClientDisable": "無効になったクライアントの接続を切断",
       "restartXrayOnClientDisableDesc": "クライアントがサービス対象でなくなったとき（有効期限や通信量上限による自動無効化、または手動での無効化・削除）、その接続だけをただちに切断します。他のクライアントの接続は維持され、個別に切断できない場合にのみ Xray を再起動します。",
+      "vpnAllowPrivate": "VPN ユーザーにプライベートネットワークへの接続を許可",
+      "vpnAllowPrivateDesc": "オフの間、WireGuard、OpenVPN、L2TP、カーネルモードの AmneziaWG のユーザーは、このサーバー経由でインターネットに接続できますが、サーバーのプライベートネットワーク（10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10）、コンテナ、ほかのユーザーには接続できません。プロファイルに書かれた DNS サーバーは引き続き使えます。この VPN で自宅や会社のネットワークに接続する人がいる場合はオンにしてください。クラウドのメタデータアドレスと、インターネットのポート 25 へのメール送信は、どちらの場合も閉じたままです。このサーバーだけの設定で、各ノードでは自身のパネルで切り替えます。",
       "fragment": "フラグメント",
       "fragmentDesc": "TLS helloパケットのフラグメントを有効にする",
       "fragmentSett": "設定",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "アプリが接続試行の結果(プロトコル、ロケーション、ネットワーク、時間、エラーコード)をアカウントや端末なしで送信し、どこで接続に失敗しているかを確認できます。",
         "browser": "全ユーザーにブラウザー拡張機能",
         "browserDesc": "新規・既存を問わず、プランに関係なく全ユーザーが Browser インバウンドに自動で追加されます。通信量、有効期限、ユーザー制限もそこで適用されます。",
+        "browserOldExtensions": "2.3 より古いブラウザー拡張機能を許可する",
+        "browserOldExtensionsDesc": "2.3 より前の DT Connect 拡張機能はデバイス自身のログインで通信を通しますが、そのコピーでも同じことができます。これがオンの間、そのブラウザーは席を保持している間だけ、席を取ったネットワークからだけ通信でき、そのネットワークからの訪問者にはログインが求められます。顧客が拡張機能 2.3 を使うようになったらオフにしてください。",
         "fragment": "TLS フラグメント",
         "fragmentDesc": "このロケーションの V2Ray 設定の TLS hello を小さく分割して送り、一部のネットワークで SNI ベースのフィルタリングを回避します。",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "importRules": "ルールをインポート",
@@ -3199,6 +3326,7 @@
         "allow": "テスト後に相手のサーバーがここにトンネルを作るのを許可",
         "allowHint": "テスト後 1 時間、このリンクを実行したサーバーは、測定したトンネルのこちら側を設定できます。接続先はそのサーバーだけで、空いているポートを使い、向こうで選んだポートを転送します。オフのままなら、こちら側はペアリングコードで自分で設定します。",
         "allowTrust": "相手のサーバーも自分のものである場合だけオンにしてください。ペアリングコードを渡すのと同じ信頼が必要です。BackPack のリバーストンネルを通じて、リレーは選んだポートに関係なく、パネルのサーバーが到達できるすべてのサービスに届きます。そのサーバー自身にだけ開いているものも含みます。",
+        "testTrust": "自分のサーバーか信頼できるサーバーとだけテストしてください。テスト中、そのサーバーはテスト用トンネルを通じてこのサーバーへ通信を送ります。パネルはそれをテスト自身のポートに制限し、制限できないトンネルはテストから外します。",
         "runHint": "相手のサーバーで作ったリンクを貼り付けてください。このサーバーが相手とトンネルを作って測定し、良い順に並べます。両方のパネルは同じバージョンである必要があります。",
         "code": "テストリンク",
         "profile": "テストの種類",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "このパネルが信頼するマスターを選ぶには「Manage admins and roles」の権限も必要です。",
+        "settings_write": "LDAP ログイン、ボットのトークンと管理者、チャットへのバックアップ送信、メールサーバー、トラフィック通知先は除きます。これらには「Manage admins and roles」の権限が必要です。",
+        "admins_write": "完全な管理権限：所有者自身のアカウントを除き、誰がパネルを管理するかを決めるすべて。",
+        "tokens_write": "自分のアカウント用のトークンのみで、アカウントの権限を超えることはありません。",
+        "audit_read": "ログの消去や停止には「Manage admins and roles」の権限が必要です。"
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "ここでは誰がパネルを管理し、データがどこへ送られるかが決まるため、「Manage admins and roles」の権限を持つアカウントだけが変更できます。",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "所有者の LDAP ログインを許可",
+      "ldapLoginHint": "オフ：所有者はこのアカウント自身のパスワードでのみログインします。オン：LDAP サーバーの管理者も所有者のアカウントを開けます。",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "自分のパスワードは「My account」で変更してください。",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "扱えるユーザー",
       "usersScopeHint": "このロールのアカウントがすべてのユーザーを閲覧・変更できるか、自分が作成したユーザーだけか。リセラーは常に自分のユーザーのみです。",
+      "ownScopeNote": "このアカウントは、ほかの権限にかかわらず、生の設定、ログ、アプリの報告、バックアップを見られません。すべてのユーザーが含まれるためです。",
       "scope": {
         "all": "すべてのユーザー",
         "readAll": "すべて閲覧、変更は自分のユーザーのみ",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. 接続ガイドのアップロード（動画と画像）はバックアップに含まれません。コピーを保管し、移行後にもう一度アップロードしてください。",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

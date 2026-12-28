@@ -31,15 +31,20 @@ const (
 )
 
 // The provider picks every redirect target, so each hop is resolved, checked and dialed by
-// the SSRF guard; its headers are bounded like its body.
-var subscriptionHTTPClient = &http.Client{
-	Timeout: 6 * time.Second,
-	Transport: &http.Transport{
-		DialContext:            netsafe.SSRFGuardedDialContext,
-		TLSHandshakeTimeout:    5 * time.Second,
-		MaxResponseHeaderBytes: 64 << 10,
-		IdleConnTimeout:        90 * time.Second,
-	},
+// the SSRF guard; its headers are bounded like its body. A reseller's links have a client of
+// their own: a connection kept from an operator's was let to places a reseller's may not go.
+var subscriptionHTTPClient, resellerSubscriptionHTTPClient = guardedSubscriptionClient(), guardedSubscriptionClient()
+
+func guardedSubscriptionClient() *http.Client {
+	return &http.Client{
+		Timeout: 6 * time.Second,
+		Transport: &http.Transport{
+			DialContext:            netsafe.SSRFGuardedDialContext,
+			TLSHandshakeTimeout:    5 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			IdleConnTimeout:        90 * time.Second,
+		},
+	}
 }
 
 // subscriptionProxy is the host's proxy setting: the proxy is the operator's and does the
@@ -49,17 +54,36 @@ var subscriptionProxy = http.ProxyFromEnvironment
 var proxiedSubscriptionHTTPClient = &http.Client{
 	Timeout: 6 * time.Second,
 	Transport: &http.Transport{
-		Proxy:                  func(r *http.Request) (*url.URL, error) { return subscriptionProxy(r) },
+		Proxy: func(r *http.Request) (*url.URL, error) {
+			if err := checkResellerHop(r); err != nil {
+				return nil, err
+			}
+			return subscriptionProxy(r)
+		},
 		TLSHandshakeTimeout:    5 * time.Second,
 		MaxResponseHeaderBytes: 64 << 10,
 		IdleConnTimeout:        90 * time.Second,
 	},
 }
 
+type resellerLinkCtxKey struct{}
+
+// checkResellerHop keeps the proxy, which no dial guard is in front of, from taking a reseller's
+// request or its redirects to a private address or back to this server.
+func checkResellerHop(r *http.Request) error {
+	if reseller, _ := r.Context().Value(resellerLinkCtxKey{}).(bool); !reseller {
+		return nil
+	}
+	return netsafe.CheckHost(r.Context(), r.URL.Hostname())
+}
+
 // subscriptionClientFor picks the proxied client when the host's proxy setting covers req.
-func subscriptionClientFor(req *http.Request) *http.Client {
+func subscriptionClientFor(req *http.Request, byReseller bool) *http.Client {
 	if proxyURL, err := subscriptionProxy(req); err == nil && proxyURL != nil {
 		return proxiedSubscriptionHTTPClient
+	}
+	if byReseller {
+		return resellerSubscriptionHTTPClient
 	}
 	return subscriptionHTTPClient
 }
@@ -102,34 +126,39 @@ type subscriptionFetchResult struct {
 // subscription URL, using a short-lived cache. On any failure it returns the
 // last cached value (if present) or nil — never an error, so the rest of the
 // client's subscription still renders.
-func fetchSubscriptionLinks(rawURL string) subscriptionFetchResult {
+func fetchSubscriptionLinks(rawURL string, byReseller bool) subscriptionFetchResult {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
 		return subscriptionFetchResult{}
 	}
+	key := rawURL
+	if byReseller {
+		// What an operator's link fetched from the inside is not a reseller's to read.
+		key = "reseller " + rawURL
+	}
 
 	subscriptionCache.Lock()
-	cached, ok := subscriptionCache.m[rawURL]
+	cached, ok := subscriptionCache.m[key]
 	if ok && time.Since(cached.fetchedAt) < subscriptionCacheTTL {
 		subscriptionCache.Unlock()
 		return subscriptionFetchResult{links: cached.links}
 	}
-	if fetch, waiting := subscriptionCache.inflight[rawURL]; waiting {
+	if fetch, waiting := subscriptionCache.inflight[key]; waiting {
 		subscriptionCache.Unlock()
 		<-fetch.done
 		return subscriptionFetchResult{links: fetch.links}
 	}
 	fetch := &subscriptionFetch{done: make(chan struct{})}
-	subscriptionCache.inflight[rawURL] = fetch
+	subscriptionCache.inflight[key] = fetch
 	subscriptionCache.Unlock()
 	defer func() {
 		subscriptionCache.Lock()
 		close(fetch.done)
-		delete(subscriptionCache.inflight, rawURL)
+		delete(subscriptionCache.inflight, key)
 		subscriptionCache.Unlock()
 	}()
 
-	links, err := doFetchSubscriptionLinks(rawURL)
+	links, err := doFetchSubscriptionLinks(rawURL, byReseller)
 	if err != nil {
 		if ok {
 			fetch.links = cached.links
@@ -138,8 +167,8 @@ func fetchSubscriptionLinks(rawURL string) subscriptionFetchResult {
 	}
 
 	subscriptionCache.Lock()
-	subscriptionCache.m[rawURL] = subscriptionCacheEntry{links: links, fetchedAt: time.Now()}
-	trimSubscriptionCacheLocked(rawURL)
+	subscriptionCache.m[key] = subscriptionCacheEntry{links: links, fetchedAt: time.Now()}
+	trimSubscriptionCacheLocked(key)
 	subscriptionCache.Unlock()
 	fetch.links = links
 	return subscriptionFetchResult{links: links, fetched: true}
@@ -187,21 +216,25 @@ func recordExternalSubscriptionFetch(rawURL string, fetchErr error) {
 	}
 }
 
-func doFetchSubscriptionLinks(rawURL string) ([]string, error) {
+func doFetchSubscriptionLinks(rawURL string, byReseller bool) ([]string, error) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, service.WithoutRequestURL(err)
 	}
 	// A provider on the operator's own network is fetched; the hops a public provider picks by
-	// redirecting stay held to public addresses.
-	req = req.WithContext(netsafe.ContextWithAllowPrivate(req.Context(), operatorChosePrivateHost(req.URL)))
+	// redirecting stay held to public addresses. A reseller's link is no operator's choice.
+	if byReseller {
+		req = req.WithContext(netsafe.ContextWithRefuseOwn(context.WithValue(req.Context(), resellerLinkCtxKey{}, true)))
+	} else {
+		req = req.WithContext(netsafe.ContextWithAllowPrivate(req.Context(), operatorChosePrivateHost(req.URL)))
+	}
 	// Some providers gate the link body on a known client User-Agent.
 	req.Header.Set("User-Agent", externalSubUserAgent())
 	// A 3x-ui donor with an HWID limit answers 404 when the header is empty (#6559).
 	if hwid := service.ExternalSubscriptionHwid(); hwid != "" {
 		req.Header.Set("X-HWID", hwid)
 	}
-	resp, err := subscriptionClientFor(req).Do(req)
+	resp, err := subscriptionClientFor(req, byReseller).Do(req)
 	if err != nil {
 		return nil, service.WithoutRequestURL(err)
 	}

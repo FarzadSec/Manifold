@@ -99,16 +99,60 @@
     "expired": "Kedaluwarsa",
     "depleted": "Kuota habis",
     "ofTotal": "dari {total}",
-    "tabLinks": "Langganan",
-    "tabApps": "Aplikasi",
-    "tabConfigs": "Konfigurasi",
-    "scanTitle": "Pindai dengan ponsel",
-    "scanHint": "Pindai kode ini di aplikasi VPN untuk menambahkan langganan tanpa menyalin tautan.",
     "updateInterval": "Diperbarui otomatis setiap {hours} jam",
     "support": "Dukungan",
     "qrTitle": "Pindai. Impor. Terhubung.",
     "qrHint": "Pindai dengan aplikasi klien Anda. Jaga kerahasiaan kode ini.",
-    "saveQr": "Simpan QR"
+    "saveQr": "Simpan QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Tema",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "Terowongan {tunnel} terikat ke {address} yang tidak dimiliki server ini; ia akan memakai alamat pilihan rute.",
           "listenMissing": "Inbound {inbound} mendengarkan di {address} yang tidak dimiliki server ini; ia akan mendengarkan di semua alamat.",
           "portBusy": "Port {port} milik inbound {inbound} dipakai program lain di server ini; bebaskan dahulu.",
-          "engineMissing": "{command} belum terpasang dan dibutuhkan inbound {inbounds}: jalankan lagi pemasang atau pasang."
+          "engineMissing": "{command} belum terpasang dan dibutuhkan inbound {inbounds}: jalankan lagi pemasang atau pasang.",
+          "fileRefused": "{path} tidak dipulihkan: pemulihan hanya menulis sertifikat atau kunci yang disebut basis data cadangan itu sendiri, di folder panel, /root/cert atau /etc/letsencrypt, dan tidak pernah menimpa berkas jenis lain. Salin sendiri jika sebuah inbound membutuhkannya."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Profil klien",
         "clientDirectives": "Baris profil tambahan",
         "clientDirectivesHint": "Ditambahkan ke setiap profil inbound ini, satu direktif OpenVPN per baris, misalnya sndbuf 0. Baris yang ditulis panel sendiri ditolak.",
+        "clientDirectivesLeftOut": "Profil tidak menyertakan baris ini: versi ini tidak lagi mengirimnya ke pelanggan. Baris tetap di sini sampai Anda menghapusnya.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Kedaluwarsa",
       "addClients": "Tambah klien",
       "limitIp": "Batas IP",
-      "limitIpDesc": "Jumlah maksimum IP bersamaan pada inbound Xray. 0 = tidak terbatas.",
+      "limitIpDesc": "Jumlah maksimum IP bersamaan pada inbound Xray, dan pada inbound Browser untuk akun tanpa batas pengguna. 0 = tidak terbatas.",
       "userLimit": "Batas pengguna",
-      "userLimitDesc": "Jumlah perangkat yang boleh terhubung bersamaan untuk satu akun lewat OpenVPN, L2TP, dan WireGuard, dihitung bersama di semua lokasi. 0 = tidak terbatas.",
+      "userLimitDesc": "Jumlah perangkat yang boleh terhubung bersamaan untuk satu akun lewat OpenVPN, L2TP, WireGuard, dan browser, dihitung bersama di semua lokasi. 0 = tidak terbatas.",
       "connections": {
         "title": "Koneksi",
         "none": "Tidak ada koneksi OpenVPN, L2TP, atau WireGuard yang terbuka.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "Token dari halaman Pengaturan panel jarak jauh",
       "apiTokenHint": "Panel jarak jauh menampilkan token API-nya di Otentikasi → Token API.",
       "apiTokenKeepHint": "Biarkan kosong untuk mempertahankan token saat ini",
+      "apiTokenAgain": "Masukkan lagi token API: token tersimpan hanya dikirim ke server tempat token itu dimasukkan, dan koneksi ini telah berubah.",
       "allowPrivateAddress": "Izinkan alamat pribadi",
       "allowPrivateAddressHint": "Aktifkan hanya untuk node di jaringan pribadi atau VPN.",
       "outboundTag": "Outbound koneksi",
@@ -1498,6 +1545,10 @@
         "saved": "CA tepercaya disimpan — mulai ulang panel untuk menerapkan"
       },
       "tlsSkipWarning": "Melewati verifikasi menghilangkan perlindungan terhadap serangan man-in-the-middle — token API bisa disadap. Lebih baik pin sertifikat.",
+      "plainHttpWarning": "http:// tidak terenkripsi: siapa pun di jalur antara kedua server dapat membaca token API dan semua yang dipertukarkan panel. Gunakan https:// bila memungkinkan.",
+      "plainHttpAccept": "Saya menerima bahwa koneksi ini tidak terenkripsi",
+      "plainHttpNeeded": "Gunakan https://, atau centang kotak ini untuk melanjutkan tanpa enkripsi",
+      "notEncrypted": "Tidak terenkripsi",
       "pinnedCert": "SHA-256 sertifikat yang dipin",
       "pinnedCertHint": "SHA-256 sertifikat node dalam base64 atau hex. Gunakan Ambil untuk membacanya dari node sekarang.",
       "pinnedCertPlaceholder": "SHA-256 base64 atau hex",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "Pembaruan lalu lintas dikirim ke URI ini.",
       "restartXrayOnClientDisable": "Putuskan Koneksi Klien yang Dinonaktifkan",
       "restartXrayOnClientDisableDesc": "Saat klien berhenti dilayani — dinonaktifkan otomatis karena kedaluwarsa atau batas trafik, atau dinonaktifkan maupun dihapus secara manual — koneksi aktifnya langsung diputus. Klien lain tetap tersambung; Xray hanya dimulai ulang bila koneksi itu tidak dapat diputus sendiri.",
+      "vpnAllowPrivate": "Izinkan Pengguna VPN Mengakses Jaringan Privat",
+      "vpnAllowPrivateDesc": "Jika nonaktif, pengguna WireGuard, OpenVPN, L2TP, dan AmneziaWG mode kernel mencapai internet melalui server ini, tetapi tidak jaringan privatnya (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), kontainernya, atau satu sama lain; server DNS pada profil mereka tetap berfungsi. Aktifkan jika ada yang memakai VPN ini untuk mengakses jaringan rumah atau kantornya sendiri. Alamat metadata cloud dan email ke port 25 di internet tetap ditutup dalam kedua keadaan. Hanya berlaku untuk server ini: setiap node punya sakelarnya di panelnya sendiri.",
       "fragment": "Fragmentasi",
       "fragmentDesc": "Aktifkan fragmentasi untuk paket hello TLS",
       "fragmentSett": "Pengaturan Fragmentasi",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "Aplikasi mengirim hasil percobaan koneksinya (protokol, lokasi, jaringan, waktu, kode galat) tanpa akun atau perangkat, agar terlihat di mana koneksi gagal.",
         "browser": "Ekstensi peramban untuk semua pengguna",
         "browserDesc": "Setiap pengguna, baru maupun lama, otomatis ditambahkan ke inbound Browser apa pun paketnya. Trafik, masa berlaku, dan batas pengguna juga dihitung di sana.",
+        "browserOldExtensions": "Izinkan ekstensi browser yang lebih lama dari 2.3",
+        "browserOldExtensionsDesc": "Ekstensi DT Connect sebelum 2.3 meneruskan lalu lintas dengan login perangkat itu sendiri, yang juga bisa dipakai oleh salinannya. Selama ini aktif, browser tersebut hanya lolos selama memegang kursinya dan hanya dari jaringan tempat ia mengambil kursi itu, dan pengunjung dari jaringan itu diminta login. Matikan setelah pelanggan Anda memakai ekstensi 2.3.",
         "fragment": "Fragmen TLS",
         "fragmentDesc": "Aplikasi memecah TLS hello konfigurasi V2Ray lokasi ini menjadi potongan kecil, yang menembus penyaringan berbasis SNI di beberapa jaringan.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "Simpan",
@@ -3199,6 +3326,7 @@
         "allow": "Izinkan server lain membuat tunnel di sini setelah uji",
         "allowHint": "Selama satu jam setelah uji, server yang menjalankan tautan ini dapat menyiapkan ujung server ini dari tunnel yang telah diukurnya: hanya mengarah ke server itu, di port yang bebas, dan meneruskan port yang dipilih di sana. Bila dibiarkan mati, Anda menyiapkan ujung ini sendiri dengan kode pemasangan.",
         "allowTrust": "Nyalakan hanya bila server lain itu juga milik Anda: kepercayaannya sebesar kode pemasangan. Lewat tunnel terbalik BackPack, relay menjangkau semua layanan yang dapat dijangkau server panel, termasuk yang hanya terbuka bagi server itu sendiri, port apa pun yang dipilih.",
+        "testTrust": "Uji hanya dengan server milik Anda atau yang Anda percayai: selama pengujian, server itu mengirim lalu lintas ke server ini melalui terowongan pengujian. Panel membatasinya ke port pengujian saja, dan melewatkan terowongan yang tidak dapat dibatasi seperti itu.",
         "runHint": "Tempel tautan yang dibuat di server lain. Server ini membangun tunnel dengannya, mengukurnya, dan mengurutkannya dari yang terbaik. Kedua panel harus memakai versi yang sama.",
         "code": "Tautan uji",
         "profile": "Uji",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Memilih panel induk yang dipercaya panel ini juga memerlukan izin “Manage admins and roles”.",
+        "settings_write": "Kecuali login LDAP, token dan admin bot, pengiriman cadangan ke obrolan, server email, dan alamat laporan trafik: semua itu memerlukan izin “Manage admins and roles”.",
+        "admins_write": "Administrasi penuh: semua yang menentukan siapa yang menjalankan panel, kecuali akun pemilik sendiri.",
+        "tokens_write": "Token untuk akunnya sendiri, tidak pernah melebihi izin akun itu.",
+        "audit_read": "Mengosongkan atau mematikan log memerlukan izin “Manage admins and roles”."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Bagian ini menentukan siapa yang menjalankan panel atau ke mana datanya dikirim, jadi hanya akun dengan izin “Manage admins and roles” yang dapat mengubahnya.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Izinkan pemilik masuk lewat LDAP",
+      "ldapLoginHint": "Mati: pemilik hanya masuk dengan kata sandi akun ini sendiri. Nyala: siapa pun yang mengelola server LDAP juga dapat membuka akun pemilik.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Ubah kata sandi Anda sendiri di “My account”.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Pengguna yang dijangkau",
       "usersScopeHint": "Apakah akun dengan peran ini membaca dan mengubah semua pengguna atau hanya pengguna yang mereka buat. Reseller selalu hanya pada miliknya.",
+      "ownScopeNote": "Akun seperti ini juga tidak mendapat konfigurasi mentah, log, laporan aplikasi, atau cadangan, apa pun izinnya: semua pengguna terlihat di sana.",
       "scope": {
         "all": "Semua pengguna",
         "readAll": "Melihat semua, mengubah miliknya saja",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Unggahan panduan koneksi (video dan gambar) tidak ada di cadangan: simpan salinannya dan unggah lagi setelah pindah server.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

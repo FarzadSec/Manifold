@@ -124,7 +124,12 @@ func ownerActor() (*access.Actor, error) {
 	if err := database.GetDB().Where("is_owner = ?", true).First(&owner).Error; err != nil {
 		return nil, err
 	}
-	return access.Resolve(&owner)
+	actor, err := access.Resolve(&owner)
+	if err != nil {
+		return nil, err
+	}
+	actor.ViaToken = true
+	return actor, nil
 }
 
 func tokenActor(token *model.ApiToken) (*access.Actor, error) {
@@ -224,6 +229,41 @@ var tunnelBenchScopeAllow = map[string]map[string]struct{}{
 
 var nodeAdminScopeAllow = map[string]map[string]struct{}{
 	"/server/updatePanel": {http.MethodPost: {}},
+}
+
+// mayGrantScope reports whether actor may hand out a token of a machine scope: such a token acts
+// as the owner, so it takes full administration and every right the scope's routes ask for.
+func mayGrantScope(actor *access.Actor, scope string) bool {
+	covers := func(allow map[string]map[string]struct{}) bool {
+		for path, methods := range allow {
+			for method := range methods {
+				if rule, ok := access.RouteRule(method, path); !ok || !actor.Allows(rule) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if scope == model.ApiScopeMonitor {
+		for path := range monitorScopeAllow {
+			if rule, ok := access.RouteRule(http.MethodGet, path); !ok || !actor.Allows(rule) {
+				return false
+			}
+		}
+		return true
+	}
+	if !actor.FullAdmin() {
+		return false
+	}
+	switch scope {
+	case model.ApiScopeNodeSync:
+		return covers(nodeSyncScopeAllow)
+	case model.ApiScopeNodeAdmin:
+		return covers(nodeSyncScopeAllow) && covers(nodeAdminScopeAllow)
+	case model.ApiScopeTunnel:
+		return covers(tunnelScopeAllow)
+	}
+	return false
 }
 
 func scopeAllows(allow map[string]map[string]struct{}, path, method string) bool {
@@ -353,6 +393,7 @@ func (a *APIController) initRouter(g *gin.RouterGroup) {
 	// Subscription balancers — client-side balancers for the JSON sub output
 	NewSubBalancerController(api)
 	NewAppController(api.Group("/app"))
+	NewSubGuideController(api.Group("/subGuide"))
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)

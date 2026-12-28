@@ -47,7 +47,7 @@ type Manager struct {
 	ipsec           ipsecBackend
 	missingPrograms func(withIPsec bool) []string
 	startDaemon     func(f files) (daemon, error)
-	applyEgress     func(owner string, subnet netip.Prefix) error
+	applyEgress     func(owner string, subnet netip.Prefix, dns []string) error
 	requireIPsec    func(owner string, port int) error
 	removeEgress    func(owner string)
 }
@@ -151,7 +151,7 @@ func (m *Manager) launchLocked(inst Instance) (err error) {
 			m.withdrawLocked(inst.Id, f)
 		}
 	}()
-	if err := m.applyEgress(egressOwner(inst.Id), inst.Subnet); err != nil {
+	if err := m.applyEgress(egressOwner(inst.Id), inst.Subnet, inst.DNS); err != nil {
 		return err
 	}
 	// The guard goes in before anything listens, so no session is ever taken in plain text.

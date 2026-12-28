@@ -115,13 +115,24 @@ func (s *SpeedService) DesiredAccounts() ([]speedlimit.Account, error) {
 		return nil, nil
 	}
 	accounts := make([]speedlimit.Account, len(rows))
-	byEmail := make(map[string]*speedlimit.Account, len(rows))
+	byEmail, byFolded := make(map[string]int, len(rows)), make(map[string]int, len(rows))
 	for i, r := range rows {
 		accounts[i] = speedlimit.Account{ID: r.Id, Mbps: r.SpeedLimit}
-		byEmail[strings.ToLower(r.Email)] = &accounts[i]
+		byEmail[r.Email], byFolded[strings.ToLower(r.Email)] = i, i
+	}
+	accountOf := func(email string) *speedlimit.Account {
+		if i, ok := byEmail[email]; ok {
+			return &accounts[i]
+		}
+		if i, ok := byFolded[strings.ToLower(email)]; ok {
+			if same, err := SameUser(database.GetDB(), rows[i].Email, email); err == nil && same {
+				return &accounts[i]
+			}
+		}
+		return nil
 	}
 	addAddrs := func(email string, addrs []netip.Prefix) {
-		if a := byEmail[strings.ToLower(email)]; a != nil {
+		if a := accountOf(email); a != nil {
 			a.Addrs = append(a.Addrs, addrs...)
 		}
 	}
@@ -157,7 +168,7 @@ func (s *SpeedService) DesiredAccounts() ([]speedlimit.Account, error) {
 		addAddrs(email, addrs)
 	}
 	for email, ifaces := range speedSessions.l2tp() {
-		if a := byEmail[strings.ToLower(email)]; a != nil {
+		if a := accountOf(email); a != nil {
 			a.Ifaces = append(a.Ifaces, ifaces...)
 		}
 	}

@@ -99,16 +99,60 @@
     "expired": "منتهي الصلاحية",
     "depleted": "نفدت البيانات",
     "ofTotal": "من {total}",
-    "tabLinks": "الاشتراك",
-    "tabApps": "التطبيقات",
-    "tabConfigs": "الكونفيجات",
-    "scanTitle": "امسح بهاتفك",
-    "scanHint": "امسح هذا الرمز في تطبيق VPN لإضافة الاشتراك دون نسخ الرابط.",
     "updateInterval": "تحديث تلقائي كل {hours} ساعة",
     "support": "الدعم",
     "qrTitle": "امسح. استورد. اتصل.",
     "qrHint": "امسح الرمز بتطبيق العميل. لا تشارك هذا الرمز مع أحد.",
-    "saveQr": "حفظ QR"
+    "saveQr": "حفظ QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "الثيم",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "كان النفق {tunnel} مربوطاً بـ {address} غير الموجود هنا؛ سيستخدم العنوان الذي يختاره المسار.",
           "listenMissing": "كان الوارد {inbound} يستمع على {address} غير الموجود هنا؛ سيستمع على كل العناوين.",
           "portBusy": "المنفذ {port} للوارد {inbound} يشغله برنامج آخر هنا؛ حرّره أولاً.",
-          "engineMissing": "{command} غير مثبّت وتحتاجه الواردات {inbounds}: أعد تشغيل المثبّت أو ثبّته."
+          "engineMissing": "{command} غير مثبّت وتحتاجه الواردات {inbounds}: أعد تشغيل المثبّت أو ثبّته.",
+          "fileRefused": "لن يُستعاد هذا الملف، لأن الاستعادة لا تكتب إلا شهادة أو مفتاحًا تذكره قاعدة بيانات النسخة الاحتياطية نفسها، في مجلد اللوحة أو ‎/root/cert أو ‎/etc/letsencrypt، ولا تكتب أبدًا فوق ملف من نوع آخر. انسخه بنفسك إن احتاجه وارد: ‎{path}"
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "ملف تعريف العميل",
         "clientDirectives": "أسطر إضافية في الملف",
         "clientDirectivesHint": "تضاف إلى كل ملفات هذا الوارد، سطر لكل توجيه OpenVPN، مثل sndbuf 0. تُرفض الأسطر التي يكتبها اللوحة بنفسها.",
+        "clientDirectivesLeftOut": "تُستبعد هذه الأسطر من الملفات الشخصية: لم يعد هذا الإصدار يرسلها إلى العملاء. تبقى هنا حتى تحذفها.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "انتهاء الصلاحية",
       "addClients": "إضافة عملاء",
       "limitIp": "حد عناوين IP",
-      "limitIpDesc": "الحد الأقصى لعناوين IP المتزامنة على مداخل Xray. 0 = غير محدود.",
+      "limitIpDesc": "الحد الأقصى لعناوين IP المتزامنة على مداخل Xray، وعلى مداخل Browser للحساب الذي ليس له حد للمستخدمين. 0 = غير محدود.",
       "userLimit": "حد المستخدمين",
-      "userLimitDesc": "عدد الأجهزة التي يمكن للحساب توصيلها في وقت واحد عبر OpenVPN و L2TP و WireGuard، محسوبة معًا في كل المواقع. 0 = غير محدود.",
+      "userLimitDesc": "عدد الأجهزة التي يمكن للحساب توصيلها في وقت واحد عبر OpenVPN و L2TP و WireGuard والمتصفحات، محسوبة معًا في كل المواقع. 0 = غير محدود.",
       "connections": {
         "title": "الاتصالات",
         "none": "لا يوجد اتصال مفتوح عبر OpenVPN أو L2TP أو WireGuard.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "التوكن من صفحة إعدادات البانل البعيد",
       "apiTokenHint": "البانل البعيد بيعرض توكن API بتاعه في المصادقة → توكن API.",
       "apiTokenKeepHint": "اتركه فارغًا للإبقاء على التوكن الحالي",
+      "apiTokenAgain": "أدخل رمز API مرة أخرى: لا يُرسَل الرمز المحفوظ إلا إلى الخادم الذي أُدخل من أجله، وهذا الاتصال قد تغيّر.",
       "allowPrivateAddress": "السماح بالعنوان الخاص",
       "allowPrivateAddressHint": "التفعيل فقط للعقد على شبكة خاصة أو VPN.",
       "outboundTag": "اتصال صادر",
@@ -1498,6 +1545,10 @@
         "saved": "تم حفظ CA الموثوق — أعد تشغيل اللوحة للتطبيق"
       },
       "tlsSkipWarning": "تخطّي التحقق يزيل الحماية من هجمات الوسيط — قد يُعترض رمز الـ API. يُفضَّل تثبيت الشهادة بدلاً من ذلك.",
+      "plainHttpWarning": "http:// غير مشفّر: يمكن لأي شخص على الطريق بين الخادمين قراءة رمز API وكل ما تتبادله اللوحتان. استخدم https:// ما أمكن.",
+      "plainHttpAccept": "أقبل بأن هذا الاتصال غير مشفّر",
+      "plainHttpNeeded": "استخدم https://، أو حدّد هذا المربع للمتابعة دون تشفير",
+      "notEncrypted": "غير مشفّر",
       "pinnedCert": "SHA-256 للشهادة المثبّتة",
       "pinnedCertHint": "SHA-256 لشهادة العقدة بصيغة base64 أو hex. استخدم \"جلب\" لقراءتها من العقدة الآن.",
       "pinnedCertPlaceholder": "SHA-256 بصيغة base64 أو hex",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "تحديثات الترافيك هتتبعت للمسار ده.",
       "restartXrayOnClientDisable": "إنهاء اتصالات العملاء المعطّلين",
       "restartXrayOnClientDisableDesc": "عندما يتوقف تقديم الخدمة للعميل — بتعطيل تلقائي بسبب انتهاء الصلاحية أو حد حركة المرور، أو بتعطيل أو حذف يدوي — تُنهى اتصالاته النشطة فورًا. يبقى بقية العملاء متصلين، ولا يُعاد تشغيل Xray إلا إذا تعذّر إنهاء تلك الاتصالات وحدها.",
+      "vpnAllowPrivate": "السماح لمستخدمي VPN بالوصول إلى الشبكات الخاصة",
+      "vpnAllowPrivateDesc": "عند إيقافه يصل مستخدمو WireGuard وOpenVPN وL2TP وAmneziaWG في وضع النواة إلى الإنترنت عبر هذا الخادم، لكن لا يصلون إلى شبكاته الخاصة (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10) ولا إلى حاوياته ولا إلى بعضهم البعض، ويبقى خادم DNS المذكور في ملفهم يعمل. فعّله إذا كان هناك من يستخدم هذا الـ VPN للوصول إلى شبكة منزله أو مكتبه. يبقى عنوان البيانات الوصفية لمزود السحابة والبريد إلى المنفذ 25 على الإنترنت مغلقين في الحالتين. يخص هذا الخادم فقط: لكل نود هذا الخيار في لوحته.",
       "fragment": "تجزئة",
       "fragmentDesc": "يفعل تجزئة لحزمة TLS hello.",
       "fragmentSett": "إعدادات التجزئة",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "يرسل التطبيق نتائج محاولات الاتصال (البروتوكول، الموقع، الشبكة، الوقت، رمز الخطأ) دون الحساب أو الجهاز، لتعرف أين يفشل الاتصال.",
         "browser": "إضافة المتصفح لكل المستخدمين",
         "browserDesc": "يُضاف كل مستخدم، قديم أو جديد، إلى واردات المتصفح تلقائيًا مهما كانت خطته. ويُحتسب هناك أيضًا حجم البيانات وتاريخ الانتهاء وحد المستخدمين.",
+        "browserOldExtensions": "السماح بإضافات المتصفح الأقدم من 2.3",
+        "browserOldExtensionsDesc": "إضافات DT Connect قبل الإصدار 2.3 تمرّر الحركة ببيانات دخول الجهاز نفسه، ويمكن لنسخة منها أن تفعل ذلك أيضًا. ما دام هذا مفعّلًا، يمرّ هذا المتصفح فقط وهو يحتفظ بمقعده ومن الشبكة التي أخذه منها فقط، ويُطلب من أي زائر من تلك الشبكة تسجيل الدخول. أوقفه عندما يحصل عملاؤك على الإضافة 2.3.",
         "fragment": "تجزئة TLS",
         "fragmentDesc": "يقسم التطبيق رسالة بدء TLS لإعدادات V2Ray في هذا الموقع إلى أجزاء صغيرة، مما يتجاوز الحجب المعتمد على SNI في بعض الشبكات.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "احفظ",
@@ -3199,6 +3326,7 @@
         "allow": "السماح للخادم الآخر بإنشاء نفق هنا بعد الاختبار",
         "allowHint": "لمدة ساعة بعد الاختبار، يستطيع الخادم الذي يشغّل هذا الرابط إعداد طرف هذا الخادم من نفق قاسه: موجّهًا إلى ذلك الخادم وحده، على منفذ حر، ومع المنافذ التي تُختار هناك للتمرير. إن تركته متوقفًا فستُعدّ هذا الطرف بنفسك برمز الاقتران.",
         "allowTrust": "شغّله فقط إذا كان الخادم الآخر لك أيضًا: فهو ثقة بقدر رمز الاقتران. عبر نفق BackPack العكسي يصل المرحّل إلى كل خدمة يصل إليها خادم اللوحة، حتى المفتوحة لذلك الخادم وحده، أيًّا كانت المنافذ المختارة.",
+        "testTrust": "اختبر فقط مع خادم تملكه أو تثق به: أثناء الاختبار يرسل حركة مرور إلى هذا الخادم عبر أنفاق الاختبار. تقصره اللوحة على منفذ الاختبار نفسه، وتستبعد الأنفاق التي لا تستطيع قصرها عليه.",
         "runHint": "الصق الرابط الذي أُنشئ على الخادم الآخر. يبني هذا الخادم الأنفاق معه ويقيسها ويعرضها من الأفضل إلى الأضعف. يجب أن تكون اللوحتان بالإصدار نفسه.",
         "code": "رابط الاختبار",
         "profile": "الاختبار",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "اختيار اللوحة الرئيسية التي تثق بها هذه اللوحة يتطلب أيضًا صلاحية «Manage admins and roles».",
+        "settings_write": "ما عدا الدخول عبر LDAP ورموز البوتات ومشرفيها وإرسال النسخ الاحتياطية إلى المحادثة وخادم البريد وعنوان تقارير الاستهلاك: هذه تتطلب صلاحية «Manage admins and roles».",
+        "admins_write": "إدارة كاملة: كل ما يحدد من يدير اللوحة، ما عدا حساب المالك نفسه.",
+        "tokens_write": "رموز لحسابه فقط، ولا تتجاوز صلاحيات الحساب أبدًا.",
+        "audit_read": "مسح السجل أو إيقافه يتطلب صلاحية «Manage admins and roles»."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "يحدد هذا القسم من يدير اللوحة وإلى أين تُرسل بياناتها، لذلك لا يغيّره إلا حساب لديه صلاحية «Manage admins and roles».",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "السماح للمالك بالدخول عبر LDAP",
+      "ldapLoginHint": "مغلق: يدخل المالك بكلمة مرور هذا الحساب فقط. مفعّل: يستطيع من يدير خادم LDAP أيضًا فتح حساب المالك.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "غيّر كلمة مرورك من «My account».",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "المستخدمون الذين يصل إليهم",
       "usersScopeHint": "هل تقرأ الحسابات بهذا الدور كل المستخدمين وتغيرهم أم المستخدمين الذين أنشأتهم فقط. يبقى الموزع دائمًا على مستخدميه.",
+      "ownScopeNote": "مثل هذا الحساب لا يحصل أيضًا على الإعداد الخام أو السجلات أو بلاغات التطبيق أو النسخ الاحتياطية مهما كانت صلاحياته، لأنها تعرض كل المستخدمين.",
       "scope": {
         "all": "كل المستخدمين",
         "readAll": "يرى الجميع، ويغير مستخدميه فقط",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. ملفات دليل الاتصال المرفوعة (الفيديوهات والصور) ليست في النسخة الاحتياطية: احتفظ بنسخ منها وارفعها مجددًا بعد النقل.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

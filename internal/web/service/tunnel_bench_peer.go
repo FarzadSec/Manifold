@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -536,32 +535,22 @@ func (p benchPeer) call(ctx context.Context, op string, in, out any) error {
 	return nil
 }
 
-// benchHTTPClient trusts the certificate the link pinned, which may be self-signed, or
-// one the system trusts for the address, as behind a proxy with a certificate of its own.
+// benchHTTPClient takes the one certificate the link pinned, which may be self-signed; a link without
+// a pin gets the usual check, against the name or the IP address of its URL.
 func benchHTTPClient(pin string) *http.Client {
-	want, _ := runtime.DecodeCertPin(pin)
-	tlsCfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: true, // lgtm[go/disabled-certificate-check] VerifyConnection checks the pin or the chain
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			if len(cs.PeerCertificates) == 0 {
-				return errors.New("the other panel presented no certificate")
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if pin != "" {
+		want, err := runtime.DecodeCertPin(pin)
+		tlsCfg.InsecureSkipVerify = true // lgtm[go/disabled-certificate-check] VerifyConnection checks the pin
+		tlsCfg.VerifyConnection = func(cs tls.ConnectionState) error {
+			if err != nil || len(cs.PeerCertificates) == 0 {
+				return errors.New("the other panel's certificate cannot be compared with the one in the link")
 			}
-			if len(want) == sha256.Size {
-				sum := sha256.Sum256(cs.PeerCertificates[0].Raw)
-				if subtle.ConstantTimeCompare(sum[:], want) == 1 {
-					return nil
-				}
-			}
-			inter := x509.NewCertPool()
-			for _, c := range cs.PeerCertificates[1:] {
-				inter.AddCert(c)
-			}
-			if _, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: cs.ServerName, Intermediates: inter}); err != nil {
-				return fmt.Errorf("the other panel's certificate is neither the one in the link nor one this server trusts: %w", err)
+			if sum := sha256.Sum256(cs.PeerCertificates[0].Raw); subtle.ConstantTimeCompare(sum[:], want) != 1 {
+				return errors.New("the certificate shown is not the one the link was made with, so this may not be the other panel; if its certificate changed, make a new link there")
 			}
 			return nil
-		},
+		}
 	}
 	return &http.Client{
 		Transport: &http.Transport{

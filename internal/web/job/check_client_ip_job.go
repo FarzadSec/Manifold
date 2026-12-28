@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/netip"
 	"os"
 	"os/exec"
 	"runtime"
@@ -51,7 +52,9 @@ type CheckClientIpJob struct {
 	FirewallSees func(email string, ips []string) []string
 	onlineUsers  onlineUsersSource
 	allowlist    ipLimitAllowlist
-	lastIpPrune  int64
+	// fronts are proxies that stand for everyone behind them: they count, and are never shut out.
+	fronts      ipLimitAllowlist
+	lastIpPrune int64
 }
 
 const defaultXrayAPIPort = 62789
@@ -108,6 +111,7 @@ func (j *CheckClientIpJob) Run() {
 	// most panels carry no IP limit at all.
 	if enforce {
 		j.allowlist = j.loadAllowlist()
+		j.fronts = ipLimitAllowlist{prefixes: service.FrontProxies()}
 	}
 	j.processObserved(observed, enforce, true)
 }
@@ -707,11 +711,13 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 		// address the sender has proven to own.
 		if j.sourceCanBeForged(b.email, b.inbound) {
 			j.recordBannedSeen(b.email, b.candidates, actionable)
-			logger.Warningf("[LIMIT_IP] Client %s: %d old IPs not queued for fail2ban, an inbound of the client accepts datagrams whose source can be forged", b.email, len(actionable))
+			logger.Warningf("[LIMIT_IP] Client %s: %d old IPs not queued for fail2ban, an inbound of the client takes an address its sender can make up", b.email, len(actionable))
 			published = append(published, b)
 			continue
 		}
-		bannable := slices.DeleteFunc(slices.Clone(actionable), func(e model.ClientIpEntry) bool { return j.sharedIPs[e.IP] })
+		bannable := slices.DeleteFunc(slices.Clone(actionable), func(e model.ClientIpEntry) bool {
+			return j.sharedIPs[e.IP] || j.fronts.contains(e.IP)
+		})
 		if len(bannable) == 0 {
 			j.recordBannedSeen(b.email, b.candidates, actionable)
 			logger.Infof("[LIMIT_IP] Client %s: not banning %d old IPs that other clients share", b.email, len(actionable))
@@ -719,7 +725,7 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 			continue
 		}
 		if logIpFile == nil {
-			f, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+			f, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 			if err != nil {
 				logger.Errorf("failed to open IP limit log file: %s", err)
 				return published
@@ -738,8 +744,8 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 		if j.FirewallSees != nil {
 			b.blocked = j.FirewallSees(b.email, ips)
 		}
-		if j.Block != nil && !service.IPLimitJailInstalled() {
-			if err := j.Block(b.email, ips); err != nil {
+		if j.Block != nil && len(b.blocked) > 0 && !service.IPLimitJailInstalled() {
+			if err := j.Block(b.email, b.blocked); err != nil {
 				logger.Warningf("[LIMIT_IP] blocking old IPs of %s: %v", b.email, err)
 				b.blocked = nil
 			}
@@ -779,9 +785,20 @@ func (j *CheckClientIpJob) sourceCanBeForged(email string, resolved *model.Inbou
 // acceptsUnverifiedSources: Shadowsocks authenticates each UDP datagram on its own
 // and mKCP takes the request with the first ones, so the core never answers first.
 func acceptsUnverifiedSources(inbound *model.Inbound) bool {
+	type proxied struct {
+		AcceptProxyProtocol bool `json:"acceptProxyProtocol"`
+	}
 	var stream struct {
 		Method  string `json:"method"`
 		Network string `json:"network"`
+		Sockopt struct {
+			proxied
+			TrustedXForwardedFor []string `json:"trustedXForwardedFor"`
+		} `json:"sockopt"`
+		TCP         proxied `json:"tcpSettings"`
+		Raw         proxied `json:"rawSettings"`
+		WS          proxied `json:"wsSettings"`
+		HTTPUpgrade proxied `json:"httpupgradeSettings"`
 	}
 	_ = json.Unmarshal([]byte(inbound.StreamSettings), &stream)
 	// The core reads method as the newer name of network and prefers it.
@@ -790,6 +807,16 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	}
 	switch strings.ToLower(stream.Network) {
 	case "kcp", "mkcp":
+		return true
+	case "ws", "websocket", "httpupgrade", "xhttp", "splithttp", "grpc":
+		// The core takes the first entry of X-Forwarded-For, which a CDN leaves as its visitor sent it.
+		if len(stream.Sockopt.TrustedXForwardedFor) > 0 {
+			return true
+		}
+	}
+	// A PROXY header is believed from whoever reaches the port.
+	fronted := stream.Sockopt.AcceptProxyProtocol || stream.TCP.AcceptProxyProtocol || stream.Raw.AcceptProxyProtocol || stream.WS.AcceptProxyProtocol || stream.HTTPUpgrade.AcceptProxyProtocol
+	if fronted && !listensInside(inbound.Listen) {
 		return true
 	}
 	if inbound.Protocol != model.Shadowsocks {
@@ -800,6 +827,16 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	}
 	_ = json.Unmarshal([]byte(inbound.Settings), &settings)
 	return xnet.HasNetwork(settings.Network.Build(), xnet.Network_UDP)
+}
+
+// listensInside reports a listener that only programs of this host reach.
+func listensInside(listen string) bool {
+	listen = strings.Trim(strings.TrimSpace(listen), "[]")
+	if listen == "localhost" || strings.HasPrefix(listen, "/") || strings.HasPrefix(listen, "@") {
+		return true
+	}
+	addr, err := netip.ParseAddr(listen)
+	return err == nil && addr.IsLoopback()
 }
 
 // logIPRefusals tells the admin whose address was one too many, and whether it was shut out.

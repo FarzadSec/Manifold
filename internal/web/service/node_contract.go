@@ -145,6 +145,7 @@ type NodeMutationRequest struct {
 	ClearApiToken       bool     `json:"clearApiToken,omitempty" form:"clearApiToken"`
 	Enable              bool     `json:"enable" form:"enable"`
 	AllowPrivateAddress bool     `json:"allowPrivateAddress" form:"allowPrivateAddress"`
+	AllowPlainHttp      bool     `json:"allowPlainHttp,omitempty" form:"allowPlainHttp"` // a new http:// node on a public address
 	TlsVerifyMode       string   `json:"tlsVerifyMode" form:"tlsVerifyMode" validate:"omitempty,oneof=verify skip pin mtls"`
 	PinnedCertSha256    string   `json:"pinnedCertSha256" form:"pinnedCertSha256"`
 	InboundSyncMode     string   `json:"inboundSyncMode" form:"inboundSyncMode" validate:"omitempty,oneof=all selected"`

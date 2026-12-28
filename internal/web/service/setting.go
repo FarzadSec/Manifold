@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netproxy"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/reflect_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/totp"
@@ -42,10 +44,15 @@ const (
 	DefaultRemarkTemplate             = "{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D"
 	DefaultSubExpiredTemplate         = "⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}"
 	DefaultSubTrafficDepletedTemplate = "🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}"
-	// Apps cut a long entry name, so it holds only what to do, in both languages customers read.
-	DefaultSubVpnOnlyTemplate = "🌐 لینک اشتراک را در مرورگر باز کنید | Open the subscription link in a browser"
-	DefaultTrustedProxyCIDRs  = "127.0.0.1/32,::1/128"
-	maxRegexLength            = 2048
+	// Apps cut a long entry name, so each line is an entry of its own; {{PROTOCOLS}} names the
+	// account's VPN protocols and {{UNLIMITED}} says نامحدود for an account without a quota.
+	DefaultSubVpnOnlyTemplate = "⚠️ اشتراک {{UNLIMITED}} شما: {{PROTOCOLS}}\n" +
+		"❌ این برنامه از آن\u200cها پشتیبانی نمی\u200cکند\n" +
+		"📴 اول VPN را خاموش کنید\n" +
+		"🌐 بعد همین لینک را در Chrome باز کنید\n" +
+		"📖 و بخش «راهنمای اتصال» را بخوانید"
+	DefaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128"
+	maxRegexLength           = 2048
 )
 
 // Built-in profile links expose the subscription URL and require an explicit opt-in.
@@ -78,6 +85,7 @@ var defaultValueMap = map[string]string{
 	"webBasePath":                 normalizeBasePath(getEnv("XUI_INIT_WEB_BASE_PATH", "/")),
 	"sessionMaxAge":               "360",
 	"trustedProxyCIDRs":           DefaultTrustedProxyCIDRs,
+	"vpnAllowPrivate":             "false",
 	"realityScanCandidates":       DefaultRealityScanCandidatesCSV,
 	"ipLimitAllowlist":            "",
 	"pageSize":                    "25",
@@ -91,6 +99,7 @@ var defaultValueMap = map[string]string{
 	"subExpiredTemplate":          DefaultSubExpiredTemplate,
 	"subTrafficDepletedTemplate":  DefaultSubTrafficDepletedTemplate,
 	"subVpnOnlyTemplate":          DefaultSubVpnOnlyTemplate,
+	"subGuideMaxUploadMB":         "100",
 	"timeLocation":                "Local",
 	"tgBotEnable":                 "false",
 	"tgBotToken":                  "",
@@ -112,6 +121,7 @@ var defaultValueMap = map[string]string{
 	"appRenewUrl":                 "",
 	"appStats":                    "false",
 	"appBrowser":                  "true",
+	"appBrowserOldExtensions":     "true",
 	"subJsonAutoDetect":           "false",
 	"subJsonAlwaysArray":          "false",
 	"subJsonUserAgentRegex":       "",
@@ -636,8 +646,25 @@ func (s *SettingService) NodeEgressProxyURL(nodeID int) string {
 // NewProxiedHTTPClient returns an HTTP client that routes the panel's own
 // outbound requests through the configured panel outbound (via the loopback
 // SOCKS bridge in the running Xray). When the feature is off or the bridge
-// is unavailable it falls back to a direct client.
+// is unavailable it falls back to a direct client, which dials public addresses
+// only; every redirect hop is judged by the same rule.
 func (s *SettingService) NewProxiedHTTPClient(timeout time.Duration) *http.Client {
+	client := s.newEgressClient(timeout)
+	if client.Transport == nil {
+		client.Transport = &http.Transport{DialContext: netsafe.SSRFGuardedDialContext, TLSHandshakeTimeout: 15 * time.Second}
+	}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return netsafe.CheckHost(req.Context(), req.URL.Hostname())
+	}
+	return client
+}
+
+// newEgressClient is NewProxiedHTTPClient without the address guard, for a server the backup admin
+// chose: an S3 store is often on the panel's own network.
+func (s *SettingService) newEgressClient(timeout time.Duration) *http.Client {
 	proxyUrl := s.PanelEgressProxyURL()
 	client, err := netproxy.NewHTTPClient(proxyUrl, timeout)
 	if err != nil {
@@ -790,6 +817,11 @@ func (s *SettingService) GetIpLimitAllowlist() (string, error) {
 	return s.getString("ipLimitAllowlist")
 }
 
+// GetVpnAllowPrivate reports whether VPN customers may reach private networks through this server.
+func (s *SettingService) GetVpnAllowPrivate() (bool, error) {
+	return s.getBool("vpnAllowPrivate")
+}
+
 func (s *SettingService) GetTrustedProxyCIDRs() (string, error) {
 	return s.getString("trustedProxyCIDRs")
 }
@@ -829,6 +861,11 @@ func (s *SettingService) GetSubTrafficDepletedTemplate() (string, error) {
 // GetSubVpnOnlyTemplate names the one entry a proxy app gets for an account without proxies.
 func (s *SettingService) GetSubVpnOnlyTemplate() (string, error) {
 	return s.getString("subVpnOnlyTemplate")
+}
+
+// GetSubGuideMaxUploadMB is the largest video or picture the connection guide takes, in MB.
+func (s *SettingService) GetSubGuideMaxUploadMB() (int, error) {
+	return s.getInt("subGuideMaxUploadMB")
 }
 
 func (s *SettingService) GetSecret() ([]byte, error) {
@@ -940,6 +977,11 @@ func (s *SettingService) GetAppStats() (bool, error) {
 // GetAppBrowser says whether every user is given the browser inbounds, whatever their plan holds.
 func (s *SettingService) GetAppBrowser() (bool, error) {
 	return s.getBool("appBrowser")
+}
+
+// GetAppBrowserOldExtensions says whether browsers with an extension before 2.3 still pass traffic.
+func (s *SettingService) GetAppBrowserOldExtensions() (bool, error) {
+	return s.getBool("appBrowserOldExtensions")
 }
 
 func (s *SettingService) GetSubJsonEnable() (bool, error) {
@@ -1800,7 +1842,7 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	default:
 		return errors.New("subscription profile mode must be none, builtin, or custom")
 	}
-	if err := s.preserveRedactedSecrets(allSetting, clears); err != nil {
+	if err := s.keepStoredSecrets(allSetting, clears); err != nil {
 		return err
 	}
 	if err := validateSettingsURLs(allSetting); err != nil {
@@ -1913,34 +1955,86 @@ func ValidateRegex(pattern string) error {
 	return nil
 }
 
-func (s *SettingService) preserveRedactedSecrets(allSetting *entity.AllSetting, clears SecretClears) error {
-	if !clears.TgBotToken && strings.TrimSpace(allSetting.TgBotToken) == "" {
-		value, err := s.GetTgBotToken()
-		if err != nil {
-			return err
-		}
-		allSetting.TgBotToken = value
+// fullAdminSettings decide who may sign in as an admin, where the panel's data and secrets go and whose
+// page every customer is served (the theme catalogue, P6-07); every LDAP setting is one as well.
+var fullAdminSettings = map[string]bool{
+	"tgBotToken": true, "tgBotChatId": true, "tgBotAPIServer": true, "tgBotProxy": true, "tgBotBackup": true,
+	"discordBotToken": true, "discordChannelId": true, "discordAdminIds": true, "discordBotBackup": true,
+	"smtpHost": true, "smtpPort": true, "smtpUsername": true, "smtpPassword": true, "smtpEncryptionType": true, "smtpTo": true,
+	"externalTrafficInformEnable": true, "externalTrafficInformURI": true, "subThemeCatalogURL": true,
+}
+
+// FullAdminChanges names the settings in next that only a full administrator may change and that
+// differ from the stored ones; a blank secret that is not cleared is the stored one.
+func (s *SettingService) FullAdminChanges(next *entity.AllSetting, clears SecretClears) ([]string, error) {
+	stored, err := s.GetAllSetting()
+	if err != nil {
+		return nil, err
 	}
-	if !clears.LdapPassword && strings.TrimSpace(allSetting.LdapPassword) == "" {
-		value, err := s.GetLdapPassword()
-		if err != nil {
-			return err
-		}
-		allSetting.LdapPassword = value
+	cleared := map[string]bool{
+		"tgBotToken": clears.TgBotToken, "ldapPassword": clears.LdapPassword,
+		"smtpPassword": clears.SmtpPassword, "discordBotToken": clears.DiscordBotToken,
 	}
-	if !clears.SmtpPassword && strings.TrimSpace(allSetting.SmtpPassword) == "" {
-		value, err := s.GetSmtpPassword()
-		if err != nil {
-			return err
+	was, now := reflect.ValueOf(stored).Elem(), reflect.ValueOf(next).Elem()
+	var changed []string
+	for _, field := range reflect_util.GetFields(reflect.TypeFor[entity.AllSetting]()) {
+		key := field.Tag.Get("json")
+		if !fullAdminSettings[key] && !strings.HasPrefix(key, "ldap") {
+			continue
 		}
-		allSetting.SmtpPassword = value
+		value := now.FieldByName(field.Name)
+		clear, secret := cleared[key]
+		if secret && !clear && strings.TrimSpace(value.String()) == "" {
+			continue
+		}
+		if !value.Equal(was.FieldByName(field.Name)) {
+			changed = append(changed, key)
+		}
 	}
-	if !clears.DiscordBotToken && strings.TrimSpace(allSetting.DiscordBotToken) == "" {
-		value, err := s.GetDiscordBotToken()
-		if err != nil {
-			return err
+	return changed, nil
+}
+
+// sameServer reports whether two addresses lead to the same scheme, host and port.
+func sameServer(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	return errA == nil && errB == nil && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// keepStoredSecrets fills in the secrets the form left blank, unless one would now be sent to
+// another server or without the protection it had: that one has to be entered again.
+func (s *SettingService) keepStoredSecrets(next *entity.AllSetting, clears SecretClears) error {
+	stored, err := s.GetAllSetting()
+	if err != nil {
+		return err
+	}
+	for _, k := range []struct {
+		name         string
+		next, stored *string
+		clear, moved bool
+	}{
+		{
+			"the Telegram bot token", &next.TgBotToken, &stored.TgBotToken, clears.TgBotToken,
+			next.TgBotAPIServer != "" && !sameServer(next.TgBotAPIServer, stored.TgBotAPIServer),
+		},
+		{
+			"the LDAP password", &next.LdapPassword, &stored.LdapPassword, clears.LdapPassword,
+			next.LdapHost != stored.LdapHost || next.LdapPort != stored.LdapPort || stored.LdapUseTLS && !next.LdapUseTLS ||
+				next.LdapUseTLS && next.LdapInsecureSkipVerify && (!stored.LdapUseTLS || !stored.LdapInsecureSkipVerify),
+		},
+		{
+			"the mail server password", &next.SmtpPassword, &stored.SmtpPassword, clears.SmtpPassword,
+			next.SmtpHost != stored.SmtpHost || next.SmtpPort != stored.SmtpPort,
+		},
+		{"the Discord bot token", &next.DiscordBotToken, &stored.DiscordBotToken, clears.DiscordBotToken, false},
+	} {
+		if k.clear || strings.TrimSpace(*k.next) != "" {
+			continue
 		}
-		allSetting.DiscordBotToken = value
+		if k.moved && *k.stored != "" {
+			return common.NewErrorf("the server it is sent to has changed: enter %s again", k.name)
+		}
+		*k.next = *k.stored
 	}
 	return nil
 }

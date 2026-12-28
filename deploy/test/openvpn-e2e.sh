@@ -93,6 +93,9 @@ wait_connected alice
 use_traffic 20 || fail "no answer through the tunnel and NAT"
 wait_until 40 "alice's traffic to be stored" traffic_at_least alice 20000
 
+log "alice reaches the server's private network with the admin's leave only"
+check_private_network alice
+
 log "alice's speed limit holds her tunnel to it"
 check_speed_limit alice
 

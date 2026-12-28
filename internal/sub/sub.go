@@ -18,10 +18,18 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/gin-gonic/gin"
+)
+
+// Anyone may open connections here, and each holds buffers and a goroutine. The share of one address
+// leaves room for every customer behind a relay or a mobile operator's address to fetch at once.
+const (
+	maxSubConns          = 8192
+	maxSubConnsPerSource = 2048
 )
 
 // Server represents the subscription server that serves subscription links and JSON configurations.
@@ -54,6 +62,8 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	engine := gin.Default()
+
+	engine.Use(middleware.MaxBodyBytes(appStatsBodyLimit, appReportPath))
 
 	// The subscription domain, the list of domains, resellers' own domains and their
 	// wildcards are all served; a reseller's new domain works without a restart.
@@ -442,6 +452,7 @@ func (s *Server) Start() (err error) {
 		return err
 	}
 
+	listener = network.NewLimitListener(listener, maxSubConns, maxSubConnsPerSource)
 	if certFile != "" || keyFile != "" {
 		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err == nil {

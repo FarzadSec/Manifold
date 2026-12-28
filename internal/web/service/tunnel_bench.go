@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -625,7 +627,29 @@ func benchPanelURL(requested string) (string, string, error) {
 	if strings.HasPrefix(u, "https://") && certFile != "" {
 		pin = certFilePin(certFile)
 	}
+	if pin != "" && anotherAnswersAt(u, pin) {
+		pin = ""
+	}
 	return u, pin, nil
+}
+
+// anotherAnswersAt reports a proxy or CDN before this panel: it shows a certificate of its own that
+// any server can check, so pinning this panel's file would refuse it.
+func anotherAnswersAt(panelURL, pin string) bool {
+	u, err := url.Parse(panelURL)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	dialer := &tls.Dialer{Config: &tls.Config{MinVersion: tls.VersionTLS12}}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), "443")))
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	sum := sha256.Sum256(conn.(*tls.Conn).ConnectionState().PeerCertificates[0].Raw)
+	return base64.StdEncoding.EncodeToString(sum[:]) != pin
 }
 
 func certFilePin(path string) string {

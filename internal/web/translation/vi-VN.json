@@ -99,16 +99,60 @@
     "expired": "Đã hết hạn",
     "depleted": "Hết dung lượng",
     "ofTotal": "trên {total}",
-    "tabLinks": "Gói đăng ký",
-    "tabApps": "Ứng dụng",
-    "tabConfigs": "Cấu hình",
-    "scanTitle": "Quét bằng điện thoại",
-    "scanHint": "Quét mã này trong ứng dụng VPN để thêm gói đăng ký mà không cần sao chép liên kết.",
     "updateInterval": "Tự động cập nhật mỗi {hours} giờ",
     "support": "Hỗ trợ",
     "qrTitle": "Quét. Nhập. Kết nối.",
     "qrHint": "Quét bằng ứng dụng khách. Không chia sẻ mã này cho người khác.",
-    "saveQr": "Lưu QR"
+    "saveQr": "Lưu QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Chủ đề",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "Đường hầm {tunnel} từng gắn với {address} mà máy chủ này không có; nó sẽ dùng địa chỉ do tuyến chọn.",
           "listenMissing": "Inbound {inbound} từng lắng nghe ở {address} mà máy chủ này không có; nó sẽ lắng nghe mọi địa chỉ.",
           "portBusy": "Cổng {port} của inbound {inbound} đang bị chương trình khác giữ; hãy giải phóng trước.",
-          "engineMissing": "{command} chưa cài và các inbound {inbounds} cần nó: chạy lại trình cài hoặc cài nó."
+          "engineMissing": "{command} chưa cài và các inbound {inbounds} cần nó: chạy lại trình cài hoặc cài nó.",
+          "fileRefused": "{path} không được khôi phục: việc khôi phục chỉ ghi chứng chỉ hoặc khóa mà chính cơ sở dữ liệu của bản sao lưu nêu tên, trong thư mục của panel, /root/cert hoặc /etc/letsencrypt, và không bao giờ ghi đè lên tệp loại khác. Hãy tự sao chép nếu một inbound cần nó."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Hồ sơ máy khách",
         "clientDirectives": "Dòng bổ sung trong hồ sơ",
         "clientDirectivesHint": "Được thêm vào mọi hồ sơ của inbound này, mỗi dòng một chỉ thị OpenVPN, ví dụ sndbuf 0. Các dòng do panel tự viết sẽ bị từ chối.",
+        "clientDirectivesLeftOut": "Hồ sơ bỏ qua các dòng này: phiên bản này không còn gửi chúng cho khách hàng. Chúng ở lại đây cho đến khi bạn xóa.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Hết hạn",
       "addClients": "Thêm khách hàng",
       "limitIp": "Giới hạn IP",
-      "limitIpDesc": "Số IP đồng thời tối đa trên inbound Xray. 0 = không giới hạn.",
+      "limitIpDesc": "Số IP đồng thời tối đa trên inbound Xray, và trên inbound Browser với tài khoản không có giới hạn người dùng. 0 = không giới hạn.",
       "userLimit": "Giới hạn người dùng",
-      "userLimitDesc": "Số thiết bị một tài khoản được kết nối cùng lúc qua OpenVPN, L2TP và WireGuard, tính chung trên mọi vị trí. 0 = không giới hạn.",
+      "userLimitDesc": "Số thiết bị một tài khoản được kết nối cùng lúc qua OpenVPN, L2TP, WireGuard và trình duyệt, tính chung trên mọi vị trí. 0 = không giới hạn.",
       "connections": {
         "title": "Kết nối",
         "none": "Không có kết nối OpenVPN, L2TP hay WireGuard nào đang mở.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "Token từ trang Cài đặt của panel từ xa",
       "apiTokenHint": "Panel từ xa hiển thị token API tại Bảo mật → Token API.",
       "apiTokenKeepHint": "Để trống để giữ token hiện tại",
+      "apiTokenAgain": "Nhập lại token API: token đã lưu chỉ được gửi tới máy chủ mà nó được nhập cho, và kết nối này đã thay đổi.",
       "allowPrivateAddress": "Cho phép địa chỉ riêng",
       "allowPrivateAddressHint": "Chỉ bật cho các nút trên mạng riêng hoặc VPN.",
       "outboundTag": "Outbound kết nối",
@@ -1498,6 +1545,10 @@
         "saved": "Đã lưu CA tin cậy — khởi động lại bảng điều khiển để áp dụng"
       },
       "tlsSkipWarning": "Bỏ qua xác minh sẽ loại bỏ bảo vệ trước tấn công xen giữa — token API có thể bị chặn bắt. Nên ghim chứng chỉ thay vì vậy.",
+      "plainHttpWarning": "http:// không được mã hóa: bất kỳ ai trên đường truyền giữa hai máy chủ đều có thể đọc token API và mọi thứ hai panel trao đổi. Hãy dùng https:// khi có thể.",
+      "plainHttpAccept": "Tôi chấp nhận kết nối này không được mã hóa",
+      "plainHttpNeeded": "Dùng https://, hoặc đánh dấu ô này để tiếp tục mà không mã hóa",
+      "notEncrypted": "Không mã hóa",
       "pinnedCert": "SHA-256 của chứng chỉ đã ghim",
       "pinnedCertHint": "SHA-256 của chứng chỉ node ở dạng base64 hoặc hex. Dùng Lấy để đọc trực tiếp từ node.",
       "pinnedCertPlaceholder": "SHA-256 base64 hoặc hex",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "Cập nhật lưu lượng truy cập được gửi tới URI này.",
       "restartXrayOnClientDisable": "Ngắt kết nối của máy khách bị vô hiệu hóa",
       "restartXrayOnClientDisableDesc": "Khi một máy khách không còn được phục vụ — bị vô hiệu hóa tự động do hết hạn hoặc giới hạn lưu lượng, hoặc bị vô hiệu hóa hay xóa thủ công — các kết nối đang mở của nó bị ngắt ngay. Các máy khách khác vẫn giữ kết nối; Xray chỉ khởi động lại khi không thể ngắt riêng các kết nối đó.",
+      "vpnAllowPrivate": "Cho phép người dùng VPN truy cập mạng riêng",
+      "vpnAllowPrivateDesc": "Khi tắt, người dùng WireGuard, OpenVPN, L2TP và AmneziaWG ở chế độ kernel vào được internet qua máy chủ này, nhưng không vào được các mạng riêng của nó (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), các container của nó hay thiết bị của nhau; máy chủ DNS trong cấu hình của họ vẫn hoạt động. Hãy bật nếu có người dùng VPN này để vào mạng nhà hoặc văn phòng của họ. Địa chỉ metadata của đám mây và thư gửi tới cổng 25 trên internet luôn bị chặn. Chỉ áp dụng cho máy chủ này: mỗi node có công tắc trong bảng điều khiển riêng.",
       "fragment": "Sự phân mảnh",
       "fragmentDesc": "Kích hoạt phân mảnh cho gói TLS hello",
       "fragmentSett": "Cài đặt phân mảnh",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "Ứng dụng gửi kết quả các lần thử kết nối (giao thức, vị trí, mạng, thời gian, mã lỗi) mà không kèm tài khoản hay thiết bị, để thấy kết nối thất bại ở đâu.",
         "browser": "Tiện ích trình duyệt cho mọi người dùng",
         "browserDesc": "Mọi người dùng, mới hay cũ, tự động được thêm vào các inbound Browser, bất kể gói nào. Lưu lượng, hạn dùng và giới hạn người dùng cũng được tính ở đó.",
+        "browserOldExtensions": "Cho phép tiện ích trình duyệt cũ hơn 2.3",
+        "browserOldExtensionsDesc": "Tiện ích DT Connect trước 2.3 cho lưu lượng đi qua bằng thông tin đăng nhập của chính thiết bị, mà một bản sao cũng có thể dùng. Khi bật, trình duyệt đó chỉ đi qua khi đang giữ chỗ và chỉ từ mạng nơi nó đã lấy chỗ, và khách truy cập từ mạng đó sẽ được hỏi đăng nhập. Hãy tắt khi khách hàng của bạn đã có tiện ích 2.3.",
         "fragment": "Phân mảnh TLS",
         "fragmentDesc": "Ứng dụng chia TLS hello của cấu hình V2Ray ở vị trí này thành các mảnh nhỏ, giúp vượt lọc dựa trên SNI ở một số mạng.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "importRules": "Nhập quy tắc",
@@ -3199,6 +3326,7 @@
         "allow": "Cho phép máy chủ kia tạo đường hầm tại đây sau khi kiểm tra",
         "allowHint": "Trong một giờ sau khi kiểm tra, máy chủ chạy liên kết này có thể thiết lập đầu phía này của một đường hầm mà nó đã đo: chỉ trỏ tới máy chủ đó, trên một cổng trống và chuyển tiếp các cổng được chọn ở bên đó. Nếu để tắt, bạn tự thiết lập đầu này bằng mã ghép nối.",
         "allowTrust": "Chỉ bật khi máy chủ kia cũng là của bạn: mức tin cậy ngang với việc trao mã ghép nối. Qua đường hầm ngược BackPack, relay tới được mọi dịch vụ mà máy chủ của bảng điều khiển tới được, kể cả dịch vụ chỉ mở cho chính máy chủ đó, bất kể cổng nào được chọn.",
+        "testTrust": "Chỉ kiểm tra với máy chủ của bạn hoặc máy chủ bạn tin cậy: trong khi kiểm tra, máy chủ đó gửi lưu lượng vào máy chủ này qua các đường hầm kiểm tra. Bảng điều khiển giới hạn nó vào cổng riêng của bài kiểm tra và bỏ qua các đường hầm không thể giới hạn như vậy.",
         "runHint": "Dán liên kết đã tạo trên máy chủ kia. Máy chủ này sẽ dựng các đường hầm với nó, đo và xếp từ tốt đến kém. Hai bảng điều khiển phải cùng phiên bản.",
         "code": "Liên kết kiểm tra",
         "profile": "Bài kiểm tra",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Chọn panel chủ mà panel này tin cậy còn cần quyền “Manage admins and roles”.",
+        "settings_write": "Trừ đăng nhập LDAP, token và quản trị viên của bot, gửi bản sao lưu vào cuộc trò chuyện, máy chủ thư và địa chỉ báo lưu lượng: những mục đó cần quyền “Manage admins and roles”.",
+        "admins_write": "Quản trị toàn phần: mọi thứ quyết định ai điều hành panel, trừ tài khoản của chính chủ sở hữu.",
+        "tokens_write": "Chỉ tạo token cho tài khoản của mình và không vượt quá quyền của tài khoản đó.",
+        "audit_read": "Xóa hoặc tắt nhật ký cần quyền “Manage admins and roles”."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Phần này quyết định ai điều hành panel hoặc dữ liệu được gửi đi đâu, nên chỉ tài khoản có quyền “Manage admins and roles” mới thay đổi được.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Cho phép chủ sở hữu đăng nhập qua LDAP",
+      "ldapLoginHint": "Tắt: chủ sở hữu chỉ đăng nhập bằng mật khẩu của chính tài khoản này. Bật: người quản lý máy chủ LDAP cũng mở được tài khoản của chủ sở hữu.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Đổi mật khẩu của chính bạn trong “My account”.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Người dùng được truy cập",
       "usersScopeHint": "Tài khoản có vai trò này đọc và thay đổi mọi người dùng hay chỉ người dùng họ tạo. Đại lý luôn chỉ với người dùng của mình.",
+      "ownScopeNote": "Dù có quyền gì, tài khoản này cũng không xem được cấu hình thô, nhật ký, báo cáo từ ứng dụng và bản sao lưu, vì chúng chứa mọi người dùng.",
       "scope": {
         "all": "Mọi người dùng",
         "readAll": "Xem tất cả, chỉ đổi người dùng của mình",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Tệp tải lên của hướng dẫn kết nối (video và hình ảnh) không có trong bản sao lưu: hãy giữ bản sao và tải lại sau khi chuyển máy chủ.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
@@ -67,6 +68,15 @@ func withWarpAPIBase(t *testing.T, base string) {
 	orig := warpAPIBase
 	warpAPIBase = base
 	t.Cleanup(func() { warpAPIBase = orig })
+	withLoopbackWarpAPI(t)
+}
+
+// withLoopbackWarpAPI lets the fake Cloudflare API on loopback answer: the panel's client dials public addresses only.
+func withLoopbackWarpAPI(t *testing.T) {
+	t.Helper()
+	orig := warpClient
+	warpClient = func(*WarpService) *http.Client { return &http.Client{Timeout: 15 * time.Second} }
+	t.Cleanup(func() { warpClient = orig })
 }
 
 func TestChangeWarpIPPreservesLicenseKey(t *testing.T) {

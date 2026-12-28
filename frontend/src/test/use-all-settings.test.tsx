@@ -164,38 +164,25 @@ describe('useAllSettings', () => {
     expect(result.current.saveDisabled).toBe(true);
   });
 
-  it('establishes a saved baseline for a full-payload security save', async () => {
-    let fetchCount = 0;
-    vi.spyOn(HttpUtil, 'post').mockImplementation(async (url) => {
-      if (url === '/panel/api/setting/all') {
-        fetchCount += 1;
-        return new Msg(
-          true,
-          '',
-          fetchCount === 1 ? { hasTgBotToken: false } : { hasTgBotToken: true, tgBotToken: '' },
-        );
-      }
-      return new Msg(true, '');
-    });
+  // Two-factor may have been switched elsewhere since the page loaded, and the settings route
+  // refuses a form that disagrees with the account.
+  it('says nothing about two-factor when it saves the settings', async () => {
+    const post = vi
+      .spyOn(HttpUtil, 'post')
+      .mockResolvedValue(new Msg(true, '', { twoFactorEnable: true, webPort: 2053 }));
     const queryClient = makeTestQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useAllSettings(), { wrapper });
-
     await waitFor(() => expect(result.current.fetched).toBe(true));
-    act(() => result.current.updateSetting({ tgBotToken: 'secret' }));
+    act(() => result.current.updateSetting({ webPort: 3000 }));
     await act(async () => {
-      await result.current.savePayload({
-        ...result.current.allSetting,
-        twoFactorEnable: false,
-        twoFactorToken: '',
-      });
+      await result.current.saveAll();
     });
-
-    await waitFor(() => expect(HttpUtil.post).toHaveBeenCalledTimes(3));
-    expect(result.current.allSetting.tgBotToken).toBe('');
-    expect(result.current.allSetting.hasTgBotToken).toBe(true);
-    expect(result.current.saveDisabled).toBe(true);
+    const body = post.mock.calls.find(([url]) => url === '/panel/api/setting/update')?.[1];
+    expect(body).toMatchObject({ webPort: 3000 });
+    expect(body).not.toHaveProperty('twoFactorEnable');
+    expect(body).not.toHaveProperty('twoFactorToken');
   });
 });

@@ -332,6 +332,42 @@ func TestGetSubs_WireGuardUnavailableSettingsEmitNoSharedConfig(t *testing.T) {
 	}
 }
 
+// Two stored names that differ in letter case only are two customers with two keys.
+func TestGetSubs_WireGuardKeyIsTheOneStoredUnderTheName(t *testing.T) {
+	initSubDB(t)
+	db := database.GetDB()
+	serverPriv, _ := mustWireguardKeypair(t)
+	keys := map[string]string{}
+	keys["ali"], _ = mustWireguardKeypair(t)
+	keys["Ali"], _ = mustWireguardKeypair(t)
+	ib := &model.Inbound{
+		UserId: 1, Tag: "wg-pair", Enable: true, Listen: "203.0.113.41", Port: 51841, Protocol: model.WireGuard, Remark: "wg-pair",
+		Settings: fmt.Sprintf(`{"secretKey":%q,"clients":[{"email":"ali","privateKey":%q,"allowedIPs":["10.5.0.2/32"],"enable":true},{"email":"Ali","privateKey":%q,"allowedIPs":["10.5.0.3/32"],"enable":true}]}`,
+			serverPriv, keys["ali"], keys["Ali"]),
+	}
+	if err := db.Create(ib).Error; err != nil {
+		t.Fatal(err)
+	}
+	for email := range keys {
+		rec := &model.ClientRecord{Email: email, SubID: "sub-of-" + email, Enable: true}
+		if err := db.Create(rec).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.ClientInbound{ClientId: rec.Id, InboundId: ib.Id}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for email, key := range keys {
+		links, _, _, _, err := NewSubService("").GetSubs("sub-of-"+email, "sub.example.com")
+		if err != nil || len(links) != 1 {
+			t.Fatalf("%s: links %q, %v; want one", email, links, err)
+		}
+		if got := parseWireguardSubLink(t, links[0]).User.Username(); got != key {
+			t.Errorf("the subscription of %s carries another user's key", email)
+		}
+	}
+}
+
 // Explicit empty preshared key and keepalive must not inherit the shared row (#6641).
 func TestGetSubs_WireGuardEmptyOptionalTunnelFieldsDoNotInheritShared(t *testing.T) {
 	initSubDB(t)

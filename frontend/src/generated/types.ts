@@ -2,6 +2,7 @@
 export type AudienceCheck = unknown;
 export type BlockerCode = string;
 export type GeoKind = string;
+export type GuidePage = Record<string, Record<string, Record<string, GuideBlock[]>>>;
 export type OnlineAPISupport = number;
 export type ProcessState = string;
 export type Protocol = string;
@@ -83,6 +84,7 @@ export interface AdminInput {
   expiresAt: number;
   grantedPermissions: string[];
   inboundsLimited: boolean;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   password: string;
@@ -116,6 +118,7 @@ export interface AdminView {
   isOwner: boolean;
   lastLoginAt: number;
   lastLoginIp: string;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   ownedUsers: number;
@@ -139,6 +142,7 @@ export interface AdminView {
 
 export interface AllSetting {
   appBrowser: boolean;
+  appBrowserOldExtensions: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
@@ -218,6 +222,7 @@ export interface AllSetting {
   subEnableRouting: boolean;
   subEncrypt: boolean;
   subExpiredTemplate: string;
+  subGuideMaxUploadMB: number;
   subHappAlwaysHwid: boolean;
   subHappAutoConnect: boolean;
   subHappAutoConnectType: string;
@@ -327,6 +332,7 @@ export interface AllSetting {
   trustedProxyCIDRs: string;
   twoFactorEnable: boolean;
   twoFactorToken: string;
+  vpnAllowPrivate: boolean;
   warpUpdateInterval: number;
   webBasePath: string;
   webCertFile: string;
@@ -338,6 +344,7 @@ export interface AllSetting {
 
 export interface AllSettingView {
   appBrowser: boolean;
+  appBrowserOldExtensions: boolean;
   appEnable: boolean;
   appMirrors: string;
   appRenewUrl: string;
@@ -425,6 +432,7 @@ export interface AllSettingView {
   subEnableRouting: boolean;
   subEncrypt: boolean;
   subExpiredTemplate: string;
+  subGuideMaxUploadMB: number;
   subHappAlwaysHwid: boolean;
   subHappAutoConnect: boolean;
   subHappAutoConnectType: string;
@@ -534,6 +542,7 @@ export interface AllSettingView {
   trustedProxyCIDRs: string;
   twoFactorEnable: boolean;
   twoFactorToken: string;
+  vpnAllowPrivate: boolean;
   warpUpdateInterval: number;
   webBasePath: string;
   webCertFile: string;
@@ -1055,6 +1064,26 @@ export interface Client {
   userLimit?: number;
 }
 
+export interface ClientAccount {
+  created: boolean;
+  email: string;
+  subId: string;
+}
+
+export interface ClientAccountsRequest {
+  accounts?: string[];
+  count: number;
+  limitHwid?: number | null;
+  limitIp?: number | null;
+  speedLimit?: number | null;
+  userLimit?: number | null;
+}
+
+export interface ClientAccountsResult {
+  accounts: ClientAccount[];
+  removed: string[];
+}
+
 export interface ClientConnection {
   address: string;
   gone: boolean;
@@ -1357,6 +1386,37 @@ export interface GroupSwitch {
   to: number[];
   tunnel: number;
   why: string;
+}
+
+export interface GuideBlock {
+  items?: string[];
+  label?: string;
+  media?: string;
+  text?: string;
+  tone?: string;
+  type: string;
+  url?: string;
+}
+
+export interface GuideSection {
+  blocks: GuideBlock[];
+  custom: boolean;
+  lang: string;
+  platform: string;
+  tab: string;
+}
+
+export interface GuideSectionSave {
+  blocks: GuideBlock[];
+  lang: string;
+  platform: string;
+  tab: string;
+}
+
+export interface GuideView {
+  maxUploadMB: number;
+  media: SubGuideMedia[];
+  sections: GuideSection[];
 }
 
 export interface HappLinkResult {
@@ -1682,10 +1742,12 @@ export interface MeView {
   cycleStart: number;
   cycleUsed: number;
   expiresAt: number;
+  fullAdmin: boolean;
   id: number;
   isOwner: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
+  ownUsersOnly: boolean;
   ownedUsers: number;
   permissions: string[];
   plansOnly: boolean;
@@ -1827,6 +1889,7 @@ export interface NodeInstallRequest {
 
 export interface NodeMutationRequest {
   address: string;
+  allowPlainHttp?: boolean;
   allowPrivateAddress: boolean;
   apiToken?: string | null;
   basePath: string;
@@ -1937,6 +2000,11 @@ export interface OpenVPNKeySet {
   serverCert: string;
   serverKey: string;
   tlsCryptKey: string;
+}
+
+export interface OpenVPNRefusedLine {
+  line: string;
+  reason: string;
 }
 
 export interface OutboundTraffics {
@@ -2192,6 +2260,15 @@ export interface SubEntry {
   locationId: number;
   protocol: string;
   sortOrder: number;
+}
+
+export interface SubGuideMedia {
+  createdAt: number;
+  id: number;
+  kind: string;
+  name: string;
+  size: number;
+  title: string;
 }
 
 export interface TgBotCapabilities {
@@ -2658,6 +2735,7 @@ export interface User {
   isOwner: boolean;
   lastLoginAt: number;
   lastLoginIp: string;
+  ldapLogin: boolean;
   maxUsers: number;
   mayEditUsers: boolean;
   password: string;

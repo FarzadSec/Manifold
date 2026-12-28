@@ -255,14 +255,18 @@ func nodeInstallScript(req NodeInstallRequest, basePath, panelPass string) strin
 	b.WriteString("set -euo pipefail\n")
 	b.WriteString(`SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n"; fi` + "\n")
 	b.WriteString(`echo "Server: $(uname -srm)"; if [ -r /etc/os-release ]; then . /etc/os-release; echo "OS: ${PRETTY_NAME:-unknown}"; fi` + "\n")
-	b.WriteString("curl -fsSL " + q(nodeInstallScriptURL) + " -o /tmp/manifold-install.sh\n")
+	// A directory of the script's own: another user of the server could put a file at a fixed name first.
+	b.WriteString(`dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT` + "\n")
+	b.WriteString("curl -fsSL " + q(nodeInstallScriptURL) + ` -o "$dir/install.sh"` + "\n")
 	if req.Update {
-		b.WriteString("$SUDO bash /tmp/manifold-install.sh\n")
+		b.WriteString(`$SUDO bash "$dir/install.sh"` + "\n")
 		return b.String()
 	}
 	port := strconv.Itoa(req.PanelPort)
-	b.WriteString("$SUDO bash /tmp/manifold-install.sh --port " + q(port) + " --path " + q(basePath) +
-		" --username " + q("admin-"+randomToken(6)) + " --password " + q(panelPass) + "\n")
+	// printf is a builtin, so the password is on no command line a user of the server can read.
+	b.WriteString("printf '%s\\n' " + q(panelPass) + ` >"$dir/password"` + "\n")
+	b.WriteString(`$SUDO bash "$dir/install.sh" --port ` + q(port) + " --path " + q(basePath) +
+		" --username " + q("admin-"+randomToken(6)) + ` --password-file "$dir/password"` + "\n")
 	dir := nodeTLSDir
 	b.WriteString("$SUDO mkdir -p " + q(dir) + "\n")
 	b.WriteString("if ! $SUDO test -s " + q(dir+"/node.crt") + "; then\n")

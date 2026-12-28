@@ -7,6 +7,7 @@ import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
 import { DiscordNotifications } from '@/components/ui/notifications/DiscordNotifications';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 import { catTabLabel } from './catTabLabel';
 import { NotifyTimeField } from './NotifyTimeField';
 import SecretInput from './SecretInput';
@@ -74,6 +75,7 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
           ),
           children: (
             <>
+              <FullAdminNote />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.discordBotEnable')}
@@ -85,50 +87,52 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.discordBotToken')}
-                description={
-                  allSetting.hasDiscordBotToken && !allSetting.clearDiscordBotToken
-                    ? t('pages.settings.discordTokenConfigured')
-                    : t('pages.settings.discordBotTokenDesc')
-                }
-              >
-                <SecretInput
-                  value={allSetting.discordBotToken}
-                  configured={allSetting.hasDiscordBotToken}
-                  clearArmed={allSetting.clearDiscordBotToken}
-                  placeholder={t('pages.settings.discordTokenPlaceholder')}
-                  onChange={(v) => updateSetting({ discordBotToken: v })}
-                  onClearArmedChange={(armed) => updateSetting({ clearDiscordBotToken: armed })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.discordBotToken')}
+                  description={
+                    allSetting.hasDiscordBotToken && !allSetting.clearDiscordBotToken
+                      ? t('pages.settings.discordTokenConfigured')
+                      : t('pages.settings.discordBotTokenDesc')
+                  }
+                >
+                  <SecretInput
+                    value={allSetting.discordBotToken}
+                    configured={allSetting.hasDiscordBotToken}
+                    clearArmed={allSetting.clearDiscordBotToken}
+                    placeholder={t('pages.settings.discordTokenPlaceholder')}
+                    onChange={(v) => updateSetting({ discordBotToken: v })}
+                    onClearArmedChange={(armed) => updateSetting({ clearDiscordBotToken: armed })}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.discordChannelId')}
-                description={t('pages.settings.discordChannelIdDesc')}
-              >
-                <Input
-                  value={allSetting.discordChannelId}
-                  placeholder="e.g. 123456789012345678"
-                  onChange={(e) => updateSetting({ discordChannelId: e.target.value })}
-                  style={{ width: '100%' }}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.discordChannelId')}
+                  description={t('pages.settings.discordChannelIdDesc')}
+                >
+                  <Input
+                    value={allSetting.discordChannelId}
+                    placeholder="e.g. 123456789012345678"
+                    onChange={(e) => updateSetting({ discordChannelId: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.discordAdminIds')}
-                description={t('pages.settings.discordAdminIdsDesc')}
-              >
-                <Input
-                  value={allSetting.discordAdminIds}
-                  placeholder="e.g. 123456789012345678"
-                  onChange={(e) => updateSetting({ discordAdminIds: e.target.value })}
-                  style={{ width: '100%' }}
-                />
-              </SettingListItem>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.discordAdminIds')}
+                  description={t('pages.settings.discordAdminIdsDesc')}
+                >
+                  <Input
+                    value={allSetting.discordAdminIds}
+                    placeholder="e.g. 123456789012345678"
+                    onChange={(e) => updateSetting({ discordAdminIds: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <SettingListItem paddings="small" title={t('pages.settings.discordBotLanguage')}>
                 <Select
@@ -182,16 +186,18 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
                 />
               </SettingListItem>
 
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.discordNotifyBackup')}
-                description={t('pages.settings.discordNotifyBackupDesc')}
-              >
-                <Switch
-                  checked={allSetting.discordBotBackup}
-                  onChange={(v) => updateSetting({ discordBotBackup: v })}
-                />
-              </SettingListItem>
+              <FullAdminOnly>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.discordNotifyBackup')}
+                  description={t('pages.settings.discordNotifyBackupDesc')}
+                >
+                  <Switch
+                    checked={allSetting.discordBotBackup}
+                    onChange={(v) => updateSetting({ discordBotBackup: v })}
+                  />
+                </SettingListItem>
+              </FullAdminOnly>
 
               <SettingListItem
                 paddings="small"

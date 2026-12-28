@@ -41,7 +41,8 @@ function buildDarkTheme({ bg, panelBg, activeBg, border, selection }: DarkPalett
       '.cm-gutters': {
         backgroundColor: bg,
         borderRight: `1px solid ${border}`,
-        color: '#6a6a6a',
+        // Line numbers at 4.5:1 on either dark background; #6a6a6a read at 3.1:1.
+        color: '#8a8a8a',
       },
       '.cm-activeLine': { backgroundColor: activeBg },
       '.cm-activeLineGutter': { backgroundColor: activeBg, color: '#dcdcdc' },

@@ -87,6 +87,53 @@ func TestBackupSecretsAreWriteOnly(t *testing.T) {
 }
 
 // An encrypted upload needs its passphrase before restore reads it; a plain one passes through.
+func TestAStoredSSHPasswordStaysWithItsServer(t *testing.T) {
+	setupBulkDB(t)
+	s := &BackupService{}
+	password := "sftp-secret"
+	in := BackupTargetInput{Name: "offsite", Kind: "ssh", Host: "a.example.com", Port: 22, User: "backup", HostKey: "SHA256:x", Password: &password}
+	made, err := s.Save(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Id, in.Password, in.Keep = made.Id, nil, 5
+	if _, err := s.Save(in); err != nil {
+		t.Fatalf("an edit that leaves the server alone: %v", err)
+	}
+	in.Host = "b.example.com"
+	if _, err := s.Save(in); err == nil {
+		t.Fatal("the stored password goes to another server")
+	}
+	in.Password = &password
+	if _, err := s.Save(in); err != nil {
+		t.Fatalf("with the password entered again: %v", err)
+	}
+}
+
+// The S3 secret key is not sent, but it signs every request: a stored key went on signing
+// for whatever endpoint the target was moved to, and a signed GET there is good at the real store.
+func TestAStoredS3KeySignsOnlyForItsServer(t *testing.T) {
+	setupBulkDB(t)
+	s := &BackupService{}
+	in := BackupTargetInput{Name: "s3", Kind: "s3", Endpoint: "https://s3.example.com", Bucket: "b", AccessKey: "AK", SecretKey: strPtr("SK")}
+	made, err := s.Save(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Id, in.SecretKey, in.Bucket = made.Id, nil, "other-bucket"
+	if _, err := s.Save(in); err != nil {
+		t.Fatalf("an edit that leaves the server alone: %v", err)
+	}
+	in.Endpoint = "https://collector.example.net"
+	if _, err := s.Save(in); err == nil {
+		t.Fatal("the stored key signs for another server")
+	}
+	in.SecretKey = strPtr("SK")
+	if _, err := s.Save(in); err != nil {
+		t.Fatalf("with the key entered again: %v", err)
+	}
+}
+
 func TestRestoreOpensSealedBackups(t *testing.T) {
 	plain := []byte{0x1f, 0x8b, 1, 2, 3}
 	if got, err := OpenBackup(plain, ""); err != nil || !bytes.Equal(got, plain) {

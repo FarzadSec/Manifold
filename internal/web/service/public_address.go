@@ -1,6 +1,10 @@
 package service
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
+)
 
 // lookupPublicIPv4 asks the echo services for this server's IPv4; tests replace it.
 var lookupPublicIPv4 = func() string {
@@ -22,6 +26,7 @@ func RefreshPublicIPv4() {
 		publicIPv4.Lock()
 		publicIPv4.ip = ip
 		publicIPv4.Unlock()
+		netsafe.SetPublicAddress(ip)
 	}
 }
 

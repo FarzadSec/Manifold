@@ -5,11 +5,17 @@ package access
 type Rule struct {
 	Perm  string
 	Staff bool
+	// EveryUser routes show or change all users' data in one piece that cannot be narrowed.
+	EveryUser bool
+	// Full routes decide who runs the panel, so they ask for full administration as well.
+	Full bool
 }
 
 func any_() Rule             { return Rule{Perm: permissionAny} }
 func need(p string) Rule     { return Rule{Perm: p} }
 func staff(p string) Rule    { return Rule{Perm: p, Staff: true} }
+func everyone(p string) Rule { return Rule{Perm: p, Staff: true, EveryUser: true} }
+func full(p string) Rule     { return Rule{Perm: p, Staff: true, Full: true} }
 func key(m, p string) string { return m + " " + p }
 
 // routeRules holds a rule for every route under /panel/api, keyed "METHOD /path" with the
@@ -36,9 +42,9 @@ var routeRules = map[string]Rule{
 	key("POST", "/access/plans/update/:id"):       need(PlansWrite),
 	key("POST", "/access/plans/del/:id"):          need(PlansWrite),
 	key("GET", "/access/audit"):                   need(AuditRead),
-	key("POST", "/access/audit/clear"):            need(AuditRead),
+	key("POST", "/access/audit/clear"):            full(AuditRead),
 	key("GET", "/access/audit/settings"):          need(AuditRead),
-	key("POST", "/access/audit/settings"):         need(AuditRead),
+	key("POST", "/access/audit/settings"):         full(AuditRead),
 
 	key("GET", "/clients/list"):                  need(UsersRead),
 	key("GET", "/clients/list/paged"):            need(UsersRead),
@@ -68,6 +74,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/clients/:email/attach"):        need(UsersWrite),
 	key("POST", "/clients/:email/detach"):        need(UsersWrite),
 	key("POST", "/clients/:email/externalLinks"): need(UsersWrite),
+	key("POST", "/clients/:email/accounts"):      need(UsersWrite),
 	key("POST", "/clients/bulkAdjust"):           need(UsersWrite),
 	key("POST", "/clients/bulkAttach"):           need(UsersWrite),
 	key("POST", "/clients/bulkDetach"):           need(UsersWrite),
@@ -123,7 +130,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/inbounds/:id/resetTraffic"):        need(PoolWrite),
 	key("POST", "/inbounds/:id/delAllClients"):       need(PoolWrite),
 	key("POST", "/inbounds/resetAllTraffics"):        need(PoolWrite),
-	key("POST", "/inbounds/pushClientTraffics"):      need(PoolWrite),
+	key("POST", "/inbounds/pushClientTraffics"):      everyone(PoolWrite),
 	key("POST", "/inbounds/wireguard/import"):        need(PoolWrite),
 
 	key("GET", "/server/status"):                              staff(StatsRead),
@@ -138,9 +145,9 @@ var routeRules = map[string]Rule{
 	key("GET", "/server/getPanelUpdateInfo"):                  staff(StatsRead),
 	key("GET", "/server/getUpdateStatus"):                     staff(StatsRead),
 	key("GET", "/server/fail2banStatus"):                      staff(StatsRead),
-	key("POST", "/server/logs/:count"):                        staff(StatsRead),
-	key("POST", "/server/xraylogs/:count"):                    staff(StatsRead),
-	key("POST", "/server/amneziawglogs/:count"):               staff(StatsRead),
+	key("POST", "/server/logs/:count"):                        everyone(StatsRead),
+	key("POST", "/server/xraylogs/:count"):                    everyone(StatsRead),
+	key("POST", "/server/amneziawglogs/:count"):               everyone(StatsRead),
 	key("GET", "/server/clientIps"):                           staff(UsersRead),
 	key("POST", "/server/clientIps"):                          staff(UsersRead),
 	key("GET", "/server/getNewUUID"):                          need(ToolsWrite),
@@ -153,17 +160,18 @@ var routeRules = map[string]Rule{
 	key("POST", "/server/getRemoteCertHash"):                  staff(ToolsWrite),
 	key("POST", "/server/openvpnKeys"):                        staff(ToolsWrite),
 	key("POST", "/server/openvpnCertInfo"):                    staff(ToolsWrite),
+	key("POST", "/server/openvpnProfileLines"):                staff(ToolsWrite),
 	key("POST", "/server/scanRealityTarget"):                  staff(ToolsWrite),
 	key("POST", "/server/scanRealityTargets"):                 staff(ToolsWrite),
-	key("GET", "/server/getConfigJson"):                       need(PoolRead),
+	key("GET", "/server/getConfigJson"):                       everyone(PoolRead),
 	key("GET", "/server/getWebCertFiles"):                     need(SettingsRead),
 	key("GET", "/server/descendants"):                         need(NodesRead),
-	key("GET", "/server/getDb"):                               need(BackupRead),
-	key("GET", "/server/getFullBackup"):                       need(BackupRead),
-	key("GET", "/server/getMigration"):                        need(BackupRead),
-	key("POST", "/server/importDB"):                           need(BackupWrite),
+	key("GET", "/server/getDb"):                               everyone(BackupRead),
+	key("GET", "/server/getFullBackup"):                       everyone(BackupRead),
+	key("GET", "/server/getMigration"):                        everyone(BackupRead),
+	key("POST", "/server/importDB"):                           everyone(BackupWrite),
 	key("POST", "/server/inspectBackup"):                      need(BackupWrite),
-	key("POST", "/server/restoreBackup"):                      need(BackupWrite),
+	key("POST", "/server/restoreBackup"):                      everyone(BackupWrite),
 	key("POST", "/server/installXray/:version"):               need(SettingsWrite),
 	key("POST", "/server/restartXrayService"):                 need(SettingsWrite),
 	key("POST", "/server/stopXrayService"):                    need(SettingsWrite),
@@ -176,7 +184,7 @@ var routeRules = map[string]Rule{
 	key("GET", "/nodes/get/:id"):                     need(NodesRead),
 	key("GET", "/nodes/history/:id/:metric/:bucket"): need(NodesRead),
 	key("GET", "/nodes/stats/:id"):                   need(NodesRead),
-	key("POST", "/nodes/logs/:id"):                   staff(NodesRead),
+	key("POST", "/nodes/logs/:id"):                   everyone(NodesRead),
 	key("POST", "/nodes/ssh/hostKey"):                staff(NodesWrite),
 	key("GET", "/ingress/list"):                      need(SettingsRead),
 	key("GET", "/backups/targets"):                   staff(BackupRead),
@@ -194,9 +202,9 @@ var routeRules = map[string]Rule{
 	key("POST", "/certs/issue/:id"):                  staff(SettingsWrite),
 	key("POST", "/certs/del/:id"):                    staff(SettingsWrite),
 	key("POST", "/certs/put"):                        staff(SettingsWrite),
-	key("POST", "/seats/sync"):                       staff(NodesWrite),
-	key("GET", "/seats/account/:email"):              staff(NodesWrite),
-	key("POST", "/seats/end/:email"):                 staff(NodesWrite),
+	key("POST", "/seats/sync"):                       everyone(NodesWrite),
+	key("GET", "/seats/account/:email"):              everyone(NodesWrite),
+	key("POST", "/seats/end/:email"):                 everyone(NodesWrite),
 	key("GET", "/metrics"):                           staff(StatsRead),
 	key("GET", "/server/summary"):                    staff(StatsRead),
 	key("GET", "/webhooks/list"):                     need(UsersRead),
@@ -207,9 +215,9 @@ var routeRules = map[string]Rule{
 	key("POST", "/webhooks/test/:id"):                need(UsersWrite),
 	key("POST", "/webhooks/replay/:id"):              need(UsersWrite),
 	key("GET", "/backups/targets/files/:id"):         staff(BackupRead),
-	key("POST", "/backups/targets/save"):             staff(BackupWrite),
+	key("POST", "/backups/targets/save"):             everyone(BackupWrite),
 	key("POST", "/backups/targets/del/:id"):          staff(BackupWrite),
-	key("POST", "/backups/targets/run/:id"):          staff(BackupWrite),
+	key("POST", "/backups/targets/run/:id"):          everyone(BackupWrite),
 	key("POST", "/backups/sshHostKey"):               staff(BackupWrite),
 	key("POST", "/ingress/save"):                     staff(SettingsWrite),
 	key("POST", "/ingress/del/:id"):                  staff(SettingsWrite),
@@ -226,7 +234,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/nodes/inbounds"):                   need(NodesWrite),
 	key("POST", "/nodes/mtls/ca"):                    need(NodesWrite),
 	key("POST", "/nodes/mtls/reloadClient"):          need(NodesWrite),
-	key("POST", "/nodes/mtls/trustCA"):               need(NodesWrite),
+	key("POST", "/nodes/mtls/trustCA"):               full(NodesWrite),
 	key("POST", "/nodes/updatePanel"):                need(NodesWrite),
 
 	key("GET", "/hosts/list"):                 need(PoolRead),
@@ -298,12 +306,18 @@ var routeRules = map[string]Rule{
 	key("GET", "/app/notices"):                       need(SettingsRead),
 	key("POST", "/app/notices"):                      need(SettingsWrite),
 	key("POST", "/app/notices/del/:id"):              need(SettingsWrite),
-	key("GET", "/app/reports"):                       staff(SettingsRead),
+	key("GET", "/app/reports"):                       everyone(SettingsRead),
 	key("GET", "/app/reports/unseen"):                staff(SettingsRead),
-	key("GET", "/app/reports/:id"):                   staff(SettingsRead),
-	key("POST", "/app/reports/seen/:id"):             staff(SettingsRead),
-	key("POST", "/app/reports/del/:id"):              staff(SettingsWrite),
+	key("GET", "/app/reports/:id"):                   everyone(SettingsRead),
+	key("POST", "/app/reports/seen/:id"):             everyone(SettingsRead),
+	key("POST", "/app/reports/del/:id"):              everyone(SettingsWrite),
 	key("GET", "/app/stats"):                         staff(SettingsRead),
+	key("GET", "/subGuide"):                          need(SettingsRead),
+	key("POST", "/subGuide/save"):                    need(SettingsWrite),
+	key("POST", "/subGuide/reset"):                   need(SettingsWrite),
+	key("POST", "/subGuide/media/upload"):            need(SettingsWrite),
+	key("POST", "/subGuide/media/del/:name"):         need(SettingsWrite),
+	key("GET", "/subGuide/media/:name"):              need(SettingsRead),
 	key("POST", "/setting/factoryDefaults"):          need(SettingsRead),
 	key("POST", "/setting/validateRegex"):            need(SettingsRead),
 	key("POST", "/setting/update"):                   need(SettingsWrite),

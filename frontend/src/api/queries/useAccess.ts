@@ -38,6 +38,8 @@ export interface Access {
   can: (perm: string) => boolean;
   isReseller: boolean;
   isMainAdmin: boolean;
+  // May change what decides who runs the panel: LDAP sign-in, bots, mail, the trusted node CA.
+  fullAdmin: boolean;
 }
 
 // Until the account is known every permission reads as held, so a main admin's pages never
@@ -53,6 +55,7 @@ export function useAccess(): Access {
       can: (perm: string) => !loaded || perm === '' || perms.has(perm),
       isReseller: me.data?.tier === 'reseller',
       isMainAdmin: me.data?.tier === 'admin',
+      fullAdmin: me.data?.fullAdmin ?? true,
     };
   }, [me.data]);
 }

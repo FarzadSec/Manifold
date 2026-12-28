@@ -16,7 +16,8 @@ import (
 
 const tunnelUsage = `Usage:
   manifold tunnel list           every tunnel end on this server and how it is doing
-  manifold tunnel import CODE    add the end a pairing code describes, made on the other panel
+  manifold tunnel import CODE    add the end a pairing code describes, made on the other panel;
+                                 "-" reads the code, which holds the tunnel's secret, from the input
 
 list checks each end itself (its link or BackPack, and three echoes through it), so it
 works while the panel's pages are down. An imported end starts within 15 seconds while
@@ -24,7 +25,7 @@ the panel runs.
 `
 
 // runTunnelCLI lists and imports tunnel ends, for a relay set up over SSH alone.
-func runTunnelCLI(args []string, out io.Writer) int {
+func runTunnelCLI(args []string, in io.Reader, out io.Writer) int {
 	if len(args) == 0 || (args[0] != "list" && args[0] != "import") || (args[0] == "import" && len(args) != 2) {
 		_, _ = fmt.Fprint(out, tunnelUsage)
 		return 2
@@ -35,7 +36,16 @@ func runTunnelCLI(args []string, out io.Writer) int {
 	}
 	s := &service.TunnelService{}
 	if args[0] == "import" {
-		v, err := s.Import(strings.TrimSpace(args[1]))
+		code := args[1]
+		if code == "-" {
+			raw, err := io.ReadAll(io.LimitReader(in, 1<<16))
+			if err != nil {
+				_, _ = fmt.Fprintln(out, "reading the code:", err)
+				return 1
+			}
+			code = string(raw)
+		}
+		v, err := s.Import(strings.TrimSpace(code))
 		if err != nil {
 			_, _ = fmt.Fprintln(out, "The code was not taken:", strings.TrimSpace(err.Error()))
 			return 1

@@ -99,16 +99,60 @@
     "expired": "Süresi doldu",
     "depleted": "Kota doldu",
     "ofTotal": "/ {total}",
-    "tabLinks": "Abonelik",
-    "tabApps": "Uygulamalar",
-    "tabConfigs": "Yapılandırmalar",
-    "scanTitle": "Telefonunuzla tarayın",
-    "scanHint": "Bağlantıyı kopyalamadan aboneliği eklemek için bu kodu VPN uygulamanızda tarayın.",
     "updateInterval": "Her {hours} saatte bir otomatik güncellenir",
     "support": "Destek",
     "qrTitle": "Tara. İçe aktar. Bağlan.",
     "qrHint": "İstemci uygulamanızla tarayın. Bu kodu kimseyle paylaşmayın.",
-    "saveQr": "QR'ı kaydet"
+    "saveQr": "QR'ı kaydet",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Tema",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "{tunnel} tüneli bu sunucuda olmayan {address} adresine bağlıydı; rotanın seçtiği adresi kullanacak.",
           "listenMissing": "{inbound} gelen bağlantısı bu sunucuda olmayan {address} adresini dinliyordu; tüm adresleri dinleyecek.",
           "portBusy": "{inbound} gelen bağlantısının {port} portu bu sunucuda başka bir programda; önce boşaltın.",
-          "engineMissing": "{command} kurulu değil ve {inbounds} gelen bağlantılarının ona ihtiyacı var: yükleyiciyi yeniden çalıştırın veya kurun."
+          "engineMissing": "{command} kurulu değil ve {inbounds} gelen bağlantılarının ona ihtiyacı var: yükleyiciyi yeniden çalıştırın veya kurun.",
+          "fileRefused": "{path} geri yüklenmez: geri yükleme yalnızca yedeğin kendi veritabanının adını verdiği bir sertifika veya anahtarı panelin klasörüne, /root/cert ya da /etc/letsencrypt içine yazar ve başka türde bir dosyanın üzerine asla yazmaz. Bir gelen bağlantı ihtiyaç duyuyorsa kendiniz kopyalayın."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "İstemci profili",
         "clientDirectives": "Ek profil satırları",
         "clientDirectivesHint": "Bu gelen bağlantının her profiline eklenir, satır başına bir OpenVPN yönergesi, örneğin sndbuf 0. Panelin kendisinin yazdığı satırlar reddedilir.",
+        "clientDirectivesLeftOut": "Profiller bu satırları içermez: bu sürüm artık bunları müşterilere göndermiyor. Siz silene kadar burada kalırlar.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Son Kullanma",
       "addClients": "Kullanıcı Ekle",
       "limitIp": "IP Limiti",
-      "limitIpDesc": "Xray girişlerinde eş zamanlı en fazla IP sayısı. 0 = sınırsız.",
+      "limitIpDesc": "Xray girişlerinde ve kullanıcı sınırı olmayan bir hesap için Browser girişlerinde eş zamanlı en fazla IP sayısı. 0 = sınırsız.",
       "userLimit": "Kullanıcı sınırı",
-      "userLimitDesc": "Bir hesabın OpenVPN, L2TP ve WireGuard üzerinden aynı anda bağlı tutabileceği cihaz sayısı; tüm konumlarda birlikte sayılır. 0 = sınırsız.",
+      "userLimitDesc": "Bir hesabın OpenVPN, L2TP, WireGuard ve tarayıcılar üzerinden aynı anda bağlı tutabileceği cihaz sayısı; tüm konumlarda birlikte sayılır. 0 = sınırsız.",
       "connections": {
         "title": "Bağlantılar",
         "none": "Açık OpenVPN, L2TP veya WireGuard bağlantısı yok.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "Uzak panelin Ayarlar sayfasındaki token",
       "apiTokenHint": "Uzak panel API token'ını Kimlik Doğrulama → API Token altında gösterir.",
       "apiTokenKeepHint": "Mevcut token'ı korumak için boş bırakın",
+      "apiTokenAgain": "API token'ını yeniden girin: kayıtlı token yalnızca girildiği sunucuya gönderilir ve bu bağlantı değişti.",
       "allowPrivateAddress": "Özel Adrese İzin Ver",
       "allowPrivateAddressHint": "Yalnızca özel ağ veya VPN üzerindeki düğümler için etkinleştirin.",
       "outboundTag": "Bağlantı gideni",
@@ -1498,6 +1545,10 @@
         "saved": "Güvenilen CA kaydedildi — uygulamak için paneli yeniden başlatın"
       },
       "tlsSkipWarning": "Doğrulamayı atlamak, ortadaki adam (MITM) saldırılarına karşı korumayı kaldırır — API anahtarı ele geçirilebilir. Bunun yerine sertifikayı sabitlemeniz önerilir.",
+      "plainHttpWarning": "http:// şifreli değildir: iki sunucu arasındaki yolda bulunan herkes API token'ını ve panellerin değiş tokuş ettiği her şeyi okuyabilir. Mümkün olduğunda https:// kullanın.",
+      "plainHttpAccept": "Bu bağlantının şifreli olmadığını kabul ediyorum",
+      "plainHttpNeeded": "https:// kullanın ya da şifreleme olmadan devam etmek için bu kutuyu işaretleyin",
+      "notEncrypted": "Şifresiz",
       "pinnedCert": "Sabitlenen Sertifika SHA-256",
       "pinnedCertHint": "Düğüm sertifikasının base64 veya hex biçiminde SHA-256 değeri. Şimdi düğümden okumak için Getir'i kullanın.",
       "pinnedCertPlaceholder": "base64 veya hex SHA-256",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "Trafik güncellemeleri bu URI'ye gönderilir.",
       "restartXrayOnClientDisable": "Devre Dışı İstemcilerin Bağlantılarını Kes",
       "restartXrayOnClientDisableDesc": "Bir istemci artık sunulmadığında — süre dolumu veya trafik limiti nedeniyle otomatik, ya da elle devre dışı bırakıldığında veya silindiğinde — açık bağlantıları hemen kesilir. Diğer istemciler bağlı kalır; Xray yalnızca bu bağlantılar tek başına kesilemezse yeniden başlatılır.",
+      "vpnAllowPrivate": "VPN Kullanıcılarının Özel Ağlara Erişmesine İzin Ver",
+      "vpnAllowPrivateDesc": "Kapalıyken WireGuard, OpenVPN, L2TP ve çekirdek modundaki AmneziaWG kullanıcıları bu sunucu üzerinden internete çıkar, ancak sunucunun özel ağlarına (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), konteynerlerine ve birbirlerine erişemez; profillerindeki DNS sunucusu çalışmaya devam eder. Bu VPN ile kendi ev veya ofis ağına bağlanan varsa açın. Bulutun meta veri adresi ve internette 25 numaralı porta e-posta her iki durumda da kapalı kalır. Yalnızca bu sunucu içindir: her düğümün anahtarı kendi panelindedir.",
       "fragment": "Parçalama",
       "fragmentDesc": "TLS merhaba paketinin parçalanmasını etkinleştirir.",
       "fragmentSett": "Parçalama Ayarları",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "Uygulama bağlantı denemelerinin sonuçlarını (protokol, konum, ağ, süre, hata kodu) hesap ya da cihaz olmadan gönderir; böylece bağlantının nerede başarısız olduğu görülür.",
         "browser": "Herkes için tarayıcı eklentisi",
         "browserDesc": "Yeni veya eski her kullanıcı, planı ne olursa olsun Browser girişlerine otomatik eklenir. Trafik, süre ve kullanıcı sınırı orada da sayılır.",
+        "browserOldExtensions": "2.3'ten eski tarayıcı eklentilerine izin ver",
+        "browserOldExtensionsDesc": "2.3 öncesi DT Connect eklentileri trafiği cihazın kendi girişiyle geçirir; bunun bir kopyası da aynısını yapabilir. Bu açıkken böyle bir tarayıcı yalnızca yerini tuttuğu sürece ve yalnızca yeri aldığı ağdan geçer, o ağdan gelen bir ziyaretçiden giriş istenir. Müşterileriniz 2.3 eklentisine geçince kapatın.",
         "fragment": "TLS parçalama",
         "fragmentDesc": "Uygulama bu konumun V2Ray yapılandırmalarının TLS hello mesajını küçük parçalara böler; bu, bazı ağlarda SNI tabanlı filtrelemeyi aşar.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "Kaydet",
@@ -3199,6 +3326,7 @@
         "allow": "Diğer sunucu testten sonra burada tünel oluşturabilsin",
         "allowHint": "Testten sonraki bir saat boyunca, bu bağlantıyı çalıştıran sunucu ölçtüğü bir tünelin bu sunucudaki ucunu kurabilir: yalnızca o sunucuya yönelik, boş bir portta ve orada seçilen portları yönlendirerek. Kapalı bırakırsanız bu ucu eşleştirme koduyla kendiniz kurarsınız.",
         "allowTrust": "Yalnızca diğer sunucu da sizinse açın: bir eşleştirme kodu kadar güven gerektirir. BackPack ters tüneli üzerinden aktarıcı, hangi portlar seçilmiş olursa olsun, panel sunucusunun ulaşabildiği her hizmete, yalnızca o sunucunun kendisine açık olanlara da ulaşır.",
+        "testTrust": "Yalnızca size ait ya da güvendiğiniz bir sunucuyla test yapın: test sürerken o sunucu, testin tünelleri üzerinden bu sunucuya trafik gönderir. Panel onu testin kendi portuyla sınırlar ve böyle sınırlayamadığı tünelleri dışarıda bırakır.",
         "runHint": "Diğer sunucuda oluşturulan bağlantıyı yapıştırın. Bu sunucu onunla tünelleri kurar, ölçer ve iyiden kötüye listeler. İki panel de aynı sürümde olmalıdır.",
         "code": "Test bağlantısı",
         "profile": "Test",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Bu panelin güvendiği ana paneli seçmek için ayrıca “Manage admins and roles” izni gerekir.",
+        "settings_write": "LDAP girişi, botların belirteçleri ve yöneticileri, sohbete yedek gönderme, e-posta sunucusu ve trafik adresi hariç: bunlar “Manage admins and roles” izni ister.",
+        "admins_write": "Tam yönetim: sahibin kendi hesabı dışında, paneli kimin yönettiğini belirleyen her şey.",
+        "tokens_write": "Yalnızca kendi hesabı için, hesabın izinlerini aşmayan belirteçler.",
+        "audit_read": "Günlüğü temizlemek veya kapatmak “Manage admins and roles” izni ister."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "Bu, paneli kimin yönettiğini veya verilerin nereye gittiğini belirler; bu yüzden yalnızca “Manage admins and roles” izni olan bir hesap değiştirebilir.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Sahibin LDAP ile girişine izin ver",
+      "ldapLoginHint": "Kapalı: sahip yalnızca bu hesabın kendi parolasıyla girer. Açık: LDAP sunucusunu yöneten kişi de sahibin hesabını açabilir.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Kendi parolanızı “My account” bölümünden değiştirin.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Eriştiği kullanıcılar",
       "usersScopeHint": "Bu roldeki hesaplar tüm kullanıcıları mı yoksa yalnızca kendi oluşturduklarını mı okuyup değiştirir. Bayi her zaman kendi kullanıcılarıyla kalır.",
+      "ownScopeNote": "Böyle bir hesap, izinleri ne olursa olsun ham yapılandırmayı, günlükleri, uygulama bildirimlerini ve yedekleri de göremez: bunlarda bütün kullanıcılar yer alır.",
       "scope": {
         "all": "Tüm kullanıcılar",
         "readAll": "Herkesi görür, yalnızca kendisininkini değiştirir",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Bağlantı kılavuzuna yüklenenler (videolar ve resimler) yedekte yoktur: kopyalarını saklayın ve taşımadan sonra yeniden yükleyin.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

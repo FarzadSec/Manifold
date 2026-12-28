@@ -16,6 +16,7 @@ import { HttpUtil, LanguageManager } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
 import { DefaultSettingTag, SettingListItem } from '@/components/ui';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 import { catTabLabel } from './catTabLabel';
 import { sanitizePath } from './uriPath';
 import SecretInput from './SecretInput';
@@ -341,6 +342,17 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 />
               </SettingListItem>
 
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.vpnAllowPrivate')}
+                description={t('pages.settings.vpnAllowPrivateDesc')}
+              >
+                <Switch
+                  checked={allSetting.vpnAllowPrivate}
+                  onChange={(v) => updateSetting({ vpnAllowPrivate: v })}
+                />
+              </SettingListItem>
+
               <SettingListItem paddings="small" title={t('pages.settings.language')}>
                 <Select
                   value={lang}
@@ -433,7 +445,8 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <FullAdminOnly>
+              <FullAdminNote />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.externalTrafficInformEnable')}
@@ -455,7 +468,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(e) => updateSetting({ externalTrafficInformURI: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </FullAdminOnly>
           ),
         },
         {
@@ -499,7 +512,8 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           key: '6',
           label: catTabLabel(<ApartmentOutlined aria-hidden />, 'LDAP', isMobile),
           children: (
-            <>
+            <FullAdminOnly>
+              <FullAdminNote />
               <SettingListItem paddings="small" title={t('pages.settings.ldap.enable')}>
                 <Switch
                   checked={allSetting.ldapEnable}
@@ -712,7 +726,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
                 />
               </SettingListItem>
-            </>
+            </FullAdminOnly>
           ),
         },
       ]}

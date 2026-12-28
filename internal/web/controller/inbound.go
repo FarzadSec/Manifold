@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
@@ -65,16 +66,24 @@ func (a *InboundController) broadcastInboundsUpdate(userId int) {
 	websocket.BroadcastInbounds(inbounds)
 }
 
+// actingService is the inbound service acting for the request's account.
+func (a *InboundController) actingService(c *gin.Context) *service.InboundService {
+	svc := a.inboundService
+	svc.MaySetHostCommands = access.ActorFrom(c).FullAdmin()
+	return &svc
+}
+
 // inboundServiceFor tells the service whether this request is a master's
 // node-sync push, so the node stores the row instead of re-judging it.
 func (a *InboundController) inboundServiceFor(c *gin.Context) *service.InboundService {
-	svc := a.inboundService
+	svc := *a.actingService(c)
 	scopeValue, _ := c.Get("api_token_scope")
 	scope, _ := scopeValue.(string)
 	// A master enrolled with an admin token (the -getApiToken default) has no
 	// node-sync scope, so it marks every request it sends instead.
 	mark := c.GetHeader(wirecodec.MasterPushHeader)
-	svc.FromNodeSync = model.IsNodeSyncApiScope(scope) || mark != ""
+	// An account kept to its own users is no master: a push would replace everybody's.
+	svc.FromNodeSync = model.IsNodeSyncApiScope(scope) || mark != "" && !access.ActorFrom(c).WritesOwnOnly()
 	svc.EndsDropped = mark == wirecodec.MasterPushEnds
 	return &svc
 }
@@ -108,10 +117,45 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/pushClientTraffics", a.pushClientTraffics)
 }
 
+// visibleInbounds takes the users the caller may not see off inbounds it is about to be sent.
+func visibleInbounds(c *gin.Context, inbounds ...*model.Inbound) error {
+	actor := access.ActorFrom(c)
+	if !actor.ReadsOwnOnly() {
+		return nil
+	}
+	return service.KeepOwnClients(actor.UserId, inbounds...)
+}
+
+// answerInbound sends the inbound a change left behind, with the users the caller may see.
+func answerInbound(c *gin.Context, msg string, inbound *model.Inbound) {
+	view := *inbound
+	if err := visibleInbounds(c, &view); err != nil {
+		jsonMsg(c, msg, nil)
+		return
+	}
+	jsonMsgObj(c, msg, &view, nil)
+}
+
+// refuseClients keeps an account that changes only its own users from bringing users in with an
+// inbound: they would belong to nobody, or be another account's.
+func (a *InboundController) refuseClients(c *gin.Context, inbound *model.Inbound) error {
+	if !access.ActorFrom(c).WritesOwnOnly() {
+		return nil
+	}
+	named, err := a.inboundService.NamesClients(inbound)
+	if err == nil && named {
+		err = common.NewError("this account adds its users on the Users page, not with an inbound")
+	}
+	return err
+}
+
 // getInbounds retrieves the list of inbounds for the logged-in user.
 func (a *InboundController) getInbounds(c *gin.Context) {
 	user := inboundPool()
 	inbounds, err := a.inboundService.GetInbounds(user.Id)
+	if err == nil {
+		err = visibleInbounds(c, inbounds...)
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -124,6 +168,9 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 func (a *InboundController) getInboundsSlim(c *gin.Context) {
 	user := inboundPool()
 	inbounds, err := a.inboundService.GetInboundsSlim(user.Id)
+	if err == nil {
+		err = visibleInbounds(c, inbounds...)
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -135,8 +182,13 @@ func (a *InboundController) getInboundsSlim(c *gin.Context) {
 // rendered through the same subscription engine the client pages use so the
 // remark template (name-only display part) is applied consistently.
 func (a *InboundController) getAllInboundLinks(c *gin.Context) {
-	user := inboundPool()
-	links, err := a.inboundService.GetAllInboundLinks(resolveHost(c), user.Id)
+	var links []string
+	var err error
+	if actor := access.ActorFrom(c); actor.ReadsOwnOnly() {
+		links, err = a.inboundService.GetOwnedLinks(resolveHost(c), actor.UserId)
+	} else {
+		links, err = a.inboundService.GetAllInboundLinks(resolveHost(c), inboundPool().Id)
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -179,6 +231,9 @@ func (a *InboundController) getInbound(c *gin.Context) {
 		return
 	}
 	inbound, err := a.inboundService.GetInboundDetail(id)
+	if err == nil {
+		err = visibleInbounds(c, inbound)
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -200,6 +255,10 @@ func (a *InboundController) addInbound(c *gin.Context) {
 	// load Node id=0 and surface "record not found".
 	if inbound.NodeID != nil && *inbound.NodeID == 0 {
 		inbound.NodeID = nil
+	}
+	if err := a.refuseClients(c, inbound); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
 	}
 
 	inbound, needRestart, err := a.inboundServiceFor(c).AddInbound(inbound)
@@ -300,7 +359,7 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 			return
 		}
 	}
-	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), inbound, nil)
+	answerInbound(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), inbound)
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
@@ -387,6 +446,7 @@ func (a *InboundController) resetInboundTraffic(c *gin.Context) {
 // list from settings.clients[] and feeds it into ClientService.BulkDelete,
 // which handles per-inbound JSON rewriting, runtime user removal, traffic
 // row cleanup, and the SyncInbound mapping pass in one optimized cycle.
+// An account that changes only its own users removes only those.
 func (a *InboundController) delAllInboundClients(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -394,6 +454,11 @@ func (a *InboundController) delAllInboundClients(c *gin.Context) {
 		return
 	}
 	emails, err := a.inboundService.EmailsByInbound(id)
+	if actor := access.ActorFrom(c); err == nil && actor.WritesOwnOnly() {
+		var owned map[string]bool
+		owned, err = service.OwnedEmailSet(actor.UserId)
+		emails = slices.DeleteFunc(emails, func(email string) bool { return !owned[strings.ToLower(email)] })
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -478,12 +543,17 @@ func (a *InboundController) importInbound(c *gin.Context) {
 		}
 	}
 
+	if err := a.refuseClients(c, inbound); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+
 	for index := range inbound.ClientStats {
 		inbound.ClientStats[index].Id = 0
 		inbound.ClientStats[index].Enable = true
 	}
 
-	inbound, needRestart, err := a.inboundService.AddInbound(inbound)
+	inbound, needRestart, err := a.actingService(c).AddInbound(inbound)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -519,7 +589,7 @@ func (a *InboundController) importWireGuard(c *gin.Context) {
 		return
 	}
 	user := inboundPool()
-	result, err := a.inboundService.ImportWireGuard(user.Id, strings.TrimSpace(req.Interface), strings.TrimSpace(req.DashboardDB))
+	result, err := a.actingService(c).ImportWireGuard(user.Id, strings.TrimSpace(req.Interface), strings.TrimSpace(req.DashboardDB))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -614,7 +684,7 @@ func (a *InboundController) deployInbound(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	result, needRestart, err := a.inboundService.DeployToNodes(id, body.NodeIds)
+	result, needRestart, err := a.actingService(c).DeployToNodes(id, body.NodeIds)
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
 	}

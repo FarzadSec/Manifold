@@ -440,11 +440,11 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	totalQ := db.Model(&model.ClientRecord{})
 	if q.owner != nil {
 		totalQ = totalQ.Where("owner_id = ?", *q.owner)
-		owned, err := ownedEmailsOf(*q.owner)
+		owned, err := OwnedEmailSet(*q.owner)
 		if err != nil {
 			return nil, err
 		}
-		onlines = slices.DeleteFunc(slices.Clone(onlines), func(e string) bool { return !owned[strings.ToLower(e)] })
+		onlines = slices.DeleteFunc(slices.Clone(onlines), func(e string) bool { return !owned[e] })
 	}
 	if err := totalQ.Count(&total).Error; err != nil {
 		return nil, err

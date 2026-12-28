@@ -91,6 +91,7 @@ export default function SubHero({
       <Progress
         type="circle"
         className="sub-ring"
+        aria-label={hasQuota ? t('usage') : t('subscription.unlimited')}
         percent={pct}
         status="normal"
         size={156}

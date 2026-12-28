@@ -1,5 +1,5 @@
-// Package egress lets the clients of a tunnel reach the internet through this
-// host: it masquerades the tunnel subnet and accepts its forwarded traffic.
+// Package egress lets the clients of a tunnel reach the internet through this host, and
+// only that: it masquerades and accepts their traffic, and holds back what is not for them.
 package egress
 
 import (
@@ -49,10 +49,14 @@ type traffic struct {
 	// mss matches each direction of the tunnel's forwarded connections.
 	mss     []string
 	forward [][]string
+	// from and toOwn match what the clients send, and what they send to each other.
+	from, toOwn string
+	dns         []netip.Addr
 }
 
-func fromSubnet(subnet netip.Prefix) traffic {
+func fromSubnet(subnet netip.Prefix, dns []string) traffic {
 	return traffic{
+		from: "ip saddr " + subnet.String(), toOwn: "ip daddr " + subnet.String(), dns: addressesOf(dns),
 		nat: fmt.Sprintf("ip saddr %s ip daddr != %s masquerade", subnet, subnet),
 		mss: []string{"ip saddr " + subnet.String(), "ip daddr " + subnet.String()},
 		forward: [][]string{
@@ -62,8 +66,9 @@ func fromSubnet(subnet netip.Prefix) traffic {
 	}
 }
 
-func fromDevice(device string) traffic {
+func fromDevice(device string, dns []string) traffic {
 	return traffic{
+		from: fmt.Sprintf("iifname %q", device), toOwn: fmt.Sprintf("oifname %q", device), dns: addressesOf(dns),
 		nat: fmt.Sprintf("iifname %q oifname != %q masquerade", device, device),
 		mss: bothWays(fmt.Sprintf("%q", device)),
 		forward: [][]string{
@@ -90,22 +95,22 @@ func mssChain(matches []string) string {
 	return b.String()
 }
 
-// Apply masquerades what leaves subnet and accepts its forwarding. Calling it
-// again for the same owner replaces that owner's previous rules.
-func Apply(owner string, subnet netip.Prefix) error {
+// Apply masquerades what leaves subnet, accepts its forwarding and holds back what AllowPrivate leaves out, but
+// for the DNS servers its clients are given. Calling it again for an owner replaces that owner's rules.
+func Apply(owner string, subnet netip.Prefix, dns []string) error {
 	if !subnet.IsValid() || !subnet.Addr().Is4() {
 		return fmt.Errorf("egress: %q is not an IPv4 subnet", subnet)
 	}
-	return apply(owner, fromSubnet(subnet.Masked()))
+	return apply(owner, fromSubnet(subnet.Masked(), dns))
 }
 
 // ApplyDevice is Apply for a tunnel with an interface of its own: whatever
 // enters through device is masqueraded, whichever address it carries.
-func ApplyDevice(owner, device string) error {
+func ApplyDevice(owner, device string, dns []string) error {
 	if !devicePattern.MatchString(device) {
 		return fmt.Errorf("egress: invalid device %q", device)
 	}
-	return apply(owner, fromDevice(device))
+	return apply(owner, fromDevice(device, dns))
 }
 
 func apply(owner string, t traffic) error {
@@ -115,13 +120,25 @@ func apply(owner string, t traffic) error {
 	if !host.has("nft") {
 		return ErrNoNftables
 	}
-	if out, err := host.run(natTransaction(owner, t.nat, t.mss), "nft", "-f", "-"); err != nil {
-		return fmt.Errorf("egress: applying NAT for %s: %w (%s)", owner, err, out)
+	if err := installNAT(owner, t); err != nil {
+		return err
 	}
 	if err := host.enableIPv4Forwarding(); err != nil {
 		return fmt.Errorf("egress: enabling IPv4 forwarding: %w", err)
 	}
 	syncForwardRules("iptables", owner, t.forward)
+	return nil
+}
+
+// installNAT writes the NAT and its guard in one transaction: there is no NAT that nothing holds back.
+func installNAT(owner string, t traffic) error {
+	guards.Lock()
+	defer guards.Unlock()
+	tx := t.guardTable(owner, guards.allowPrivate).replace() + natTransaction(owner, t.nat, t.mss)
+	if out, err := host.run(tx, "nft", "-f", "-"); err != nil {
+		return fmt.Errorf("egress: applying NAT for %s: %w (%s)", owner, err, out)
+	}
+	guards.tunnels[owner] = t
 	return nil
 }
 
@@ -155,11 +172,14 @@ func Remove(owner string) {
 	if !ownerPattern.MatchString(owner) {
 		return
 	}
+	guards.Lock()
+	delete(guards.tunnels, owner)
 	if host.has("nft") {
-		if out, err := host.run(natTransaction(owner, "", nil), "nft", "-f", "-"); err != nil {
+		if out, err := host.run(Unguard(owner)+natTransaction(owner, "", nil), "nft", "-f", "-"); err != nil {
 			logger.Warning("egress: removing NAT for ", owner, ": ", err, " ", out)
 		}
 	}
+	guards.Unlock()
 	removeForwardRules(owner)
 }
 

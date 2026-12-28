@@ -257,7 +257,7 @@ func TestARelayedTunnelIsSetUpAndRemovedOnTheRelay(t *testing.T) {
 	relay := &fakeRelay{}
 	srv := httptest.NewServer(relay.handler())
 	t.Cleanup(srv.Close)
-	row, err := s.SaveRelay(0, "uk", srv.URL+"/secret", "relay-secret")
+	row, err := s.SaveRelay(0, "uk", srv.URL+"/secret", "relay-secret", false)
 	if err != nil {
 		t.Fatal(err)
 	}

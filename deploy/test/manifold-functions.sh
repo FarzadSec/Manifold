@@ -119,7 +119,10 @@ mkdir -p "$work/bin"
 cat >"$work/bin/manifold" <<'FAKE'
 #!/usr/bin/env bash
 echo "[$*]" >>"$FAKE_LOG"
+[ -z "${MANIFOLD_PANEL_PASSWORD:-}" ] || echo "(password ${MANIFOLD_PANEL_PASSWORD})" >>"$FAKE_LOG"
 case "$*" in
+    "tunnel list") cat "$FAKE_TUNNELS" ;;
+    "tunnel import -") echo "(input $(cat))" >>"$FAKE_LOG" ;;
     "setting -show") printf 'port: 2053\nsubPort: 2096\nwebBasePath: /p/\n' ;;
     "setting -getCert") printf 'cert: %s\nkey: %s\n' "${FAKE_CERT:-}" "${FAKE_CERT:+key.pem}" ;;
     "setting -getListen") echo "listenIP: " ;;
@@ -142,7 +145,12 @@ menu_out=$(printf '7\n70000\n\n7\n2053\n\n0\n' | show_menu 2>&1)
 check "change port refuses 70000 and sets 2053" "$(calls)" "[setting -port 2053]"
 check "a refused answer returns to the menu" "$(grep -c 'did not finish' <<<"$menu_out")" "1"
 printf '4\ny\nadmin\nsecret\ny\n\n0\n' | show_menu >/dev/null 2>&1
-check "reset login passes the login and the 2FA reset" "$(calls)" "[setting -username admin -password secret -resetTwoFactor]"
+check "reset login passes the login and the 2FA reset, the password in the environment" "$(calls)" \
+    "[setting -username admin -resetTwoFactor](password secret)"
+set_login admin secret >/dev/null
+check "so does the login command" "$(calls)" "[setting -username admin](password secret)"
+apply_setting -port 2053
+check "and no other setting gets one" "$(calls)" "[setting -port 2053]"
 
 # A menu action stops at its first failing command: a reset that failed must not
 # restart the panel as if it had worked. Run under || or if, -e would be off.
@@ -326,12 +334,29 @@ printf '[manifold-ipl]\nbantime=45m\n' >"$work/jail.conf"
 check "the ban length of a written jail is kept" "$(jail_bantime "$work/jail.conf")" "45"
 check "a jail not written yet bans for 30 minutes" "$(jail_bantime "$work/none.conf")" "30"
 
+# What the IP limit writes down names customers and their addresses, in a folder everybody can open.
+touch "$work/old.log" && chmod 644 "$work/old.log"
+(umask 022 && private_logs "$work/new.log" "$work/old.log")
+check "the logs of the IP limit are root's only, the ones from before too" "$(stat -c %a "$work/new.log" "$work/old.log" | tr '\n' ' ')" "600 600 "
+
+# The state of the tunnels went through a file of a name anybody could guess, and place a link at.
+echo "untouched" >"$work/victim"
+mkdir -p "$work/tmp" && ln -s "$work/victim" "$work/tmp/manifold-tunnels.$$"
+export FAKE_TUNNELS="$work/tunnels.txt"
+printf 'ID  NAME   STATE\n1   relay  down  \n' >"$FAKE_TUNNELS"
+check "doctor shows the tunnel that is down" "$(TMPDIR="$work/tmp" doctor 2>/dev/null | grep -A2 'A tunnel is down')" \
+    "✗ A tunnel is down:
+  ID  NAME   STATE
+  1   relay  down  "
+check "and writes through no link in the temporary folder" "$(cat "$work/victim")" "untouched"
+: >"$FAKE_LOG"
+
 # A relay's menu has its own numbers: the tunnel entries, and no Xray, IP limit or geo files.
 ENV_FILE="$work/default"
 echo "MANIFOLD_EDITION=tunnel" >"$ENV_FILE"
 : >"$FAKE_LOG"
 printf '17\nmanifold-tunnel://abc\n\n0\n' | show_menu >/dev/null 2>&1
-check "relay menu 17 imports a pairing code" "$(calls)" "[tunnel import manifold-tunnel://abc]"
+check "relay menu 17 imports a pairing code, which holds a secret, by the input" "$(calls)" "[tunnel import -](input manifold-tunnel://abc)"
 # shellcheck disable=SC2329 # the menu action calls it
 systemctl() { echo "[systemctl $*]" >>"$FAKE_LOG"; }
 printf '12\n\n0\n' | show_menu >/dev/null 2>&1
@@ -394,7 +419,7 @@ cat >"$work/bin/manifold" <<'FAKE'
 echo "[$*]" >>"$FAKE_LOG"
 case "$1 $2" in
     "migrate-db --to-sqlite") echo "copied" >"$3" ;;
-    "migrate-db --dsn") exit "${FAKE_MIGRATE_EXIT:-0}" ;;
+    "migrate-db ") echo "(to ${MANIFOLD_MIGRATE_DSN})" >>"$FAKE_LOG"; exit "${FAKE_MIGRATE_EXIT:-0}" ;;
 esac
 FAKE
 # shellcheck disable=SC2329 # the database moves call them
@@ -408,9 +433,14 @@ echo "old" >"$DB_FILE"
 : >"$FAKE_LOG"
 db_to_postgres "$DSN" </dev/null >/dev/null
 check "to PostgreSQL: the panel stops, its SQLite data is copied, then it runs on the DSN" "$(calls)" \
-    "[systemctl is-active --quiet manifold][systemctl stop manifold][migrate-db --dsn ${DSN}]"
+    "[systemctl is-active --quiet manifold][systemctl stop manifold][migrate-db](to ${DSN})"
 check "to PostgreSQL: the env file names it" "$(db_env DSN)" "$DSN"
 check "to PostgreSQL: the SQLite database is kept" "$(cat "$DB_FILE")" "old"
+
+: >"$ENV_FILE"
+MANIFOLD_MIGRATE_DSN="$DSN" db_to_postgres --yes </dev/null >/dev/null
+check "to PostgreSQL: the installer gives the DSN in the environment" "$(db_env DSN)" "$DSN"
+: >"$FAKE_LOG"
 
 : >"$ENV_FILE"
 FAKE_MIGRATE_EXIT=1 bash -c 'source "$1"; BIN="$2" DB_FILE="$3" ENV_FILE="$4"; need_root() { :; }; pg_ensure_client() { :; }

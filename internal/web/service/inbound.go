@@ -43,6 +43,8 @@ type InboundService struct {
 	// EndsDropped is the master's word, in place of this node's setting, that the sessions of
 	// clients a push drops are to end.
 	EndsDropped bool
+	// MaySetHostCommands lets a save choose commands the host runs as root, such as WireGuard hooks.
+	MaySetHostCommands bool
 }
 
 func normalizeTrafficResetDay(day int) int {
@@ -617,12 +619,14 @@ func (s *InboundService) GetAllEmails() ([]string, error) {
 }
 
 // emailSubIDsForClients returns lower(email)→subId for just the emails being
-// checked. One clients row owns an email's identity, so the answer no longer
-// needs a scan of every inbound's settings JSON (#6252).
+// checked. One clients row owns an email's identity (#6252); where two rows
+// differ in letter case only, the one spelled as asked answers.
 func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[string]string, error) {
 	emails := make([]string, 0, len(clients))
+	asked := make(map[string]bool, len(clients))
 	for i := range clients {
 		emails = append(emails, clients[i].Email)
+		asked[clients[i].Email] = true
 	}
 	result := make(map[string]string, len(emails))
 	db := database.GetDB()
@@ -639,7 +643,10 @@ func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[stri
 			return nil, err
 		}
 		for _, r := range rows {
-			result[strings.ToLower(r.Email)] = r.SubID
+			key := strings.ToLower(r.Email)
+			if _, found := result[key]; !found || asked[r.Email] {
+				result[key] = r.SubID
+			}
 		}
 	}
 	return result, nil
@@ -1362,7 +1369,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	if err := prepareL2TPInbound(database.GetDB(), inbound, ""); err != nil {
 		return inbound, false, err
 	}
-	if err := prepareWireGuardInbound(database.GetDB(), inbound); err != nil {
+	if err := prepareWireGuardInbound(database.GetDB(), inbound, "", s.MaySetHostCommands); err != nil {
 		return inbound, false, err
 	}
 	if err := assignFreeTunnelSubnet(database.GetDB(), inbound, subnetGiven); err != nil {
@@ -2105,7 +2112,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err := prepareL2TPInbound(database.GetDB(), inbound, oldInbound.Settings); err != nil {
 		return inbound, false, err
 	}
-	if err := prepareWireGuardInbound(database.GetDB(), inbound); err != nil {
+	if err := prepareWireGuardInbound(database.GetDB(), inbound, oldInbound.Settings, s.MaySetHostCommands); err != nil {
 		return inbound, false, err
 	}
 	// A node checked its own inbounds; refusing its copy here would stall the sync.

@@ -8,14 +8,11 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/access"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
@@ -62,6 +59,7 @@ var resellerClientRoutes = map[string]resellerTarget{
 	"POST /clients/:email/attach":        targetEmailWrite,
 	"POST /clients/:email/detach":        targetEmailWrite,
 	"POST /clients/:email/externalLinks": targetEmailWrite,
+	"POST /clients/:email/accounts":      targetEmailWrite,
 	"POST /clients/resetTraffic/:email":  targetEmailWrite,
 	"POST /clients/clearIps/:email":      targetEmailWrite,
 	"POST /clients/disconnect/:email":    targetEmailWrite,
@@ -84,13 +82,19 @@ func refuse(c *gin.Context, err error) {
 	c.AbortWithStatusJSON(http.StatusOK, gin.H{"success": false, "msg": err.Error()})
 }
 
+// clientAccess is what the request's account may do to users.
+func clientAccess(c *gin.Context) service.ClientAccess {
+	return service.ClientAccess{Actor: access.ActorFrom(c)}
+}
+
 // guardClientAccess keeps an actor scoped to its own users to those users, and holds every
 // actor's changes to what its account and role allow.
 func guardClientAccess(c *gin.Context) {
-	actor := access.ActorFrom(c)
+	ca := clientAccess(c)
+	actor := ca.Actor
 	route := c.Request.Method + " " + relAPIPath(c.FullPath())
 	if !actor.ReadsOwnOnly() && !actor.WritesOwnOnly() {
-		if err := checkUserPolicy(c, service.ClientAccess{Actor: actor}, route); err != nil {
+		if err := checkUserPolicy(ca, route); err != nil {
 			refuse(c, err)
 			return
 		}
@@ -106,7 +110,6 @@ func guardClientAccess(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "your account is not permitted to do this"})
 		return
 	}
-	ca := service.ClientAccess{Actor: actor}
 	var emails []string
 	switch kind {
 	case targetEmailRead, targetEmailWrite:
@@ -161,15 +164,16 @@ func guardClientAccess(c *gin.Context) {
 			return
 		}
 	}
-	if err := checkUserPolicy(c, ca, route); err != nil {
+	if err := checkUserPolicy(ca, route); err != nil {
 		refuse(c, err)
 		return
 	}
 	c.Next()
 }
 
-// checkUserPolicy holds a change inside what the actor's account and role let it set.
-func checkUserPolicy(c *gin.Context, ca service.ClientAccess, route string) error {
+// checkUserPolicy refuses a route the actor's account or role closes as a whole; what a request
+// may set is judged by the service, on the values it is about to write.
+func checkUserPolicy(ca service.ClientAccess, route string) error {
 	if ca.Actor.Bounds() == nil && !ca.Actor.IsReseller() {
 		return nil
 	}
@@ -177,139 +181,10 @@ func checkUserPolicy(c *gin.Context, ca service.ClientAccess, route string) erro
 	case "POST /clients/bulkEnable":
 		return ca.CheckMayEnable()
 	case "POST /clients/bulkAdjust":
-		if err := ca.CheckMayChangeLimits(); err != nil {
-			return err
-		}
-		return checkBulkBounds(c, ca)
-	case "POST /clients/update", "POST /clients/update/:email":
-		email := c.Param("email")
-		if email == "" {
-			email = c.Query("email")
-		}
-		return checkEdit(c, ca, email)
-	}
-	return nil
-}
-
-// limitKeys are the fields a plans-only account may not change on its users.
-var limitKeys = []string{"totalGB", "expiryTime", "limitIp", "userLimit", "speedLimit", "limitHwid", "reset", "resetDay", "resetWeekday", "resetMax", "trafficReset", "trafficResetDay"}
-
-// readBody returns a JSON body and puts it back for the handler.
-func readBody(c *gin.Context) (map[string]json.RawMessage, error) {
-	raw, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return nil, err
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &body); err != nil {
-		return nil, err
-	}
-	return body, nil
-}
-
-func recordByEmail(email string) (model.ClientRecord, error) {
-	var rec model.ClientRecord
-	err := database.GetDB().Where("LOWER(email) = ?", strings.ToLower(email)).First(&rec).Error
-	return rec, err
-}
-
-// checkEdit applies the actor's allowance, plans-only rule and role bounds to an edit before
-// the body reaches the handler; an unknown user is left to the handler to report.
-func checkEdit(c *gin.Context, ca service.ClientAccess, email string) error {
-	body, err := readBody(c)
-	if err != nil {
-		return err
-	}
-	rec, err := recordByEmail(email)
-	if err != nil {
-		return nil
-	}
-	stored := map[string]any{
-		"totalGB": rec.TotalGB, "expiryTime": rec.ExpiryTime, "limitIp": rec.LimitIP, "userLimit": rec.UserLimit, "speedLimit": rec.SpeedLimit, "limitHwid": rec.LimitHwid,
-		"reset": rec.Reset, "resetDay": rec.ResetDay, "resetWeekday": rec.ResetWeekday, "resetMax": rec.ResetMax,
-		"trafficReset": rec.TrafficReset, "trafficResetDay": rec.TrafficResetDay,
-	}
-	for _, k := range limitKeys {
-		v, ok := body[k]
-		if !ok {
-			continue
-		}
-		want, _ := json.Marshal(stored[k])
-		if !bytes.Equal(bytes.TrimSpace(v), want) {
-			if err := ca.CheckMayChangeLimits(); err != nil {
-				return err
-			}
-			break
-		}
-	}
-	if v, ok := body["enable"]; ok && string(bytes.TrimSpace(v)) == "true" && !rec.Enable {
-		if err := ca.CheckMayEnable(); err != nil {
-			return err
-		}
-	}
-	return ca.CheckChange(editChange(body, rec), time.Now())
-}
-
-// editChange is the bounded limits an edit body changes; a value it repeats is not checked.
-func editChange(body map[string]json.RawMessage, rec model.ClientRecord) service.UserChange {
-	var ch service.UserChange
-	if v, ok := body["totalGB"]; ok {
-		var total int64
-		if json.Unmarshal(v, &total) == nil && total != rec.TotalGB {
-			ch.Total = &total
-		}
-	}
-	if v, ok := body["expiryTime"]; ok {
-		var expiry int64
-		if json.Unmarshal(v, &expiry) == nil && expiry != rec.ExpiryTime {
-			ch.Expiry = &expiry
-		}
-	}
-	if v, ok := body["limitHwid"]; ok {
-		var devices int
-		if json.Unmarshal(v, &devices) == nil && devices != rec.LimitHwid {
-			ch.Devices = &devices
-		}
-	}
-	return ch
-}
-
-// checkBulkBounds checks each selected user as the bulk change would leave it.
-func checkBulkBounds(c *gin.Context, ca service.ClientAccess) error {
-	raw, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return err
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
-	var req struct {
-		Emails    []string `json:"emails"`
-		AddDays   int      `json:"addDays"`
-		AddBytes  int64    `json:"addBytes"`
-		LimitHwid *int     `json:"limitHwid"`
-	}
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return err
-	}
-	now := time.Now()
-	for _, email := range req.Emails {
-		rec, err := recordByEmail(email)
-		if err != nil {
-			continue
-		}
-		var ch service.UserChange
-		if req.AddDays != 0 && rec.ExpiryTime > 0 {
-			expiry := rec.ExpiryTime + int64(req.AddDays)*24*int64(time.Hour/time.Millisecond)
-			ch.Expiry = &expiry
-		}
-		if req.AddBytes != 0 && rec.TotalGB > 0 {
-			total := rec.TotalGB + req.AddBytes
-			ch.Total = &total
-		}
-		ch.Devices = req.LimitHwid
-		if err := ca.CheckChange(ch, now); err != nil {
-			return common.NewError(email + ": " + err.Error())
-		}
+		return ca.CheckMayChangeLimits()
+	case "POST /clients/resetTraffic/:email", "POST /clients/bulkResetTraffic", "POST /clients/updateTraffic/:email",
+		"POST /clients/resetAllTraffics", "POST /clients/groups/resetTraffic":
+		return ca.CheckMayResetUsage()
 	}
 	return nil
 }
@@ -324,7 +199,7 @@ func ownedOnly[T any](c *gin.Context, items []T, email func(T) string) ([]T, err
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(items, func(it T) bool { return !owned[strings.ToLower(email(it))] }), nil
+	return slices.DeleteFunc(items, func(it T) bool { return !owned[email(it)] }), nil
 }
 
 // ownedMap keeps the map entries whose email the reseller owns.
@@ -339,7 +214,7 @@ func ownedMap[V any](c *gin.Context, m map[string]V) (map[string]V, error) {
 	}
 	out := make(map[string]V, len(owned))
 	for k, v := range m {
-		if owned[strings.ToLower(k)] {
+		if owned[k] {
 			out[k] = v
 		}
 	}

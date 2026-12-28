@@ -99,16 +99,60 @@
     "expired": "Expired",
     "depleted": "Data used up",
     "ofTotal": "of {total}",
-    "tabLinks": "Subscription",
-    "tabApps": "Apps",
-    "tabConfigs": "Configs",
-    "scanTitle": "Scan with your phone",
-    "scanHint": "Scan this code in your VPN app to add the subscription without copying the link.",
     "updateInterval": "Auto-updates every {hours} hours",
     "support": "Support",
     "qrTitle": "Scan. Import. Connect.",
     "qrHint": "Scan with your client app. Keep this code private.",
-    "saveQr": "Save QR"
+    "saveQr": "Save QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Theme",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "Tunnel {tunnel} was bound to {address}, which this server does not have; it will use the address the route chooses.",
           "listenMissing": "Inbound {inbound} listened on {address}, which this server does not have; it will listen on every address.",
           "portBusy": "Port {port} of inbound {inbound} is held by another program on this server; free it first.",
-          "engineMissing": "{command} is not installed, and inbounds {inbounds} need it: run the installer again or install it."
+          "engineMissing": "{command} is not installed, and inbounds {inbounds} need it: run the installer again or install it.",
+          "fileRefused": "{path} is not restored: a restore writes only a certificate or key the backup's own database names, in the panel's folder, /root/cert or /etc/letsencrypt, and never over another kind of file. Copy it there yourself if an inbound needs it."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Client profile",
         "clientDirectives": "Extra profile lines",
         "clientDirectivesHint": "Added to every profile of this inbound, one OpenVPN directive per line, for example sndbuf 0. Lines the panel writes itself are refused.",
+        "clientDirectivesLeftOut": "Profiles leave out these lines: this version no longer sends them to customers. They stay here until you remove them.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Expiry",
       "addClients": "Add Clients",
       "limitIp": "IP Limit",
-      "limitIpDesc": "Maximum simultaneous IPs on Xray inbounds. 0 = unlimited.",
+      "limitIpDesc": "Maximum simultaneous IPs on Xray inbounds, and on Browser inbounds for an account without a user limit. 0 = unlimited.",
       "userLimit": "User limit",
-      "userLimitDesc": "Devices an account may have connected at once over OpenVPN, L2TP and WireGuard, counted together on every location. 0 = unlimited.",
+      "userLimitDesc": "Devices an account may have connected at once over OpenVPN, L2TP, WireGuard and browsers, counted together on every location. 0 = unlimited.",
       "connections": {
         "title": "Connections",
         "none": "No open OpenVPN, L2TP or WireGuard connection.",
@@ -1532,6 +1578,7 @@
       "apiTokenPlaceholder": "Token from the remote panel's Settings page",
       "apiTokenHint": "The remote panel exposes its API token under Authentication → API Token.",
       "apiTokenKeepHint": "Leave blank to keep the current token",
+      "apiTokenAgain": "Enter the API token again: the stored one is sent only to the server it was entered for, and this connection has changed.",
       "allowPrivateAddress": "Allow private address",
       "allowPrivateAddressHint": "Enable only for nodes on a private network or VPN.",
       "outboundTag": "Connection outbound",
@@ -1619,6 +1666,10 @@
         "saved": "Trust CA saved — restart the panel to apply"
       },
       "tlsSkipWarning": "Skipping verification removes protection against man-in-the-middle attacks — the API token could be intercepted. Prefer pinning the certificate.",
+      "plainHttpWarning": "http:// is not encrypted: anyone on the way between the two servers can read the API token and everything the panels exchange. Use https:// where you can.",
+      "plainHttpAccept": "I accept that this connection is not encrypted",
+      "plainHttpNeeded": "Use https://, or tick this box to go on without encryption",
+      "notEncrypted": "Not encrypted",
       "pinnedCert": "Pinned certificate SHA-256",
       "pinnedCertHint": "Base64 or hex SHA-256 of the node's certificate. Use Fetch to read it from the node now.",
       "pinnedCertPlaceholder": "base64 or hex SHA-256",
@@ -1842,6 +1893,8 @@
       "externalTrafficInformURIDesc": "Traffic updates are sent to this URI.",
       "restartXrayOnClientDisable": "End Connections of Disabled Clients",
       "restartXrayOnClientDisableDesc": "When a client stops being served - auto-disabled by expiration or traffic limit, or disabled or deleted by hand - end its live connections at once. The other clients stay connected; Xray is restarted only when the connections cannot be ended on their own.",
+      "vpnAllowPrivate": "Let VPN Users Reach Private Networks",
+      "vpnAllowPrivateDesc": "While this is off, users of WireGuard, OpenVPN, L2TP and AmneziaWG in kernel mode reach the internet through this server, but not its private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), its containers or each other; the DNS server their profile names still works. Turn it on if people use this VPN to reach their own home or office network. The cloud's metadata address and mail to port 25 on the internet stay closed either way. It is for this server only: each node has the switch in its own panel.",
       "fragment": "Fragmentation",
       "fragmentDesc": "Enable fragmentation for TLS hello packet.",
       "fragmentSett": "Fragmentation Settings",
@@ -2192,6 +2245,8 @@
         "statsEnableDesc": "Let the app send how its connect attempts went (protocol, location, network, time, error code), without the account or device, so App connection stats shows where connecting fails.",
         "browser": "Browser extension for every user",
         "browserDesc": "Every user, new or old, is added to the Browser inbounds automatically, whatever their plan holds. Traffic, expiry and the user limit count there too.",
+        "browserOldExtensions": "Allow browser extensions older than 2.3",
+        "browserOldExtensionsDesc": "DT Connect extensions before 2.3 pass traffic with the device's own login, which a copy of it could use too. While this is on, such a browser passes only while it holds its seat and only from the network it took the seat on, and a visitor from that network is asked for a login. Switch it off once your customers have extension 2.3.",
         "fragment": "TLS fragment",
         "fragmentDesc": "The app splits the TLS hello of this location's V2Ray configs into small pieces, which gets past SNI-based filtering on some networks.",
         "stats": {
@@ -2233,7 +2288,7 @@
       "subTrafficDepletedTemplate": "Traffic Depleted Template",
       "subTrafficDepletedTemplateDesc": "Template for the dummy config when subscriber traffic quota is exhausted.",
       "subVpnOnlyTemplate": "Entry for Plans Without Proxies",
-      "subVpnOnlyTemplateDesc": "What a proxy app shows when the plan has only WireGuard, OpenVPN or L2TP: one entry with this name that connects to nothing. An empty list would look like a failed update there. Leave empty for the default text.",
+      "subVpnOnlyTemplateDesc": "What a proxy app (v2rayNG, Hiddify, Happ…) shows when the plan has only WireGuard, OpenVPN or L2TP: entries that connect to nothing, one per line, since apps cut long names. {{PROTOCOLS}} names the account's protocols, {{UNLIMITED}} says نامحدود only for an account without a quota. Leave empty for the default text.",
       "subWireguardUserAgentRegex": "Apps That Also Get WireGuard",
       "subWireguardUserAgentRegexDesc": "An app that opens the subscription link gets proxies only; the page in a browser shows everything. Apps whose User-Agent matches this Go RE2 pattern get the WireGuard entries too, for example (?i)nekobox|^SFA/. Empty: no app. Restart the panel after changes.",
       "subHappAutoDetect": "Happ Header Auto-Detection",
@@ -2465,7 +2520,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "Save",
@@ -3199,6 +3326,7 @@
         "allow": "Let the other server create a tunnel here after the test",
         "allowHint": "For an hour after the test, the server that runs this link can set up this server's end of a tunnel it measured: pointed at that server only, on a free port, forwarding the ports chosen there. Left off, you set that end up yourself with a pairing code.",
         "allowTrust": "Turn it on only when the other server is yours too: it is as much trust as a pairing code. Through a BackPack reverse tunnel the relay reaches every service the panel's server can, also those open to that server alone, whichever ports are chosen.",
+        "testTrust": "Test only with a server that is yours or that you trust: while the test runs, it sends traffic into this server through the test's tunnels. The panel holds it to the test's own port, and leaves out the tunnels it cannot hold to it.",
         "runHint": "Paste the link made on the other server. This server then builds each tunnel with it, measures them and lists them best first. Both panels must run the same version.",
         "code": "Test link",
         "profile": "Test",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "Choosing the master this panel trusts takes “Manage admins and roles” as well.",
+        "settings_write": "Except LDAP sign-in, the bots' tokens and admins, backups to a chat, the mail server and the traffic address: those take “Manage admins and roles”.",
+        "admins_write": "Full administration: everything that decides who runs the panel, except the owner's own account.",
+        "tokens_write": "Tokens for its own account, never with more than the account has.",
+        "audit_read": "Clearing the log or switching it off takes “Manage admins and roles”."
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "This decides who runs the panel or where its data goes, so only an account with “Manage admins and roles” can change it.",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "Let LDAP sign the owner in",
+      "ldapLoginHint": "Off: the owner signs in with this account's own password only. On: whoever runs the LDAP server can open the owner's account too.",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "Change your own password under My account.",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "Users it reaches",
       "usersScopeHint": "Whether accounts with this role read and change every user or only the users they made. A reseller always keeps to its own.",
+      "ownScopeNote": "Such an account also gets no raw config, logs, app reports or backups, whatever its permissions: those show every user.",
       "scope": {
         "all": "All users",
         "readAll": "Sees all users, changes only its own",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup. Uploads of the connection guide (videos and pictures) are not in a backup: keep copies, and upload them again after a move.",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

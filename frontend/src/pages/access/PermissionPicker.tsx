@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Checkbox, Col, Row, Space, Typography } from 'antd';
 
-import { PERMISSION_GROUPS, permKey } from './accessInfo';
+import { HINTED_PERMISSIONS, PERMISSION_GROUPS, permKey } from './accessInfo';
 
 // Ticks the permissions a role keeps; what its tier does not include cannot be ticked.
 export default function PermissionPicker({
@@ -38,6 +38,11 @@ export default function PermissionPicker({
                 <Typography.Text type="secondary" code>
                   {perm}
                 </Typography.Text>
+                {HINTED_PERMISSIONS.includes(perm) && (
+                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                    {t(`pages.access.permHint.${perm.replace(':', '_')}`)}
+                  </Typography.Text>
+                )}
               </Checkbox>
             ))}
           </Space>

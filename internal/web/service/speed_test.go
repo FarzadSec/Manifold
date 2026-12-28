@@ -27,6 +27,7 @@ func TestDesiredAccountsCarryEveryTunnelTheHostRunsForTheUser(t *testing.T) {
 		{Email: "bob", Enable: true},
 		{Email: "carol", SpeedLimit: 5, Enable: true},
 		{Email: "dave", SpeedLimit: 5, Enable: false},
+		{Email: "Carol", Enable: true},
 	}
 	for i := range records {
 		if err := database.GetDB().Create(&records[i]).Error; err != nil {
@@ -40,7 +41,7 @@ func TestDesiredAccountsCarryEveryTunnelTheHostRunsForTheUser(t *testing.T) {
 	prev := speedSessions
 	t.Cleanup(func() { speedSessions = prev })
 	speedSessions.openvpn = func() map[string][]netip.Prefix {
-		return map[string][]netip.Prefix{"Alice": {netip.MustParsePrefix("10.8.0.6/32")}, "bob": {netip.MustParsePrefix("10.8.0.7/32")}}
+		return map[string][]netip.Prefix{"Alice": {netip.MustParsePrefix("10.8.0.6/32")}, "bob": {netip.MustParsePrefix("10.8.0.7/32")}, "Carol": {netip.MustParsePrefix("10.8.0.8/32")}}
 	}
 	speedSessions.l2tp = func() map[string][]string { return map[string][]string{"carol": {"ppp2"}} }
 

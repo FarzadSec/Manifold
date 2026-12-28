@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -28,6 +29,10 @@ const copyBuffer = 32 << 10
 // asked without a proxy login, finds an ordinary web server with nothing on it.
 const SelfPath = "/.well-known/browser-proxy"
 
+// hideFromStrangers keeps who has no login from learning that this is a proxy. Browsers offer theirs
+// after a 407 alone, so they are given an address of their own to be asked at (secret.knock).
+var hideFromStrangers = true
+
 type usage struct{ up, down int64 }
 
 // server is the running proxy of one inbound.
@@ -37,6 +42,7 @@ type server struct {
 	domain string
 	owner  string
 	seats  *seats.Ledger
+	speeds *speeds
 	http   *http.Server
 	plain  *httputil.ReverseProxy
 	// socksPort is the core's loopback proxy for this inbound, 0 while no routing rule names it.
@@ -54,15 +60,22 @@ type server struct {
 	limits   map[string]*limits
 	ended    map[sessionKey]time.Time
 	left     map[sessionKey]time.Time
+	// devices are the browsers known here, by account and device tag; knocks are their secrets' addresses.
+	devices map[string]map[string]*device
+	knocks  map[string]sessionKey
+	// signedOut are the browsers no longer signed in to their account.
+	signedOut map[sessionKey]bool
 	// departed sessions still owe what they used since the last collection.
 	departed []*session
+
+	strangers strangers
 }
 
 type connKey struct{}
 
 type sessionInRequest struct{}
 
-func start(inst Instance, ledger *seats.Ledger) (*server, error) {
+func start(inst Instance, ledger *seats.Ledger, budgets *speeds) (*server, error) {
 	cert, err := loadCertificate(inst.CertificateFile, inst.KeyFile)
 	if err != nil {
 		return nil, err
@@ -72,8 +85,9 @@ func start(inst Instance, ledger *seats.Ledger) (*server, error) {
 		return nil, err
 	}
 	s := &server{
-		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, done: make(chan struct{}),
+		id: inst.Id, tag: inst.Tag, domain: inst.Domain, owner: seats.NewOwner(Protocol, inst.Id), seats: ledger, speeds: budgets, done: make(chan struct{}),
 		users: map[string]User{}, sessions: map[sessionKey]*session{}, limits: map[string]*limits{}, ended: map[sessionKey]time.Time{}, left: map[sessionKey]time.Time{},
+		devices: map[string]map[string]*device{}, knocks: map[string]sessionKey{}, strangers: strangers{from: map[netip.Prefix]int{}},
 	}
 	s.setUsers(inst.Users)
 	s.plain = &httputil.ReverseProxy{
@@ -104,16 +118,9 @@ func start(inst Instance, ledger *seats.Ledger) (*server, error) {
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			return context.WithValue(ctx, connKey{}, rawOf(c))
 		},
-		ConnState: func(c net.Conn, state http.ConnState) {
-			if state == http.StateClosed {
-				if raw := rawOf(c); raw != nil {
-					s.gone(raw)
-				}
-			}
-		},
 	}
 	go func() {
-		s.failure = s.http.ServeTLS(listener{ln}, "", "")
+		s.failure = s.http.ServeTLS(listener{ln, s}, "", "")
 		close(s.done)
 	}()
 	go s.watch()
@@ -172,33 +179,80 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if conn != nil && r.ProtoMajor == 2 {
 		conn.multiplexed.Store(true)
 	}
-	plain := r.Method != http.MethodConnect && !s.forSelf(r)
-	if r.Method != http.MethodConnect && !plain {
+	plain := r.Method != http.MethodConnect
+	if plain && s.forSelf(r) {
 		s.answer(w, r, conn)
 		return
 	}
-	name, secret, ok := basicAuth(r.Header.Get("Proxy-Authorization"))
-	reason := seats.ReasonLogin
-	var sess *session
+	name, given, ok := basicAuth(r.Header.Get("Proxy-Authorization"))
+	in := refused(seats.ReasonLogin)
 	if ok {
-		sess, reason = s.enter(name, secret, remoteOf(r), conn, toPass)
+		in = s.enter(name, given, remoteOf(r, conn), conn, toPass)
+	} else if (!plain || !s.knocked(r, nil)) && (conn == nil || !conn.shown.Load()) && !s.oldExtensionAt(conn) {
+		in = refused(reasonStranger)
+	}
+	// A browser whose login was refused sends what starts meanwhile without one, until it has the next.
+	if in.reason != reasonStranger && conn != nil {
+		conn.shown.Store(true)
 	}
 	switch {
-	case reason == seats.ReasonLogin:
+	case in.reason == reasonStranger && hideFromStrangers && plain:
+		http.NotFound(w, r)
+		return
+	case in.reason == reasonStranger && hideFromStrangers:
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	case in.reason == seats.ReasonLogin || in.reason == reasonStranger:
 		w.Header().Set("Proxy-Authenticate", `Basic realm="proxy", charset="UTF-8"`)
 		w.WriteHeader(http.StatusProxyAuthRequired)
-	case reason != "":
+		return
+	case in.reason == reasonBusy:
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	case in.reason != "":
 		w.WriteHeader(http.StatusForbidden)
+		return
+	case plain && s.knocked(r, &in.key):
+		w.WriteHeader(http.StatusNoContent)
+		return
 	case plain && r.URL.Scheme == "https":
 		w.WriteHeader(http.StatusBadRequest)
-	case plain:
-		ctx, cancel := context.WithCancel(context.WithValue(r.Context(), sessionInRequest{}, sess))
-		defer cancel()
-		defer context.AfterFunc(sess.ctx, cancel)()
-		s.plain.ServeHTTP(w, r.WithContext(ctx))
-	default:
-		s.tunnel(w, r, sess)
+		return
 	}
+	sess := in.sess
+	defer sess.limits.carried.Add(-1)
+	if sess.limits.carried.Add(1) > carriedPerAccount {
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	if !plain {
+		s.tunnel(w, r, sess)
+		return
+	}
+	ctx, cancel := context.WithCancel(context.WithValue(r.Context(), sessionInRequest{}, sess))
+	defer cancel()
+	defer context.AfterFunc(sess.ctx, cancel)()
+	s.plain.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// knocked reports a request for the knock address of a secret in force: any browser's, or by's.
+func (s *server) knocked(r *http.Request, by *sessionKey) bool {
+	if r.ProtoMajor == 1 && r.URL.Scheme != "http" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.knocks[hostOf(r)]
+	return ok && (by == nil || key == *by)
+}
+
+func hostOf(r *http.Request) string {
+	host := strings.ToLower(r.Host)
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		return name
+	}
+	return host
 }
 
 // forSelf tells a request to this server from one to pass on to an http:// site. Over HTTP/2 the two
@@ -207,10 +261,7 @@ func (s *server) forSelf(r *http.Request) bool {
 	if r.ProtoMajor == 1 {
 		return !r.URL.IsAbs()
 	}
-	host := strings.ToLower(r.Host)
-	if name, _, err := net.SplitHostPort(host); err == nil {
-		host = name
-	}
+	host := hostOf(r)
 	if host == "" || host == s.domain || r.TLS != nil && host == strings.ToLower(r.TLS.ServerName) {
 		return true
 	}
@@ -219,7 +270,7 @@ func (s *server) forSelf(r *http.Request) bool {
 
 // answer is what is not for passing on: the extension's questions, and a stranger's.
 func (s *server) answer(w http.ResponseWriter, r *http.Request, conn *rawConn) {
-	name, secret, ok := basicAuth(r.Header.Get("Authorization"))
+	name, given, ok := basicAuth(r.Header.Get("Authorization"))
 	if r.URL.Path != SelfPath || !ok || (r.Method != http.MethodGet && r.Method != http.MethodPost && r.Method != http.MethodDelete) {
 		http.NotFound(w, r)
 		return
@@ -228,21 +279,31 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, conn *rawConn) {
 	if r.Method == http.MethodPost {
 		why = toTake
 	}
-	sess, reason := s.enter(name, secret, remoteOf(r), conn, why)
+	in := s.enter(name, given, remoteOf(r, conn), conn, why)
+	if in.reason == reasonStranger {
+		in.reason = seats.ReasonLogin
+	}
+	out := struct {
+		OK      bool   `json:"ok"`
+		Error   string `json:"error,omitempty"`
+		Secret  string `json:"secret,omitempty"`
+		Knock   string `json:"knock,omitempty"`
+		RenewIn int    `json:"renewIn,omitempty"`
+	}{OK: in.reason == "", Error: in.reason}
+	if in.next != nil {
+		out.Secret, out.Knock, out.RenewIn = in.next.value, in.next.knock, int(renewAfter.Seconds())
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	switch {
-	case reason == seats.ReasonLogin:
+	case in.reason == seats.ReasonLogin || in.reason == reasonReplaced:
 		w.WriteHeader(http.StatusUnauthorized)
-	case reason != "" && r.Method != http.MethodDelete:
+	case in.reason != "" && r.Method != http.MethodDelete:
 		w.WriteHeader(http.StatusForbidden)
 	}
-	_ = json.NewEncoder(w).Encode(struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error,omitempty"`
-	}{reason == "", reason})
-	if r.Method == http.MethodDelete && sess != nil {
-		s.finish(sess, false, true)
+	_ = json.NewEncoder(w).Encode(out)
+	if r.Method == http.MethodDelete && in.reason == "" {
+		s.signOff(in)
 	}
 }
 
@@ -258,7 +319,11 @@ func basicAuth(header string) (name, secret string, ok bool) {
 	return strings.Cut(string(raw), ":")
 }
 
-func remoteOf(r *http.Request) string {
+// remoteOf is the address the browser connects from, the same that tells its networks apart.
+func remoteOf(r *http.Request, conn *rawConn) string {
+	if conn != nil && conn.from.IsValid() {
+		return conn.from.String()
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -378,35 +443,33 @@ func (s *server) tunnel(w http.ResponseWriter, r *http.Request, sess *session) {
 	if control.Flush() != nil {
 		return
 	}
+	sess.upload(site, r.Body)
+	_ = pump(w, site, control.Flush)
+}
+
+// upload carries what a browser sends to a site. The tunnel is open until this ends too: its last
+// bytes may be counted after the other way is closed, and were left off the bill.
+func (sess *session) upload(site *metered, from io.Reader) {
+	sess.tunnels.Add(1)
 	go func() {
-		if errors.Is(pump(site, r.Body, nil), io.EOF) {
+		defer sess.tunnels.Add(-1)
+		if errors.Is(pump(site, from, nil), io.EOF) {
 			site.closeWrite()
 		} else {
 			_ = site.Close()
 		}
 	}()
-	_ = pump(w, site, control.Flush)
 }
 
 // tunnelRaw carries a tunnel that has its connection to itself, as every one has over HTTP/1.1.
 func (s *server) tunnelRaw(browser net.Conn, first io.Reader, site *metered, sess *session) {
 	defer browser.Close()
 	defer context.AfterFunc(sess.ctx, func() { _ = browser.Close() })()
-	if raw := rawOf(browser); raw != nil {
-		// The standard library lets go of a connection it hands over, so its end is told here.
-		defer s.gone(raw)
-	}
 	_ = browser.SetDeadline(time.Time{})
 	if _, err := io.WriteString(browser, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
 		return
 	}
-	go func() {
-		if errors.Is(pump(site, first, nil), io.EOF) {
-			site.closeWrite()
-		} else {
-			_ = site.Close()
-		}
-	}()
+	sess.upload(site, first)
 	_ = pump(browser, site, nil)
 }
 

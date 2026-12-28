@@ -99,16 +99,60 @@
     "expired": "已過期",
     "depleted": "流量已用完",
     "ofTotal": "共 {total}",
-    "tabLinks": "訂閱",
-    "tabApps": "應用程式",
-    "tabConfigs": "設定檔",
-    "scanTitle": "用手機掃描",
-    "scanHint": "在 VPN 應用程式中掃描此 QR 碼，無需複製連結即可新增訂閱。",
     "updateInterval": "每 {hours} 小時自動更新",
     "support": "支援",
     "qrTitle": "掃描。匯入。連線。",
     "qrHint": "使用用戶端應用程式掃描。請勿外洩此 QR 碼。",
-    "saveQr": "儲存 QR 碼"
+    "saveQr": "儲存 QR 碼",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "主題",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "通道 {tunnel} 原綁定的 {address} 本伺服器沒有；將改用路由選擇的位址。",
           "listenMissing": "入站 {inbound} 原監聽的 {address} 本伺服器沒有；將改為監聽所有位址。",
           "portBusy": "入站 {inbound} 的連接埠 {port} 被本伺服器上其他程式佔用；請先釋放。",
-          "engineMissing": "{command} 未安裝，入站 {inbounds} 需要它：請重新執行安裝程式或安裝它。"
+          "engineMissing": "{command} 未安裝，入站 {inbounds} 需要它：請重新執行安裝程式或安裝它。",
+          "fileRefused": "{path} 不會被還原：還原只寫入備份自身資料庫指明的憑證或金鑰，且只寫在面板目錄、/root/cert 或 /etc/letsencrypt 中，從不覆蓋其他類型的檔案。如有入站需要，請自行複製。"
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "用戶端設定檔",
         "clientDirectives": "設定檔附加行",
         "clientDirectivesHint": "加入此入站的每個設定檔，每行一條 OpenVPN 指令，例如 sndbuf 0。面板自行寫入的行會被拒絕。",
+        "clientDirectivesLeftOut": "設定檔不包含這些行：此版本不再將它們傳送給客戶。在你刪除之前它們會保留在這裡。",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",
@@ -1073,9 +1119,9 @@
       "expiryTime": "到期時間",
       "addClients": "新增客戶端",
       "limitIp": "IP 限制",
-      "limitIpDesc": "Xray 入站上的最大同時連線 IP 數。0 = 不限制。",
+      "limitIpDesc": "Xray 入站上的最大同時連線 IP 數；沒有使用者限制的帳戶在 Browser 入站上也受此限制。0 = 不限制。",
       "userLimit": "使用者數限制",
-      "userLimitDesc": "一個帳戶可同時透過 OpenVPN、L2TP 與 WireGuard 連線的裝置數，所有地點合併計算。0 = 不限制。",
+      "userLimitDesc": "一個帳戶可同時透過 OpenVPN、L2TP、WireGuard 與瀏覽器連線的裝置數，所有地點合併計算。0 = 不限制。",
       "connections": {
         "title": "連線",
         "none": "沒有開啟中的 OpenVPN、L2TP 或 WireGuard 連線。",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "遠端面板設定頁中的權杖",
       "apiTokenHint": "遠端面板在 安全設定 → API 權杖 中顯示其 API 權杖。",
       "apiTokenKeepHint": "留空以保留目前的權杖",
+      "apiTokenAgain": "請重新輸入 API 權杖：已儲存的權杖只會傳送到當初為其輸入的伺服器，而此連線已變更。",
       "allowPrivateAddress": "允許私有地址",
       "allowPrivateAddressHint": "僅對私有網路或 VPN 上的節點啟用。",
       "outboundTag": "連線出站",
@@ -1498,6 +1545,10 @@
         "saved": "受信任的 CA 已儲存 — 重新啟動面板後生效"
       },
       "tlsSkipWarning": "略過驗證會失去對中間人攻擊的防護，API 權杖可能被攔截。建議改用釘選憑證。",
+      "plainHttpWarning": "http:// 未加密：兩台伺服器之間路徑上的任何人都能讀取 API 權杖以及面板之間交換的所有內容。請盡可能使用 https://。",
+      "plainHttpAccept": "我接受此連線未加密",
+      "plainHttpNeeded": "請使用 https://，或勾選此方塊以在未加密的情況下繼續",
+      "notEncrypted": "未加密",
       "pinnedCert": "釘選憑證的 SHA-256",
       "pinnedCertHint": "節點憑證的 SHA-256（base64 或 hex）。點選「取得」可立即從節點讀取。",
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "流量更新將會傳送到此 URI",
       "restartXrayOnClientDisable": "中斷已停用用戶的連線",
       "restartXrayOnClientDisableDesc": "當用戶不再被服務時——因到期或流量上限被自動停用，或被手動停用、刪除——立即中斷其作用中的連線。其他用戶維持連線；僅當這些連線無法單獨中斷時才重新啟動 Xray。",
+      "vpnAllowPrivate": "允許 VPN 使用者存取內部網路",
+      "vpnAllowPrivateDesc": "關閉時，WireGuard、OpenVPN、L2TP 和核心模式 AmneziaWG 的使用者可以透過本伺服器連上網際網路，但不能存取伺服器的內部網路（10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10）、容器以及其他使用者；其設定檔中的 DNS 伺服器仍可使用。如果有人透過此 VPN 連到自己家裡或公司的網路，請開啟。雲端平台的中繼資料位址和寄往網際網路 25 連接埠的郵件一律封鎖。僅對本伺服器生效：每個節點在自己的面板中設定。",
       "fragment": "分片",
       "fragmentDesc": "啟用 TLS hello 資料包分片",
       "fragmentSett": "設定",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "應用程式在不附帶帳號與裝置的情況下傳送連線嘗試的結果(協定、位置、網路、耗時、錯誤碼),以便查看連線在哪裡失敗。",
         "browser": "所有使用者可用瀏覽器擴充功能",
         "browserDesc": "無論方案為何，新舊使用者都會自動加入 Browser 入站。流量、到期時間與使用者數限制同樣計算在內。",
+        "browserOldExtensions": "允許 2.3 之前的瀏覽器擴充功能",
+        "browserOldExtensionsDesc": "2.3 之前的 DT Connect 擴充功能以裝置自身的登入資訊傳輸流量，其副本也能這麼做。開啟期間，這類瀏覽器只有在佔著席位時、且只能從佔用席位的網路傳輸流量，來自該網路的訪客會被要求登入。客戶都用上 2.3 擴充功能後請關閉。",
         "fragment": "TLS 分片",
         "fragmentDesc": "應用程式將此位置 V2Ray 設定的 TLS hello 拆成小片傳送,可在部分網路中繞過基於 SNI 的過濾。",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Remove",
       "subThemeInstalled": "{name} is installed. Pick it under Page theme and save.",
       "subThemeInstalledTag": "Installed",
-      "subThemeMissing": "not found, the panel page is shown"
+      "subThemeMissing": "not found, the panel page is shown",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "save": "儲存",
@@ -3199,6 +3326,7 @@
         "allow": "允許另一台伺服器在測試後於此建立通道",
         "allowHint": "測試結束後的一小時內，執行此連結的伺服器可以為它測量過的通道設定本伺服器這一端：只指向那台伺服器，使用空閒的連接埠，並轉送在那邊選定的連接埠。保持關閉時，您用配對碼自行設定這一端。",
         "allowTrust": "僅當另一台伺服器也屬於您時才開啟：這與交出配對碼需要同等的信任。透過 BackPack 反向通道，無論選擇了哪些連接埠，中繼都能存取面板伺服器能存取的所有服務，包括只對該伺服器自身開放的服務。",
+        "testTrust": "只與屬於您或您信任的伺服器進行測試：測試期間，對方伺服器會透過測試隧道向本伺服器傳送流量。面板會將其限制在測試本身的連接埠上，無法如此限制的隧道將不參與測試。",
         "runHint": "貼上在另一台伺服器上建立的連結。本伺服器會與它建立各種通道、逐一測量並由好到差列出。兩個面板的版本必須相同。",
         "code": "測試連結",
         "profile": "測試方式",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Send backups to the chat",
         "audit_read": "Read the audit log"
       },
+      "permHint": {
+        "nodes_write": "選擇此面板信任的主控面板還需要「Manage admins and roles」權限。",
+        "settings_write": "不包括 LDAP 登入、機器人的權杖和管理員、傳送備份到聊天、郵件伺服器和流量回報位址：這些需要「Manage admins and roles」權限。",
+        "admins_write": "完整管理：決定由誰管理面板的一切，擁有者自己的帳戶除外。",
+        "tokens_write": "只能為自己的帳戶建立權杖，且權限不會超過該帳戶。",
+        "audit_read": "清除或關閉日誌需要「Manage admins and roles」權限。"
+      },
       "permGroup": {
         "users": "Users",
         "fleet": "Fleet",
@@ -3848,6 +3983,7 @@
       "entity": "Entity",
       "expiresOn": "expires {date}",
       "fromFirstUse": "from first use",
+      "fullAdminOnly": "此處決定由誰管理面板、資料送往何處，因此只有擁有「Manage admins and roles」權限的帳戶才能變更。",
       "group": "Group",
       "handover": "Hand over ownership",
       "handoverConfirm": "Make {name} the panel's owner? Only the new owner can hand the panel on after that.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "On: the users it creates go only on the allowed inbounds, and so reach only their servers.",
       "keepDays": "Keep records for (days)",
       "lastLogin": "Last login",
+      "ldapLogin": "允許擁有者透過 LDAP 登入",
+      "ldapLoginHint": "關閉：擁有者只能用此帳戶自己的密碼登入。開啟：管理 LDAP 伺服器的人也能開啟擁有者的帳戶。",
       "length": "Length",
       "lengthDays": "Length (days)",
       "limits": "Limits",
@@ -3889,6 +4027,7 @@
       "order": "Order",
       "owner": "Owner",
       "panel": "Panel",
+      "ownPasswordHint": "請在「My account」中變更自己的密碼。",
       "passwordKeep": "Empty keeps the current password.",
       "passwordMin": "At least 8 characters.",
       "permCount": "{n} permissions",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Links of this reseller's users are built on it; *.domain gives each user a host of its own. It needs a DNS record pointing here.",
       "usersScope": "可存取的使用者",
       "usersScopeHint": "此角色的帳戶是讀取並修改所有使用者，還是只讀取修改自己建立的使用者。經銷商一律只能存取自己的使用者。",
+      "ownScopeNote": "無論有哪些權限，這類帳戶都看不到原始設定、日誌、應用程式回報和備份，因為其中包含所有使用者。",
       "scope": {
         "all": "所有使用者",
         "readAll": "可檢視所有使用者，只能修改自己的",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Deleting the shared port failed"
     },
     "backups": {
-      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.",
+      "intro": "Full backups on a schedule, to this server, an S3-compatible bucket (AWS, Cloudflare R2, ArvanCloud, MinIO) or another server over SSH. With a passphrase each backup is sealed (AES-256-GCM) and restore asks for it. Only the newest backups a target keeps are left there; other files are never touched. Restore under Overview → Backup.連線指南上傳的檔案（影片和圖片）不在備份中：請自行保留副本，遷移後重新上傳。",
       "empty": "No backup targets yet",
       "add": "Add target",
       "edit": "Edit target",

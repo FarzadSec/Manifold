@@ -99,16 +99,60 @@
     "expired": "Истёк",
     "depleted": "Трафик исчерпан",
     "ofTotal": "из {total}",
-    "tabLinks": "Подписка",
-    "tabApps": "Приложения",
-    "tabConfigs": "Конфиги",
-    "scanTitle": "Сканируйте телефоном",
-    "scanHint": "Отсканируйте этот код в VPN-приложении, чтобы добавить подписку без копирования ссылки.",
     "updateInterval": "Автообновление каждые {hours} ч",
     "support": "Поддержка",
     "qrTitle": "Сканируйте. Импортируйте. Подключайтесь.",
     "qrHint": "Отсканируйте в клиентском приложении. Никому не показывайте этот код.",
-    "saveQr": "Сохранить QR"
+    "saveQr": "Сохранить QR",
+    "chooseMethod": "Choose how to connect",
+    "noConfigs": "This subscription has no configs right now.",
+    "tabs": {
+      "v2ray": "V2Ray",
+      "wireguard": "WireGuard",
+      "openvpn": "OpenVPN",
+      "l2tp": "L2TP",
+      "app": "DT Connect",
+      "browser": "Browser"
+    },
+    "intro": {
+      "v2ray": "One link for V2Ray apps such as v2rayNG, Hiddify and Streisand: every server is added at once and stays up to date.",
+      "wireguard": "A file for each location, for the WireGuard app.",
+      "openvpn": "A file for each location, for OpenVPN Connect. The app asks for the username and password below.",
+      "l2tp": "No app needed: type these values into your device's VPN settings.",
+      "app": "The easiest way: one tap signs you in, with every server and protocol.",
+      "browser": "Puts only your browser on the VPN, with the DT Connect extension."
+    },
+    "yourLink": "Your subscription link",
+    "copyLink": "Copy subscription link",
+    "linkCopied": "Subscription link copied",
+    "showQr": "QR code",
+    "addToApp": "Add to {app}",
+    "serverList": "Servers ({count})",
+    "server": "Server",
+    "downloadAll": "Download all",
+    "downloadAllLinks": "Download all links (.txt)",
+    "downloadAllZip": "Download all (ZIP)",
+    "otherFormats": "Other formats (JSON, Clash)",
+    "yourLogin": "Your login",
+    "l2tpType": "Type",
+    "psk": "IPSec key (PSK)",
+    "appSignIn": "Sign in to DT Connect",
+    "appSignInHint": "The button opens the app and signs you in. On another device, scan this code in the app instead.",
+    "browserHint": "The extension signs in with your subscription link: copy it and paste it there.",
+    "guide": "Connection guide",
+    "guidePlatform": "Choose your device",
+    "platforms": {
+      "android": "Android",
+      "ios": "iPhone / iPad",
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "watchVideo": "Watch the video",
+    "telegramHint": "Buttons that open other apps work best in your phone's browser.",
+    "openInBrowser": "Open in browser",
+    "oneTap": "Add with one tap",
+    "moreApps": "Other apps ({count})"
   },
   "menu": {
     "theme": "Тема",
@@ -360,7 +404,8 @@
           "tunnelLocalAddr": "Туннель {tunnel} был привязан к {address}, которого здесь нет; он будет использовать адрес по маршруту.",
           "listenMissing": "Подключение {inbound} слушало {address}, которого здесь нет; оно будет слушать все адреса.",
           "portBusy": "Порт {port} подключения {inbound} занят другой программой; сначала освободите его.",
-          "engineMissing": "{command} не установлен, а он нужен подключениям {inbounds}: запустите установщик снова или установите его."
+          "engineMissing": "{command} не установлен, а он нужен подключениям {inbounds}: запустите установщик снова или установите его.",
+          "fileRefused": "{path} не восстанавливается: восстановление записывает только сертификат или ключ, названный базой данных самой резервной копии, в папке панели, /root/cert или /etc/letsencrypt, и никогда поверх файла другого рода. Скопируйте его сами, если он нужен подключению."
         }
       },
       "biz": {
@@ -937,6 +982,7 @@
         "clientProfile": "Профиль клиента",
         "clientDirectives": "Дополнительные строки профиля",
         "clientDirectivesHint": "Добавляются в каждый профиль подключения, одна директива OpenVPN в строке, например sndbuf 0. Строки, которые пишет сама панель, не принимаются.",
+        "clientDirectivesLeftOut": "Профили не содержат эти строки: эта версия больше не отправляет их клиентам. Они остаются здесь, пока вы их не удалите.",
         "tlsVersionMin": "Минимальный TLS",
         "tlsVersionMinHint": "TLS 1.3 не пускает приложения и роутеры старше OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Пересогласование каждые",
@@ -1073,9 +1119,9 @@
       "expiryTime": "Срок действия",
       "addClients": "Добавить клиентов",
       "limitIp": "Лимит IP",
-      "limitIpDesc": "Максимум одновременных IP на входящих Xray. 0 — без ограничения.",
+      "limitIpDesc": "Максимум одновременных IP на входящих Xray, а у аккаунта без лимита пользователей — и на входящих Browser. 0 — без ограничения.",
       "userLimit": "Лимит пользователей",
-      "userLimitDesc": "Сколько устройств аккаунт может держать подключёнными одновременно через OpenVPN, L2TP и WireGuard, вместе по всем локациям. 0 — без ограничения.",
+      "userLimitDesc": "Сколько устройств аккаунт может держать подключёнными одновременно через OpenVPN, L2TP, WireGuard и браузеры, вместе по всем локациям. 0 — без ограничения.",
       "connections": {
         "title": "Подключения",
         "none": "Нет открытых подключений OpenVPN, L2TP или WireGuard.",
@@ -1411,6 +1457,7 @@
       "apiTokenPlaceholder": "Токен со страницы Настроек удалённой панели",
       "apiTokenHint": "Удалённая панель показывает свой токен API в разделе Учетная запись → Токен API.",
       "apiTokenKeepHint": "Оставьте пустым, чтобы сохранить текущий токен",
+      "apiTokenAgain": "Введите API-токен ещё раз: сохранённый токен отправляется только на тот сервер, для которого его ввели, а это подключение изменилось.",
       "allowPrivateAddress": "Разрешить частный адрес",
       "allowPrivateAddressHint": "Включить только для узлов в частной сети или VPN.",
       "outboundTag": "Исходящее подключение",
@@ -1498,6 +1545,10 @@
         "saved": "Доверенный CA сохранён — перезапустите панель для применения"
       },
       "tlsSkipWarning": "Пропуск проверки убирает защиту от атак «человек посередине» — токен API может быть перехвачен. Лучше закрепить сертификат.",
+      "plainHttpWarning": "http:// не шифруется: любой на пути между двумя серверами может прочитать API-токен и всё, чем обмениваются панели. По возможности используйте https://.",
+      "plainHttpAccept": "Я согласен, что это подключение не зашифровано",
+      "plainHttpNeeded": "Используйте https:// или отметьте этот флажок, чтобы продолжить без шифрования",
+      "notEncrypted": "Без шифрования",
       "pinnedCert": "SHA-256 закреплённого сертификата",
       "pinnedCertHint": "SHA-256 сертификата узла в base64 или hex. Нажмите «Получить», чтобы считать его с узла сейчас.",
       "pinnedCertPlaceholder": "SHA-256 в base64 или hex",
@@ -1717,6 +1768,8 @@
       "externalTrafficInformURIDesc": "Обновления трафика отправляются на этот URI",
       "restartXrayOnClientDisable": "Разрывать соединения отключённых клиентов",
       "restartXrayOnClientDisableDesc": "Когда клиент перестаёт обслуживаться — автоматически (по сроку или лимиту трафика) или вручную — его активные соединения сразу разрываются. Остальные клиенты остаются на связи; Xray перезапускается, только если эти соединения нельзя разорвать отдельно.",
+      "vpnAllowPrivate": "Доступ пользователей VPN к частным сетям",
+      "vpnAllowPrivateDesc": "Пока выключено, пользователи WireGuard, OpenVPN, L2TP и AmneziaWG в режиме ядра выходят через этот сервер в интернет, но не попадают в его частные сети (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10), в его контейнеры и друг к другу; DNS-сервер из их профиля продолжает работать. Включите, если кто-то через этот VPN заходит в свою домашнюю или офисную сеть. Адрес метаданных облака и почта на порт 25 в интернете закрыты в обоих случаях. Действует только на этот сервер: у каждого узла переключатель в его собственной панели.",
       "fragment": "Фрагментация",
       "fragmentDesc": "Включить фрагментацию TLS-хэндшейка",
       "fragmentSett": "Настройки фрагментации",
@@ -2071,6 +2124,8 @@
         "statsEnableDesc": "Приложение отправляет результаты попыток подключения (протокол, локация, сеть, время, код ошибки) без аккаунта и устройства, чтобы было видно, где подключение не удаётся.",
         "browser": "Расширение браузера для всех",
         "browserDesc": "Все пользователи, новые и старые, автоматически добавляются во входящие Browser, какой бы ни был тариф. Трафик, срок и лимит пользователей учитываются и там.",
+        "browserOldExtensions": "Разрешить расширения браузера старше 2.3",
+        "browserOldExtensionsDesc": "Расширения DT Connect до версии 2.3 пропускают трафик по собственному логину устройства, которым может воспользоваться и его копия. Пока это включено, такой браузер проходит только пока держит своё место и только из той сети, где его занял, а посетителя из этой сети просят войти. Выключите, когда у ваших клиентов будет расширение 2.3.",
         "fragment": "Фрагментация TLS",
         "fragmentDesc": "Приложение разбивает TLS hello конфигураций V2Ray этой локации на мелкие части, что обходит фильтрацию по SNI в некоторых сетях.",
         "stats": {
@@ -2344,7 +2399,79 @@
       "subThemeRemove": "Удалить",
       "subThemeInstalled": "{name} установлена. Выберите её в «Теме страницы» и сохраните.",
       "subThemeInstalledTag": "Установлена",
-      "subThemeMissing": "не найдена, показывается страница панели"
+      "subThemeMissing": "не найдена, показывается страница панели",
+      "guide": {
+        "toasts": {
+          "load": "Could not load the connection guide",
+          "save": "Could not save the guide",
+          "saved": "Guide saved",
+          "reset": "Default guide restored",
+          "upload": "Upload failed",
+          "uploaded": "Uploaded",
+          "deleted": "Deleted"
+        },
+        "menu": "Connection guide",
+        "title": "Connection guide on the subscription page",
+        "desc": "What customers read under each tab of their subscription page, for each device and language. Every section ships with a default; change, reorder or add blocks, and the preview shows the result. Videos and pictures you upload are served by the subscription server, so they open with the VPN off.",
+        "tab": "Tab",
+        "platform": "Device",
+        "language": "Language",
+        "custom": "Your own",
+        "default": "Default",
+        "unsaved": "Unsaved changes",
+        "empty": "This section has no blocks; customers see nothing here.",
+        "addBlock": "Add a block",
+        "save": "Save this section",
+        "discard": "Discard changes",
+        "reset": "Back to default",
+        "resetConfirm": "Replace this section with the default guide?",
+        "preview": "Preview, as on a phone",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "types": {
+          "heading": "Heading",
+          "paragraph": "Text",
+          "callout": "Box",
+          "steps": "Numbered steps",
+          "button": "App / download button",
+          "video": "Video",
+          "image": "Picture"
+        },
+        "tones": {
+          "info": "Info",
+          "warning": "Warning",
+          "success": "Tip"
+        },
+        "fields": {
+          "textHint": "Each line shows as its own line; **text** is bold.",
+          "step": "Step",
+          "addStep": "Add a step",
+          "label": "Button text",
+          "url": "Link (http or https)",
+          "sourceUpload": "Uploaded file",
+          "sourceLink": "Link",
+          "pickMedia": "Choose an upload",
+          "caption": "Caption (optional)"
+        },
+        "errors": {
+          "required": "This is empty.",
+          "tooLong": "This is too long.",
+          "oneLine": "A heading or label is one line.",
+          "control": "This holds an invisible control character.",
+          "url": "Give a full http:// or https:// link.",
+          "media": "Choose an upload or give a link."
+        },
+        "media": {
+          "title": "Videos and pictures",
+          "desc": "MP4 or WebM videos and PNG, JPEG or WebP pictures for the guide. Upload here, then pick one in a video or picture block.",
+          "upload": "Upload a file",
+          "empty": "Nothing uploaded yet.",
+          "deleteConfirm": "Delete this file? Blocks that show it disappear from the page.",
+          "maxSize": "Largest upload",
+          "maxSizeDesc": "The size limit is saved with the settings' Save button; the blocks above are saved per section."
+        }
+      }
     },
     "xray": {
       "importRules": "Импорт правил",
@@ -3199,6 +3326,7 @@
         "allow": "Разрешить другому серверу создать здесь туннель после теста",
         "allowHint": "В течение часа после теста сервер, запустивший эту ссылку, может настроить здесь второй конец измеренного туннеля: только в сторону того сервера, на свободном порту и с портами, выбранными там. Если оставить выключенным, этот конец вы настроите сами по коду сопряжения.",
         "allowTrust": "Включайте, только если второй сервер тоже ваш: доверия нужно столько же, сколько для кода сопряжения. Через обратный туннель BackPack реле достаёт до любой службы, доступной серверу панели, в том числе открытой только для него самого, какие бы порты ни были выбраны.",
+        "testTrust": "Тестируйте только с сервером, который принадлежит вам или которому вы доверяете: во время теста он отправляет трафик на этот сервер через тестовые туннели. Панель ограничивает его портом самого теста и не включает туннели, которые не может так ограничить.",
         "runHint": "Вставьте ссылку, созданную на другом сервере. Этот сервер построит с ним туннели, измерит их и выведет от лучшего к худшему. На обеих панелях должна быть одна версия.",
         "code": "Ссылка теста",
         "profile": "Тест",
@@ -3782,6 +3910,13 @@
         "backup_deliver": "Отправка копий в чат",
         "audit_read": "Чтение журнала аудита"
       },
+      "permHint": {
+        "nodes_write": "Для выбора главной панели, которой доверяет эта, нужно ещё право «Управление администраторами и ролями».",
+        "settings_write": "Кроме входа через LDAP, токенов и администраторов ботов, отправки резервных копий в чат, почтового сервера и адреса отчётов о трафике: для них нужно право «Управление администраторами и ролями».",
+        "admins_write": "Полное администрирование: всё, что определяет, кто управляет панелью, кроме учётной записи самого владельца.",
+        "tokens_write": "Токены только для своей учётной записи и не шире её прав.",
+        "audit_read": "Чтобы очистить или отключить журнал, нужно право «Управление администраторами и ролями»."
+      },
       "permGroup": {
         "users": "Пользователи",
         "fleet": "Инфраструктура",
@@ -3848,6 +3983,7 @@
       "entity": "Объект",
       "expiresOn": "истекает {date}",
       "fromFirstUse": "с первого использования",
+      "fullAdminOnly": "Это определяет, кто управляет панелью и куда уходят её данные, поэтому менять это может только учётная запись с правом «Управление администраторами и ролями».",
       "group": "Группа",
       "handover": "Передать владение",
       "handoverConfirm": "Сделать {name} владельцем панели? Дальше передать её сможет только новый владелец.",
@@ -3856,6 +3992,8 @@
       "inboundsLimitedHint": "Вкл.: создаваемые пользователи попадают только на разрешённые входящие и их серверы.",
       "keepDays": "Хранить записи (дней)",
       "lastLogin": "Последний вход",
+      "ldapLogin": "Разрешить владельцу вход через LDAP",
+      "ldapLoginHint": "Выключено: владелец входит только с паролем этой учётной записи. Включено: открыть её сможет и тот, кто управляет сервером LDAP.",
       "length": "Срок",
       "lengthDays": "Срок (дней)",
       "limits": "Лимиты",
@@ -3889,6 +4027,7 @@
       "order": "Порядок",
       "owner": "Владелец",
       "panel": "Панель",
+      "ownPasswordHint": "Свой пароль меняйте в разделе «Моя учётная запись».",
       "passwordKeep": "Пусто — оставить текущий пароль.",
       "passwordMin": "Не менее 8 символов.",
       "permCount": "{n} прав",
@@ -3938,6 +4077,7 @@
       "subDomainHint": "Ссылки пользователей этого реселлера строятся на нём; *.domain даёт каждому свой хост. Нужна DNS-запись на этот сервер.",
       "usersScope": "Доступные пользователи",
       "usersScopeHint": "Видят и меняют ли аккаунты с этой ролью всех пользователей или только созданных ими. Реселлер всегда работает только со своими.",
+      "ownScopeNote": "Такая учётная запись при любых правах не получает исходную конфигурацию, журналы, отчёты приложения и резервные копии: в них видны все пользователи.",
       "scope": {
         "all": "Все пользователи",
         "readAll": "Видит всех, меняет только своих",
@@ -4020,7 +4160,7 @@
       "deleteFailed": "Не удалось удалить общий порт"
     },
     "backups": {
-      "intro": "Полные резервные копии по расписанию: на этот сервер, в S3-совместимый бакет (AWS, Cloudflare R2, ArvanCloud, MinIO) или на другой сервер по SSH. С паролем каждая копия шифруется (AES-256-GCM), и восстановление его спросит. Хранятся только последние копии; чужие файлы не трогаются. Восстановление — Обзор → Резервная копия.",
+      "intro": "Полные резервные копии по расписанию: на этот сервер, в S3-совместимый бакет (AWS, Cloudflare R2, ArvanCloud, MinIO) или на другой сервер по SSH. С паролем каждая копия шифруется (AES-256-GCM), и восстановление его спросит. Хранятся только последние копии; чужие файлы не трогаются. Восстановление — Обзор → Резервная копия. Загрузки инструкции по подключению (видео и картинки) не входят в резервную копию: храните их копии и загрузите заново после переезда.",
       "empty": "Пока нет мест для копий",
       "add": "Добавить место",
       "edit": "Изменить место",

@@ -168,6 +168,7 @@ export default function AdminsPage() {
           <Tooltip title={t('edit')}>
             <Button
               type="text"
+              disabled={a.isOwner && !access.me?.isOwner}
               aria-label={t('edit')}
               icon={<EditOutlined aria-hidden />}
               onClick={() => {
@@ -264,6 +265,7 @@ export default function AdminsPage() {
       <AdminFormModal
         open={formOpen}
         admin={editing}
+        selfId={access.me?.id}
         roles={roles.data ?? []}
         plans={plans.data ?? []}
         ceilings={access.me?.tierCeilings ?? {}}

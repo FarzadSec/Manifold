@@ -164,13 +164,8 @@ for who in single mobile apps; do
     used_at_least "$who" "$(cat "$WORK/$who.used")" || fail "$who had used $(cat "$WORK/$who.used") bytes and now $(used "$who")"
 done
 diff <(app_reads apps) "$WORK/apps.sub" >&2 || fail "a V2Ray app reads other proxies after the update, or more than proxies"
-python3 - "$settings" "$(api POST /panel/api/setting/all)" <<'PY' || fail "the update changed settings"
-import json, sys
-before, after = json.loads(sys.argv[1]), json.loads(sys.argv[2])["obj"]
-changed = {k: (v, after.get(k)) for k, v in before.items() if after.get(k) != v}
-if changed:
-    sys.exit("changed: %r" % changed)
-PY
+python3 "$(dirname "$0")/settings_after_update.py" "$settings" "$(api POST /panel/api/setting/all)" ||
+    fail "the update changed settings"
 
 log "usage goes on being counted"
 for who in single mobile; do

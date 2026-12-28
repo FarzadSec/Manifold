@@ -291,6 +291,21 @@ describe('tunnel test card', () => {
     expect(post.mock.calls.at(-1)![1]).toMatchObject({ allow: false });
   });
 
+  // A test lets the other server send traffic into this one, whichever side made the link (INFRA-04).
+  it('warns to test only with a trusted server, on both sides of a link', async () => {
+    answers['/panel/api/tunnels/bench/state'] = state({});
+    const card = renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Make a test link/ }));
+    const making = await screen.findByRole('dialog');
+    expect(within(making).getByText(/Test only with a server that is yours/)).toBeTruthy();
+    card.unmount();
+
+    renderWithProviders(<TunnelBenchCard onOpenForm={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Run a test link/ }));
+    const running = await screen.findByRole('dialog');
+    expect(within(running).getByText(/Test only with a server that is yours/)).toBeTruthy();
+  });
+
   it('says how long is left, and what a test of the chosen tunnels takes before it starts', async () => {
     answers['/panel/api/tunnels/bench/state'] = state({
       active: report({

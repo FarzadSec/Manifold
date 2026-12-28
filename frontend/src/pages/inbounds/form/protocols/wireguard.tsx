@@ -5,6 +5,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 
 import { FormField } from '@/components/form/rhf';
 import { WIREGUARD_DEFAULT_MTU } from '@/lib/inbounds/path-mtu';
+import FullAdminOnly, { FullAdminNote } from '@/pages/access/FullAdminOnly';
 
 // wg-quick's own key names, which is how its documentation and every guide spell them.
 const HOOKS = [
@@ -86,11 +87,14 @@ export default function WireguardFields({ wgPubKey, regenInboundWg }: WireguardF
                 <Typography.Paragraph type="secondary">
                   {t('pages.inbounds.wireguard.hooksHint')}
                 </Typography.Paragraph>
-                {HOOKS.map((hook) => (
-                  <FormField key={hook.name} name={['settings', hook.name]} label={hook.label}>
-                    <Input.TextArea autoSize={{ minRows: 1, maxRows: 6 }} spellCheck={false} />
-                  </FormField>
-                ))}
+                <FullAdminNote />
+                <FullAdminOnly>
+                  {HOOKS.map((hook) => (
+                    <FormField key={hook.name} name={['settings', hook.name]} label={hook.label}>
+                      <Input.TextArea autoSize={{ minRows: 1, maxRows: 6 }} spellCheck={false} />
+                    </FormField>
+                  ))}
+                </FullAdminOnly>
               </>
             ),
           },

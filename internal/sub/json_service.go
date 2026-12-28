@@ -252,7 +252,7 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 		}
 		for _, el := range expandEntry(ext) {
 			if subReq.leavesOutLink(el.Link) {
-				subReq.leftOutTunnel()
+				subReq.leftOutTunnel(linkProtocol(el.Link))
 				seenEmails[ext.Email] = struct{}{}
 				continue
 			}
@@ -290,7 +290,9 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 	header = subReq.subscriptionUserinfo(traffic)
 
 	if len(configArray) == 0 && subReq.tunnelsLeftOut {
-		configArray = append(configArray, s.genDummySocksConfig(noticePort, subReq.noticeRemark(subId, emails)))
+		for i, line := range subReq.noticeLines(subId, emails, traffic) {
+			configArray = append(configArray, s.genDummySocksConfig(noticePort+i, line))
+		}
 	}
 	if mode, remark := subReq.resolveInfoNodeRemark(subId, emails, traffic, len(configArray) > 0); mode != infoNodeNone {
 		dummyConfig := s.genDummySocksConfig(infoNodePort, remark)

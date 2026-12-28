@@ -90,6 +90,25 @@ func useFake(t *testing.T, f *fakeSystem) {
 	t.Cleanup(func() { host = prev })
 }
 
+// guardText is the table that holds back what a tunnel's clients send, with private networks closed.
+func guardText(owner, from, toOwn, dns string) string {
+	if dns != "" {
+		dns = "\t\t" + dns + " meta l4proto { tcp, udp } th dport { 53, 853 } accept\n"
+	}
+	return "add table inet manifold_" + owner + "\ndelete table inet manifold_" + owner + "\n" +
+		"table inet manifold_" + owner + " {\n\tchain from_tunnel {\n" +
+		"\t\tct direction reply accept\n" + dns +
+		"\t\tip daddr { 100.100.100.200, 127.0.0.0/8, 168.63.129.16, 169.254.0.0/16 } drop\n" +
+		"\t\tip6 daddr { ::1, fd00:ec2::254, fd20:ce::254, fe80::/10 } drop\n" +
+		"\t\tct status dnat accept\n" +
+		"\t\tip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } drop\n" +
+		"\t\tip6 daddr { fc00::/7 } drop\n" +
+		"\t\t" + toOwn + " drop\n" +
+		"\t\ttcp dport 25 drop\n\t}\n" +
+		"\tchain hold_back {\n\t\ttype filter hook forward priority filter; policy accept;\n" +
+		"\t\t" + from + " jump from_tunnel\n\t}\n}\n"
+}
+
 func TestApplyReplacesOnlyTheOwnersRules(t *testing.T) {
 	f := &fakeSystem{
 		commands: map[string]bool{"nft": true, "iptables": true},
@@ -102,11 +121,12 @@ func TestApplyReplacesOnlyTheOwnersRules(t *testing.T) {
 	}
 	useFake(t, f)
 
-	if err := Apply("ovpn3", netip.MustParsePrefix("10.8.0.1/24")); err != nil {
+	if err := Apply("ovpn3", netip.MustParsePrefix("10.8.0.1/24"), []string{"10.53.0.5", "1.1.1.1"}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 
-	wantNAT := "add table ip manifold_ovpn3\ndelete table ip manifold_ovpn3\n" +
+	wantNAT := guardText("ovpn3", "ip saddr 10.8.0.0/24", "ip daddr 10.8.0.0/24", "ip daddr { 10.53.0.5, 1.1.1.1 }") +
+		"add table ip manifold_ovpn3\ndelete table ip manifold_ovpn3\n" +
 		"table ip manifold_ovpn3 {\n\tchain postrouting {\n" +
 		"\t\ttype nat hook postrouting priority 100; policy accept;\n" +
 		"\t\tip saddr 10.8.0.0/24 ip daddr != 10.8.0.0/24 masquerade\n\t}\n" +
@@ -135,10 +155,11 @@ func TestApplyDeviceMatchesByInterface(t *testing.T) {
 	f := &fakeSystem{commands: map[string]bool{"nft": true, "iptables": true}}
 	useFake(t, f)
 
-	if err := ApplyDevice("wg7", "mfwg7"); err != nil {
+	if err := ApplyDevice("wg7", "mfwg7", nil); err != nil {
 		t.Fatalf("ApplyDevice: %v", err)
 	}
-	wantNAT := "add table ip manifold_wg7\ndelete table ip manifold_wg7\n" +
+	wantNAT := guardText("wg7", `iifname "mfwg7"`, `oifname "mfwg7"`, "") +
+		"add table ip manifold_wg7\ndelete table ip manifold_wg7\n" +
 		"table ip manifold_wg7 {\n\tchain postrouting {\n" +
 		"\t\ttype nat hook postrouting priority 100; policy accept;\n" +
 		"\t\tiifname \"mfwg7\" oifname != \"mfwg7\" masquerade\n\t}\n" +
@@ -158,7 +179,7 @@ func TestApplyDeviceMatchesByInterface(t *testing.T) {
 		t.Fatalf("forward commands = %q, want %q", got, want)
 	}
 
-	if err := ApplyDevice("wg7", `wg0"; flush ruleset; "`); err == nil {
+	if err := ApplyDevice("wg7", `wg0"; flush ruleset; "`, nil); err == nil {
 		t.Fatal("a device name that breaks out of the nft string was accepted")
 	}
 }
@@ -180,7 +201,7 @@ func TestApplyRefusesWhatItCannotInstallSafely(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeSystem{commands: map[string]bool{"nft": tt.hasNft, "iptables": true}}
 			useFake(t, f)
-			err := Apply(tt.owner, tt.subnet)
+			err := Apply(tt.owner, tt.subnet, nil)
 			if err == nil {
 				t.Fatal("Apply succeeded")
 			}
@@ -204,7 +225,7 @@ func TestRemoveWithdrawsTableAndForwardRules(t *testing.T) {
 
 	Remove("l2tp1")
 
-	if got, want := f.calls[0].stdin, "add table ip manifold_l2tp1\ndelete table ip manifold_l2tp1\n"; got != want {
+	if got, want := f.calls[0].stdin, "add table inet manifold_l2tp1\ndelete table inet manifold_l2tp1\nadd table ip manifold_l2tp1\ndelete table ip manifold_l2tp1\n"; got != want {
 		t.Fatalf("NAT removal = %q, want %q", got, want)
 	}
 	want := []string{

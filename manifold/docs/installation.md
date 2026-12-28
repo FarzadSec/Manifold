@@ -99,6 +99,8 @@ bash <(curl -Ls https://raw.githubusercontent.com/FarzadSec/Manifold/main/instal
 
 These first-install options are ignored when a database already exists.
 
+A command line can be read by every user of the server while it runs. On a server with other users give the password with `--password-file FILE` or in `MANIFOLD_PANEL_PASSWORD`, and a DSN in `MANIFOLD_DB_DSN` with `MANIFOLD_DB_TYPE=postgres`.
+
 ### Installing without GitHub access on the server
 
 If the server cannot reach GitHub, or reaches it only through a rate limit, download `manifold-linux-amd64.tar.gz` (or `arm64`) from the repository's Releases page on another machine, copy it to the server, then:

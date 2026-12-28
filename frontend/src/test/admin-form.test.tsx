@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 
 import AdminFormModal from '@/pages/access/AdminFormModal';
 import { overrideChoices } from '@/pages/access/PermissionOverrides';
@@ -54,13 +55,14 @@ const OWNER = {
   ownedUsers: 0,
 } as unknown as AdminView;
 
-function renderForm(admin: AdminView | null = null) {
+function renderForm(admin: AdminView | null = null, selfId?: number) {
   vi.spyOn(HttpUtil, 'get').mockResolvedValue(new Msg(true, '', []));
   const post = vi.spyOn(HttpUtil, 'post').mockResolvedValue(new Msg(true, '', null));
   renderWithProviders(
     <AdminFormModal
       open
       admin={admin}
+      selfId={selfId}
       roles={[READER]}
       plans={[]}
       ceilings={CEILINGS}
@@ -129,4 +131,20 @@ it('switches an account off, but never the owner', async () => {
 it('offers the owner no switch-off', () => {
   renderForm({ ...OWNER });
   expect(screen.queryByRole('switch', { name: 'Switched off' })).toBeNull();
+});
+
+// LDAP opens the owner's account only after the owner allowed it, and nobody sets its own password
+// here, where the current one is not asked for.
+it('lets the owner allow LDAP and sends its own password elsewhere', async () => {
+  const posted = renderForm(OWNER, OWNER.id);
+  expect(screen.getByLabelText('Password')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Let LDAP sign the owner in'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(posted()).toMatchObject({ ldapLogin: true, password: '' }));
+});
+
+it('does not offer the LDAP switch on another account', () => {
+  renderForm({ ...OWNER, id: 2, username: 'helper', isOwner: false }, OWNER.id);
+  expect(screen.queryByLabelText('Let LDAP sign the owner in')).toBeNull();
+  expect(screen.getByLabelText('Password')).toBeEnabled();
 });
