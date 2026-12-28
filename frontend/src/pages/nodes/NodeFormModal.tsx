@@ -21,6 +21,7 @@ import type { RemoteInboundOption } from '@/api/queries/useNodeMutations';
 import type { Msg } from '@/utils';
 import { NodeFormSchema, type NodeFormValues, type ProbeResult } from '@/schemas/node';
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
+import { useAccess } from '@/api/queries/useAccess';
 import { useOutboundTagGroups } from '@/api/queries/useOutboundTags';
 import { isPrivateHost } from '@/lib/net/plainHttp';
 import './NodeFormModal.css';
@@ -81,6 +82,7 @@ export default function NodeFormModal({
   onOpenChange,
 }: NodeFormModalProps) {
   const { t } = useTranslation();
+  const { fullAdmin } = useAccess();
   const methods = useForm<NodeFormValues>({ defaultValues: defaultValues() });
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -373,7 +375,7 @@ export default function NodeFormModal({
               valueProp="checked"
               tooltip={t('pages.nodes.allowPrivateAddressHint')}
             >
-              <Switch />
+              <Switch disabled={!fullAdmin} />
             </FormField>
 
             <FormField

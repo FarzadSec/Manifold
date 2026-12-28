@@ -178,7 +178,7 @@ func backupStoreFor(t model.BackupTarget) backupstore.Store {
 		return &backupstore.S3{
 			Endpoint: t.Endpoint, Region: t.Region, Bucket: t.Bucket, Prefix: t.Prefix,
 			AccessKey: t.AccessKey, SecretKey: t.SecretKey,
-			Client: (&SettingService{}).NewProxiedHTTPClient(backupRunTimeout),
+			Client: (&SettingService{}).newEgressClient(backupRunTimeout),
 		}
 	case "ssh":
 		return backupstore.SSH{Dir: t.Dir, Target: nodessh.Target{

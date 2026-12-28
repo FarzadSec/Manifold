@@ -25,6 +25,7 @@ func withWarpMasqueAPIBase(t *testing.T, base string) {
 	orig := warpMasqueAPIBase
 	warpMasqueAPIBase = base
 	t.Cleanup(func() { warpMasqueAPIBase = orig })
+	withLoopbackWarpAPI(t)
 }
 
 // Enrolling an ECDSA key replaces a device's WireGuard key, so MASQUE gets a device of

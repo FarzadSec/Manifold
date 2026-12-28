@@ -16595,7 +16595,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true)."
+                    "description": "Ping a private/internal/loopback server (LAN, Docker service name). Default false (SSRF guard blocks it and the error response sets obj.privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   }
                 },
                 "required": [
@@ -16662,7 +16662,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true)."
+                    "description": "Probe a private/internal/loopback target (LAN, Docker service name). Default false (SSRF guard blocks it and the response sets privateTarget=true). Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   }
                 },
                 "required": [
@@ -20755,7 +20755,7 @@
         "tags": [
           "Nodes"
         ],
-        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag. http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.",
+        "summary": "Register a new remote node. Provide its URL, write-only apiToken, and optional remark / allowPrivateAddress flag (only an account that runs the panel may set it, or keep it while moving a node to another address). http:// to a public address is refused unless allowPlainHttp is true, since the token then travels unencrypted. Responses expose hasApiToken only.",
         "operationId": "post_panel_api_nodes_add",
         "requestBody": {
           "required": true,
@@ -22241,7 +22241,7 @@
         "tags": [
           "Import from another panel"
         ],
-        "summary": "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token).",
+        "summary": "Read a panel over its API: marzban or pasarguard (admin username and password, or a token; secret is the old panel's jwt secret_key for old links) or remnawave (an API token). A panel on this server or a private network is read only for an account that runs the panel; a failed answer is reported by its status code alone.",
         "operationId": "post_panel_api_import_remote",
         "requestBody": {
           "required": true,
@@ -31601,7 +31601,7 @@
                   "allowPrivate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Allow the URL to point at a private/internal/loopback address. Default false."
+                    "description": "Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
@@ -31699,7 +31699,7 @@
                   "allowPrivate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Allow the URL to point at a private/internal/loopback address. Default false."
+                    "description": "Allow the URL to point at a private/internal/loopback address. Default false. Only an account that runs the panel may turn it on or move it to another URL; anyone else is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
@@ -31944,7 +31944,7 @@
                   },
                   "allowPrivate": {
                     "type": "boolean",
-                    "description": "Allow a private/internal/loopback URL. Default false."
+                    "description": "Allow a private/internal/loopback URL. Default false. Honoured only for an account that runs the panel; anyone else asking for it is refused."
                   },
                   "allowInsecure": {
                     "type": "boolean",
