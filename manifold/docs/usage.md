@@ -107,7 +107,7 @@ Under **Certificates** the form shows the CA and the server certificate with the
 
 New keys take effect when the inbound is saved, and every profile handed out before stops working: clients must download their profile again. The same holds after changing the MTU, the ciphers, the split tunnel or the control channel key.
 
-Under **Client profile**, **Extra profile lines** are added to every profile of the inbound, one OpenVPN directive per line, for example `sndbuf 0`. Lines the panel writes itself (`remote`, `proto`, keys, the login) and script hooks are refused.
+Under **Client profile**, **Extra profile lines** are added to every profile of the inbound, one OpenVPN directive per line, for example `sndbuf 0`. They may only set the connection itself: buffers and MTU, compression, retries and timeouts, routes and DNS (`route`, `route-nopull`, `redirect-gateway`, `dhcp-option`, `block-outside-dns`), `tls-version-min`, `ignore-unknown-option`, `setenv opt` before one of these, and `http-proxy` or `socks-proxy` with a host and a port only. Lines the panel writes itself (`remote`, `proto`, keys, the login), script hooks and anything that names a file are refused. A line that an older version took and this one refuses stays in the inbound, but no profile carries it: the form lists such lines with the reason, and the panel's log names them once at every start. Remove them, or replace them with what the list allows.
 
 **Add clients** on the Clients page as for any other inbound. The client's email is the OpenVPN username and its password is the OpenVPN password, so an email used for OpenVPN may only hold letters, digits and `_ . @ : / = -`.
 

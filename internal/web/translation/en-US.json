@@ -982,6 +982,7 @@
         "clientProfile": "Client profile",
         "clientDirectives": "Extra profile lines",
         "clientDirectivesHint": "Added to every profile of this inbound, one OpenVPN directive per line, for example sndbuf 0. Lines the panel writes itself are refused.",
+        "clientDirectivesLeftOut": "Profiles leave out these lines: this version no longer sends them to customers. They stay here until you remove them.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",

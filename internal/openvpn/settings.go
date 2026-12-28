@@ -201,8 +201,12 @@ var connectionDirectives = []string{
 	"hand-window", "tran-window", "reneg-sec", "reneg-bytes", "reneg-pkts", "ping", "ping-restart", "ping-exit",
 	"ping-timer-rem", "inactive", "keepalive", "auth-nocache", "auth-retry", "push-peer-info", "pull-filter",
 	"redirect-gateway", "block-outside-dns", "block-ipv6", "dhcp-option", "register-dns", "ip-win32",
-	"route", "route-ipv6", "route-delay", "route-metric", "route-method",
+	"route", "route-ipv6", "route-delay", "route-metric", "route-method", "route-nopull", "tls-version-min",
+	"ignore-unknown-option", "http-proxy", "socks-proxy",
 }
+
+// proxyArgs bounds the proxy directives to a host and a port: a further argument names a file of logins.
+var proxyArgs = map[string][2]int{"http-proxy": {2, 2}, "socks-proxy": {1, 2}}
 
 // maxDirectiveLine is what OpenVPN 2.6 reads of a config line; it refuses a profile with a longer one.
 const maxDirectiveLine = 255
@@ -223,10 +227,33 @@ func directiveProblem(line string) string {
 	// UV_ variables only travel to the server as peer info (push-peer-info).
 	case name == "setenv" && len(fields) > 1 && strings.HasPrefix(fields[1], "UV_"):
 		return ""
+	// "setenv opt" makes the directive after it optional: that directive is what the client runs.
+	case name == "setenv" && len(fields) > 2 && fields[1] == "opt":
+		return directiveProblem(strings.Join(fields[2:], " "))
 	case !slices.Contains(connectionDirectives, name):
 		return fmt.Sprintf("%q is not a connection setting (such as sndbuf, mssfix, tun-mtu, compress, verb or connect-retry)", line)
 	}
+	if bounds, ok := proxyArgs[name]; ok && (len(fields)-1 < bounds[0] || len(fields)-1 > bounds[1]) {
+		return fmt.Sprintf("%q takes a proxy's host and port only here: a further argument names a file", line)
+	}
 	return ""
+}
+
+// RefusedLine is an extra profile line the profiles leave out, and why.
+type RefusedLine struct {
+	Line   string
+	Reason string
+}
+
+// RefusedLines lists the stored extra lines that profiles leave out, with the reason of each.
+func RefusedLines(raw string) []RefusedLine {
+	var out []RefusedLine
+	for _, line := range directiveLines(raw) {
+		if problem := directiveProblem(line); problem != "" {
+			out = append(out, RefusedLine{Line: line, Reason: problem})
+		}
+	}
+	return out
 }
 
 func directiveLines(raw string) []string {
@@ -241,14 +268,15 @@ func directiveLines(raw string) []string {
 	return lines
 }
 
-// parseDirectives checks the extra profile lines: one connection setting per line.
-func parseDirectives(raw string) (string, error) {
+// parseDirectives checks the extra profile lines: one connection setting per line. A line stored
+// before the allow-list may stay, for the form to show why profiles leave it out.
+func parseDirectives(raw, stored string) (string, error) {
 	if len(raw) > maxDirectivesBytes {
 		return "", fmt.Errorf("openvpn: the extra profile lines are longer than %d bytes", maxDirectivesBytes)
 	}
-	lines := directiveLines(raw)
+	lines, before := directiveLines(raw), directiveLines(stored)
 	for _, line := range lines {
-		if problem := directiveProblem(line); problem != "" {
+		if problem := directiveProblem(line); problem != "" && !slices.Contains(before, line) {
 			return "", errors.New("openvpn: " + problem)
 		}
 	}
@@ -327,7 +355,11 @@ func NormalizeServer(server, previous *ServerSettings) (*ServerSettings, error) 
 	if out.TLSMode, err = parseTLSMode(out.TLSMode); err != nil {
 		return nil, err
 	}
-	if out.ClientDirectives, err = parseDirectives(out.ClientDirectives); err != nil {
+	stored := ""
+	if previous != nil {
+		stored = previous.ClientDirectives
+	}
+	if out.ClientDirectives, err = parseDirectives(out.ClientDirectives, stored); err != nil {
 		return nil, err
 	}
 	if err := checkSessionOptions(&out); err != nil {

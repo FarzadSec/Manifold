@@ -88,6 +88,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/getCertHash", a.getCertHash)
 	g.POST("/openvpnKeys", a.openvpnKeys)
 	g.POST("/openvpnCertInfo", a.openvpnCertInfo)
+	g.POST("/openvpnProfileLines", a.openvpnProfileLines)
 	g.POST("/getRemoteCertHash", a.getRemoteCertHash)
 	g.POST("/scanRealityTarget", a.scanRealityTarget)
 	g.POST("/scanRealityTargets", a.scanRealityTargets)
@@ -546,6 +547,11 @@ func (a *ServerController) openvpnKeys(c *gin.Context) {
 func (a *ServerController) openvpnCertInfo(c *gin.Context) {
 	info, err := a.serverService.DescribeOpenVPNCert(c.PostForm("cert"))
 	jsonObj(c, info, err)
+}
+
+// openvpnProfileLines lists the extra profile lines of an OpenVPN inbound's form that profiles leave out.
+func (a *ServerController) openvpnProfileLines(c *gin.Context) {
+	jsonObj(c, a.serverService.RefusedOpenVPNLines(c.PostForm("lines")), nil)
 }
 
 // getRemoteCertHash runs `xray tls ping` against the given server and returns

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -32,7 +32,7 @@ import {
   OPENVPN_SERVER_NAME,
   OpenvpnServerSchema,
 } from '@/schemas/protocols/inbound/openvpn';
-import type { OpenVPNCertInfo, OpenVPNKeySet } from '@/generated/types';
+import type { OpenVPNCertInfo, OpenVPNKeySet, OpenVPNRefusedLine } from '@/generated/types';
 import { FileManager, HttpUtil } from '@/utils';
 
 const KEY_FIELDS = ['caCert', 'caKey', 'serverCert', 'serverKey', 'tlsCryptKey'] as const;
@@ -52,6 +52,29 @@ function useCertInfo(pem: string | undefined): OpenVPNCertInfo | null {
     },
   });
   return pem ? (data ?? null) : null;
+}
+
+// The panel keeps lines an older version took, but no profile carries them: the admin is told which.
+function useLinesLeftOut(lines: string | undefined): OpenVPNRefusedLine[] {
+  const [checked, setChecked] = useState(lines ?? '');
+  useEffect(() => {
+    const timer = setTimeout(() => setChecked(lines ?? ''), 400);
+    return () => clearTimeout(timer);
+  }, [lines]);
+  const { data } = useQuery({
+    queryKey: ['openvpnProfileLines', checked],
+    enabled: checked.trim() !== '',
+    staleTime: Infinity,
+    queryFn: async () => {
+      const msg = await HttpUtil.post<OpenVPNRefusedLine[]>(
+        '/panel/api/server/openvpnProfileLines',
+        { lines: checked },
+        { silent: true },
+      );
+      return msg.success && msg.obj ? msg.obj : [];
+    },
+  });
+  return checked.trim() !== '' ? (data ?? []) : [];
 }
 
 function CertDescription({ title, info }: { title: string; info: OpenVPNCertInfo | null }) {
@@ -112,6 +135,10 @@ export default function OpenvpnFields() {
   const hasKeys = !!caCert;
   const proto = useWatch({ control, name: 'settings.server.proto' }) as string | undefined;
   const mtu = useWatch({ control, name: 'settings.server.mtu' }) as number | undefined;
+  const extraLines = useWatch({ control, name: 'settings.server.clientDirectives' }) as
+    | string
+    | undefined;
+  const linesLeftOut = useLinesLeftOut(extraLines);
   const overTCP = proto === 'tcp';
   const caInfo = useCertInfo(caCert);
   const serverInfo = useCertInfo(serverCert);
@@ -382,6 +409,24 @@ export default function OpenvpnFields() {
           },
         ]}
       />
+
+      {linesLeftOut.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          title={t('pages.inbounds.openvpn.clientDirectivesLeftOut')}
+          description={
+            <ul style={{ margin: 0, paddingInlineStart: 20 }}>
+              {linesLeftOut.map((left) => (
+                <li key={left.line}>
+                  <Typography.Text code>{left.line}</Typography.Text>
+                  <div dir="ltr">{left.reason}</div>
+                </li>
+              ))}
+            </ul>
+          }
+        />
+      )}
 
       <Alert
         type="info"

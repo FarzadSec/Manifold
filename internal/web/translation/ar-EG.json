@@ -982,6 +982,7 @@
         "clientProfile": "ملف تعريف العميل",
         "clientDirectives": "أسطر إضافية في الملف",
         "clientDirectivesHint": "تضاف إلى كل ملفات هذا الوارد، سطر لكل توجيه OpenVPN، مثل sndbuf 0. تُرفض الأسطر التي يكتبها اللوحة بنفسها.",
+        "clientDirectivesLeftOut": "تُستبعد هذه الأسطر من الملفات الشخصية: لم يعد هذا الإصدار يرسلها إلى العملاء. تبقى هنا حتى تحذفها.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",

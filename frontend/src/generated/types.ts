@@ -2002,6 +2002,11 @@ export interface OpenVPNKeySet {
   tlsCryptKey: string;
 }
 
+export interface OpenVPNRefusedLine {
+  line: string;
+  reason: string;
+}
+
 export interface OutboundTraffics {
   down: number;
   id: number;

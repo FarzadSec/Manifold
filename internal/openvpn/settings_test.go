@@ -393,7 +393,9 @@ func TestExtraProfileLinesHoldOnlyConnectionSettings(t *testing.T) {
 		"down-pre", "askpass /root/pass", "crl-verify /etc/x", "extra-certs /etc/x", "tls-crypt-v2-verify /tmp/x",
 		"auth-user-pass-verify /tmp/x via-file", "client-connect /tmp/x", "client-disconnect /tmp/x", "learn-address /tmp/x",
 		"log /tmp/x", "status /tmp/x", "writepid /tmp/x", "iproute /tmp/x", "engine dynamic", "http-proxy-user-pass /x",
-		"setenv FORWARD_COMPATIBLE 1", "setenv opt management 0.0.0.0 7505", "ignore-unknown-option management",
+		"setenv FORWARD_COMPATIBLE 1", "setenv opt management 0.0.0.0 7505", "setenv opt up run.sh", "setenv opt",
+		"http-proxy proxy.example 8080 logins.txt", "http-proxy proxy.example 8080 auto basic", "http-proxy proxy.example",
+		"socks-proxy proxy.example 1080 logins.txt",
 		`dhcp-option DOMAIN \\host\share`, "sndbuf /0", "verb " + strings.Repeat("3", 300),
 	} {
 		raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": line}})
@@ -401,10 +403,36 @@ func TestExtraProfileLinesHoldOnlyConnectionSettings(t *testing.T) {
 			t.Errorf("the extra line %q was taken", line)
 		}
 	}
-	kept := "sndbuf 0\nrcvbuf 0\nconnect-retry 1\nsetenv UV_DEVICE phone\nroute-ipv6 2001:db8::/32\nblock-outside-dns\ncompress lz4-v2"
+	kept := "sndbuf 0\nrcvbuf 0\nconnect-retry 1\nsetenv UV_DEVICE phone\nroute-ipv6 2001:db8::/32\nblock-outside-dns\ncompress lz4-v2\n" +
+		"route-nopull\ntls-version-min 1.2 or-highest\nignore-unknown-option block-outside-dns\nsetenv opt block-outside-dns\n" +
+		"http-proxy proxy.example 8080\nsocks-proxy 192.0.2.7 1080"
 	raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": kept}})
 	if parsed := mustNormalize(t, string(raw), ""); parsed.Server.ClientDirectives != kept {
 		t.Fatalf("connection settings became %q", parsed.Server.ClientDirectives)
+	}
+}
+
+// M3: a line saved before the allow-list stays in the settings, so the admin sees it and why profiles
+// leave it out; a new one is still refused.
+func TestALineTheProfilesLeaveOutStaysInTheSettingsWithItsReason(t *testing.T) {
+	settings := func(lines string) string {
+		raw, _ := json.Marshal(map[string]any{"server": map[string]any{"clientDirectives": lines}})
+		return string(raw)
+	}
+	previous := mustNormalize(t, settings("sndbuf 0"), "")
+	previous.Server.ClientDirectives = "sndbuf 0\nmanagement 0.0.0.0 7505"
+	stored, _ := json.Marshal(previous)
+
+	saved := mustNormalize(t, settings("sndbuf 0\nmanagement 0.0.0.0 7505\nrcvbuf 0"), string(stored))
+	if saved.Server.ClientDirectives != "sndbuf 0\nmanagement 0.0.0.0 7505\nrcvbuf 0" {
+		t.Fatalf("saved %q, want the stored line kept beside the new one", saved.Server.ClientDirectives)
+	}
+	left := RefusedLines(saved.Server.ClientDirectives)
+	if len(left) != 1 || left[0].Line != "management 0.0.0.0 7505" || !strings.Contains(left[0].Reason, "not a connection setting") {
+		t.Fatalf("refused lines %+v", left)
+	}
+	if _, err := NormalizeSettings(settings("sndbuf 0\nmanagement 0.0.0.0 7505\nlog /tmp/x"), string(stored)); err == nil || !strings.Contains(err.Error(), "log /tmp/x") {
+		t.Fatalf("a new line outside the list beside a stored one = %v, want it refused", err)
 	}
 }
 

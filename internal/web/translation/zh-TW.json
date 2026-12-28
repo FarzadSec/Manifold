@@ -982,6 +982,7 @@
         "clientProfile": "用戶端設定檔",
         "clientDirectives": "設定檔附加行",
         "clientDirectivesHint": "加入此入站的每個設定檔，每行一條 OpenVPN 指令，例如 sndbuf 0。面板自行寫入的行會被拒絕。",
+        "clientDirectivesLeftOut": "設定檔不包含這些行：此版本不再將它們傳送給客戶。在你刪除之前它們會保留在這裡。",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",

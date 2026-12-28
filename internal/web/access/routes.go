@@ -160,6 +160,7 @@ var routeRules = map[string]Rule{
 	key("POST", "/server/getRemoteCertHash"):                  staff(ToolsWrite),
 	key("POST", "/server/openvpnKeys"):                        staff(ToolsWrite),
 	key("POST", "/server/openvpnCertInfo"):                    staff(ToolsWrite),
+	key("POST", "/server/openvpnProfileLines"):                staff(ToolsWrite),
 	key("POST", "/server/scanRealityTarget"):                  staff(ToolsWrite),
 	key("POST", "/server/scanRealityTargets"):                 staff(ToolsWrite),
 	key("GET", "/server/getConfigJson"):                       everyone(PoolRead),

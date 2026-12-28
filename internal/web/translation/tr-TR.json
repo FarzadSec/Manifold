@@ -982,6 +982,7 @@
         "clientProfile": "İstemci profili",
         "clientDirectives": "Ek profil satırları",
         "clientDirectivesHint": "Bu gelen bağlantının her profiline eklenir, satır başına bir OpenVPN yönergesi, örneğin sndbuf 0. Panelin kendisinin yazdığı satırlar reddedilir.",
+        "clientDirectivesLeftOut": "Profiller bu satırları içermez: bu sürüm artık bunları müşterilere göndermiyor. Siz silene kadar burada kalırlar.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",

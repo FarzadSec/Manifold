@@ -9039,6 +9039,24 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "OpenVPNRefusedLine": {
+    "description": "OpenVPNRefusedLine is an extra profile line of an OpenVPN inbound that profiles leave out, and why.",
+    "properties": {
+      "line": {
+        "example": "management 0.0.0.0 7505",
+        "type": "string"
+      },
+      "reason": {
+        "example": "\"management 0.0.0.0 7505\" is not a connection setting",
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "reason"
+    ],
+    "type": "object"
+  },
   "OutboundTraffics": {
     "description": "OutboundTraffics tracks traffic statistics for Xray outbound connections.",
     "properties": {

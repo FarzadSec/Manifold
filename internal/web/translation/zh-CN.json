@@ -982,6 +982,7 @@
         "clientProfile": "客户端配置文件",
         "clientDirectives": "配置文件附加行",
         "clientDirectivesHint": "添加到此入站的每个配置文件，每行一条 OpenVPN 指令，例如 sndbuf 0。面板自身写入的行会被拒绝。",
+        "clientDirectivesLeftOut": "配置文件不包含这些行：此版本不再将它们发送给客户。在你删除之前它们会保留在这里。",
         "tlsVersionMin": "最低 TLS 版本",
         "tlsVersionMinHint": "TLS 1.3 会拒绝早于 OpenVPN 2.5 / OpenSSL 1.1.1 的应用和路由器。",
         "reneg": "重新协商间隔",

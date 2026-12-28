@@ -982,6 +982,7 @@
         "clientProfile": "Hồ sơ máy khách",
         "clientDirectives": "Dòng bổ sung trong hồ sơ",
         "clientDirectivesHint": "Được thêm vào mọi hồ sơ của inbound này, mỗi dòng một chỉ thị OpenVPN, ví dụ sndbuf 0. Các dòng do panel tự viết sẽ bị từ chối.",
+        "clientDirectivesLeftOut": "Hồ sơ bỏ qua các dòng này: phiên bản này không còn gửi chúng cho khách hàng. Chúng ở lại đây cho đến khi bạn xóa.",
         "tlsVersionMin": "Oldest TLS",
         "tlsVersionMinHint": "TLS 1.3 refuses apps and routers older than OpenVPN 2.5 / OpenSSL 1.1.1.",
         "reneg": "Renegotiate every",

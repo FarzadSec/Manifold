@@ -2173,6 +2173,12 @@ export const OpenVPNKeySetSchema = z.object({
 });
 export type OpenVPNKeySet = z.infer<typeof OpenVPNKeySetSchema>;
 
+export const OpenVPNRefusedLineSchema = z.object({
+  line: z.string(),
+  reason: z.string(),
+});
+export type OpenVPNRefusedLine = z.infer<typeof OpenVPNRefusedLineSchema>;
+
 export const OutboundTrafficsSchema = z.object({
   down: z.number().int(),
   id: z.number().int(),

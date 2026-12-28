@@ -2525,6 +2525,10 @@ export const EXAMPLES: Record<string, unknown> = {
     "serverKey": "-----BEGIN PRIVATE KEY-----",
     "tlsCryptKey": "-----BEGIN OpenVPN Static key V1-----"
   },
+  "OpenVPNRefusedLine": {
+    "line": "management 0.0.0.0 7505",
+    "reason": "\"management 0.0.0.0 7505\" is not a connection setting"
+  },
   "OutboundTraffics": {
     "down": 0,
     "id": 0,

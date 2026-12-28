@@ -1072,6 +1072,23 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/server/openvpnProfileLines',
+        summary:
+          "List the extra profile lines of an OpenVPN inbound that its profiles leave out, each with the reason. Lines saved by an older version stay in the inbound's settings but reach no profile.",
+        params: [
+          {
+            name: 'lines',
+            in: 'body (form)',
+            type: 'string',
+            desc: 'The extra profile lines, one directive per line.',
+          },
+        ],
+        body: 'lines=sndbuf 0%0Amanagement 0.0.0.0 7505',
+        responseSchema: 'OpenVPNRefusedLine',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'POST',
         path: '/panel/api/server/getRemoteCertHash',
         summary:
           'Run `xray tls ping` against a remote server and return its live leaf-certificate SHA-256 hash(es) for pinning (pinnedPeerCertSha256).',
