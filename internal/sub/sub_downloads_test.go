@@ -95,3 +95,22 @@ func TestV2RayDownloadAllHoldsOnlyTheProxyLinks(t *testing.T) {
 		t.Fatalf("unknown subscription = %d, want 404", rec.Code)
 	}
 }
+
+// L2TP has no file an app opens; download all on its tab keeps what a customer types into the
+// device's VPN settings, as text that saves as .txt everywhere.
+func TestL2TPDownloadAllHoldsEachAccountsSettings(t *testing.T) {
+	seedSubDB(t)
+	seedNativeAccount(t, "native-sub")
+	rec := getFiles(t, newFilesRouter(), "/subs/native-sub/l2tp/all.txt", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("l2tp file = %d", rec.Code)
+	}
+	name := attachmentName(t, rec.Header().Get("Content-Disposition"))
+	if name != "dana-l2tp.txt" || androidSavedName(rec.Header().Get("Content-Type"), name) != name {
+		t.Fatalf("l2tp file is %q as %s", name, rec.Header().Get("Content-Type"))
+	}
+	want := "l2tp-dana\nType: L2TP/IPsec PSK\nServer: vpn.example.com\nUsername: dana\nPassword: dana-pass-1\nPre-shared key (PSK): shared-key-123\n"
+	if rec.Body.String() != want {
+		t.Fatalf("l2tp file =\n%s\nwant\n%s", rec.Body.String(), want)
+	}
+}

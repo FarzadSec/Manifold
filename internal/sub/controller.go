@@ -388,6 +388,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.GET(":subid/wireguard", a.wireguardPage)
 	gLink.GET(":subid/wireguard/:n", a.wireguardFile)
 	gLink.GET(":subid/v2ray/all.txt", a.proxyLinksFile)
+	gLink.GET(":subid/l2tp/all.txt", a.l2tpFile)
 	gLink.GET(":subid/guide/:file", a.guideMedia)
 	gLink.GET(":subid/:key", a.legacyTwoPart)
 	a.registerAppRoutes(gLink)
